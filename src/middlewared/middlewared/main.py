@@ -186,6 +186,7 @@ from middlewared.plugins.webshare.sharing import SharingWebshareService
 from middlewared.plugins.zettarepl import ZettareplService
 from middlewared.plugins.zfs.resource import ZFSResourceService
 from middlewared.plugins.zfs.tier import ZfsTierService
+from middlewared.plugins.zpool.zpool import ZpoolService
 from middlewared.utils.vendor import is_vendored
 
 _SubHandler = typing.Callable[['Middleware', 'EventType', dict], typing.Awaitable[None]]
@@ -383,6 +384,7 @@ class ServiceContainer(BaseServiceContainer):
         self.webshare = WebshareService(middleware)
         self.zettarepl = ZettareplService(middleware)
         self.zfs = ZfsServicesContainer(middleware)
+        self.zpool = ZpoolService(middleware)
 
         self.methods = get_methods(self)
         for method_name, method in self.methods.items():
