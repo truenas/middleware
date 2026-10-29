@@ -3,7 +3,7 @@ import pytest
 from middlewared.test.integration.utils import call, mock, pool
 
 
-MOCK_METHOD = "zpool.query_impl"
+MOCK_METHOD = "zpool.list_impl"
 
 
 def _mock_pool(capacity, name=pool):
