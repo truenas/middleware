@@ -14,6 +14,12 @@ class ISCSITargetService(SimpleService):
 
     systemd_unit = "scst"
 
+    async def systemd_enabled_units(self, config_db=None):
+        # On HA scst is started by middleware (vrrp_master / vrrp_backup), never at boot.
+        if await self.middleware.call('failover.licensed'):
+            return []
+        return await super().systemd_enabled_units(config_db)
+
     async def _wait_to_avoid_states(self, states, retries=10):
         initial_retries = retries
         while retries > 0:

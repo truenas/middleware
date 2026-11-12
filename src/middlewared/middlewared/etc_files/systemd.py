@@ -12,9 +12,10 @@ async def render(service, middleware):
     services = []
     services_enabled = {}
     for service in await middleware.call("datastore.query", "services.services", [], {"prefix": "srv_"}):
+        enabled_units = await middleware.call("service.systemd_enabled_units", service["service"])
         for unit in await middleware.call("service.systemd_units", service["service"]):
             services.append(unit)
-            services_enabled[unit] = service["enable"]
+            services_enabled[unit] = service["enable"] and unit in enabled_units
 
     p = await run(["systemctl", "is-enabled"] + services, check=False, encoding="utf-8", errors="ignore")
     are_enabled = p.stdout.strip().split()
@@ -31,12 +32,9 @@ async def render(service, middleware):
             services_native.append(service)
     services = services_native + services
 
-    licensed = await middleware.call('failover.licensed')
     for service, is_enabled in zip(services, are_enabled):
         enable = services_enabled[service]
         is_enabled = {"enabled": True, "disabled": False}[is_enabled]
-        if service == "scst" and licensed:
-            enable = False
         if enable != is_enabled:
             await run(["systemctl", "enable" if enable else "disable", service])
 

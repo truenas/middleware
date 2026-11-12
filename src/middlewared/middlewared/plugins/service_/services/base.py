@@ -34,6 +34,9 @@ class SimpleService(ServiceInterface, IdentifiableServiceInterface):
     async def systemd_extra_units(self):
         return []
 
+    async def systemd_enabled_units(self, config_db=None):
+        return [self.systemd_unit] + await self.systemd_extra_units()
+
     async def get_state(self):
         return await self.middleware.run_in_thread(self._get_state_sync)
 
