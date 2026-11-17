@@ -20,6 +20,18 @@ ANA_INACCESSIBLE_STATE = 'inaccessible'
 ANA_PORT_INDEX_OFFSET = 5000
 
 
+def _entry_name(name):
+    """
+    Check that a configured name (e.g. an NQN) is a single directory entry,
+    so that it cannot be used to create or modify anything outside of the
+    intended configfs directory.
+    """
+    name = str(name)
+    if '/' in name or '\0' in name or name in ('', '.', '..'):
+        raise ValueError(f'{name!r}: invalid nvmet configfs entry name')
+    return name
+
+
 class NvmetConfig:
 
     directory = None  # Directory below which the entities will be created
@@ -50,7 +62,7 @@ class NvmetConfig:
         # First make any required new directories.  Will call set_attrs
         # later to give the kernel time to prepare things
         for key in add_keys:
-            pathlib.Path(parent_dir, key).mkdir()
+            pathlib.Path(parent_dir, _entry_name(key)).mkdir()
 
         for key in update_keys:
             path = pathlib.Path(parent_dir, key)
@@ -442,6 +454,7 @@ class NvmetNamespaceConfig(NvmetConfig):
                                       self.directory)
 
             config_keys = set(namespaces.keys())
+            _entry_name(subsys_to_subnqn[subsys_id])
             live_keys = set(os.listdir(parent_dir))
             add_keys = config_keys - live_keys
             remove_keys = live_keys - config_keys
@@ -558,6 +571,8 @@ class NvmetLinkConfig:
             srcdir = pathlib.Path(rootdir, k, self.src_subdir)
             for entry_name in v:
                 new_link = pathlib.Path(srcdir, entry_name)
+                _entry_name(k)
+                _entry_name(entry_name)
                 new_link.symlink_to(pathlib.Path(dstdir, entry_name))
 
         yield
@@ -668,7 +683,7 @@ def _set_namespace_field(subnqn, nsnum, field, value):
     try:
         pathlib.Path(NVMET_KERNEL_CONFIG_DIR,
                      'subsystems',
-                     subnqn,
+                     _entry_name(subnqn),
                      'namespaces',
                      str(nsnum),
                      field).write_text(f'{value}\n')
