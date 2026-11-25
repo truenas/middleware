@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import errno
 import os
 import stat
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, AsyncGenerator, Literal
 
 from truenas_pylicensed.features import LicenseFeature
@@ -18,7 +19,9 @@ from truesearch_client.control import (
     INDEXER_CONTROL,
     RELEASE_TIMEOUT,
     IndexerStatus,
+    IndexerSubscription,
     IndexerTarget,
+    SubscriptionRefused,
     UnindexedTarget,
     devices_of,
     indexer_status,
@@ -32,31 +35,39 @@ from middlewared.api.current import (
     TruesearchDatasetStatus,
     TruesearchEntry,
     TruesearchEntryType,
+    TruesearchIndexPassProgress,
+    TruesearchIndexPassResult,
+    TruesearchIndexPassType,
     TruesearchQuery,
     TruesearchQueryArgs,
     TruesearchQueryResult,
     TruesearchState,
     TruesearchStatusArgs,
     TruesearchStatusData,
+    TruesearchStatusEventSourceArgs,
+    TruesearchStatusEventSourceEvent,
     TruesearchStatusResult,
     UserGetUserObj,
     ZFSResourceQuery,
 )
 from middlewared.common.attachment import FSAttachmentDelegate
+from middlewared.event import EventSource
 from middlewared.plugins.service.services.truesearch import alive as units_alive
 from middlewared.plugins.smb_.constants import SMBShareField as share_field
 from middlewared.plugins.smb_.utils import is_time_machine_share
-from middlewared.service import CallError, Service, ValidationError, private
+from middlewared.service import CallError, Service, ValidationError, ValidationErrors, private
 from middlewared.utils.path import FSLocation, path_location
 from middlewared.utils.smb import SearchProtocol, SMBSharePurpose
 from middlewared.utils.truesearch_filters import spotlight_query
 from middlewared.utils.zfs import query_imported_fast_impl
 
 STATUS_TIMEOUT = 10  # seconds
+RESUBSCRIBE_DELAY = 5  # seconds
 # The schema name in the validation errors of truesearch.query.
 _SCHEMA = 'truesearch_query'
 
 if TYPE_CHECKING:
+    from middlewared.common.event_source.manager import Subscriber
     from middlewared.main import Middleware
 
 
@@ -74,10 +85,73 @@ class DatasetInfo:
     guid: str | None
 
 
+class TruesearchStatusEventSource(EventSource):
+    """
+    TrueSearch indexing status, as returned by ``truesearch.status``. Sent on subscribe, on each change, and every
+    few seconds while a pass runs.
+    """
+    args = TruesearchStatusEventSourceArgs
+    event = TruesearchStatusEventSourceEvent
+    roles = ['SERVICE_READ']
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._subscription: IndexerSubscription | None = None
+        self._last: dict[str, Any] | None = None
+
+    async def validate_arg(self) -> None:
+        # An arg would start another instance, and another indexer subscription.
+        if self.arg is not None:
+            verrors = ValidationErrors()
+            verrors.add('', 'This event takes no arguments.')
+            raise verrors
+        await super().validate_arg()
+
+    async def send_initial_state(self, subscriber: Subscriber) -> None:
+        if self._last is not None:
+            subscriber.send_event('ADDED', fields=self._last)
+
+    async def cancel(self) -> None:
+        await super().cancel()
+        if (subscription := self._subscription) is not None:
+            await self.middleware.run_in_thread(subscription.close)
+
+    def run_sync(self) -> None:
+        refused = False
+        while not self._cancel_sync.is_set():
+            try:
+                with IndexerSubscription() as subscription:
+                    self._subscription = subscription
+                    refused = False
+                    for indexer in subscription:
+                        if self._cancel_sync.is_set():
+                            return
+                        self._publish(_status(None if indexer.draining else indexer))
+            except SubscriptionRefused as e:
+                if e.answer.startswith('busy') and not refused:
+                    refused = True
+                    self.middleware.logger.warning('truesearch.status: indexer refused subscription: %s', e.answer)
+            except (OSError, ValueError):
+                pass
+            finally:
+                self._subscription = None
+
+            if not self._cancel_sync.is_set():
+                self._publish(self.middleware.call_sync('truesearch.status'))
+                self._cancel_sync.wait(RESUBSCRIBE_DELAY)
+
+    def _publish(self, status: TruesearchStatusData) -> None:
+        fields = status.model_dump()
+        if fields != self._last and not self._cancel_sync.is_set():
+            self._last = fields
+            self.send_event('ADDED', fields=fields)
+
+
 class TruesearchService(Service):
     class Config:
         namespace = 'truesearch'
         cli_namespace = 'system.truesearch'
+        event_sources = {'truesearch.status': TruesearchStatusEventSource}
 
     def __init__(self, middleware: Middleware) -> None:
         super().__init__(middleware)
@@ -666,29 +740,43 @@ class TruesearchService(Service):
 
         For each dataset, the status gives the state of the index, the number of entries in it, and the time of the
         last update. It also tells whether searches use the index.
+
+        Subscribe to the ``truesearch.status`` event for changes.
         """
-        # The daemons index and serve the enabled rows of the configuration file.
-        rows = [row for row in read_config() or [] if row.enabled]
         try:
             indexer = indexer_status(STATUS_TIMEOUT)
         except (OSError, ValueError):
             indexer = None
-        try:
-            served = served_ids(STATUS_TIMEOUT)
-        except (OSError, ValueError):
-            served = set()
+        return _status(indexer)
 
-        return TruesearchStatusData(
-            running=indexer is not None,
-            index_bytes=None if indexer is None else indexer.index_bytes,
-            free_bytes=None if indexer is None else indexer.free_bytes,
-            space_low=None if indexer is None else indexer.space_low,
-            datasets=[_dataset_status(row, indexer, served) for row in rows],
-        )
+
+def _status(indexer: IndexerStatus | None) -> TruesearchStatusData:
+    # The daemons index and serve the enabled rows of the configuration file.
+    rows = [row for row in read_config() or [] if row.enabled]
+    try:
+        served = served_ids(STATUS_TIMEOUT)
+    except (OSError, ValueError):
+        served = set()
+
+    return TruesearchStatusData(
+        running=indexer is not None,
+        index_bytes=None if indexer is None else indexer.index_bytes,
+        free_bytes=None if indexer is None else indexer.free_bytes,
+        space_low=None if indexer is None else indexer.space_low,
+        datasets=[_dataset_status(row, indexer, served) for row in rows],
+    )
 
 
 def _when(seconds: int) -> datetime | None:
     return datetime.fromtimestamp(seconds, tz=timezone.utc) if seconds else None
+
+
+_PASS_TYPES: MappingProxyType[str, TruesearchIndexPassType] = MappingProxyType({
+    'build': 'BUILD',
+    'rebuild': 'REBUILD',
+    'full': 'FULL',
+    'directory': 'DIRECTORY',
+})
 
 
 def _dataset_status(row: TargetRow, indexer: IndexerStatus | None, served: set[str]) -> TruesearchDatasetStatus:
@@ -711,6 +799,8 @@ def _dataset_status(row: TargetRow, indexer: IndexerStatus | None, served: set[s
 
     # The indexer gives counts only for the index targets that it runs.
     counted = target if isinstance(target, IndexerTarget) else None
+    progress = None if counted is None else counted.progress
+    last_pass = None if counted is None else counted.last_pass
     return TruesearchDatasetStatus(
         dataset=row.dataset,
         path=row.root,
@@ -722,6 +812,22 @@ def _dataset_status(row: TargetRow, indexer: IndexerStatus | None, served: set[s
         last_full_pass=None if counted is None else _when(counted.last_full),
         last_directory_pass=None if counted is None else _when(counted.last_dirs),
         index_size=None if counted is None else counted.size,
+        progress=None if progress is None or progress.kind not in _PASS_TYPES else TruesearchIndexPassProgress(
+            type=_PASS_TYPES[progress.kind],
+            started=datetime.fromtimestamp(progress.started, tz=timezone.utc),
+            entries=progress.entries,
+            total=progress.total,
+            percent=None if progress.fraction is None else int(progress.fraction * 100),
+        ),
+        last_pass=None if last_pass is None or last_pass.kind not in _PASS_TYPES else TruesearchIndexPassResult(
+            type=_PASS_TYPES[last_pass.kind],
+            started=datetime.fromtimestamp(last_pass.started, tz=timezone.utc),
+            ended=datetime.fromtimestamp(last_pass.ended, tz=timezone.utc),
+            finished=last_pass.finished,
+            entries=last_pass.entries,
+            errors=last_pass.errors,
+            error=last_pass.error,
+        ),
     )
 
 
