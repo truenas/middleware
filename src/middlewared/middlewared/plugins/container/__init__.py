@@ -280,7 +280,7 @@ async def pool_post_import(middleware: Middleware, pool: dict[str, Any] | None =
         )
 
     # Only STOPPED containers are started: `pool.import_pool` fires this hook after its `enable_on_import` restore,
-    # and `pool.reimport` after its `start_on_import`. Neither then starts a container twice.
+    # and `pool.reimport` after its `start_on_reimport`. Neither then starts a container twice.
     delegate = ContainerFSAttachmentDelegate(middleware)
     autostart_containers = await middleware.call2(middleware.services.container.query, [('autostart', '=', True)])
     assert isinstance(autostart_containers, list)

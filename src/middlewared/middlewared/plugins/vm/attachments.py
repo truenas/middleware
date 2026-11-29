@@ -122,7 +122,7 @@ class VMFSAttachmentDelegate(FSAttachmentDelegate[dict[str, Any]]):
         if paths:
             await self.start_autostart_on_paths(paths)
 
-    async def start_on_import(self, path: str) -> None:
+    async def start_on_reimport(self, path: str) -> None:
         # Same reasoning as `start_on_unlock`: the generic path would start every stopped VM on the
         # pool, ignoring autostart entirely.
         await self.start_autostart_on_paths({path})

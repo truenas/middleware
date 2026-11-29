@@ -72,7 +72,7 @@ async def start_all_after_reimport(context: ServiceContext, path: str) -> None:
     for delegate in delegates_in_start_order():
         # The pool is already imported, so a delegate failure here must not abort the reimport
         try:
-            await delegate.start_on_import(path)
+            await delegate.start_on_reimport(path)
         except Exception:
             context.logger.error("%s: failed to start attachments after pool reimport", delegate.name, exc_info=True)
 
