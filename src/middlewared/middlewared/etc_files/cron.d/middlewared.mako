@@ -17,45 +17,45 @@ PATH=/etc:/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin:/usr/local/sbin
 ## Don't run these on TrueNAS HA standby controllers
 ## Redmine 55908
 % if middleware.call_sync("failover.status") != "BACKUP":
-    % for job in middleware.call_sync("cronjob.query", [["enabled", "=", True]]):
-${' '.join(middleware.call_sync('cronjob.construct_cron_command', job.schedule, "root", f"midclt call cronjob.run {job.id} true"))}
+    % for cron_job in middleware.call_sync2(middleware.services.cronjob.query, [["enabled", "=", True]]):
+${' '.join(middleware.call_sync2(middleware.services.cronjob.construct_cron_command, cron_job.schedule, "root", f"midclt call cronjob.run {cron_job.id} true"))}
     % endfor
 
-    % for job in middleware.call_sync2(middleware.services.rsynctask.query, [["enabled", "=", True]]):
+    % for rsync_task in middleware.call_sync2(middleware.services.rsynctask.query, [["enabled", "=", True]]):
 <%
-    if job.locked:
-        middleware.call_sync2(middleware.services.rsynctask.generate_locked_alert, job.id)
+    if rsync_task.locked:
+        middleware.call_sync2(middleware.services.rsynctask.generate_locked_alert, rsync_task.id)
         continue
     else:
-        middleware.call_sync2(middleware.services.rsynctask.remove_locked_alert, job.id)
+        middleware.call_sync2(middleware.services.rsynctask.remove_locked_alert, rsync_task.id)
 %>\
-${' '.join(middleware.call_sync('cronjob.construct_cron_command', job.schedule.model_dump(), "root", f"midclt call rsynctask.run {job.id}"))}
+${' '.join(middleware.call_sync2(middleware.services.cronjob.construct_cron_command, rsync_task.schedule.model_dump(), "root", f"midclt call rsynctask.run {rsync_task.id}"))}
     % endfor
 
-    % for job in middleware.call_sync2(middleware.services.cloudsync.query, [["enabled", "=", True]]):
+    % for cloud_sync_task in middleware.call_sync2(middleware.services.cloudsync.query, [["enabled", "=", True]]):
 <%
-    if job.locked:
-        middleware.call_sync2(middleware.services.cloudsync.generate_locked_alert, job.id)
+    if cloud_sync_task.locked:
+        middleware.call_sync2(middleware.services.cloudsync.generate_locked_alert, cloud_sync_task.id)
         continue
     else:
-        middleware.call_sync2(middleware.services.cloudsync.remove_locked_alert, job.id)
+        middleware.call_sync2(middleware.services.cloudsync.remove_locked_alert, cloud_sync_task.id)
 %>\
-${' '.join(middleware.call_sync('cronjob.construct_cron_command', job.schedule.model_dump(), "root", f"midclt call cloudsync.sync {job.id}"))}
+${' '.join(middleware.call_sync2(middleware.services.cronjob.construct_cron_command, cloud_sync_task.schedule.model_dump(), "root", f"midclt call cloudsync.sync {cloud_sync_task.id}"))}
     % endfor
 
-    % for job in middleware.call_sync2(middleware.services.cloud_backup.query, [["enabled", "=", True]]):
+    % for cloud_backup_task in middleware.call_sync2(middleware.services.cloud_backup.query, [["enabled", "=", True]]):
 <%
-    if job.locked:
-        middleware.call_sync2(middleware.services.cloud_backup.generate_locked_alert, job.id)
+    if cloud_backup_task.locked:
+        middleware.call_sync2(middleware.services.cloud_backup.generate_locked_alert, cloud_backup_task.id)
         continue
     else:
-        middleware.call_sync2(middleware.services.cloud_backup.remove_locked_alert, job.id)
+        middleware.call_sync2(middleware.services.cloud_backup.remove_locked_alert, cloud_backup_task.id)
 %>\
-${' '.join(middleware.call_sync('cronjob.construct_cron_command', job.schedule.model_dump(), "root", f"midclt call cloud_backup.sync {job.id}"))}
+${' '.join(middleware.call_sync2(middleware.services.cronjob.construct_cron_command, cloud_backup_task.schedule.model_dump(), "root", f"midclt call cloud_backup.sync {cloud_backup_task.id}"))}
     % endfor
 
     % for job in middleware.call_sync("pool.scrub.query", [["enabled", "=", True]]):
-${' '.join(middleware.call_sync('cronjob.construct_cron_command', job["schedule"], "root", f"midclt call pool.scrub.run {shlex.quote(job['pool_name'])} {job['threshold']}"))}
+${' '.join(middleware.call_sync2(middleware.services.cronjob.construct_cron_command, job["schedule"], "root", f"midclt call pool.scrub.run {shlex.quote(job['pool_name'])} {job['threshold']}"))}
     % endfor
 
     % if resilver["enabled"]:

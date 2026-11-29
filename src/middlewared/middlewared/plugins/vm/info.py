@@ -47,7 +47,7 @@ def resolution_choices() -> dict[str, str]:
 
 
 async def port_wizard(context: ServiceContext) -> VMPortWizard:
-    all_ports: set[int] = await context.middleware.call('port.get_all_used_ports')
+    all_ports = set(await context.call2(context.s.port.get_all_used_ports))
     port_iter: typing.Generator[int, None, None] = (p for p in range(5900, 65535) if p not in all_ports)
     return VMPortWizard(port=next(port_iter), web=next(port_iter))
 

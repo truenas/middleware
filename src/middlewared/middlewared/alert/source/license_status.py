@@ -72,7 +72,7 @@ class LicenseStatusAlertSource(ThreadedAlertSource):
 
             return Alert(LicenseAlert("Your TrueNAS has no license, contact support."))
 
-        model = self.middleware.call_sync('truenas.get_chassis_hardware').removeprefix('TRUENAS-').split('-')[0]
+        model = self.call_sync2(self.s.truenas.get_chassis_hardware).removeprefix('TRUENAS-').split('-')[0]
         if local_license.type == LicenseType.ENTERPRISE:
             # check if this node's system serial matches the serial in the license
             local_serial = self.middleware.call_sync('system.dmidecode_info')['system-serial-number']

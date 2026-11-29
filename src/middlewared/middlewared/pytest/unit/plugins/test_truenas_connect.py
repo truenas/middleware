@@ -803,27 +803,22 @@ def _license_info(id_='LIC-1'):
 
 
 def _payload_ctx(license_info, fingerprint='FP', fingerprint_raises=False):
-    """ctx whose middleware.call serves the methods _build_payload needs."""
+    """ctx whose call2 serves the methods _build_payload needs."""
     ctx = MagicMock()
     ctx.middleware = MagicMock()
 
     async def mock_call2(method, *args, **kwargs):
         if method is ctx.s.truenas.license.info_private:
             return license_info
-        return []  # app.query / vm.query / alert.list all return lists
-
-    ctx.call2 = AsyncMock(side_effect=mock_call2)
-
-    async def mock_call(method, *args, **kwargs):
-        if method == 'reporting.realtime.stats':
+        if method is ctx.s.reporting.realtime.stats:
             return {}
-        if method == 'truenas.license.fingerprint':
+        if method is ctx.s.truenas.license.fingerprint:
             if fingerprint_raises:
                 raise CallError('daemon down')
             return fingerprint
-        raise ValueError(f'Unexpected: {method}')
+        return []  # app.query / vm.query / alert.list all return lists
 
-    ctx.middleware.call = AsyncMock(side_effect=mock_call)
+    ctx.call2 = AsyncMock(side_effect=mock_call2)
     return ctx
 
 
@@ -864,18 +859,23 @@ def _install_ctx(installed_raw, upload_raises=False):
     async def mock_call(method, *args, **kwargs):
         if method == 'system.license':
             return {'raw_license': installed_raw} if installed_raw is not None else None
-        if method == 'truenas.license.upload':
+        raise ValueError(f'Unexpected: {method}')
+
+    ctx.middleware.call = AsyncMock(side_effect=mock_call)
+
+    async def mock_call2(method, *args, **kwargs):
+        if method is ctx.s.truenas.license.upload:
             if upload_raises:
                 raise CallError('bad license')
             return None
         raise ValueError(f'Unexpected: {method}')
 
-    ctx.middleware.call = AsyncMock(side_effect=mock_call)
+    ctx.call2 = AsyncMock(side_effect=mock_call2)
     return ctx
 
 
 def _upload_calls(ctx):
-    return [c for c in ctx.middleware.call.call_args_list if c.args[0] == 'truenas.license.upload']
+    return [c for c in ctx.call2.call_args_list if c.args[0] is ctx.s.truenas.license.upload]
 
 
 @pytest.mark.asyncio
@@ -885,7 +885,7 @@ async def test_maybe_install_license_installs_when_different():
     await hb._maybe_install_license(ctx, 'NEW-PEM')
     calls = _upload_calls(ctx)
     assert len(calls) == 1
-    assert calls[0].args[1] == 'NEW-PEM'
+    assert calls[0].args[1].get_secret_value() == 'NEW-PEM'
 
 
 @pytest.mark.asyncio

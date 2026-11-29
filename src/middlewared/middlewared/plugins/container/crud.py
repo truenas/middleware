@@ -21,6 +21,7 @@ from middlewared.api.current import (
     ContainerEntry,
     ContainerUpdate,
     QueryOptions,
+    ReplicationRunOnetimeArgsData,
     ZFSResourceQuery,
     ZFSResourceRenameArgsData,
     ZFSResourceSnapshotCloneArgsData,
@@ -250,18 +251,19 @@ class ContainerServicePart(CRUDServicePart[ContainerEntry]):
         else:
             # The container is on the different pool. Let's replicate the image.
             source_dataset, source_snapshot = image_snapshot.split('@', 1)  # noqa
-            await job.wrap(await self.middleware.call(
-                'replication.run_onetime', {
-                    'direction': 'PUSH',
-                    'transport': 'LOCAL',
-                    'source_datasets': [source_dataset],
-                    'target_dataset': dataset,
-                    'recursive': True,
-                    'name_regex': source_snapshot,
-                    'retention_policy': 'SOURCE',
-                    'replicate': True,
-                    'readonly': 'IGNORE',
-                }
+            await job.wrap(await self.call2(
+                self.s.replication.run_onetime,
+                ReplicationRunOnetimeArgsData(
+                    direction='PUSH',
+                    transport='LOCAL',
+                    source_datasets=[source_dataset],
+                    target_dataset=dataset,
+                    recursive=True,
+                    name_regex=source_snapshot,
+                    retention_policy='SOURCE',
+                    replicate=True,
+                    readonly='IGNORE',
+                ),
             ))
             await self.call2(
                 self.s.zfs.resource.snapshot.destroy_impl,

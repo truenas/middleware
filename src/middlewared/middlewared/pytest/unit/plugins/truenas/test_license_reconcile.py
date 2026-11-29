@@ -1,5 +1,6 @@
 import pytest
 
+from middlewared.api.current import ServiceOptions
 from middlewared.common.license_reconcile import LicenseReconcileAction, LicenseReconcileDelegate
 from middlewared.plugins.truenas.license import TrueNASLicenseService
 from middlewared.pytest.unit.helpers import create_service
@@ -152,7 +153,7 @@ async def test_reconcile_issues_service_control_without_ha_propagation(action):
 
     # `service.control` renders the service's own `select_etc()`, so the runner renders nothing
     assert rendered == []
-    assert control_calls == [(action.value, "cifs", {"ha_propagate": False})]
+    assert control_calls == [(action.value, "cifs", ServiceOptions(ha_propagate=False))]
 
 
 @pytest.mark.asyncio
@@ -182,7 +183,7 @@ async def test_reconcile_progress_survives_a_service_delegate():
     """
     service, middleware, rendered = reconcile_service()
     control_job = FakeJob()
-    middleware["service.control"] = lambda verb, svc, options=None: control_job
+    middleware.services.service.control = lambda verb, svc, options=None: control_job
     job = FakeJob()
 
     await service.register_reconcile_delegate(

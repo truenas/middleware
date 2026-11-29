@@ -236,4 +236,4 @@ async def setup(middleware: Middleware) -> None:
             middleware.services.zfs.resource.register_attachment_delegate, VMFSAttachmentDelegate(middleware)
         )
     )
-    await middleware.call('port.register_attachment_delegate', VMPortDelegate(middleware))
+    await middleware.call2(middleware.services.port.register_attachment_delegate, VMPortDelegate(middleware))

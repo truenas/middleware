@@ -9,7 +9,7 @@ from middlewared.api.current import (
     PeriodicSnapshotTaskEntry,
     ReplicationCreate,
     ReplicationEntry,
-    ReplicationRunOnetimeArgs,
+    ReplicationRunOnetimeArgsData,
     ReplicationUpdate,
 )
 from middlewared.auth import FakeApplication, fake_app
@@ -287,7 +287,7 @@ class ReplicationServicePart(CRUDServicePart[ReplicationEntry]):
                 },
             )
 
-    async def run_onetime(self, job: Job, data: ReplicationRunOnetimeArgs) -> None:
+    async def run_onetime(self, job: Job, data: ReplicationRunOnetimeArgsData) -> None:
         payload = data.model_dump()
         payload["name"] = f"Temporary replication task for job {job.id}"
         payload["schedule"] = None

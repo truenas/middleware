@@ -96,7 +96,7 @@ async def common_func(context: ServiceContext, mount: bool) -> Job | None:
                 ZFSResourceSetArgsData(path=docker_ds, inherit=["mountpoint"], bypass=True),
             )
         try:
-            return await context.middleware.call("catalog.sync")  # type: ignore[no-any-return]
+            return await context.call2(context.s.catalog.sync)
         except CallError as e:
             if e.errno != errno.EBUSY:
                 raise

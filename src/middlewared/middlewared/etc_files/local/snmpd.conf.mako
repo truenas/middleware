@@ -10,7 +10,7 @@
     kern_osrelease = uname.release
     kern_osrevision = uname.version
     version = middleware.call_sync('system.version')
-    config = middleware.call_sync("snmp.config")
+    config = middleware.call_sync2(middleware.services.snmp.config)
     sys_object_id_suffix = "2" if get_hardware_class() is HardwareClass.TRUENAS_HW else "1"
 %>
 agentAddress udp:161,udp6:161,unix:/var/run/snmpd.sock

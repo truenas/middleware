@@ -100,4 +100,4 @@ async def sync(context: ServiceContext, job: Job) -> None:
         )
         job.set_progress(100, f'Synced {OFFICIAL_LABEL!r} catalog')
         sync_state.synced = True
-        context.create_task(context.middleware.call('app.check_upgrade_alerts'))
+        context.create_task(context.call2(context.s.app.check_upgrade_alerts))

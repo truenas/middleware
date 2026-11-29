@@ -26,14 +26,14 @@ class AppRegistryServicePart(CRUDServicePart[AppRegistryEntry]):
     _entry = AppRegistryEntry
 
     async def do_create(self, data: AppRegistryCreate) -> AppRegistryEntry:
-        await self.middleware.call('docker.validate_state')
+        await self.call2(self.s.docker.validate_state)
         data = await self.validate(data, 'app_registry_create')
         entry = await self._create(data.model_dump(expose_secrets=True))
         await self.middleware.call('etc.generate', 'app_registry')
         return entry
 
     async def do_update(self, id_: int, data: AppRegistryUpdate) -> AppRegistryEntry:
-        await self.middleware.call('docker.validate_state')
+        await self.call2(self.s.docker.validate_state)
         old = await self.get_instance(id_)
         new = old.updated(data)
         new = await self.validate(new, 'app_registry_update', old=old)
@@ -42,7 +42,7 @@ class AppRegistryServicePart(CRUDServicePart[AppRegistryEntry]):
         return entry
 
     async def do_delete(self, id_: int) -> None:
-        await self.middleware.call('docker.validate_state')
+        await self.call2(self.s.docker.validate_state)
         await self.get_instance(id_)
         await self._delete(id_)
         await self.middleware.call('etc.generate', 'app_registry')

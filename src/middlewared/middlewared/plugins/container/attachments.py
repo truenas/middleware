@@ -35,7 +35,7 @@ class LXCFSAttachmentDelegate(FSAttachmentDelegate[dict[str, str]]):
                 results.append({'id': container_pool})
                 break
 
-        if not results and query_ds == (await self.middleware.call('lxc.config')).preferred_pool:
+        if not results and query_ds == (await self.call2(self.s.lxc.config)).preferred_pool:
             results.append({'id': query_ds})
 
         return results
@@ -44,7 +44,7 @@ class LXCFSAttachmentDelegate(FSAttachmentDelegate[dict[str, str]]):
         return attachment['id']
 
     async def delete(self, attachments: list[dict[str, str]]) -> None:
-        lxc_config = await self.middleware.call('lxc.config')
+        lxc_config = await self.call2(self.s.lxc.config)
         if (preferred_pool := lxc_config.preferred_pool) and any(
             attachment['id'] == preferred_pool for attachment in attachments
         ):

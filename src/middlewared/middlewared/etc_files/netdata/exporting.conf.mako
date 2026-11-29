@@ -1,6 +1,6 @@
 <%
     from middlewared.utils.filter_list import filter_list
-    exporters = [e.model_dump() for e in middleware.call_sync('reporting.exporters.query')]
+    exporters = [e.model_dump() for e in middleware.call_sync2(middleware.services.reporting.exporters.query)]
     graphite_confs = filter_list(exporters, [['attributes.exporter_type', '=', 'GRAPHITE']])
 %>\
 % for graphite_conf in graphite_confs:

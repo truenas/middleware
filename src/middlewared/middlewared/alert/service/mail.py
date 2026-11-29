@@ -16,7 +16,7 @@ class MailAlertService(AlertService[MailServiceModel]):
         if self.attributes.email:
             emails = [self.attributes.email]
         else:
-            emails = await self.middleware.call("mail.local_administrators_emails")
+            emails = await self.call2(self.s.mail.local_administrators_emails)
             if not emails:
                 return
 

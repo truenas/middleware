@@ -16,4 +16,4 @@ class FTPServicePortDelegate(ServicePortDelegate):
 
 
 async def setup(middleware: Middleware) -> None:
-    await middleware.call("port.register_attachment_delegate", FTPServicePortDelegate(middleware))
+    await middleware.call2(middleware.services.port.register_attachment_delegate, FTPServicePortDelegate(middleware))

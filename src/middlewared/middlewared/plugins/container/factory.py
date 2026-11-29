@@ -42,7 +42,8 @@ class ContainerNICDelegate(NICDelegate):
     ) -> None:
         # A NIC stored without an attachment is a macvlan on the default-route interface and stays one.
         if not device['attributes']['nic_attach'] and (old is None or old['attributes']['nic_attach']):
-            device['attributes']['nic_attach'] = self.middleware.call_sync('lxc.config').bridge or BRIDGE_NAME
+            lxc_config = self.middleware.call_sync2(self.middleware.services.lxc.config)
+            device['attributes']['nic_attach'] = lxc_config.bridge or BRIDGE_NAME
         super().validate_middleware(device, verrors, old, instance, update)
 
 

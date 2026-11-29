@@ -35,4 +35,4 @@ class NFSServicePortDelegate(ServicePortDelegate):
 
 
 async def setup(middleware: Middleware) -> None:
-    await middleware.call('port.register_attachment_delegate', NFSServicePortDelegate(middleware))
+    await middleware.call2(middleware.services.port.register_attachment_delegate, NFSServicePortDelegate(middleware))

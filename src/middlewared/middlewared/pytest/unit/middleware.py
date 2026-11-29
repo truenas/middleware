@@ -21,7 +21,7 @@ class FakeJob:
 
 def fake_service_control(middleware, result=None):
     """
-    Make `service.control` return a `FakeJob`, and return the list that records every
+    Make `middleware.services.service.control` return a `FakeJob`, and return the list that records every
     `(verb, service, options)` it was called with.
     """
     calls = []
@@ -30,7 +30,7 @@ def fake_service_control(middleware, result=None):
         calls.append((verb, service, options))
         return FakeJob(result)
 
-    middleware['service.control'] = control
+    middleware.services.service.control = control
     return calls
 
 

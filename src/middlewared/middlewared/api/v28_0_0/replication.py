@@ -32,6 +32,7 @@ __all__ = [
     "ReplicationRunOptions",
     "ReplicationRunArgs",
     "ReplicationRunResult",
+    "ReplicationRunOnetimeArgsData",
     "ReplicationRunOnetimeArgs",
     "ReplicationRunOnetimeResult",
     "ReplicationListDatasetsArgs",
@@ -330,8 +331,7 @@ class ReplicationRunResult(BaseModel):
     result: None = Field(description="Returns `null` on successful replication task execution.")
 
 
-@single_argument_args("replication_run_onetime")
-class ReplicationRunOnetimeArgs(ReplicationCreate):
+class ReplicationRunOnetimeArgsData(ReplicationCreate):
     name: Excluded = excluded_field()
     auto: Excluded = excluded_field()
     schedule: Excluded = excluded_field()
@@ -346,6 +346,10 @@ class ReplicationRunOnetimeArgs(ReplicationCreate):
         description="If `true` then replication will fail if target dataset already exists.",
     )
     mount: bool = Field(default=True, description="Mount destination file system.")
+
+
+class ReplicationRunOnetimeArgs(BaseModel):
+    replication_run_onetime: ReplicationRunOnetimeArgsData = Field(description="ReplicationRunOnetimeArgs parameters.")
 
 
 class ReplicationRunOnetimeResult(BaseModel):
