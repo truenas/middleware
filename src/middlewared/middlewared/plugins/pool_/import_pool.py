@@ -312,7 +312,7 @@ class PoolService(Service):
         for delegate in await self.middleware.call('pool.dataset.get_attachment_delegates_for_start'):
             # The pool is already imported, so a delegate failure here must not abort the reimport
             try:
-                await delegate.start_on_import(pool['path'])
+                await delegate.start_on_reimport(pool['path'])
             except Exception:
                 self.logger.error(
                     '%s: failed to start attachments after pool reimport', delegate.name, exc_info=True

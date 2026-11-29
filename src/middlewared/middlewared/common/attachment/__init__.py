@@ -126,7 +126,7 @@ class FSAttachmentDelegate(ServiceChangeMixin):
         if attachments:
             await self.start(attachments)
 
-    async def start_on_import(self, path):
+    async def start_on_reimport(self, path):
         """
         Bring this delegate's attachments back up after the pool mounted at `path` was re-imported.
 
