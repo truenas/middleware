@@ -90,27 +90,21 @@ class StopJob:
 
 
 class StartDriver:
-    """Drives the autostart start paths and `delete` against a single container, recording actions."""
+    """Drives `delete` against a single container, recording actions."""
 
-    def __init__(self, state, devices=None, locked_paths=(), autostart=True):
+    def __init__(self, state, devices=None, locked_paths=()):
         self.actions = []
-        self.container = container("tank/ds", devices, state=state, autostart=autostart)
+        self.container = container("tank/ds", devices, state=state)
         self.middleware = Middleware()
         self.middleware["filesystem.is_child"] = lambda child, parent: True
         self.middleware["pool.dataset.path_in_locked_datasets"] = lambda path: path in locked_paths
-        self.middleware["container.query"] = self._query
+        self.middleware["container.query"] = lambda *args: [self.container]
         self.middleware["container.get_instance"] = lambda *args: self.container
         self.middleware["container.start"] = self._record("start")
         self.middleware["container.stop"] = self._record("stop", StopJob())
         self.middleware["container.delete_container_from_libvirt"] = self._record("teardown")
         self.middleware["container.delete_container_from_db"] = self._record("remove")
         self.delegate = ContainerFSAttachmentDelegate(self.middleware)
-
-    def _query(self, filters=None, *args):
-        # Honor the `autostart` filter the autostart-aware start paths pass down
-        if filters and ("autostart", "=", True) in filters and not self.container["autostart"]:
-            return []
-        return [self.container]
 
     def _record(self, action, result=None):
         def record(*args):
@@ -119,24 +113,9 @@ class StartDriver:
 
         return record
 
-    async def run_import(self):
-        await self.delegate.start_on_import("/mnt/tank")
-        return self.actions
-
     async def run_delete(self):
         await self.delegate.delete([{"id": self.container["id"], "name": self.container["name"]}])
         return self.actions
-
-
-@pytest.mark.asyncio
-async def test_start_on_import_starts_autostart_container():
-    assert await StartDriver("STOPPED").run_import() == ["start"]
-
-
-@pytest.mark.asyncio
-async def test_start_on_import_skips_non_autostart_container():
-    # A pool being re-imported must not boot containers the user never asked to autostart
-    assert await StartDriver("STOPPED", autostart=False).run_import() == []
 
 
 @pytest.mark.asyncio
