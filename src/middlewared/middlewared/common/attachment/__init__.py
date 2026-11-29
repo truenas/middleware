@@ -155,7 +155,7 @@ class FSAttachmentDelegate[E](ServiceChangeMixin):
         `query`/`start` contract describes. Stateful workloads (VMs, containers) override this to
         honor their autostart configuration rather than booting everything that lives on the pool.
         """
-        if attachments := await self.query(path, False):
+        if attachments := await self.query(path, True, {'locked': False}):
             await self.start(attachments)
 
     async def disable(self, attachments: list[E]) -> None:
