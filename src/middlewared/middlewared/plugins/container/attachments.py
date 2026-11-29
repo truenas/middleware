@@ -271,6 +271,8 @@ async def pool_post_import(middleware, pool=None, **kwargs):
     the old pool is genuinely gone, the derived dataset actually exists, and no other container
     already claims it -- otherwise the record is left alone for the user to sort out, which is the
     safer failure.
+
+    Then the pool's stopped autostart containers are started.
     """
     if pool is None:
         # Fired with no pool on boot
@@ -330,6 +332,25 @@ async def pool_post_import(middleware, pool=None, **kwargs):
             '%s: re-pointed container at %r after its pool was renamed from %r',
             container['name'], dataset, old_pool,
         )
+
+    # Only STOPPED containers are started: `pool.import_pool` fires this hook after its `enable_on_import` restore,
+    # and `pool.reimport` after its `start_on_import`. Neither then starts a container twice.
+    delegate = ContainerFSAttachmentDelegate(middleware)
+    for container in await middleware.call(
+        'container.query', [('autostart', '=', True)], {'force_sql_filters': True}
+    ):
+        # A container on locked storage is started by the unlock instead
+        if (
+            container['status']['state'] == 'STOPPED'
+            and container['dataset'].split('/')[0] == pool['name']
+            and not await delegate.storage_locked(container)
+        ):
+            try:
+                await middleware.call('container.start', container['id'])
+            except Exception:
+                middleware.logger.error(
+                    '%s: failed to start container after import', container['name'], exc_info=True
+                )
 
 
 async def setup(middleware):
