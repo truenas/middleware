@@ -281,6 +281,7 @@ async def pool_post_import(middleware, pool=None, **kwargs):
     containers = await middleware.call('container.query')
     known_pools = {p['name'] for p in await middleware.call('pool.query')}
     claimed = {container['dataset'] for container in containers}
+    renamed_from = set()
 
     for container in containers:
         old_pool = container['dataset'].split('/')[0]
@@ -328,10 +329,23 @@ async def pool_post_import(middleware, pool=None, **kwargs):
             continue
 
         claimed.add(dataset)
+        renamed_from.add(old_pool)
         middleware.logger.info(
             '%s: re-pointed container at %r after its pool was renamed from %r',
             container['name'], dataset, old_pool,
         )
+
+    lxc_config = await middleware.call('lxc.config')
+    if lxc_config['preferred_pool'] in renamed_from:
+        try:
+            await middleware.call('datastore.update', 'container.config', lxc_config['id'], {
+                'preferred_pool': pool['name'],
+            })
+        except Exception:
+            middleware.logger.error(
+                'Failed to update preferred pool from %r to %r after pool rename',
+                lxc_config['preferred_pool'], pool['name'], exc_info=True,
+            )
 
     # Only STOPPED containers are started: `pool.import_pool` fires this hook after its `enable_on_import` restore,
     # and `pool.reimport` after its `start_on_import`. Neither then starts a container twice.
