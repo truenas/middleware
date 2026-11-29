@@ -12,7 +12,6 @@ the resulting diff.
 
 import ast
 from dataclasses import dataclass
-import importlib
 import inspect
 import os
 
@@ -26,12 +25,12 @@ from middlewared.alert.applicability import (
     source_rule_name,
     vocabulary,
 )
-from middlewared.alert.base import AlertCategory, AlertClass, AlertSource, ThreadedAlertSource
+from middlewared.alert.base import AlertCategory, AlertClass, AlertSource
 from middlewared.pytest.unit.entitlements import make_license
 from middlewared.utils.entitlements import EntitlementFacts
 from middlewared.utils.hardware import HardwareClass
 from middlewared.utils.license import LicenseInfo
-from middlewared.utils.plugins import load_classes, load_modules
+from middlewared.utils.plugins import load_modules
 from middlewared.utils.python import get_middlewared_dir
 
 INVENTORY_FILE = os.path.join(os.path.dirname(__file__), "inventory", "applicability.txt")
@@ -112,8 +111,6 @@ POPULATIONS = (
 )
 
 
-ALERT_CLASS_BASES = frozenset({"AlertClass", "OneShotAlertClass", "DismissableAlertClass"})
-
 UNIT_TEST_DIR = os.path.join(get_middlewared_dir(), "pytest") + os.sep
 
 
@@ -129,60 +126,6 @@ def _declared_by_the_unit_tests(declaration) -> bool:
         return False
 
 
-def _base_name(base: ast.expr) -> str | None:
-    """The name of a base class as written, whether spelled ``AlertClass`` or ``base.AlertClass``."""
-    if isinstance(base, ast.Subscript):
-        base = base.value
-
-    if isinstance(base, ast.Name):
-        return base.id
-
-    if isinstance(base, ast.Attribute):
-        return base.attr
-
-    return None
-
-
-def _modules_declaring_alert_classes() -> list[str]:
-    """Every module in the tree that declares an ``AlertClass``, found without importing it.
-
-    ``AlertClass.classes`` is filled by the metaclass at import time, so what is in it depends on
-    what has been imported. Scanning first and importing the result makes the inventory the same
-    whatever else the test session touched, and picks up a class declared in a plugin the day it is
-    written rather than the day someone remembers to add it here.
-    """
-    root = get_middlewared_dir()
-    modules = []
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in ("__pycache__", "pytest", "alembic")]
-        for filename in filenames:
-            if not filename.endswith(".py"):
-                continue
-
-            path = os.path.join(dirpath, filename)
-            with open(path) as f:
-                tree = ast.parse(f.read())
-
-            if any(
-                isinstance(node, ast.ClassDef) and any(_base_name(base) in ALERT_CLASS_BASES for base in node.bases)
-                for node in ast.walk(tree)
-            ):
-                relative = os.path.relpath(path, root).removesuffix(".py").replace(os.sep, ".")
-                modules.append(f"middlewared.{relative}")
-
-    return sorted(modules)
-
-
-def test_the_scan_reaches_every_module_that_declares_a_class():
-    """Whatever the metaclass registered, the scan has to have found the module it came from."""
-    declarations()
-
-    scanned = set(_modules_declaring_alert_classes())
-    registered = {klass.__module__ for klass in AlertClass.classes if not _declared_by_the_unit_tests(klass)}
-
-    assert registered - scanned == set()
-
-
 def declarations():
     """Every alert declaration in the tree, source and class alike.
 
@@ -194,15 +137,11 @@ def declarations():
     the rest, so whether they are present depends on what else the session imported, and the
     inventory has to be the same answer whether this module is run alone or with everything.
     """
-    sources = [
-        (cls.__name__.removesuffix("AlertSource"), "source", cls)
-        for module in load_modules(os.path.join(get_middlewared_dir(), "alert", "source"))
-        for cls in load_classes(module, AlertSource, (ThreadedAlertSource,))
-        if not _declared_by_the_unit_tests(cls)
-    ]
+    list(load_modules(os.path.join(get_middlewared_dir(), "plugins"), depth=1))
 
-    for name in _modules_declaring_alert_classes():
-        importlib.import_module(name)
+    sources = [
+        (name, "source", cls) for name, cls in AlertSource.by_name.items() if not _declared_by_the_unit_tests(cls)
+    ]
 
     classes = [
         (cls.config.name, kind, cls)
