@@ -72,6 +72,31 @@ def test_reimport_starts_nfs_only_for_enabled_unlocked_share(
                 assert call("service.started", "nfs") is nfs_started
 
 
+def test_reimport_sets_immutable_flag_on_locked_dataset_under_moved_parent():
+    with another_pool() as pool:
+        with dataset("parent", pool=pool["name"]) as parent:
+            with dataset(
+                "parent/locked",
+                {
+                    "encryption": True,
+                    "inherit_encryption": False,
+                    "encryption_options": {"generate_key": False, "passphrase": "12345678"},
+                },
+                pool=pool["name"],
+            ):
+                ssh(f"zfs set mountpoint=/{pool['name']}/moved {parent}")
+                # The file keeps the mountpoint directory in the parent dataset after the export.
+                ssh(f"zfs unmount {parent}/locked")
+                ssh(f"touch /mnt/{pool['name']}/moved/locked/file")
+
+                reimport(pool)
+
+                assert ssh(f"zfs get -H -o value mountpoint {parent}").strip() == f"/mnt/{parent}"
+                # The passphrase dataset stays locked, so this path is a plain directory in the parent dataset.
+                # Without the immutable flag, writes to it go into the parent dataset, not into the locked one.
+                assert "IMMUTABLE" in call("filesystem.stat", f"/mnt/{parent}/locked")["attributes"]
+
+
 @pytest.mark.parametrize("autostart", [True, False])
 def test_reimport_starts_only_autostart_vm(autostart):
     with another_pool() as pool:
@@ -93,7 +118,7 @@ def test_reimport_starts_only_autostart_vm(autostart):
                                     vm=1,
                                     order=1,
                                     attributes=VMRAWDevice.model_construct(
-                                        dtype="RAW", path="/mnt/{pool['name']}/disk.raw"
+                                        dtype="RAW", path="/mnt/{pool["name"]}/disk.raw"
                                     ),
                                 ),
                             ],
