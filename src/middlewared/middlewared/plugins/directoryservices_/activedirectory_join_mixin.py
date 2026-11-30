@@ -244,8 +244,9 @@ class ADJoinMixin:
         """ Delete our computer object from active directory """
 
         # remove all samba keytabs
-        for file in os.listdir(SAMBA_KEYTAB_DIR):
-            os.unlink(os.path.join(SAMBA_KEYTAB_DIR, file))
+        with os.scandir(SAMBA_KEYTAB_DIR) as entries:
+            for entry in entries:
+                os.unlink(entry.path)
 
         job.set_progress(description='Removing machine account from Active Directory')
         netads = subprocess.run([
@@ -602,8 +603,9 @@ class ADJoinMixin:
     def _ad_sync_keytab(self, ds_config):
         # remove all samba keytabs to prevent accidentally incorporating some stale
         # info into our new AD_MACHINE_ACCOUNT keytab
-        for file in os.listdir(SAMBA_KEYTAB_DIR):
-            os.unlink(os.path.join(SAMBA_KEYTAB_DIR, file))
+        with os.scandir(SAMBA_KEYTAB_DIR) as entries:
+            for entry in entries:
+                os.unlink(entry.path)
 
         # Now have samba create relevant keytabs in SAMBA_KEYTAB_DIR
         netads = subprocess.run([

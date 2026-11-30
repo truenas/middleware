@@ -247,8 +247,14 @@ def _storage_objects(render_ctx: dict):
         desired[sanitize_lio_extent(extent["name"])] = extent
 
     # Compute live state across both backstores
-    live_iblock = set(os.listdir(IBLOCK_DIR)) if IBLOCK_DIR.exists() else set()
-    live_fileio = set(os.listdir(FILEIO_DIR)) if FILEIO_DIR.exists() else set()
+    live_iblock = set()
+    if IBLOCK_DIR.exists():
+        with os.scandir(IBLOCK_DIR) as entries:
+            live_iblock = {entry.name for entry in entries}
+    live_fileio = set()
+    if FILEIO_DIR.exists():
+        with os.scandir(FILEIO_DIR) as entries:
+            live_fileio = {entry.name for entry in entries}
     live = live_iblock | live_fileio
 
     add_names = set(desired) - live
@@ -718,7 +724,8 @@ def _reconcile_portals(tpg_dir: pathlib.Path, tpg_cfg: dict):
         return
 
     desired = {_portal_key(p["ip"], p["port"]): p for p in tpg_cfg["portals"]}
-    live = set(os.listdir(np_dir))
+    with os.scandir(np_dir) as entries:
+        live = {entry.name for entry in entries}
 
     for key in set(desired) - live:
         p = desired[key]

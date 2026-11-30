@@ -222,6 +222,10 @@ Common test patterns:
 - **Python 3.11+** required
 - Use modern type hints: `dict`, `list`, `set` instead of `typing.Dict`, `typing.List`, `typing.Set` (PEP-585)
 - Do not use `select.select`; use `poll` instead
+- Do not use `os.listdir`; ruff bans it. Use `os.scandir` instead:
+  - Put the loop inside `with os.scandir(path) as entries:` and iterate `entries` directly.
+  - Do not collect entries into a list (`list(entries)`, `[entry.name for entry in entries]`).
+  - Build a full set only for set math, such as live keys against desired keys.
 - All async code should use proper `async`/`await` patterns
 - Follow existing code style in the repository
 - **Atomic file writes**: Use `atomic_write` from `middlewared.utils.io` when writing system config files, security-sensitive files (SSH keys, credentials), or files that other processes may be reading concurrently. It provides atomic replacement with symlink race protection. Use standard `open()` for regular application data, logs, or temporary files.

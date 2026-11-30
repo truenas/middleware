@@ -170,33 +170,35 @@ def nfs4_lock_holders() -> dict[int, set[str]] | None:
     """
     holders: dict[int, set[str]] = {}
     try:
-        clients = os.listdir(NFS4_CLIENTS_DIR)
+        entries = os.scandir(NFS4_CLIENTS_DIR)
     except FileNotFoundError:
         return holders
-    for client in clients:
-        try:
-            with open(f"{NFS4_CLIENTS_DIR}/{client}/info", encoding="utf-8", errors="surrogateescape") as f:
-                info = f.read()
-            with open(f"{NFS4_CLIENTS_DIR}/{client}/states", encoding="utf-8", errors="surrogateescape") as f:
-                states = f.read()
-        except OSError as e:
-            if e.errno in (errno.ENOENT, errno.ENXIO):
-                # the client went away meanwhile
-                continue
-            logger.warning("NFSv4 client %s: cannot read its state: %s", client, e)
-            return None
-        address = re.search(r'^address: "(.*)"$', info, re.M)
-        who = address[1] if address else client
-        for line in states.splitlines():
-            if not (m := NFS4_LOCK_STATE.match(line)):
-                continue
-            if m["major"] is None:
-                if "admin-revoked" in line:
-                    logger.warning("NFSv4 client %s holds a revoked lock stateid", who)
-                    return None
-                # closed, and still referenced by a request: it holds no lock
-                continue
-            holders.setdefault(os.makedev(int(m["major"], 16), int(m["minor"], 16)), set()).add(who)
+    with entries:
+        for entry in entries:
+            client = entry.name
+            try:
+                with open(f"{NFS4_CLIENTS_DIR}/{client}/info", encoding="utf-8", errors="surrogateescape") as f:
+                    info = f.read()
+                with open(f"{NFS4_CLIENTS_DIR}/{client}/states", encoding="utf-8", errors="surrogateescape") as f:
+                    states = f.read()
+            except OSError as e:
+                if e.errno in (errno.ENOENT, errno.ENXIO):
+                    # the client went away meanwhile
+                    continue
+                logger.warning("NFSv4 client %s: cannot read its state: %s", client, e)
+                return None
+            address = re.search(r'^address: "(.*)"$', info, re.M)
+            who = address[1] if address else client
+            for line in states.splitlines():
+                if not (m := NFS4_LOCK_STATE.match(line)):
+                    continue
+                if m["major"] is None:
+                    if "admin-revoked" in line:
+                        logger.warning("NFSv4 client %s holds a revoked lock stateid", who)
+                        return None
+                    # closed, and still referenced by a request: it holds no lock
+                    continue
+                holders.setdefault(os.makedev(int(m["major"], 16), int(m["minor"], 16)), set()).add(who)
     return holders
 
 
