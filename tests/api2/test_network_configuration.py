@@ -1,6 +1,9 @@
+import pytest
+
+from middlewared.service_exception import ValidationErrors
 from middlewared.test.integration.utils import call, ssh
 
-from auto_config import ha
+from auto_config import ha, interface
 
 NEW_HOSTNAME = 'dummy123'
 
@@ -39,3 +42,30 @@ def test_changing_hostname():
     finally:
         config_set_hostname(current_hostname)
         assert fetch_hostname() == current_hostname
+
+
+@pytest.fixture
+def restore_ipv6gateway():
+    config = call('network.configuration.config')
+    try:
+        yield
+    finally:
+        call('network.configuration.update', {'ipv6gateway': config['ipv6gateway'], 'domains': config['domains']})
+
+
+def test_scoped_link_local_ipv6_gateway(restore_ipv6gateway):
+    gateway = f'fe80::1%{interface}'
+    call('network.configuration.update', {'ipv6gateway': gateway})
+    assert call('network.configuration.config')['ipv6gateway'] == gateway
+    assert f'via fe80::1 dev {interface}' in ssh('ip -6 route show default')
+
+    # The UI sends the stored gateway along with every other field on each save
+    call('network.configuration.update', {'domains': ['ipv6gw.test'], 'ipv6gateway': gateway})
+    assert call('network.configuration.config')['domains'] == ['ipv6gw.test']
+
+
+def test_scoped_link_local_ipv6_gateway_missing_interface(restore_ipv6gateway):
+    with pytest.raises(ValidationErrors) as ve:
+        call('network.configuration.update', {'ipv6gateway': 'fe80::1%nonexistent0'})
+
+    assert ve.value.errors[0].attribute == 'global_configuration_update.ipv6gateway'
