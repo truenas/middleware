@@ -20,13 +20,13 @@ def create_upload_location(context: ServiceContext) -> str:
             ["mount", "-o", "size=2800M", "-t", "tmpfs", "none", UPLOAD_LOCATION], **run_kw,
         )  # type: ignore[call-overload]
 
-    for item in os.listdir(UPLOAD_LOCATION):
-        item = os.path.join(UPLOAD_LOCATION, item)
-        with contextlib.suppress(Exception):
-            if os.path.isdir(item):
-                shutil.rmtree(item, ignore_errors=True)
-            else:
-                os.unlink(item)
+    with os.scandir(UPLOAD_LOCATION) as entries:
+        for entry in entries:
+            with contextlib.suppress(Exception):
+                if entry.is_dir():
+                    shutil.rmtree(entry.path, ignore_errors=True)
+                else:
+                    os.unlink(entry.path)
 
     shutil.chown(UPLOAD_LOCATION, "www-data", "www-data")
     os.chmod(UPLOAD_LOCATION, 0o755)

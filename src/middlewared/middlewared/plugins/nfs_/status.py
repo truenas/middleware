@@ -159,14 +159,15 @@ def get_nfs4_client_states(id_: str) -> list[Any]:
 def get_nfs4_clients() -> list[NFSGetNfs4ClientsEntry]:
     clients = []
     with suppress(FileNotFoundError):
-        for client in os.listdir(NFS4_CLIENTS_DIR):
-            clients.append(
-                NFSGetNfs4ClientsEntry(
-                    id=client,
-                    info=get_nfs4_client_info(client),
-                    states=get_nfs4_client_states(client),
+        with os.scandir(NFS4_CLIENTS_DIR) as entries:
+            for entry in entries:
+                clients.append(
+                    NFSGetNfs4ClientsEntry(
+                        id=entry.name,
+                        info=get_nfs4_client_info(entry.name),
+                        states=get_nfs4_client_states(entry.name),
+                    )
                 )
-            )
 
     return clients
 
