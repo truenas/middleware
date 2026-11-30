@@ -201,16 +201,17 @@ class VMDeviceServicePart(CRUDServicePart[VMDeviceEntry]):
                         }),
                     ),
                 )
-        elif device_dtype == 'RAW' and (
-            not data['attributes'].pop('exists', True) or (
-                old and old['attributes']['size'] != data['attributes']['size']
-            )
-        ):
+        elif device_dtype == 'RAW':
             path = data['attributes']['path']
-            try:
-                await self.to_thread(truncate_raw_file, path, data['attributes']['size'])
-            except OSError as e:
-                raise CallError(f'Failed to create or update raw file {path}: {e.strerror}')
+            create = not data['attributes'].pop('exists')
+            if old and path == old['attributes'].get('path'):
+                create = False
+
+            if create or (old and old['attributes']['size'] != data['attributes']['size']):
+                try:
+                    await self.to_thread(truncate_raw_file, path, data['attributes']['size'])
+                except OSError as e:
+                    raise CallError(f'Failed to create or update raw file {path}: {e.strerror}')
         return data
 
     async def _reorder_devices(self, id_: int, vm_id: int, order: int | None) -> None:

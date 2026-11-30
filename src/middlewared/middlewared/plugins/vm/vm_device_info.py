@@ -8,7 +8,7 @@ async def disk_choices(context: ServiceContext) -> dict[str, str]:
     out = {}
     zvols = await context.call2(
         context.s.zfs.resource.unlocked_zvols_fast, [
-            ['OR', [['attachment', '=', None], ['attachment.method', '=', 'vm.devices.query']]],
+            ['OR', [['attachment', '=', None], ['attachment.method', '=', 'vm.device.query']]],
             ['ro', '=', False],
         ],
         {}, ['ATTACHMENT', 'RO']

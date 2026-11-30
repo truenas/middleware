@@ -109,6 +109,7 @@ from middlewared.plugins.alert.alertclasses import AlertClassesService
 from middlewared.plugins.alert.alertservice import AlertServiceService
 from middlewared.plugins.api_key import ApiKeyService
 from middlewared.plugins.apps import AppService
+from middlewared.plugins.block_storage import BlockStorageService
 from middlewared.plugins.boot import BootService
 from middlewared.plugins.catalog import CatalogService
 from middlewared.plugins.certificate import CertificateService
@@ -280,6 +281,7 @@ class ServiceContainer(BaseServiceContainer):
         self.alertservice = AlertServiceService(middleware)
         self.api_key = ApiKeyService(middleware)
         self.app = AppService(middleware)
+        self.blockstorage = BlockStorageService(middleware)
         self.boot = BootService(middleware)
         self.catalog = CatalogService(middleware)
         self.certificate = CertificateService(middleware)
