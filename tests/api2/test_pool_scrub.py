@@ -62,6 +62,15 @@ def test_update_scrub(scrub_info):
     )
 
 
+def test_update_scrub_threshold_too_large(scrub_info):
+    with pytest.raises(ValidationErrors) as ve:
+        call("pool.scrub.update", scrub_info["id"], {"threshold": 10001})
+
+    assert [(e.attribute, e.errmsg) for e in ve.value.errors] == [
+        ("data.threshold", "Input should be less than or equal to 10000"),
+    ]
+
+
 def test_delete_scrub(scrub_info):
     call("pool.scrub.delete", scrub_info["id"])
     assert call("pool.scrub.query", [["pool_name", "=", pool_name]]) == []
