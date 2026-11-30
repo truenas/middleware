@@ -146,7 +146,7 @@ def validate_convert_disk_image(
 
 
 def validate_convert_zvol(
-    context: ServiceContext, zvp: str, schema: str,
+    context: ServiceContext, zvp: str, schema: str, converting_from_image_to_zvol: bool = False,
 ) -> tuple[dict[str, Any], str, int | None]:
     ptn = zvp.removeprefix('/dev/zvol/').replace('+', ' ')
     ntp = os.path.join('/dev/zvol', ptn.replace(' ', '+'))
@@ -162,6 +162,11 @@ def validate_convert_zvol(
         raise ValidationError(schema, f'{ptn!r} is in a protected system path', errno.EACCES)
     elif not os.path.exists(ntp):
         raise ValidationError(schema, f'{ntp!r} does not exist', errno.ENOENT)
+
+    if converting_from_image_to_zvol:
+        context.call_sync2(
+            context.s.blockstorage.validate, schema, 'ZVOL', ntp, whitelist_namespace='vm.device',
+        ).check()
 
     logical_sectorsize = None
     for device in context.call_sync2(context.s.vm.device.query, [['attributes.dtype', '=', 'DISK']]):
@@ -201,19 +206,23 @@ def convert_disk(context: ServiceContext, job: Job, data: VMDeviceConvert) -> bo
 
     converting_from_image_to_zvol = False
     if source_is_image:
+        zvol_schema = f'{schema}.destination'
         schema += '.source'
         source_image = data.source
         zvol = data.destination
         converting_from_image_to_zvol = True
         progress_desc = "Convert to zvol progress"
     else:
+        zvol_schema = f'{schema}.source'
         schema += '.destination'
         source_image = data.destination
         zvol = data.source
         progress_desc = "Convert to disk image progress"
 
     st = validate_convert_disk_image(context, source_image, schema, converting_from_image_to_zvol)
-    zv, abs_zvolpath, logical_sectorsize = validate_convert_zvol(context, zvol, schema)
+    zv, abs_zvolpath, logical_sectorsize = validate_convert_zvol(
+        context, zvol, zvol_schema, converting_from_image_to_zvol
+    )
     cmd_args = ['qemu-img', 'convert', '-p']
     if converting_from_image_to_zvol:
         assert st is not None
@@ -223,7 +232,7 @@ def convert_disk(context: ServiceContext, job: Job, data: VMDeviceConvert) -> bo
             vshgb = max(1, math.ceil(vsize / (1024 ** 3)))
             zvhgb = max(1, math.ceil(zv['properties']['volsize']['value'] / (1024 ** 3)))
             raise ValidationError(
-                schema,
+                zvol_schema,
                 f"{zv['name']} too small (~{zvhgb}G). Minimum size must be {vshgb}G",
                 errno.ENOSPC
             )

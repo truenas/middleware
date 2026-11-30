@@ -9,7 +9,6 @@ import uuid
 
 from truenas_pylibvirt import DomainDoesNotExistError
 from truenas_pylibvirt.domain.base.configuration import parse_numeric_set
-from truenas_pylibvirt.utils import kvm_supported
 
 from middlewared.api.current import (
     VMCreate,
@@ -376,7 +375,7 @@ class VMServicePart(CRUDServicePart[VMEntry]):
             elif flags.amd_rvi:
                 if vcpus > 1 and flags.amd_asids is False:
                     verrors.add(f'{schema_name}.vcpus', 'Only one virtual CPU is allowed in this system.')
-            elif not kvm_supported():
+            elif not await self.call2(self.s.vm.supports_virtualization):
                 verrors.add(schema_name, 'This system does not support virtualization.')
 
         if data.arch_type or data.machine_type:
