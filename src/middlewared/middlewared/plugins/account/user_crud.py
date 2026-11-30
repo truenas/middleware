@@ -512,13 +512,14 @@ class UserServicePart(CRUDServicePart[UserEntry]):
             self.middleware.call_sync("smb.update_passdb_user", row | {"id": pk})
 
         if os.path.isdir(SKEL_PATH) and os.path.exists(home) and home != DEFAULT_HOME_PATH:
-            for f in os.listdir(SKEL_PATH):
-                if f.startswith("dot"):
-                    dest_file = os.path.join(home, f[3:])
-                else:
-                    dest_file = os.path.join(home, f)
-                if not os.path.exists(dest_file):
-                    shutil.copyfile(os.path.join(SKEL_PATH, f), dest_file)
+            with os.scandir(SKEL_PATH) as entries:
+                for entry in entries:
+                    if entry.name.startswith("dot"):
+                        dest_file = os.path.join(home, entry.name[3:])
+                    else:
+                        dest_file = os.path.join(home, entry.name)
+                    if not os.path.exists(dest_file):
+                        shutil.copyfile(entry.path, dest_file)
                     chown_job = self.middleware.call_sync(
                         "filesystem.chown",
                         {
