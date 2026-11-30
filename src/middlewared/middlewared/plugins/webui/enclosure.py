@@ -1,5 +1,5 @@
 from middlewared.api import api_method
-from middlewared.api.current import WebUIEnclosureDashboardArgs, WebUIEnclosureDashboardResult
+from middlewared.api.current import DeviceDisk, WebUIEnclosureDashboardArgs, WebUIEnclosureDashboardResult
 from middlewared.service import Service, private
 
 
@@ -20,9 +20,15 @@ class WebUIEnclosureService(Service):
         }
 
     @private
-    def map_disk_details(self, slot_info, disk_deets):
-        for key in self.disk_detail_dict():
-            slot_info[key] = disk_deets.get(slot_info['dev'], {}).get(key)
+    def map_disk_details(self, slot_info, disk: DeviceDisk | None):
+        if disk is not None:
+            slot_info.update({
+                'size': disk.size,
+                'model': disk.model,
+                'serial': disk.serial,
+                'type': disk.type,
+                'rotationrate': disk.rotationrate,
+            })
 
     @private
     def map_zpool_info(self, enc_id, disk_slot, dev, pool_info):
@@ -43,7 +49,7 @@ class WebUIEnclosureService(Service):
     def dashboard_impl(self):
         enclosures = self.middleware.call_sync('enclosure2.query')
         if enclosures:
-            disk_deets = self.middleware.call_sync('device.get_disks')
+            disk_deets = self.call_sync2(self.s.device.get_disks)
             disks_to_pools = self.middleware.call_sync('zpool.status', {'real_paths': True})
             for enc in enclosures:
                 for disk_slot, slot_info in enc['elements']['Array Device Slot'].items():
@@ -57,7 +63,7 @@ class WebUIEnclosureService(Service):
                         # map disk details
                         # NOTE: some of these fields need to be removed
                         # work with UI to remove unnecessary ones
-                        self.map_disk_details(slot_info, disk_deets)
+                        self.map_disk_details(slot_info, disk_deets.get(slot_info['dev']))
 
                         if pool_info := disks_to_pools['disks'].get(slot_info['dev']):
                             # now map zpool info

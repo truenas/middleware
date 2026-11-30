@@ -28,7 +28,7 @@ def usb_choices() -> dict[str, USBPassthroughDevice]:
 
 async def gpu_choices(context: ServiceContext) -> dict[str, str]:
     return {
-        gpu['addr']['pci_slot']: gpu['vendor']
-        for gpu in await context.middleware.call('device.get_gpus')
-        if gpu['vendor'] in ('AMD', 'INTEL', 'NVIDIA') and gpu['available_to_host']
+        gpu.addr.pci_slot: gpu.vendor
+        for gpu in await context.call2(context.s.device.get_gpus)
+        if gpu.vendor in ('AMD', 'INTEL', 'NVIDIA') and gpu.available_to_host
     }

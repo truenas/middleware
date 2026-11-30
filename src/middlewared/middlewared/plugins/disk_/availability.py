@@ -56,14 +56,15 @@ class DiskService(Service):
 
         used, unused = [], []
         serial_to_disk = defaultdict(list)
-        sys_disks = await self.middleware.call('device.get_disks')
-        for dname, i in sys_disks.items():
-            if not i['size']:
+        sys_disks = await self.call2(self.s.device.get_disks)
+        for dname, sys_disk in sys_disks.items():
+            if not sys_disk.size:
                 # seen on an internal system during QA. The disk had actually been spun down
                 # by OS because it had so many errors so the size was an empty string in our db
                 # SMART data reported the following for the disk: "device is NOT READY (e.g. spun down, busy)"
                 continue
 
+            i = sys_disk.model_dump()
             i['identifier'] = dev_to_ident(dname, sys_disks)
             i['enclosure_slot'] = enc_info.get(dname, ())
             serial_to_disk[(i['serial'], i['lunid'])].append(i)

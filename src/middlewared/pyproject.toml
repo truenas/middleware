@@ -51,6 +51,7 @@ module = [
     "kmip.*",
     "lexicon.*",
     "ldap.*",
+    "libsgio",
     "licenselib.*",
     "mako.*",
     "pam.*",
