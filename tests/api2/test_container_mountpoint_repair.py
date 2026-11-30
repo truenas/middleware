@@ -36,7 +36,7 @@ def test_import_repairs_drifted_container_mountpoint(image):
     the pool's own tree and starts on an empty directory.
     """
     with another_pool({"name": POOL_NAME}) as pool:
-        with container(image, options={"pool": POOL_NAME}) as c:
+        with container(image, options={"pool": POOL_NAME, "autostart": False}) as c:
             assert mountpoint() == EXPECTED_MOUNTPOINT
 
             # What a foreign pool, or `zfs inherit -r mountpoint`, leaves behind.
@@ -56,7 +56,7 @@ def test_import_repairs_drifted_container_mountpoint(image):
 def test_import_does_not_touch_correct_container_mountpoint(image):
     """A healthy pool must not have any mountpoint rewritten on import."""
     with another_pool({"name": POOL_NAME}) as pool:
-        with container(image, options={"pool": POOL_NAME}):
+        with container(image, options={"pool": POOL_NAME, "autostart": False}):
             call("pool.export", pool["id"], {"cascade": True, "destroy": False}, job=True)
 
             with mock(

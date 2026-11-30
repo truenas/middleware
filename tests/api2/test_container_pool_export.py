@@ -8,7 +8,7 @@ from middlewared.test.integration.assets.container import (
     resolve_image,
 )
 from middlewared.test.integration.assets.pool import another_pool, dataset
-from middlewared.test.integration.utils import call, ssh
+from middlewared.test.integration.utils import call, capture_middleware_log, ssh
 
 # Every test here runs against a throwaway pool so that exporting/destroying it can never
 # touch a pool the system actually depends on.
@@ -29,15 +29,17 @@ def container_exists(id_):
     return bool(call("container.query", [["id", "=", id_]]))
 
 
-def test_cascade_export_keeps_container_records(image):
+@pytest.mark.parametrize("autostart", [False, True])
+def test_cascade_export_keeps_container_records(image, autostart):
     """A cascaded export of a pool that is not destroyed must not drop container records.
 
     The rootfs datasets go with the pool and are still there, so removing the records
     would orphan live storage with no way to get it back -- the container's definition
-    and its idmap slice exist nowhere else.
+    and its idmap slice exist nowhere else. The import job starts an autostart container
+    before it returns; any other container runs again once started by hand.
     """
     with another_pool({"name": POOL_NAME}) as pool:
-        with container(image, options={"pool": POOL_NAME}, start=True) as c:
+        with container(image, options={"pool": POOL_NAME, "autostart": autostart}, start=True) as c:
             call("pool.export", pool["id"], {"cascade": True, "destroy": False}, job=True)
 
             assert container_exists(c["id"]), "cascaded export destroyed the container's records"
@@ -46,7 +48,8 @@ def test_cascade_export_keeps_container_records(image):
 
             # The record still points at storage that is really there, so it runs again
             assert call("container.get_instance", c["id"])["dataset"] == c["dataset"]
-            call("container.start", c["id"])
+            if not autostart:
+                call("container.start", c["id"])
             assert call("container.get_instance", c["id"])["status"]["state"] == "RUNNING"
 
 
@@ -90,7 +93,7 @@ def test_cascade_destroy_of_offline_pool_keeps_container_records(image):
     storage -- the exact failure this whole change exists to prevent.
     """
     with another_pool({"name": POOL_NAME}) as pool:
-        with container(image, options={"pool": POOL_NAME}) as c:
+        with container(image, options={"pool": POOL_NAME, "autostart": False}) as c:
             try:
                 ssh(f"zpool export {POOL_NAME}")
                 assert call("pool.get_instance", pool["id"])["status"] == "OFFLINE"
@@ -134,16 +137,18 @@ def test_dataset_delete_of_bind_mount_source_keeps_container(image):
                     assert instance["status"]["state"] == "STOPPED"
 
 
-def test_container_storage_remapped_after_pool_rename(image):
+@pytest.mark.parametrize("autostart", [False, True])
+def test_container_storage_remapped_after_pool_rename(image, autostart):
     """A pool imported under a new name leaves container records pointing at the old one.
 
     The dataset is always `<pool>/.truenas_containers/containers/<name>`, so the new
     location is derived rather than guessed, and the container is usable again after the
-    import.
+    import. The import job starts an autostart container at its new location before it
+    returns.
     """
     renamed = f"{POOL_NAME}_renamed"
     with another_pool({"name": POOL_NAME}) as pool:
-        with container(image, options={"pool": POOL_NAME}) as c:
+        with container(image, options={"pool": POOL_NAME, "autostart": autostart}) as c:
             assert c["dataset"].startswith(f"{POOL_NAME}/")
 
             call(
@@ -160,6 +165,46 @@ def test_container_storage_remapped_after_pool_rename(image):
                 f"container was left pointing at the old pool: {remapped}"
             )
 
-            call("container.start", c["id"])
+            if not autostart:
+                call("container.start", c["id"])
             assert call("container.get_instance", c["id"])["status"]["state"] == "RUNNING"
             call("container.stop", c["id"], {"force": True}, job=True)
+
+
+def test_autostart_container_on_locked_pool_started_by_unlock(image):
+    """The import leaves an autostart container on locked storage alone, and the unlock starts it."""
+    with another_pool(
+        {"name": POOL_NAME, "encryption": True, "encryption_options": {"passphrase": "test_passphrase"}}
+    ) as pool:
+        with container(image, options={"pool": POOL_NAME, "autostart": True}, start=True) as c:
+            call("pool.export", pool["id"], {"cascade": True, "destroy": False}, job=True)
+            with capture_middleware_log() as log:
+                call("pool.import_pool", {"guid": pool["guid"], "name": POOL_NAME}, job=True)
+
+            assert call("pool.dataset.get_instance", POOL_NAME)["locked"]
+            assert call("container.get_instance", c["id"])["status"]["state"] == "STOPPED"
+            assert "failed to start container after import" not in log.text
+
+            call(
+                "pool.dataset.unlock",
+                POOL_NAME,
+                {"datasets": [{"name": POOL_NAME, "passphrase": "test_passphrase"}]},
+                job=True,
+            )
+            assert call("container.get_instance", c["id"])["status"]["state"] == "RUNNING"
+
+
+def test_restored_autostart_container_not_started_twice(image):
+    """A non-cascaded export records the running containers, and the import restores them.
+
+    The import then starts only stopped autostart containers, so it leaves the restored one alone.
+    """
+    with another_pool({"name": POOL_NAME}) as pool:
+        with container(image, options={"pool": POOL_NAME, "autostart": True}, start=True) as c:
+            call("pool.export", pool["id"], {"cascade": False, "destroy": False}, job=True)
+            with capture_middleware_log() as log:
+                call("pool.import_pool", {"guid": pool["guid"], "name": POOL_NAME}, job=True)
+
+            assert call("container.get_instance", c["id"])["status"]["state"] == "RUNNING"
+            assert "failed to start container after import" not in log.text
+            assert "already started" not in log.text
