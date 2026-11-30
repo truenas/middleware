@@ -48,7 +48,8 @@ def normalize_driver_string(driver_str: str) -> str:
 
 @functools.cache
 def drivers_available() -> set[str]:
-    return set(os.listdir('/lib/nut'))
+    with os.scandir('/lib/nut') as entries:
+        return {entry.name for entry in entries}
 
 
 @functools.cache

@@ -123,35 +123,36 @@ class NFSService(Service):
         """
         output = {}
         with suppress(FileNotFoundError):
-            for svc in os.listdir("/proc/sys/sunrpc"):
-                flags = []
-                if not svc.endswith("debug"):
-                    continue
-
-                svc_name = svc.upper().split('_')[0]
-                with open(f"/proc/sys/sunrpc/{svc}", "r") as f:
-                    val = int(f.readline().strip(), 16)
-
-                dbgcls = self.dbgcls[svc_name]
-                for dbgflg in dbgcls:
-                    if dbgflg.name == 'NONE':
+            with os.scandir("/proc/sys/sunrpc") as entries:
+                for entry in entries:
+                    flags = []
+                    if not entry.name.endswith("debug"):
                         continue
 
-                    if not (val & dbgflg.value):
-                        continue
+                    svc_name = entry.name.upper().split('_')[0]
+                    with open(entry.path, "r") as f:
+                        val = int(f.readline().strip(), 16)
 
-                    if dbgflg.name == 'ALL' and dbgflg.value != val:
-                        continue
+                    dbgcls = self.dbgcls[svc_name]
+                    for dbgflg in dbgcls:
+                        if dbgflg.name == 'NONE':
+                            continue
 
-                    flags.append(dbgflg.name)
+                        if not (val & dbgflg.value):
+                            continue
 
-                if not flags:
-                    flags = [dbgcls.NONE.name]
+                        if dbgflg.name == 'ALL' and dbgflg.value != val:
+                            continue
 
-                if dbgcls.ALL.name in flags:
-                    flags = [dbgcls.ALL.name]
+                        flags.append(dbgflg.name)
 
-                output[svc_name] = flags
+                    if not flags:
+                        flags = [dbgcls.NONE.name]
+
+                    if dbgcls.ALL.name in flags:
+                        flags = [dbgcls.ALL.name]
+
+                    output[svc_name] = flags
 
         return output
 

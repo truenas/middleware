@@ -148,68 +148,72 @@ class PoolDatasetService(Service):
 
         result = []
         if include_devs or exact_matches:
-            for pid in os.listdir('/proc'):
-                if not pid.isdigit() or (not include_middleware and (int(pid) == os.getpid())):
-                    continue
+            with os.scandir('/proc') as proc_entries:
+                for proc_entry in proc_entries:
+                    pid = proc_entry.name
+                    if not pid.isdigit() or (not include_middleware and (int(pid) == os.getpid())):
+                        continue
 
-                with contextlib.suppress(FileNotFoundError, ProcessLookupError):
-                    # FileNotFoundError for when a process is killed/exits
-                    # while we're iterating
-                    found = False
-                    found_paths = set()
-                    for f in os.listdir(f'/proc/{pid}/fd'):
-                        fd = f'/proc/{pid}/fd/{f}'
-                        is_link = False
-                        realpath = None
-                        # stat(2) from host may fail with EACCES if file is inside private mount
-                        # namespace in a container. An example of why this can happen is if file is
-                        # in snap installed in an Ubuntu container. It fails with ESTALE for a file on
-                        # an NFS mount whose export is gone. Skip what cannot be stat(2)ed rather than
-                        # abort the whole scan over it.
-                        with contextlib.suppress(OSError):
-                            # Have second suppression here so that we don't lose list of files
-                            # if we have TOCTOU issue on one of files.
-                            #
-                            # We want to include file in list of paths in the following
-                            # situations:
-                            #
-                            # 1. File is regular file and has same device id as specified path
-                            # 2. File is a symbolic link and exactly matches a provided /dev/zvol or /dev/zd path
-                            if (
-                                (include_devs and os.stat(fd).st_dev in include_devs) or
-                                (
-                                    exact_matches and
-                                    (is_link := os.path.islink(fd)) and
-                                    (realpath := os.path.realpath(fd)) in exact_matches
-                                )
-                            ):
-                                found = True
-                                if include_paths:
-                                    if is_link:
-                                        # This is a path in `/dev/zvol` or `/dev/zd*`
-                                        found_paths.add(realpath)
-                                    else:
-                                        # We need to readlink to convert `/proc/<pid>/fd/<fd>` to
-                                        # the file's path name.
-                                        found_paths.add(os.readlink(fd))
+                    with contextlib.suppress(FileNotFoundError, ProcessLookupError):
+                        # FileNotFoundError for when a process is killed/exits
+                        # while we're iterating
+                        found = False
+                        found_paths = set()
+                        with os.scandir(f'/proc/{pid}/fd') as fd_entries:
+                            for fd_entry in fd_entries:
+                                fd = fd_entry.path
+                                is_link = False
+                                realpath = None
+                                # stat(2) from host may fail with EACCES if file is inside private mount
+                                # namespace in a container. An example of why this can happen is if file is
+                                # in snap installed in an Ubuntu container. It fails with ESTALE for a file on
+                                # an NFS mount whose export is gone. Skip what cannot be stat(2)ed rather than
+                                # abort the whole scan over it.
+                                with contextlib.suppress(OSError):
+                                    # Have second suppression here so that we don't lose list of files
+                                    # if we have TOCTOU issue on one of files.
+                                    #
+                                    # We want to include file in list of paths in the following
+                                    # situations:
+                                    #
+                                    # 1. File is regular file and has same device id as specified path
+                                    # 2. File is a symbolic link and exactly matches a provided /dev/zvol or /dev/zd
+                                    #    path
+                                    if (
+                                        (include_devs and os.stat(fd).st_dev in include_devs) or
+                                        (
+                                            exact_matches and
+                                            (is_link := os.path.islink(fd)) and
+                                            (realpath := os.path.realpath(fd)) in exact_matches
+                                        )
+                                    ):
+                                        found = True
+                                        if include_paths:
+                                            if is_link:
+                                                # This is a path in `/dev/zvol` or `/dev/zd*`
+                                                found_paths.add(realpath)
+                                            else:
+                                                # We need to readlink to convert `/proc/<pid>/fd/<fd>` to
+                                                # the file's path name.
+                                                found_paths.add(os.readlink(fd))
 
-                    if found:
-                        with open(f'/proc/{pid}/comm') as comm:
-                            name = comm.read().strip()
+                        if found:
+                            with open(f'/proc/{pid}/comm') as comm:
+                                name = comm.read().strip()
 
-                        proc = {'pid': int(pid), 'name': name, 'service': None, 'cmdline': None}
+                            proc = {'pid': int(pid), 'name': name, 'service': None, 'cmdline': None}
 
-                        if svc := self.middleware.call_sync('service.identify_process', name):
-                            proc['service'] = svc
-                        else:
-                            with open(f'/proc/{pid}/cmdline') as cmd:
-                                cmdline = cmd.read().replace('\u0000', ' ').strip()
+                            if svc := self.middleware.call_sync('service.identify_process', name):
+                                proc['service'] = svc
+                            else:
+                                with open(f'/proc/{pid}/cmdline') as cmd:
+                                    cmdline = cmd.read().replace('\u0000', ' ').strip()
 
-                            proc['cmdline'] = cmdline
+                                proc['cmdline'] = cmdline
 
-                        if include_paths:
-                            proc['paths'] = sorted(found_paths)
+                            if include_paths:
+                                proc['paths'] = sorted(found_paths)
 
-                        result.append(proc)
+                            result.append(proc)
 
         return result

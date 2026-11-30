@@ -68,7 +68,8 @@ class NvmetConfig(RenderFailures):
         parent_dir = pathlib.Path(NVMET_KERNEL_CONFIG_DIR, self.directory)
         config = self.config_dict(render_ctx)
         config_keys = set(config.keys())
-        live_keys = set(os.listdir(parent_dir))
+        with os.scandir(parent_dir) as entries:
+            live_keys = {entry.name for entry in entries}
         add_keys = config_keys - live_keys
         remove_keys = live_keys - config_keys
         update_keys = config_keys - remove_keys - add_keys
@@ -496,7 +497,8 @@ class NvmetNamespaceConfig(NvmetConfig):
             config_keys = set(namespaces.keys())
             try:
                 _entry_name(subsys_to_subnqn[subsys_id])
-                live_keys = set(os.listdir(parent_dir))
+                with os.scandir(parent_dir) as entries:
+                    live_keys = {entry.name for entry in entries}
             except Exception:
                 # e.g. the subsystem itself failed to be created
                 logger.error('%s: failed to list %r', self.__class__.__name__, str(parent_dir), exc_info=True)

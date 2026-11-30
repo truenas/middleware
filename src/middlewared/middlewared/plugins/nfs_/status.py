@@ -200,13 +200,13 @@ class NFSService(Service):
         """
         clients = []
         with suppress(FileNotFoundError):
-            for client in os.listdir("/proc/fs/nfsd/clients/"):
-                entry = {
-                    "id": client,
-                    "info": self.get_nfs4_client_info(client),
-                    "states": self.get_nfs4_client_states(client),
-                }
-                clients.append(entry)
+            with os.scandir("/proc/fs/nfsd/clients/") as entries:
+                for entry in entries:
+                    clients.append({
+                        "id": entry.name,
+                        "info": self.get_nfs4_client_info(entry.name),
+                        "states": self.get_nfs4_client_states(entry.name),
+                    })
 
         return filter_list(clients, filters, options)
 
