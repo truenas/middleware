@@ -1,9 +1,9 @@
-import json
-import os
 from pathlib import Path
 import subprocess
 
 from truenas_pylicensed.features import LicenseFeature
+from truenas_pynetif.netlink import NetlinkError
+from truenas_pynetif.rdma import get_rdma_links, netlink_rdma
 
 from middlewared.api import api_method
 from middlewared.api.base import BaseModel
@@ -24,11 +24,6 @@ PRODUCT_NAME_PREFIX = 'Product Name: '
 SERIAL_NUMBER_PREFIX = '[SN] Serial number: '
 PART_NUMBER_PREFIX = '[PN] Part number: '
 
-# Keys in the `cache` service.  These lists only change when RDMA links are
-# added or removed, which `rdma.reset_link_choices` is called to announce.
-LINK_CHOICES_CACHE_KEY = 'rdma.link_choices'
-CARD_CHOICES_CACHE_KEY = 'rdma.card_choices'
-
 
 class RdmaLinkConfigArgs(BaseModel):
     include_all: bool = False
@@ -42,39 +37,6 @@ class RDMAService(Service):
 
     class Config:
         cli_private = True
-
-    def _cached(self, key, compute):
-        """Return the value cached under `key`, computing and caching it if needed.
-
-        The `cache` service keeps values until reboot, but a value computed by an
-        earlier middlewared process is ignored, so that restarting middlewared still
-        rereads the RDMA links, as it did when these were cached in memory."""
-        try:
-            cached = self.middleware.call_sync('cache.get', key)
-        except KeyError:
-            pass
-        else:
-            if cached['pid'] == os.getpid():
-                return cached['value']
-
-        value = compute()
-        self.middleware.call_sync('cache.put', key, {'pid': os.getpid(), 'value': value})
-        return value
-
-    @private
-    async def reset_link_choices(self):
-        """Forget the cached RDMA link and card choices, on both controllers on HA systems.
-
-        Call this after RDMA links have been added or removed, e.g. a Soft-RoCE link
-        created after boot."""
-        for key in (LINK_CHOICES_CACHE_KEY, CARD_CHOICES_CACHE_KEY):
-            await self.middleware.call('cache.pop', key)
-
-        if await self.middleware.call('failover.licensed') and await self.middleware.call('failover.remote_connected'):
-            for key in (LINK_CHOICES_CACHE_KEY, CARD_CHOICES_CACHE_KEY):
-                await self.middleware.call(
-                    'failover.call_remote', 'cache.pop', [key], {'raise_connect_error': False, 'timeout': 5},
-                )
 
     @private
     def get_pci_vpd(self, pci_addr):
@@ -111,38 +73,19 @@ class RDMAService(Service):
 
     @private
     def _get_link_choices(self):
-        """Return a list containing dictionaries with keys 'rdma' and 'netdev'.
+        """Return a list containing dictionaries with keys 'rdma' and 'netdev'."""
+        try:
+            with netlink_rdma() as sock:
+                links = get_rdma_links(sock)
+        except (NetlinkError, OSError) as e:
+            raise CallError(f'Failed to determine RDMA links: {e}')
 
-        The result is cached until `rdma.reset_link_choices` is called or middlewared restarts."""
-        return self._cached(LINK_CHOICES_CACHE_KEY, self.__fetch_link_choices)
-
-    def __fetch_link_choices(self):
-        self.logger.trace('Fetching RDMA link netdev choices')
-
-        link_cmd = ['rdma', '-j', 'link']
-
-        ret = subprocess.run(link_cmd, capture_output=True)
-        if ret.returncode:
-            error = ret.stderr.decode() if ret.stderr else ret.stdout.decode()
-            if not error:
-                error = 'No error message reported'
-            self.logger.debug('Failed to execute command: %r with error: %r', " ".join(link_cmd), error)
-            raise CallError(f'Failed to determine RDMA links: {error}')
-
-        result = []
-        for link in json.loads(ret.stdout.decode()):
-            if 'netdev' in link:
-                result.append({'rdma': link['ifname'], 'netdev': link['netdev']})
-        return result
+        return [{'rdma': link.rdma, 'netdev': link.netdev} for link in links]
 
     @api_method(RDMAGetCardChoicesArgs, RDMAGetCardChoicesResult, roles=['NETWORK_INTERFACE_READ'])
     def get_card_choices(self):
         """Return an array containing details about each RDMA card. Dual cards
         will contain two RDMA links."""
-        return self._cached(CARD_CHOICES_CACHE_KEY, self.__fetch_card_choices)
-
-    def __fetch_card_choices(self):
-        self.logger.info('Fetching RDMA card choices')
         links = self.middleware.call_sync('rdma.get_link_choices', True)
         grouper = {}
         for link in links:
