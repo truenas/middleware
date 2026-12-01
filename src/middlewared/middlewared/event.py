@@ -107,17 +107,22 @@ class EventSource:
         self.send_event_internal(event_type, **kwargs)
 
     async def validate_arg(self) -> None:
-        if self.arg is None:
-            data = {}
-        else:
-            try:
-                data = json.loads(self.arg)
-            except ValueError as e:
-                verrors = ValidationErrors()
-                verrors.add("", str(e))
-                raise verrors
+        self.arg = validate_model(self.args, self._parse_arg())
 
-        self.arg = validate_model(self.args, data)
+    def _parse_arg(self) -> typing.Any:
+        if self.arg is None:
+            return {}
+
+        # The manager keys instances by the raw arg, so any arg to a parameterless source starts another instance.
+        verrors = ValidationErrors()
+        if not self.args.model_fields:
+            verrors.add("", "This event takes no arguments.")
+            raise verrors
+        try:
+            return json.loads(self.arg)
+        except ValueError as e:
+            verrors.add("", str(e))
+            raise verrors
 
     async def process(self) -> None:
         error = None
@@ -167,16 +172,6 @@ class TypedEventSource[A: 'BaseModel'](EventSource):
     typed_arg: A
 
     async def validate_arg(self) -> None:
-        if self.arg is None:
-            data = {}
-        else:
-            try:
-                data = json.loads(self.arg)
-            except ValueError as e:
-                verrors = ValidationErrors()
-                verrors.add("", str(e))
-                raise verrors
-
-        result = validate_model(self.args, data, dump_models=False)
+        result = validate_model(self.args, self._parse_arg(), dump_models=False)
         self.typed_arg = result  # type: ignore[assignment]
         self.arg = result.model_dump()
