@@ -78,9 +78,12 @@ class RouteService(Service):
                 raise ValidationError('route.gw_reachable.ipv', f'Expected 4 or 6, got {ipv}')
 
         gw = ipaddress.ip_address(gateway)
+        scope = gw.scope_id if gw.version == 6 else None
         with netlink_route() as sock:
             for addr in get_addresses(sock):
                 if addr.family != FAMILY or addr.scope == 254:  # skip wrong family and loopback
+                    continue
+                if scope and addr.ifname != scope:
                     continue
                 if gw in InterfaceClass(f'{addr.address}/{addr.prefixlen}').network:
                     return True

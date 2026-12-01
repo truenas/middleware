@@ -145,7 +145,7 @@ class NetworkConfigurationService(ConfigService):
                 (gateway_value := data.get(field))
                 and not await self.middleware.call(
                     'route.gateway_is_reachable',
-                    ipaddress.ip_address(gateway_value).exploded,
+                    gateway_value,
                     int(field[3])
                 )
             ):
