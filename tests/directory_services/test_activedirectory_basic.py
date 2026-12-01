@@ -1,3 +1,4 @@
+import contextlib
 import os
 from time import sleep
 
@@ -5,7 +6,7 @@ import pytest
 
 from middlewared.service_exception import ValidationErrors
 from middlewared.test.integration.assets.directory_service import (
-    directoryservice, AD_DOM2_LIMITED_USER, AD_DOM2_LIMITED_USER_PASSWORD
+    directoryservice, AD_DOM2_DC1, AD_DOM2_DC2, AD_DOM2_LIMITED_USER, AD_DOM2_LIMITED_USER_PASSWORD
 )
 from middlewared.test.integration.assets.entitlements import entitled
 from middlewared.test.integration.assets.pool import dataset
@@ -13,6 +14,7 @@ from middlewared.test.integration.assets.privilege import privilege
 from middlewared.test.integration.utils import call, client, ssh
 from middlewared.test.integration.utils.client import truenas_server
 from middlewared.test.integration.utils.system import get_gssproxy_state
+from truenas_api_client import ClientException
 
 from auto_config import ha
 from protocols import smb_connection, smb_share
@@ -28,6 +30,21 @@ def check_ad_started():
     assert ds['type'] == 'ACTIVEDIRECTORY'
     assert ds['status'] == 'HEALTHY'
     return True
+
+
+@contextlib.contextmanager
+def domain_controllers_blocked():
+    table = 'inet test_block_dc'
+    rules = [f'add table {table}', f'add chain {table} output {{ type filter hook output priority 0; }}']
+    rules.extend(
+        f'add rule {table} output {"ip6" if ":" in dc else "ip"} daddr {dc} reject'
+        for dc in filter(None, (AD_DOM2_DC1, AD_DOM2_DC2))
+    )
+    ssh(f"nft '{'; '.join(rules)}'")
+    try:
+        yield
+    finally:
+        ssh(f'nft delete table {table}')
 
 
 @pytest.fixture(scope="function")
@@ -360,6 +377,35 @@ def test_secrets_restore():
         passwd_change = call('directoryservices.get_last_password_change')
         assert passwd_change['secrets'] is not None
         assert passwd_change['dbconfig'] == passwd_change['secrets']
+
+
+def test_setup_after_upgrade_with_dc_unreachable(enable_smb):
+    with directoryservice('ACTIVEDIRECTORY', retrieve_user=False) as ad:
+        workgroup = ad['domain_info']['domain_controller']['pre-win2k_domain']
+        call('service.control', 'STOP', 'cifs', {'ha_propagate': False}, job=True)
+        call('service.control', 'STOP', 'idmap', {'ha_propagate': False}, job=True)
+
+        with domain_controllers_blocked():
+            ssh('rm /var/lib/truenas-samba/private/secrets.tdb')
+            ssh('rm /var/db/system/directory_services/directoryservice_cache_*.tdb')
+
+            with pytest.raises(ClientException):
+                call('directoryservices.setup', job=True)
+
+            assert call('service.query', [['service', '=', 'cifs']], {'get': True})['state'] == 'RUNNING'
+            assert call('directoryservices.secrets.has_domain', workgroup) is True
+
+            refresh_jobs = call('core.get_jobs', [['method', '=', 'directoryservices.cache.refresh_impl']])
+            last_refresh_id = max((j['id'] for j in refresh_jobs), default=0)
+
+        call('directoryservices.health.recover')
+        assert check_ad_started() is True
+
+        refresh = call('core.get_jobs', [
+            ['method', '=', 'directoryservices.cache.refresh_impl'],
+            ['id', '>', last_refresh_id],
+        ], {'order_by': ['id'], 'get': True})
+        assert call('core.job_wait', refresh['id'], job=True) is True
 
 
 def test_secrets_in_sync_after_join():

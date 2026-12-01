@@ -151,7 +151,13 @@ class DirectoryServices(Service):
         # Recover is called here because it short-circuits if health check
         # shows we're healthy. If we can't recover due to things being irreparably
         # broken then this will raise an exception.
-        self.middleware.call_sync('directoryservices.health.recover')
+        try:
+            self.middleware.call_sync('directoryservices.health.recover')
+        except Exception:
+            if self.middleware.call_sync('failover.is_single_master_node'):
+                job.set_progress(75, 'Restarting dependent services')
+                self.restart_dependent_services()
+            raise
 
         # nsswitch.conf needs to be updated
         self.middleware.call_sync('etc.generate', 'nss')

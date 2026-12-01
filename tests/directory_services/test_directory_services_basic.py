@@ -84,6 +84,10 @@ def test_directory_services_api_key(service_type):
     with directoryservice(service_type) as ds:
         username = ds['account'].user_obj['pw_name']
 
+        if service_type != 'LDAP':
+            for priv in call('privilege.query', [['name', 'C=', ds['config']['configuration']['domain']]]):
+                call('privilege.delete', priv['id'])
+
         with pytest.raises(Exception, match='User lacks privilege role membership'):
             with api_key(username):
                 pass
