@@ -65,6 +65,7 @@ from middlewared.alert.source import (  # noqa: F401
     vmware_login,
     vmware_snapshot,
     volume_status,
+    vseries_unstamped_spd,
     web_ui_root_login,
     webshare,
     zfs_tier,
