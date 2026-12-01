@@ -387,6 +387,7 @@ def test_setup_after_upgrade_with_dc_unreachable(enable_smb):
 
         with domain_controllers_blocked():
             ssh('rm /var/lib/truenas-samba/private/secrets.tdb')
+            ssh('rm /var/db/system/directory_services/directoryservice_cache_*.tdb')
 
             with pytest.raises(ClientException):
                 call('directoryservices.setup', job=True)
@@ -394,8 +395,17 @@ def test_setup_after_upgrade_with_dc_unreachable(enable_smb):
             assert call('service.query', [['service', '=', 'cifs']], {'get': True})['state'] == 'RUNNING'
             assert call('directoryservices.secrets.has_domain', workgroup) is True
 
+            refresh_jobs = call('core.get_jobs', [['method', '=', 'directoryservices.cache.refresh_impl']])
+            last_refresh_id = max((j['id'] for j in refresh_jobs), default=0)
+
         call('directoryservices.health.recover')
         assert check_ad_started() is True
+
+        refresh = call('core.get_jobs', [
+            ['method', '=', 'directoryservices.cache.refresh_impl'],
+            ['id', '>', last_refresh_id],
+        ], {'order_by': ['id'], 'get': True})
+        assert call('core.job_wait', refresh['id'], job=True) is True
 
 
 def test_secrets_in_sync_after_join():
