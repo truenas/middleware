@@ -1,8 +1,9 @@
-import json
 from pathlib import Path
 import subprocess
 
 from truenas_pylicensed.features import LicenseFeature
+from truenas_pynetif.netlink import NetlinkError
+from truenas_pynetif.rdma import get_rdma_links, netlink_rdma
 
 from middlewared.api import api_method
 from middlewared.api.base import BaseModel
@@ -16,7 +17,6 @@ from middlewared.api.current import (
 from middlewared.plugins.rdma.interface import RDMAInterfaceService  # noqa (just import to start the service)
 from middlewared.service import Service, private
 from middlewared.service_exception import CallError
-from middlewared.utils.functools_ import cache
 
 from .constants import RDMAprotocols
 
@@ -72,35 +72,20 @@ class RDMAService(Service):
         return list(filter(lambda x: x['netdev'] not in existing, all_links))
 
     @private
-    @cache
     def _get_link_choices(self):
-        """Return a list containing dictionaries with keys 'rdma' and 'netdev'.
+        """Return a list containing dictionaries with keys 'rdma' and 'netdev'."""
+        try:
+            with netlink_rdma() as sock:
+                links = get_rdma_links(sock)
+        except (NetlinkError, OSError) as e:
+            raise CallError(f'Failed to determine RDMA links: {e}')
 
-        Since these are just the hardware present in the system, we cache the result."""
-        self.logger.trace('Fetching RDMA link netdev choices')
-
-        link_cmd = ['rdma', '-j', 'link']
-
-        ret = subprocess.run(link_cmd, capture_output=True)
-        if ret.returncode:
-            error = ret.stderr.decode() if ret.stderr else ret.stdout.decode()
-            if not error:
-                error = 'No error message reported'
-            self.logger.debug('Failed to execute command: %r with error: %r', " ".join(link_cmd), error)
-            raise CallError(f'Failed to determine RDMA links: {error}')
-
-        result = []
-        for link in json.loads(ret.stdout.decode()):
-            if 'netdev' in link:
-                result.append({'rdma': link['ifname'], 'netdev': link['netdev']})
-        return result
+        return [{'rdma': link.rdma, 'netdev': link.netdev} for link in links]
 
     @api_method(RDMAGetCardChoicesArgs, RDMAGetCardChoicesResult, roles=['NETWORK_INTERFACE_READ'])
-    @cache
     def get_card_choices(self):
         """Return an array containing details about each RDMA card. Dual cards
         will contain two RDMA links."""
-        self.logger.info('Fetching RDMA card choices')
         links = self.middleware.call_sync('rdma.get_link_choices', True)
         grouper = {}
         for link in links:
