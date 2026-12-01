@@ -145,7 +145,7 @@ class FSAttachmentDelegate[E](ServiceChangeMixin):
         if attachments:
             await self.start(attachments)
 
-    async def start_on_import(self, path: str) -> None:
+    async def start_on_reimport(self, path: str) -> None:
         """
         Bring this delegate's attachments back up after the pool mounted at `path` was re-imported.
 
@@ -155,7 +155,7 @@ class FSAttachmentDelegate[E](ServiceChangeMixin):
         `query`/`start` contract describes. Stateful workloads (VMs, containers) override this to
         honor their autostart configuration rather than booting everything that lives on the pool.
         """
-        if attachments := await self.query(path, False):
+        if attachments := await self.query(path, True, {'locked': False}):
             await self.start(attachments)
 
     async def disable(self, attachments: list[E]) -> None:
