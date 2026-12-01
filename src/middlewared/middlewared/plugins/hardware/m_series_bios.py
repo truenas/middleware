@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 @functools.cache
 def is_old_version(middleware: Middleware) -> bool:
-    chassis = middleware.call_sync("truenas.get_chassis_hardware")
+    chassis = middleware.call_sync2(middleware.services.truenas.get_chassis_hardware)
     bios_dates = {
         "TRUENAS-M40": datetime.date(2020, 2, 20),
         "TRUENAS-M50": datetime.date(2020, 12, 3),

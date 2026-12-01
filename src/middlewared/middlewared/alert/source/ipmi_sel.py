@@ -289,13 +289,13 @@ class IPMISELAlertSource(AlertSource):
         return alert
 
     async def check(self) -> list[Alert[Any]] | None:
-        if not await self.middleware.call("truenas.is_ix_hardware"):
+        if not await self.call2(self.s.truenas.is_ix_hardware):
             return None
 
         alerts = []
         alerts.extend(await self.produce_sel_elist_alerts())
 
-        platform = await self.middleware.call('truenas.get_chassis_hardware')
+        platform = await self.call2(self.s.truenas.get_chassis_hardware)
         if platform.startswith(
             (
                 'TRUENAS-F',

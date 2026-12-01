@@ -78,7 +78,9 @@ class RAWDelegate(StorageDelegate):
         ):
             verrors.add('attributes.size', 'Please provide a valid size for the raw file.')
 
-        self.middleware.call_sync('vm.device.validate_path_field', verrors, 'attributes.path', path)
+        self.middleware.call_sync2(
+            self.middleware.services.vm.device.validate_path_field, verrors, 'attributes.path', path
+        )
 
         self.validate_block_storage(verrors, path, old)
 

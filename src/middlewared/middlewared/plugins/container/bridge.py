@@ -220,7 +220,7 @@ def _configure_nft(ipv4_masquerade: str, ipv6_masquerade: str) -> None:
 
 
 def configure_container_bridge(ctx: ServiceContext) -> None:
-    config = ctx.middleware.call_sync("lxc.config")
+    config = ctx.call_sync2(ctx.s.lxc.config)
 
     # FIXME: what user and group whould we use to run dnsmasq?
     os.makedirs(FS_PATH, exist_ok=True)

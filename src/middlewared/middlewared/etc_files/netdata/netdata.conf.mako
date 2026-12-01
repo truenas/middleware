@@ -1,14 +1,14 @@
 <%
     from middlewared.plugins.reporting.netdata.utils import NETDATA_PORT, NETDATA_UPDATE_EVERY
 
-    netdata_cache_dataset = middleware.call_sync('reporting.netdata_storage_location')
-    netdata_state_location =  middleware.call_sync('reporting.netdata_state_location')
+    netdata_cache_dataset = middleware.call_sync2(middleware.services.reporting.netdata_storage_location)
+    netdata_state_location =  middleware.call_sync2(middleware.services.reporting.netdata_state_location)
     if not netdata_cache_dataset:
         # Let's exit if netdata storage is not in place
         middleware.logger.error('Netdata configuration file could not be generated')
         raise FileShouldNotExist()
 
-    reporting_config = middleware.call_sync('reporting.config')
+    reporting_config = middleware.call_sync2(middleware.services.reporting.config)
     disk_space_for_tier0 = middleware.call_sync('netdata.get_disk_space_for_tier0')
     disk_space_for_tier1 = middleware.call_sync('netdata.get_disk_space_for_tier1')
 

@@ -79,4 +79,4 @@ class UPSService(SystemServiceService[UPSEntry]):
 
 async def setup(middleware: Middleware) -> None:
     # Let's delete all UPS related alerts when starting middlewared ensuring we don't have any leftovers
-    await middleware.call('ups.dismiss_alerts')
+    await middleware.call2(middleware.services.ups.dismiss_alerts)

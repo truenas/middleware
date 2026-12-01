@@ -75,7 +75,7 @@ async def get_registration_uri_impl(context: ServiceContext) -> str:
 
     query_params: dict[str, Any] = {
         'version': await context.middleware.call('system.version_short'),
-        'model': (await context.middleware.call('truenas.get_chassis_hardware')).removeprefix('TRUENAS-'),
+        'model': (await context.call2(context.s.truenas.get_chassis_hardware)).removeprefix('TRUENAS-'),
         'system_id': await context.middleware.call('system.global.id'),
         'token': claim_token,
         'port': (await context.middleware.call('system.general.config'))['ui_httpsport']

@@ -6,18 +6,18 @@ from .service_mixin import ServiceChangeMixin
 __all__ = ("SystemServicePart",)
 
 
-ServiceVerb = typing.Literal['reload', 'restart']
+ServiceUpdateVerb = typing.Literal['reload', 'restart']
 
 
 class SystemServicePart[E](ConfigServicePart[E], ServiceChangeMixin):
     __slots__ = ()
 
     _service: str
-    _service_verb: ServiceVerb = 'reload'
+    _service_verb: ServiceUpdateVerb = 'reload'
     _service_verb_sync: bool = True
 
     async def _update_service(
-        self, row_id: int, new: dict, verb: ServiceVerb | None = None, options: dict | None = None
+        self, row_id: int, new: dict, verb: ServiceUpdateVerb | None = None, options: dict | None = None
     ):
         await self.middleware.call(
             'datastore.update',

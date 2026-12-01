@@ -85,9 +85,7 @@ async def migrate_ix_apps_dataset(
 
 async def replicate_apps_dataset(context: ServiceContext, new_pool: str, old_pool: str) -> None:
     # Resolve naming schema to get snapshot name
-    snap_name = await context.middleware.call(
-        'replication.new_snapshot_name', MIGRATION_NAMING_SCHEMA
-    )
+    snap_name = await context.call2(context.s.replication.new_snapshot_name, MIGRATION_NAMING_SCHEMA)
     snap_details = await context.call2(context.s.zfs.resource.snapshot.create_impl, ZFSResourceSnapshotCreateArgsData(
         dataset=applications_ds_name(old_pool),
         name=snap_name,

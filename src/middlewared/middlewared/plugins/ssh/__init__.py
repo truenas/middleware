@@ -77,7 +77,7 @@ class SSHServicePortDelegate(ServicePortDelegate):
 
 
 async def setup(middleware: Middleware) -> None:
-    await middleware.call("port.register_attachment_delegate", SSHServicePortDelegate(middleware))
+    await middleware.call2(middleware.services.port.register_attachment_delegate, SSHServicePortDelegate(middleware))
     if await middleware.call("core.is_starting_during_boot"):
         await middleware.call2(middleware.services.ssh.cleanup_keys)
         await middleware.call2(middleware.services.ssh.generate_keys)

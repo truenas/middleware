@@ -24,6 +24,7 @@ from middlewared.api.current import (
     ReplicationRestoreResult,
     ReplicationRunArgs,
     ReplicationRunOnetimeArgs,
+    ReplicationRunOnetimeArgsData,
     ReplicationRunOnetimeResult,
     ReplicationRunOptions,
     ReplicationRunResult,
@@ -136,7 +137,7 @@ class ReplicationService(GenericCRUDService[ReplicationEntry]):
         check_annotations=True,
     )
     @job(logs=True)
-    async def run_onetime(self, job: Job, data: ReplicationRunOnetimeArgs) -> None:
+    async def run_onetime(self, job: Job, data: ReplicationRunOnetimeArgsData) -> None:
         """
         Run replication task without creating it.
         """

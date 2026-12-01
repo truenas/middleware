@@ -5,10 +5,12 @@ import datetime
 import logging
 from typing import Any
 
+from pydantic import Secret
 from truenas_connect_utils.config import get_account_id_and_system_id
 from truenas_connect_utils.urls import get_heartbeat_url
 
 from middlewared.alert.source.truenas_connect import TNCHeartbeatConnectionFailureAlert
+from middlewared.api.current import TrueNASLicenseUploadOptions
 from middlewared.service import CallError, ServiceContext
 from middlewared.utils.disks_.disk_class import iterate_disks
 from middlewared.utils.license import LicenseOrigin
@@ -43,7 +45,7 @@ async def _heartbeat_request(
 async def _build_payload(
     context: ServiceContext, disk_mapping: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    stats = await context.middleware.call('reporting.realtime.stats', disk_mapping)
+    stats = await context.call2(context.s.reporting.realtime.stats, disk_mapping)
     # We would like to add app/vm stats here as well now
     apps = await context.call2(context.s.app.query)
     vms = await context.call2(context.s.vm.query)
@@ -60,7 +62,7 @@ async def _build_payload(
 
     # A fingerprint hiccup must not take down the heartbeat, so degrade to null on failure.
     try:
-        fingerprint = await context.middleware.call('truenas.license.fingerprint')
+        fingerprint = await context.call2(context.s.truenas.license.fingerprint)
     except Exception:
         logger.error('TNC Heartbeat: failed to compute system fingerprint', exc_info=True)
         fingerprint = None
@@ -114,7 +116,7 @@ async def _maybe_install_license(context: ServiceContext, pem: str) -> None:
         return
 
     try:
-        await context.middleware.call('truenas.license.upload', pem)
+        await context.call2(context.s.truenas.license.upload, Secret(pem), TrueNASLicenseUploadOptions())
     except Exception:
         logger.error('TNC Heartbeat: failed to install delivered license', exc_info=True)
     else:

@@ -49,7 +49,7 @@ class VSeriesUnstampedSPDAlertSource(AlertSource):
         is expected to carry a valid stamp, so the alert surfaces units
         that don't.
         """
-        chassis = await self.middleware.call("truenas.get_chassis_hardware")
+        chassis = await self.call2(self.s.truenas.get_chassis_hardware)
         if not chassis.startswith("TRUENAS-V"):
             return []
         dmi = await self.middleware.call("system.dmidecode_info")

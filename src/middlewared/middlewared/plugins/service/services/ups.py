@@ -10,7 +10,7 @@ class UPSService(SimpleService):
     systemd_unit = "nut-monitor"
 
     async def check_configuration(self) -> None:
-        config = await self.middleware.call("ups.config")
+        config = await self.call2(self.s.ups.config)
         prefix = "UPS service cannot start:"
         if config.mode == "MASTER":
             if not config.driver:
@@ -22,16 +22,16 @@ class UPSService(SimpleService):
                 raise CallError(f"{prefix} remote host is required for SLAVE mode")
 
     async def systemd_extra_units(self) -> list[str]:
-        if (await self.middleware.call("ups.config")).mode == "MASTER":
+        if (await self.call2(self.s.ups.config)).mode == "MASTER":
             return ["nut-driver-enumerator", "nut-server", "nut.target"]
         else:
             return ["nut.target"]
 
     async def before_start(self) -> None:
-        await self.middleware.call("ups.dismiss_alerts")
+        await self.call2(self.s.ups.dismiss_alerts)
 
     async def start(self) -> None:
-        if (await self.middleware.call("ups.config")).mode == "MASTER":
+        if (await self.call2(self.s.ups.config)).mode == "MASTER":
             await self._systemd_unit("nut-server", "start")
             await self._systemd_unit("nut-driver-enumerator", "start")
         await self._unit_action("Start")
@@ -45,7 +45,7 @@ class UPSService(SimpleService):
         ).wait(raise_error=True)
 
     async def before_stop(self) -> None:
-        await self.middleware.call("ups.dismiss_alerts")
+        await self.call2(self.s.ups.dismiss_alerts)
 
     async def stop(self) -> None:
         await self._unit_action("Stop")

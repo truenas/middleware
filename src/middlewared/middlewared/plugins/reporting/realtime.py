@@ -28,7 +28,7 @@ class RealtimeEventSource(EventSource[ReportingRealtimeEventSourceArgs]):
         disk_mapping = get_disks_with_identifiers()
 
         while not self._cancel_sync.is_set():
-            fields = self.middleware.call_sync("reporting.realtime.stats", disk_mapping)
+            fields = self.middleware.call_sync2(self.middleware.services.reporting.realtime.stats, disk_mapping)
             if fields:
                 self.send_event("ADDED", fields=fields)
             time.sleep(interval)

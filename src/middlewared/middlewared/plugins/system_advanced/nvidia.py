@@ -26,10 +26,10 @@ async def handle_nvidia_toggle(context: ServiceContext) -> None:
     # this only gets called if nvidia setting was toggled
     # which means we need to restart apps once we have run our configuration logic
     await context.to_thread(configure_nvidia, context)
-    if (await context.middleware.call('docker.config')).pool:
+    if (await context.call2(context.s.docker.config)).pool:
         # We explicitly have it non-blocking here as docker restart on HDD based systems can take
         # decent amount of time
-        context.create_task(context.middleware.call('docker.restart_service'))
+        context.create_task(context.call2(context.s.docker.restart_service))
 
 
 def configure_nvidia(context: ServiceContext) -> None:

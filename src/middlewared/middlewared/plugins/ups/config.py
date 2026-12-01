@@ -49,7 +49,7 @@ class UPSServicePart(SystemServicePart[UPSEntry]):
 
         if old != new:
             if new.identifier != old.identifier:
-                await self.middleware.call('ups.dismiss_alerts')
+                await self.call2(self.s.ups.dismiss_alerts)
 
             update = data.model_dump()
             if 'mode' in update:

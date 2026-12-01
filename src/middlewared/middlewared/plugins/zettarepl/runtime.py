@@ -164,10 +164,10 @@ class ZettareplRuntimePart(ServicePart):
             )
         self.vmware_contexts[id_] = context
 
-        vm_context = await self.middleware.call("vm.periodic_snapshot_task_begin", id_)
+        vm_context = await self.call2(self.s.vm.periodic_snapshot_task_begin, id_)
         if vm_context:
             try:
-                await self.middleware.call("vm.suspend_vms", list(vm_context))
+                await self.call2(self.s.vm.suspend_vms, list(vm_context))
             except Exception:
                 self.logger.error("Failed to suspend VMs for snapshot task %r", task_id, exc_info=True)
         self.vm_contexts[id_] = vm_context
@@ -193,7 +193,7 @@ class ZettareplRuntimePart(ServicePart):
                 self.logger.error("Failed to finalize VMWare snapshot for task %r", task_id, exc_info=True)
 
         if vm_context:
-            await self.middleware.call("vm.resume_suspended_vms", list(vm_context))
+            await self.call2(self.s.vm.resume_suspended_vms, list(vm_context))
 
     async def terminate(self) -> None:
         await self.call2(self.s.zettarepl.flush_state)

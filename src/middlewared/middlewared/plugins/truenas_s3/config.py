@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import ipaddress
 import os
 import string
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from truenas_pylicensed.features import LicenseFeature
 
@@ -246,13 +246,13 @@ class S3ConfigPart(SystemServicePart[S3Entry]):
                 verrors.add(f"s3_update.listeners.{i}", "The same address and port may only be listed once.")
             seen.add((listener.address, listener.port))
             verrors.extend(
-                await self.middleware.call(
-                    "port.validate_port", f"s3_update.listeners.{i}.port", listener.port, listener.address, "s3"
+                await self.call2(
+                    self.s.port.validate_port, f"s3_update.listeners.{i}.port", listener.port, listener.address, "s3"
                 )
             )
         if not listeners:
             verrors.extend(
-                await self.middleware.call("port.validate_port", "s3_update.listeners", 9000, "0.0.0.0", "s3")
+                await self.call2(self.s.port.validate_port, "s3_update.listeners", 9000, "0.0.0.0", "s3")
             )
         if any(listener.tls for listener in listeners) and await self.effective_certificate(new.certificate) is None:
             verrors.add(
@@ -266,11 +266,11 @@ class S3ConfigPart(SystemServicePart[S3Entry]):
             verrors.add("s3_update.servers", f"This system serves with at most {ceiling} reactor threads.")
 
         if new.certificate is not None:
-            verrors.extend(
-                await self.middleware.call(
-                    "certificate.cert_services_validation", new.certificate, "s3_update.certificate", False
-                )
+            cert_verrors = await self.call2(
+                self.s.certificate.cert_services_validation, new.certificate, "s3_update.certificate", False
             )
+            if cert_verrors:
+                verrors.extend(cert_verrors)
 
         if new.default_audit or new.default_audit_overflow != "DROP":
             entitlement = await self.call2(self.s.truenas.entitlements.check, LicenseFeature.S3_AUDIT)
@@ -285,7 +285,7 @@ class S3ConfigPart(SystemServicePart[S3Entry]):
 
         if new.certificate is not None and new.certificate != old.certificate:
             # the certificate files must exist before the daemon is pointed at them
-            await (await self.middleware.call("service.control", "START", "ssl")).wait(raise_error=True)
+            await (await self.call2(self.s.service.control, "START", "ssl")).wait(raise_error=True)
 
         update = new.model_dump(exclude={"id"})
         update["global_grants"] = [g.model_dump(exclude={"name"}) for g in new.global_grants]
@@ -344,7 +344,7 @@ class S3ConfigPart(SystemServicePart[S3Entry]):
         # the release the SOSAPI ModelName names
         truenas_version = _version_token(await self.middleware.call("system.version_short"))
 
-        buckets: list[SharingS3Entry] = await self.middleware.call("sharing.s3.query")
+        buckets = cast(list[SharingS3Entry], await self.call2(self.s.sharing.s3.query))
         datasets = (
             {
                 row["name"]: row
@@ -379,9 +379,9 @@ class S3ConfigPart(SystemServicePart[S3Entry]):
                 RenderedBucket(entry=bucket, mountpoint=mountpoint, grants=_rendered_grants(bucket.grants, bucket.name))
             )
 
-        await self.middleware.call("sharing.s3.reconcile_config_backups", backed_up)
+        await self.call2(self.s.sharing.s3.reconcile_config_backups, backed_up)
 
-        accesskeys: list[S3AccesskeyEntry] = await self.middleware.call("s3.accesskey.query")
+        accesskeys: list[S3AccesskeyEntry] = await self.call2(self.s.s3.accesskey.query)
         for key in accesskeys:
             if key.status == "USER_MISSING" and not key.local:
                 # a directory account that does not resolve now renders disabled until a later render finds it
@@ -404,7 +404,7 @@ class S3ConfigPart(SystemServicePart[S3Entry]):
             global_grants=_rendered_grants(config.global_grants, "*"),
             buckets=rendered_buckets,
             accesskeys=accesskeys,
-            secrets=await self.middleware.call("s3.accesskey.secrets"),
+            secrets=await self.call2(self.s.s3.accesskey.secrets),
             audit_supported=(await self.call2(self.s.truenas.entitlements.check, LicenseFeature.S3_AUDIT)).entitled,
         )
 

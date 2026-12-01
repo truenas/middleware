@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
+from middlewared.api.current import ServiceOptions, ServiceVerb
 from middlewared.common.license_reconcile import LicenseReconcileAction, LicenseReconcileDelegate
 from middlewared.service import Service, job, private
 
@@ -85,11 +86,12 @@ class TrueNASLicenseReconcileService(Service):
                     else:
                         # The peer runs its own reconcile pass off its own `system.post_license_update`
                         # hook, so there is nothing to propagate.
-                        service_job = await self.middleware.call(
-                            "service.control",
-                            delegate.action.value,
+                        assert delegate.service is not None
+                        service_job = await self.call2(
+                            self.s.service.control,
+                            cast(ServiceVerb, delegate.action.value),
                             delegate.service,
-                            {"ha_propagate": False},
+                            ServiceOptions(ha_propagate=False),
                         )
                         await service_job.wait(raise_error=True)
             except TimeoutError:
@@ -104,7 +106,7 @@ class TrueNASLicenseReconcileService(Service):
 
 
 async def _post_license_update(middleware: Middleware, *args: Any, **kwargs: Any) -> None:
-    await middleware.call("truenas.license.reconcile")
+    await middleware.call2(middleware.services.truenas.license.reconcile)
 
 
 async def setup(middleware: Middleware) -> None:

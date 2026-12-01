@@ -9,7 +9,7 @@ import errno
 import os
 import stat
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, AsyncGenerator, Literal
+from typing import TYPE_CHECKING, Any, AsyncGenerator
 
 from truenas_pylicensed.features import LicenseFeature
 from truesearch_client import Busy, Client, Identity, NoIndex, OpenRequest, Refused, TruesearchError
@@ -32,6 +32,7 @@ from truesearch_client.control import request as control_request
 
 from middlewared.api import api_method
 from middlewared.api.current import (
+    ServiceVerb,
     TruesearchDatasetStatus,
     TruesearchEntry,
     TruesearchEntryType,
@@ -129,7 +130,7 @@ class TruesearchStatusEventSource(EventSource[TruesearchStatusEventSourceArgs]):
                 self._subscription = None
 
             if not self._cancel_sync.is_set():
-                self._publish(self.middleware.call_sync('truesearch.status'))
+                self._publish(self.middleware.call_sync2(self.middleware.services.truesearch.status))
                 self._cancel_sync.wait(RESUBSCRIBE_DELAY)
 
     def _publish(self, status: TruesearchStatusData) -> None:
@@ -469,7 +470,7 @@ class TruesearchService(Service):
             running = await self.call2(self.s.service.started, 'truesearch')
             before = await self.middleware.run_in_thread(read_config)
 
-            verb: Literal['START', 'STOP', 'RESTART', 'RELOAD']
+            verb: ServiceVerb
             try:
                 if enabled and running:
                     verb = 'RELOAD'

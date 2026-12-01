@@ -29,7 +29,7 @@ class KMIPServicePortDelegate(ServicePortDelegate):
     title = 'KMIP Service'
 
     async def config(self) -> dict[str, Any]:
-        return (await self.middleware.call2(self.middleware.services.kmip.config)).model_dump()
+        return (await self.call2(self.s.kmip.config)).model_dump()
 
 
 async def setup(middleware: Middleware) -> None:
@@ -37,4 +37,4 @@ async def setup(middleware: Middleware) -> None:
         middleware.services.certificate.register_attachment_delegate,
         KmipCertificateAttachment(middleware),
     )
-    await middleware.call('port.register_attachment_delegate', KMIPServicePortDelegate(middleware))
+    await middleware.call2(middleware.services.port.register_attachment_delegate, KMIPServicePortDelegate(middleware))
