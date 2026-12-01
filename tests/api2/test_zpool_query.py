@@ -1,6 +1,9 @@
 import pytest
 
-from middlewared.test.integration.utils import call, pool
+from middlewared.test.integration.assets.pool import another_pool
+from middlewared.test.integration.utils import call, mock, pool, ssh
+from middlewared.test.integration.utils.poll import poll
+from truenas_api_client import ClientException
 
 
 @pytest.fixture(scope="module")
@@ -147,3 +150,132 @@ class TestZpoolQueryNonexistent:
     def test_nonexistent_pool_returns_empty(self):
         results = call("zpool.query", {"pool_names": ["nonexistent_pool_xyz"]})
         assert results == []
+
+
+class TestZpoolQueryProperties:
+    def test_only_unknown_property_names(self):
+        results = call("zpool.query", {"pool_names": [pool], "properties": ["nonexistent_property"]})
+        assert results[0]["properties"] == {}
+
+    def test_unknown_property_names_are_skipped(self):
+        results = call("zpool.query", {"pool_names": [pool], "properties": ["size", "nonexistent_property"]})
+        assert list(results[0]["properties"]) == ["size"]
+
+
+class TestZpoolQueryImpl:
+    def test_without_arguments(self):
+        assert pool in [p["name"] for p in call("zpool.query_impl")]
+
+    def test_raise_on_noent(self):
+        with pytest.raises(ClientException, match="'nonexistent_pool_xyz' not found"):
+            call("zpool.query_impl", {"pool_names": ["nonexistent_pool_xyz"], "raise_on_noent": True})
+
+
+def test_support_vdevs_topology():
+    with another_pool(topology=(4, lambda disks: {
+        "data": [{"type": "STRIPE", "disks": disks[0:1]}],
+        "cache": [{"type": "STRIPE", "disks": disks[1:2]}],
+        "log": [{"type": "STRIPE", "disks": disks[2:3]}],
+        "spares": disks[3:4],
+    })) as p:
+        topology = call("zpool.query", {"pool_names": [p["name"]], "topology": True})[0]["topology"]
+
+    assert {key: [vdev["vdev_type"] for vdev in vdevs] for key, vdevs in topology.items()} == {
+        "cache": ["disk"],
+        "data": ["disk"],
+        "dedup": [],
+        "log": ["disk"],
+        "spares": ["disk"],
+        "special": [],
+    }
+
+
+def test_expand():
+    with another_pool(topology=(3, lambda disks: {
+        "data": [{"type": "RAIDZ1", "disks": disks[0:3]}],
+    })) as p:
+        name = p["name"]
+        assert call("zpool.query", {"pool_names": [name], "expand": True})[0]["expand"] is None
+
+        ssh(f"dd if=/dev/urandom of=/mnt/{name}/.expand_fill bs=1M count=512 conv=fdatasync 2>/dev/null", timeout=300)
+        new_disk = call("disk.get_unused")[0]["devname"]
+        ssh("echo 1048576 > /sys/module/zfs/parameters/raidz_expand_max_reflow_bytes")
+        try:
+            ssh(f"zpool attach -f {name} raidz1-0 /dev/{new_disk}")
+            expand = poll(
+                lambda: call("zpool.query", {"pool_names": [name], "expand": True})[0]["expand"],
+                condition=lambda e: e["bytes_reflowed"] > 0,
+                timeout=60,
+                message="RAIDZ expansion did not start reflowing",
+            )
+        finally:
+            ssh("echo 0 > /sys/module/zfs/parameters/raidz_expand_max_reflow_bytes")
+
+        assert expand["state"] == "SCANNING"
+        assert expand["expanding_vdev"] == 0
+        assert expand["end_time"] is None
+        assert expand["waiting_for_resilver"] == 0
+        assert isinstance(expand["total_secs_left"], int)
+        assert 0 < expand["percentage"] < 100
+
+        ssh(f"zpool wait -t raidz_expand {name}", timeout=300)
+        expand = call("zpool.query", {"pool_names": [name], "expand": True})[0]["expand"]
+
+    assert expand["state"] == "FINISHED"
+    assert expand["end_time"] >= expand["start_time"]
+    assert expand["total_secs_left"] is None
+
+
+@pytest.fixture(scope="module")
+def exported_pool():
+    with another_pool() as p:
+        ssh(f"zpool export {p['name']}")
+        try:
+            yield p
+        finally:
+            ssh(f"zpool import -R /mnt {p['name']}")
+
+
+class TestZpoolQueryOffline:
+    def test_offline_pool(self, exported_pool):
+        call("datastore.update", "storage.volume", exported_pool["id"], {"vol_all_sed": False})
+
+        assert call("zpool.query", {"pool_names": ["test"]}) == [{
+            "id": exported_pool["id"],
+            "name": "test",
+            "guid": int(exported_pool["guid"]),
+            "status": "OFFLINE",
+            "healthy": False,
+            "warning": False,
+            "status_code": None,
+            "status_detail": None,
+            "properties": None,
+            "topology": None,
+            "scan": None,
+            "expand": None,
+            "features": None,
+            "is_upgraded": None,
+            "all_sed": False,
+        }]
+
+    @pytest.mark.parametrize("sed_enabled, locked_disks, status_code, status_detail", [
+        (False, [{"name": "sdz"}], None, None),
+        (True, [], None, None),
+        (
+            True,
+            [{"name": "sdz"}],
+            "LOCKED_SED_DISKS",
+            "Pool might have failed to import because of 'sdz' SED disk(s) being locked",
+        ),
+    ])
+    def test_offline_all_sed_pool(self, exported_pool, sed_enabled, locked_disks, status_code, status_detail):
+        call("datastore.update", "storage.volume", exported_pool["id"], {"vol_all_sed": True})
+
+        with mock("system.sed_enabled", return_value=sed_enabled):
+            with mock("disk.query", return_value=locked_disks):
+                entry = call("zpool.query", {"pool_names": ["test"]})[0]
+
+        assert entry["status"] == "OFFLINE"
+        assert entry["all_sed"] is True
+        assert entry["status_code"] == status_code
+        assert entry["status_detail"] == status_detail

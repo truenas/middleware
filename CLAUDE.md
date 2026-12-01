@@ -135,6 +135,7 @@ async def do_create(self, app, data):
 **API Versioning**:
 - Multiple API versions maintained in parallel (`src/middlewared/middlewared/api/v*/`)
 - Legacy methods wrapped with `LegacyAPIMethod`
+- API modules (`src/middlewared/middlewared/api/`) must not import anything from `middlewared.plugins`. Define the constants, types and validators that API models need in the API package. Put shared, version-independent definitions in `src/middlewared/middlewared/api/base/types/`.
 
 ### Data Persistence
 
