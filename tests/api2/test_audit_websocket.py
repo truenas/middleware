@@ -4,7 +4,7 @@ from unittest.mock import ANY
 import pytest
 
 from middlewared.service_exception import CallError, ValidationErrors
-from middlewared.test.integration.assets.account import unprivileged_user_client, user
+from middlewared.test.integration.assets.account import unprivileged_user, unprivileged_user_client, user
 from middlewared.test.integration.assets.api_key import api_key
 from middlewared.test.integration.assets.two_factor_auth import enabled_twofactor_auth, get_user_secret, get_2fa_totp_token
 from middlewared.test.integration.utils import call, client, ssh
@@ -519,6 +519,37 @@ def test_api_key_login_failed():
             }
         ], include_logins=True):
             c.call("auth.login_with_api_key", "invalid_api_key")
+
+
+def test_api_key_login_owner_deleted():
+    with unprivileged_user(
+        username="apikeyorphan",
+        group_name="apikeyorphan_group",
+        privilege_name="apikeyorphan_privilege",
+        web_shell=False,
+        roles=["READONLY_ADMIN"],
+    ):
+        with api_key("apikeyorphan") as key:
+            call("user.delete", call("user.query", [["username", "=", "apikeyorphan"]], {"get": True})["id"])
+
+            with client(auth=None) as c:
+                with expect_audit_log([
+                    {
+                        "event": "AUTHENTICATION",
+                        "event_data": {
+                            "credentials": {
+                                "credentials": "API_KEY",
+                                "credentials_data": {
+                                    "api_key": ANY,
+                                    "username": None
+                                },
+                            },
+                            "error": "Invalid API key",
+                        },
+                        "success": False,
+                    }
+                ], include_logins=True):
+                    assert c.call("auth.login_with_api_key", key) is False
 
 
 def test_2fa_login(sharing_admin_user):

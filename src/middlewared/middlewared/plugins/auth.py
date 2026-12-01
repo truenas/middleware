@@ -1049,7 +1049,7 @@ class AuthService(Service):
         except Exception:
             key_entry = None
 
-        if not key_entry:
+        if not key_entry or key_entry[0]['username'] is None:
             await asyncio.sleep(random.uniform(1, 2))
             await self.middleware.log_audit_message(app, 'AUTHENTICATION', {
                 'credentials': {

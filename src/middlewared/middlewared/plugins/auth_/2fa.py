@@ -182,10 +182,9 @@ class TwoFactorAuthService(ConfigService):
             return
 
         ad_users = await self.get_ad_users()
-        ad_users_sid_mapping = {user['sid']: user for user in ad_users}
 
         with contextlib.suppress(CallError):
             for unmapped_user_sid in (await self.middleware.call('idmap.convert_sids', list(ad_users)))['unmapped']:
                 await self.middleware.call(
-                    'datastore.delete', 'account.twofactor_user_auth', ad_users_sid_mapping[unmapped_user_sid]['id']
+                    'datastore.delete', 'account.twofactor_user_auth', ad_users[unmapped_user_sid]['id']
                 )
