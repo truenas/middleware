@@ -287,13 +287,13 @@ class PoolService(Service):
             # Not encrypted - just mount recursively
             await self.middleware.call('pool.recursive_mount', vol_name)
 
+        job.set_progress(40, 'Resetting mountpoints')
+        await self.reset_mountpoint_recursively(vol_name)
+
         job.set_progress(50, 'Unlocking encrypted datasets')
 
         # Run unlock logic (similar to unlock_on_boot_impl but for single pool)
         await self.middleware.call('pool.unlock_on_boot_impl', vol_name)
-
-        job.set_progress(70, 'Resetting mountpoints')
-        await self.reset_mountpoint_recursively(vol_name)
 
         if await self.middleware.call('failover.licensed'):
             job.set_progress(75, 'Scheduling disk cache update on standby controller')
@@ -312,7 +312,7 @@ class PoolService(Service):
         for delegate in await self.middleware.call('pool.dataset.get_attachment_delegates_for_start'):
             # The pool is already imported, so a delegate failure here must not abort the reimport
             try:
-                await delegate.start_on_import(pool['path'])
+                await delegate.start_on_reimport(pool['path'])
             except Exception:
                 self.logger.error(
                     '%s: failed to start attachments after pool reimport', delegate.name, exc_info=True
