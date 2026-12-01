@@ -4,7 +4,7 @@ import time
 import typing
 
 from middlewared.api.current import ReportingRealtimeEventSourceArgs, ReportingRealtimeEventSourceEvent
-from middlewared.event import TypedEventSource
+from middlewared.event import EventSource
 from middlewared.service import Service, private
 
 from .realtime_stats import get_disks_with_identifiers
@@ -13,7 +13,7 @@ from .realtime_stats import stats as _stats
 __all__ = ("ReportingRealtimeService",)
 
 
-class RealtimeEventSource(TypedEventSource[ReportingRealtimeEventSourceArgs]):
+class RealtimeEventSource(EventSource[ReportingRealtimeEventSourceArgs]):
     """
     Retrieve real time statistics for CPU, network,
     virtual memory and zfs arc.
@@ -24,7 +24,7 @@ class RealtimeEventSource(TypedEventSource[ReportingRealtimeEventSourceArgs]):
     roles = ["REPORTING_READ"]
 
     def run_sync(self) -> None:
-        interval = self.typed_arg.interval
+        interval = self.arg.interval
         disk_mapping = get_disks_with_identifiers()
 
         while not self._cancel_sync.is_set():

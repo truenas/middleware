@@ -56,7 +56,7 @@ from middlewared.api.current import (
 )
 from middlewared.async_validators import check_path_resides_within_volume
 from middlewared.common.event_source.manager import Subscriber
-from middlewared.event import TypedEventSource
+from middlewared.event import EventSource
 from middlewared.plugins.account.constants import SYNTHETIC_CONTAINER_ROOT
 from middlewared.plugins.docker.state_utils import IX_APPS_DIR_NAME
 from middlewared.plugins.filesystem_.utils import apply_zfs_attrs_recursive
@@ -110,7 +110,7 @@ def splitlines_maxlen(data: str, maxlen: int) -> list[str]:
     ]
 
 
-class FileFollowTailEventSource(TypedEventSource[FileFollowTailEventSourceArgs]):
+class FileFollowTailEventSource(EventSource[FileFollowTailEventSourceArgs]):
     """
     Retrieve last ``tail_lines`` lines specified as an integer argument for a specified ``path`` and then
     any new lines as they are added.
@@ -128,11 +128,11 @@ class FileFollowTailEventSource(TypedEventSource[FileFollowTailEventSourceArgs])
 
     def send_lines(self, lines: list[str]) -> None:
         buffer = self._buffer + lines
-        self._buffer = buffer[max(len(buffer) - self.typed_arg.tail_lines, 0):]
+        self._buffer = buffer[max(len(buffer) - self.arg.tail_lines, 0):]
         self.send_event('ADDED', fields={'data': ''.join(lines)})
 
     def run_sync(self) -> None:
-        path, lines = self.typed_arg.path, self.typed_arg.tail_lines
+        path, lines = self.arg.path, self.arg.tail_lines
 
         if not os.path.exists(path):
             # FIXME: Error?
