@@ -315,3 +315,27 @@ def test_login_with_ad_otp(clear_ratelimit, enterprise_ad):
         assert user_secret_obj['secret'] is not None
 
         do_login(user_obj['username'], enterprise_ad['account'].password, get_2fa_totp_token(user_secret_obj))
+
+
+def test_remove_expired_secrets_with_ad():
+    with directoryservice('ACTIVEDIRECTORY') as ad:
+        username = ad['account'].user_obj['pw_name']
+        call('user.renew_2fa_secret', username, TEST_TWOFACTOR_INTERVAL)
+        user_sid = call('user.query', [['username', '=', username]], {'get': True})['sid']
+        call('datastore.insert', 'account.twofactor_user_auth', {
+            'secret': call('auth.twofactor.generate_base32_secret'),
+            'user_sid': 'S-1-5-21-3623811015-3361044348-30300820-1013',
+        })
+        try:
+            assert 'S-1-5-21-3623811015-3361044348-30300820-1013' in call(
+                'idmap.convert_sids', ['S-1-5-21-3623811015-3361044348-30300820-1013']
+            )['unmapped']
+
+            call('auth.twofactor.remove_expired_secrets')
+
+            assert get_user_secret_sid('S-1-5-21-3623811015-3361044348-30300820-1013', False) == []
+            assert get_user_secret_sid(user_sid)['secret'] is not None
+        finally:
+            for sid in (user_sid, 'S-1-5-21-3623811015-3361044348-30300820-1013'):
+                for row in get_user_secret_sid(sid, False):
+                    call('datastore.delete', 'account.twofactor_user_auth', row['id'])
