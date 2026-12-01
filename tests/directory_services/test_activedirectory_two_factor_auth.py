@@ -76,7 +76,7 @@ def test_renew_2fa_secret_creates_record(ad_user):
     assert twofactor_config["secret_configured"] is True
     assert twofactor_config["otp_digits"] == 8
     assert twofactor_config["interval"] == 60
-    assert twofactor_config["provisioning_uri"].startswith("otpauth://totp/iXsystems:")
+    assert twofactor_config["provisioning_uri"].startswith("otpauth://totp/TrueNAS:")
 
     records = twofactor_records(ad_user["sid"])
     assert len(records) == 1, records

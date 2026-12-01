@@ -15,7 +15,7 @@ import time
 from typing import Any, TypedDict
 
 import requests
-from truenas_api_client import CALL_TIMEOUT, Client, ClientException
+from truenas_api_client import CALL_TIMEOUT, Client, ClientException, TCPKeepalive
 from websocket._exceptions import WebSocketBadStatusException
 
 from middlewared.plugins.failover_.constants import NETWORK_ERRORS
@@ -108,7 +108,14 @@ class RemoteClient:
             url = f'ws://{self.remote_ip}:6000/websocket'
 
         try:
-            with Client(url, reserved_ports=True, private_methods=True) as c:
+            # A panicked peer never closes the socket. Detect it within about 6 seconds instead of waiting for
+            # the TCP retransmission timeout.
+            with Client(
+                url,
+                reserved_ports=True,
+                private_methods=True,
+                tcp_keepalive=TCPKeepalive(idle=1, interval=1, count=5),
+            ) as c:
                 self.client = c
                 with self._subscribe_lock:
                     self.connected.set()

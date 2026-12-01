@@ -1,4 +1,5 @@
 import errno
+import itertools
 import os
 import shutil
 
@@ -21,7 +22,11 @@ class PoolService(Service):
     @private
     def cleanup_after_export(self, poolinfo, opts):
         try:
-            if all((opts['destroy'], opts['cascade'])) and (contents := os.listdir(poolinfo['path'])):
+            contents = []
+            if opts['destroy'] and opts['cascade']:
+                with os.scandir(poolinfo['path']) as entries:
+                    contents = [entry.name for entry in itertools.islice(entries, 2)]
+            if contents:
                 if len(contents) == 1 and contents[0] in ('ix-applications', 'ix-apps'):
                     # This means:
                     #   1. zpool was destroyed (disks were wiped)

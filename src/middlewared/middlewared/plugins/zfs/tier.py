@@ -53,7 +53,7 @@ from middlewared.api.current import (
     ZfsTierUpdateResult,
 )
 from middlewared.common.license_reconcile import LicenseReconcileAction, LicenseReconcileDelegate
-from middlewared.event import TypedEventSource
+from middlewared.event import EventSource
 from middlewared.plugins.tunable.utils import set_zfs_parameter, zfs_parameter_value
 from middlewared.service import CallError, ConfigServicePart, GenericConfigService, ValidationError, private
 from middlewared.service.decorators import pass_thread_local_storage
@@ -234,7 +234,7 @@ def get_dataset_tier_info_cached(
         return None
 
 
-class ZfsTierRewriteJobStatusEventSource(TypedEventSource[ZfsTierRewriteJobStatusEventSourceArgs]):
+class ZfsTierRewriteJobStatusEventSource(EventSource[ZfsTierRewriteJobStatusEventSourceArgs]):
     """
     Subscribe to real-time status updates for a specific ZFS rewrite job, identified by
     its ``dataset_name@job_uuid`` tier job id. Polls every 2 seconds and emits a CHANGED
@@ -256,7 +256,7 @@ class ZfsTierRewriteJobStatusEventSource(TypedEventSource[ZfsTierRewriteJobStatu
         return _map_info_result(info)
 
     def run_sync(self) -> None:
-        tier_job_id = self.typed_arg.tier_job_id
+        tier_job_id = self.arg.tier_job_id
         last_info = None
 
         while not self._cancel_sync.is_set():
@@ -274,7 +274,7 @@ class ZfsTierRewriteJobStatusEventSource(TypedEventSource[ZfsTierRewriteJobStatu
             self._cancel_sync.wait(2)
 
 
-class ZfsTierRewriteJobQueryEventSource(TypedEventSource[ZfsTierRewriteJobQueryEventSourceArgs]):
+class ZfsTierRewriteJobQueryEventSource(EventSource[ZfsTierRewriteJobQueryEventSourceArgs]):
     """
     Subscribe to ZFS rewrite job collection events (ADDED, CHANGED, REMOVED).
     On subscribe, sends ADDED for all existing jobs, then polls every 5 seconds

@@ -102,6 +102,7 @@ force-sort-within-sections = true
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "pydantic.SecretStr".msg = "Use pydantic.Secret[str]"
 "secrets".msg = "Use middlewared.utils.secrets"
+"os.listdir".msg = "Use os.scandir as listdir can do a potentially large heap allocation in a huge directory"
 
 [tool.ruff.lint.per-file-ignores]
 "middlewared/api/**/__init__.py" = ["F401", "F403", "F405"]
@@ -109,6 +110,7 @@ force-sort-within-sections = true
     # `secrets` is banned: Use middlewared.utils.secrets
     "TID251",
 ]
+"middlewared/pytest/**" = ["TID251"]
 
 [tool.setuptools.packages.find]
 where = ["."]

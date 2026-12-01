@@ -41,38 +41,42 @@ def migrate(middleware):
             )
             return
 
-    # Get list of NVRAM files to migrate
+    # Copy each NVRAM file to new location
+    migrated_count = 0
+    found_count = 0
     try:
-        nvram_files = [f for f in os.listdir(OLD_NVRAM_FOLDER_PATH) if f.endswith('_VARS.fd')]
+        with os.scandir(OLD_NVRAM_FOLDER_PATH) as entries:
+            for entry in entries:
+                if not entry.name.endswith('_VARS.fd'):
+                    continue
+
+                found_count += 1
+                nvram_file = entry.name
+                old_path = entry.path
+                new_path = os.path.join(NEW_NVRAM_FOLDER_PATH, nvram_file)
+
+                try:
+                    # Skip if file already exists in new location
+                    if os.path.exists(new_path):
+                        middleware.logger.debug('NVRAM file %r already exists in new location, skipping', nvram_file)
+                        continue
+
+                    # Copy file to new location
+                    shutil.copy2(old_path, new_path)
+                    # Set proper ownership
+                    os.chown(new_path, LIBVIRT_QEMU_UID, LIBVIRT_QEMU_GID)
+                    migrated_count += 1
+                    middleware.logger.debug('Successfully migrated NVRAM file %r', nvram_file)
+                except Exception as e:
+                    middleware.logger.error('Failed to migrate NVRAM file %r: %s', nvram_file, e)
     except Exception as e:
         middleware.logger.error(
             'Failed to list files in old NVRAM folder: %s', e
         )
         return
 
-    if not nvram_files:
+    if not found_count:
         middleware.logger.debug('No NVRAM files found to migrate')
         return
-
-    # Copy each NVRAM file to new location
-    migrated_count = 0
-    for nvram_file in nvram_files:
-        old_path = os.path.join(OLD_NVRAM_FOLDER_PATH, nvram_file)
-        new_path = os.path.join(NEW_NVRAM_FOLDER_PATH, nvram_file)
-
-        try:
-            # Skip if file already exists in new location
-            if os.path.exists(new_path):
-                middleware.logger.debug('NVRAM file %r already exists in new location, skipping', nvram_file)
-                continue
-
-            # Copy file to new location
-            shutil.copy2(old_path, new_path)
-            # Set proper ownership
-            os.chown(new_path, LIBVIRT_QEMU_UID, LIBVIRT_QEMU_GID)
-            migrated_count += 1
-            middleware.logger.debug('Successfully migrated NVRAM file %r', nvram_file)
-        except Exception as e:
-            middleware.logger.error('Failed to migrate NVRAM file %r: %s', nvram_file, e)
 
     middleware.logger.info('Migrated %d NVRAM files to system dataset', migrated_count)

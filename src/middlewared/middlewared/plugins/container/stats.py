@@ -1,18 +1,18 @@
 import time
 
 from middlewared.api.current import ContainersMetricsEventSourceArgs, ContainersMetricsEventSourceEvent
-from middlewared.event import TypedEventSource
+from middlewared.event import EventSource
 from middlewared.plugins.reporting.realtime_reporting.cgroup import get_cgroup_stats
 from middlewared.service import Service
 
 
-class ContainersMetricsEventSource(TypedEventSource[ContainersMetricsEventSourceArgs]):
+class ContainersMetricsEventSource(EventSource[ContainersMetricsEventSourceArgs]):
     args = ContainersMetricsEventSourceArgs
     event = ContainersMetricsEventSourceEvent
     roles = ['CONTAINER_READ']
 
     def run_sync(self) -> None:
-        interval = self.typed_arg.interval
+        interval = self.arg.interval
         while not self._cancel_sync.is_set():
             netdata_metrics = None
             containers_mapping = {}
