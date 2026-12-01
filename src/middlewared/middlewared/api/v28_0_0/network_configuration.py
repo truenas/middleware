@@ -44,7 +44,10 @@ class NetworkConfigurationActivity(BaseModel):
 
 class NetWorkConfigurationState(BaseModel):
     ipv4gateway: IPvAnyAddress = Field(description="Current IPv4 default gateway address.")
-    ipv6gateway: IPvAnyAddress = Field(description="Current IPv6 default gateway address.")
+    ipv6gateway: IPvAnyAddress = Field(
+        description="Current IPv6 default gateway address. A link-local gateway includes its interface, for example "
+        "`fe80::1%eno1`.",
+    )
     nameserver1: IPvAnyAddress = Field(description="Current primary DNS server address.")
     nameserver2: IPvAnyAddress = Field(description="Current secondary DNS server address.")
     nameserver3: IPvAnyAddress = Field(description="Current tertiary DNS server address.")
@@ -56,7 +59,10 @@ class NetworkConfigurationEntry(BaseModel):
     hostname: Hostname = Field(description="System hostname.")
     domain: Domain = Field(description="System domain name.")
     ipv4gateway: IPvAnyAddress = Field(description="Used instead of the default gateway provided by DHCP.")
-    ipv6gateway: IPvAnyAddress = Field(description="IPv6 default gateway address.")
+    ipv6gateway: IPvAnyAddress = Field(
+        description="IPv6 default gateway address. A link-local address must include its interface, for example "
+        "`fe80::1%eno1`.",
+    )
     nameserver1: IPvAnyAddress = Field(description="Primary DNS server.")
     nameserver2: IPvAnyAddress = Field(description="Secondary DNS server.")
     nameserver3: IPvAnyAddress = Field(description="Tertiary DNS server.")

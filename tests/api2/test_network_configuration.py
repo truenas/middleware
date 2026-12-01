@@ -56,7 +56,9 @@ def restore_ipv6gateway():
 def test_scoped_link_local_ipv6_gateway(restore_ipv6gateway):
     gateway = f'fe80::1%{interface}'
     call('network.configuration.update', {'ipv6gateway': gateway})
-    assert call('network.configuration.config')['ipv6gateway'] == gateway
+    config = call('network.configuration.config')
+    assert config['ipv6gateway'] == gateway
+    assert config['state']['ipv6gateway'] == gateway
     assert f'via fe80::1 dev {interface}' in ssh('ip -6 route show default')
 
     # The UI sends the stored gateway along with every other field on each save
@@ -69,3 +71,19 @@ def test_scoped_link_local_ipv6_gateway_missing_interface(restore_ipv6gateway):
         call('network.configuration.update', {'ipv6gateway': 'fe80::1%nonexistent0'})
 
     assert ve.value.errors[0].attribute == 'global_configuration_update.ipv6gateway'
+
+
+def test_unscoped_link_local_ipv6_gateway(restore_ipv6gateway):
+    with pytest.raises(ValidationErrors) as ve:
+        call('network.configuration.update', {'ipv6gateway': 'fe80::1'})
+
+    assert ve.value.errors[0].attribute == 'global_configuration_update.ipv6gateway'
+    assert 'must include its interface' in ve.value.errors[0].errmsg
+
+
+def test_stored_unscoped_link_local_ipv6_gateway(restore_ipv6gateway):
+    config_id = call('network.configuration.config')['id']
+    call('datastore.update', 'network.globalconfiguration', config_id, {'gc_ipv6gateway': 'fe80::1'})
+
+    call('network.configuration.update', {'domains': ['ipv6gw.test'], 'ipv6gateway': 'fe80::1'})
+    assert call('network.configuration.config')['domains'] == ['ipv6gw.test']

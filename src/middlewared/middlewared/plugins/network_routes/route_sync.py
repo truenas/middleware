@@ -132,14 +132,15 @@ def _sync_ip6_impl(ctx: ServiceContext, sock: socket.socket, dbgw: str | None) -
                 gateway=dbgw,
                 name=dbgw_iface,
             )
-        elif cur_gw.gateway != dbgw:
+        elif cur_gw.gateway != dbgw or (dbgw_iface and cur_gw.oif_name != dbgw_iface):
             # there is a gateway installed in OS (cur_gw) but
             # it doesn't match what the gateway is in our db
             # so we'll change it
             ctx.logger.info(
-                "Changing IPv6 default route from %s to %s",
+                "Changing IPv6 default route from %s dev %s to %s",
                 cur_gw.gateway,
-                dbgw,
+                cur_gw.oif_name,
+                f"{dbgw} dev {dbgw_iface}" if dbgw_iface else dbgw,
             )
             _apply_route(
                 ctx,

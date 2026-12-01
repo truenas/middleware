@@ -95,17 +95,19 @@ class NetworkConfigurationService(ConfigService):
             'nameserver3': '',
             'hosts': self.read_etc_hosts_file(),
         }
-        summary = self.middleware.call_sync('network.general.summary')
-        for default_route in summary['default_routes']:
-            try:
-                ipaddress.IPv4Address(default_route)
-            except ValueError:
-                if not data['state']['ipv6gateway']:
-                    data['state']['ipv6gateway'] = default_route
-            else:
-                if not data['state']['ipv4gateway']:
-                    data['state']['ipv4gateway'] = default_route
-        for i, nameserver in enumerate(summary['nameservers'][:3]):
+        for route in self.call_sync2(self.s.route.system_routes, [('netmask', 'in', ['0.0.0.0', '::'])]):
+            if not route.gateway:
+                continue
+            gw = ipaddress.ip_address(route.gateway)
+            field = f'ipv{gw.version}gateway'
+            if not data['state'][field]:
+                # The UI saves this back as the configured gateway, which needs the interface when link-local
+                if gw.version == 6 and gw.is_link_local and route.interface:
+                    data['state'][field] = f'{route.gateway}%{route.interface}'
+                else:
+                    data['state'][field] = route.gateway
+        nameservers = dict.fromkeys(ns['nameserver'] for ns in self.middleware.call_sync('dns.query'))
+        for i, nameserver in enumerate(list(nameservers)[:3]):
             data['state'][f'nameserver{i + 1}'] = nameserver
 
         return data
@@ -139,25 +141,33 @@ class NetworkConfigurationService(ConfigService):
             )
 
     @private
-    async def validate_gateways(self, verrors: ValidationErrors, data: dict, schema: str) -> None:
-        """Validate ipv4gateway and ipv6gateway are reachable if provided."""
+    async def validate_gateways(self, verrors: ValidationErrors, data: dict, schema: str, config: dict) -> None:
+        """Validate provided gateways are reachable and a new link-local IPv6 gateway names its interface."""
         for field in ('ipv4gateway', 'ipv6gateway'):
+            if not (gateway_value := data.get(field)):
+                continue
+            gw = ipaddress.ip_address(gateway_value)
             if (
-                (gateway_value := data.get(field))
-                and not await self.call2(
-                    self.s.route.gateway_is_reachable,
-                    gateway_value,
-                    int(field[3])
-                )
+                field == 'ipv6gateway'
+                # Older releases stored the unscoped value, and the UI sends it back on every save
+                and gateway_value != config[field]
+                and gw.version == 6
+                and gw.is_link_local
+                and not gw.scope_id
             ):
+                verrors.add(
+                    f'{schema}.{field}',
+                    f'Link-local gateway {gateway_value} must include its interface, for example {gateway_value}%eno1'
+                )
+            elif not await self.call2(self.s.route.gateway_is_reachable, gateway_value, int(field[3])):
                 verrors.add(f'{schema}.{field}', f'Gateway {gateway_value} is unreachable')
 
     @private
-    async def validate_general_settings(self, data, schema):
+    async def validate_general_settings(self, data, schema, config):
         verrors = ValidationErrors()
 
         await self.validate_nameservers(verrors, data, schema)
-        await self.validate_gateways(verrors, data, schema)
+        await self.validate_gateways(verrors, data, schema, config)
 
         if (domains := data.get('domains', [])) and len(domains) > 5:
             verrors.add(f'{schema}.domains', 'No more than 5 additional domains are allowed')
@@ -187,7 +197,7 @@ class NetworkConfigurationService(ConfigService):
             # nothing changed so return early
             return await self.config()
 
-        verrors = await self.validate_general_settings(data, 'global_configuration_update')
+        verrors = await self.validate_general_settings(data, 'global_configuration_update', config)
 
         filters = [
             ["OR", [('options.timemachine', '=', True), ('purpose', '=', 'TIMEMACHINE_SHARE')]],
