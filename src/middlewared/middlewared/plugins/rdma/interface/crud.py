@@ -329,24 +329,17 @@ class RDMAInterfaceService(CRUDService):
                 return False
         return True
 
-    async def internal_interfaces(self, get_all=False):
+    async def internal_interfaces(self):
+        # We only treat used RDMA interfaces as internal
+        interfaces = await self.query()
+        if not interfaces:
+            return []
+
         # We must fetch all link choices.  If we did not there would
         # be a circular call chain between interface and rdma
         links = await self.middleware.call('rdma._get_link_choices')
-        ifname_to_netdev = {}
-        for link in links:
-            ifname_to_netdev[link['rdma']] = link['netdev']
-
-        if get_all:
-            # Treat all RDMA interfaces as internal
-            return list(ifname_to_netdev.values())
-        else:
-            # Otherwise we only treat used RDMA interfaces as internal
-            result = set()
-            interfaces = await self.query()
-            for interface in interfaces:
-                result.add(ifname_to_netdev[interface['ifname']])
-            return list(result)
+        ifname_to_netdev = {link['rdma']: link['netdev'] for link in links}
+        return list({ifname_to_netdev[i['ifname']] for i in interfaces if i['ifname'] in ifname_to_netdev})
 
     async def configure(self):
         if await self.middleware.call('failover.licensed'):
