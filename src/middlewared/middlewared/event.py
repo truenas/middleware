@@ -1,12 +1,9 @@
 import asyncio
-import json
 import threading
 import typing
 
-from middlewared.api.base.handler.accept import validate_model
 from middlewared.api.base.server.event import event_source_models
 from middlewared.role import RoleManager
-from middlewared.service import ValidationErrors
 
 if typing.TYPE_CHECKING:
     from middlewared.api.base import BaseModel
@@ -70,8 +67,8 @@ class SendEventProcedure(typing.Protocol):
 UnsubscribeProcedure: typing.TypeAlias = typing.Callable[[Exception | None], typing.Awaitable[None]]
 
 
-class EventSource:
-    args: type['BaseModel'] | None = None
+class EventSource[A: 'BaseModel']:
+    args: type[A]
     event: type['BaseModel'] | None = None
     # The event types this source sends. Only these are documented; `REMOVED` carries no `fields`.
     # A source that sends an `id` with each event declares it as an `id` field of `event`, next to `result`.
@@ -82,7 +79,7 @@ class EventSource:
         self,
         middleware: 'Middleware',
         name: str,
-        arg: str | None,
+        arg: A,
         send_event: SendEventProcedure,
         unsubscribe_all: UnsubscribeProcedure,
     ):
@@ -105,19 +102,6 @@ class EventSource:
             f'{self.name!r} {event_type} event sends {sorted(kwargs)!r}, documented as {sorted(expected)!r}'
         )
         self.send_event_internal(event_type, **kwargs)
-
-    async def validate_arg(self) -> None:
-        if self.arg is None:
-            data = {}
-        else:
-            try:
-                data = json.loads(self.arg)
-            except ValueError as e:
-                verrors = ValidationErrors()
-                verrors.add("", str(e))
-                raise verrors
-
-        self.arg = validate_model(self.args, data)
 
     async def process(self) -> None:
         error = None
@@ -159,24 +143,3 @@ class EventSource:
 
     def on_finish_sync(self) -> None:
         pass
-
-
-class TypedEventSource[A: 'BaseModel'](EventSource):
-    """EventSource subclass that provides validated args as a typed pydantic model."""
-    args: type[A]
-    typed_arg: A
-
-    async def validate_arg(self) -> None:
-        if self.arg is None:
-            data = {}
-        else:
-            try:
-                data = json.loads(self.arg)
-            except ValueError as e:
-                verrors = ValidationErrors()
-                verrors.add("", str(e))
-                raise verrors
-
-        result = validate_model(self.args, data, dump_models=False)
-        self.typed_arg = result  # type: ignore[assignment]
-        self.arg = result.model_dump()

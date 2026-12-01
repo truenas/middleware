@@ -3,13 +3,16 @@ from __future__ import annotations
 import asyncio
 from collections import defaultdict
 import functools
+import json
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, TypeAlias
 from uuid import uuid4
 
+from middlewared.api.base.handler.accept import validate_model
 from middlewared.event import EventSource
 from middlewared.service_exception import ValidationErrors
 
 if TYPE_CHECKING:
+    from middlewared.api.base import BaseModel
     from middlewared.api.base.server.ws_handler.rpc import RpcWebSocketApp
     from middlewared.main import Middleware
 
@@ -17,7 +20,7 @@ if TYPE_CHECKING:
 class IdentData(NamedTuple):
     subscriber: Subscriber
     name: str
-    arg: str | None
+    key: str
 
 
 class Subscriber:
@@ -83,21 +86,17 @@ class InternalSubscriberIterator:
             return value  # type: ignore[return-value]
 
 
-_EventSourceDict: TypeAlias = dict[str | None, EventSource]
-"""Maps event source arguments to their corresponding EventSource instances.
-Key is the argument string passed to the event source (None for parameterless sources).
-Value is the active EventSource instance for that argument."""
-_SubscriptionsDict: TypeAlias = defaultdict[str | None, set[str]]
-"""Maps event source arguments to sets of subscriber identifiers.
-Key is the argument string passed to the event source (None for parameterless sources).
-Value is a set of subscriber identifiers (idents) currently subscribed to that argument."""
+_EventSourceDict: TypeAlias = dict[str, EventSource[Any]]
+"""Maps the JSON of the validated event source arguments to the active EventSource instance."""
+_SubscriptionsDict: TypeAlias = defaultdict[str, set[str]]
+"""Maps the JSON of the validated event source arguments to the idents subscribed to them."""
 
 
 class EventSourceManager:
     def __init__(self, middleware: Middleware):
         self.middleware = middleware
 
-        self.event_sources: dict[str, type[EventSource]] = {}
+        self.event_sources: dict[str, type[EventSource[Any]]] = {}
         self.instances: defaultdict[str, _EventSourceDict] = defaultdict(dict)
         self.idents: dict[str, IdentData] = {}
         self.subscriptions: defaultdict[str, _SubscriptionsDict] = defaultdict(lambda: defaultdict(set))
@@ -116,7 +115,7 @@ class EventSourceManager:
         else:
             return f'{name}:{arg}'
 
-    def register(self, name: str, event_source: type[EventSource]) -> None:
+    def register(self, name: str, event_source: type[EventSource[Any]]) -> None:
         if not issubclass(event_source, EventSource):
             raise RuntimeError(f"{event_source} is not EventSource subclass")
 
@@ -128,31 +127,44 @@ class EventSourceManager:
         if ident in self.idents:
             raise ValueError(f"Ident {ident} is already used")
 
-        self.idents[ident] = IdentData(subscriber, name, arg)
-        self.subscriptions[name][arg].add(ident)
+        event_source = self.event_sources[name]
+        try:
+            typed_arg = self._parse_arg(event_source, arg)
+        except ValidationErrors as e:
+            subscriber.terminate(e)
+            return
 
-        if (instance := self.instances[name].get(arg)) is None:
-            self.middleware.logger.trace("Creating new instance of event source %r:%r", name, arg)
-            instance = self.instances[name][arg] = self.event_sources[name](
-                self.middleware, name, arg,
-                functools.partial(self._send_event, name, arg),
-                functools.partial(self._unsubscribe_all, name, arg),
+        key = typed_arg.model_dump_json()
+        self.idents[ident] = IdentData(subscriber, name, key)
+        self.subscriptions[name][key].add(ident)
+
+        if (instance := self.instances[name].get(key)) is None:
+            self.middleware.logger.trace("Creating new instance of event source %r:%r", name, key)
+            instance = self.instances[name][key] = event_source(
+                self.middleware, name, typed_arg,
+                functools.partial(self._send_event, name, key),
+                functools.partial(self._unsubscribe_all, name, key),
             )
-            # Validate that specified `arg` is acceptable wrt event source in question
-            try:
-                await self.instances[name][arg].validate_arg()
-            except ValidationErrors as e:
-                await self.unsubscribe(ident, e)
-                return
-            else:
-                self.middleware.create_task(self.instances[name][arg].process())
+            self.middleware.create_task(instance.process())
         else:
-            self.middleware.logger.trace("Re-using existing instance of event source %r:%r", name, arg)
+            self.middleware.logger.trace("Re-using existing instance of event source %r:%r", name, key)
 
         try:
             await instance.send_initial_state(subscriber)
         except Exception:
-            self.middleware.logger.exception("EventSource %r:%r send_initial_state() failed", name, arg)
+            self.middleware.logger.exception("EventSource %r:%r send_initial_state() failed", name, key)
+
+    def _parse_arg(self, event_source: type[EventSource[Any]], arg: str | None) -> BaseModel:
+        data = {}
+        if arg is not None:
+            try:
+                data = json.loads(arg)
+            except ValueError as e:
+                verrors = ValidationErrors()
+                verrors.add("", str(e))
+                raise verrors
+
+        return validate_model(event_source.args, data, dump_models=False)
 
     async def unsubscribe(self, ident: str, error: Exception | None = None) -> None:
         ident_data = self.idents.pop(ident, None)
@@ -160,12 +172,12 @@ class EventSourceManager:
             return
 
         self.terminate(ident_data, error)
-        idents = self.subscriptions[ident_data.name][ident_data.arg]
+        idents = self.subscriptions[ident_data.name][ident_data.key]
         idents.remove(ident)
         if not idents:
             self.middleware.logger.trace("Canceling instance of event source %r:%r as the last subscriber "
-                                         "unsubscribed", ident_data.name, ident_data.arg)
-            instance = self.instances[ident_data.name].pop(ident_data.arg)
+                                         "unsubscribed", ident_data.name, ident_data.key)
+            instance = self.instances[ident_data.name].pop(ident_data.key)
             await instance.cancel()
 
     def terminate(self, ident: IdentData, error: Exception | None = None) -> None:
@@ -185,8 +197,8 @@ class EventSourceManager:
         await self.subscribe(subscriber, ident, name, arg)
         return subscriber.iterator
 
-    def _send_event(self, name: str, arg: str | None, event_type: str, **kwargs: Any) -> None:
-        for ident in list(self.subscriptions[name][arg]):
+    def _send_event(self, name: str, key: str, event_type: str, **kwargs: Any) -> None:
+        for ident in list(self.subscriptions[name][key]):
             try:
                 ident_data = self.idents[ident]
             except KeyError:
@@ -195,9 +207,9 @@ class EventSourceManager:
 
             ident_data.subscriber.send_event(event_type, **kwargs)
 
-    async def _unsubscribe_all(self, name: str, arg: str | None, error: Exception | None = None) -> None:
-        for ident in self.subscriptions[name][arg]:
+    async def _unsubscribe_all(self, name: str, key: str, error: Exception | None = None) -> None:
+        for ident in self.subscriptions[name][key]:
             self.terminate(self.idents.pop(ident), error)
 
-        self.instances[name].pop(arg, None)
-        self.subscriptions[name][arg].clear()
+        self.instances[name].pop(key, None)
+        self.subscriptions[name][key].clear()

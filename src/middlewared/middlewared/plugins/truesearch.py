@@ -55,7 +55,7 @@ from middlewared.event import EventSource
 from middlewared.plugins.service.services.truesearch import alive as units_alive
 from middlewared.plugins.smb_.constants import SMBShareField as share_field
 from middlewared.plugins.smb_.utils import is_time_machine_share
-from middlewared.service import CallError, Service, ValidationError, ValidationErrors, private
+from middlewared.service import CallError, Service, ValidationError, private
 from middlewared.utils.path import FSLocation, path_location
 from middlewared.utils.smb import SearchProtocol, SMBSharePurpose
 from middlewared.utils.truesearch_filters import spotlight_query
@@ -85,7 +85,7 @@ class DatasetInfo:
     guid: str | None
 
 
-class TruesearchStatusEventSource(EventSource):
+class TruesearchStatusEventSource(EventSource[TruesearchStatusEventSourceArgs]):
     """
     TrueSearch indexing status, as returned by ``truesearch.status``. Sent on subscribe, on each change, and every
     few seconds while a pass runs.
@@ -98,14 +98,6 @@ class TruesearchStatusEventSource(EventSource):
         super().__init__(*args, **kwargs)
         self._subscription: IndexerSubscription | None = None
         self._last: dict[str, Any] | None = None
-
-    async def validate_arg(self) -> None:
-        # An arg would start another instance, and another indexer subscription.
-        if self.arg is not None:
-            verrors = ValidationErrors()
-            verrors.add('', 'This event takes no arguments.')
-            raise verrors
-        await super().validate_arg()
 
     async def send_initial_state(self, subscriber: Subscriber) -> None:
         if self._last is not None:

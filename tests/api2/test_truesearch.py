@@ -193,21 +193,30 @@ def wait_for(condition, timeout=60):
     assert False, timeout
 
 
-def status_events(c) -> list[dict]:
+def status_events(c, name='truesearch.status') -> list[dict]:
     events = []
-    c.subscribe('truesearch.status', lambda event_type, **kwargs: events.append(kwargs['fields']))
+    c.subscribe(name, lambda event_type, **kwargs: events.append(kwargs['fields']))
     return events
 
 
-def test_status_event(share):
+@pytest.mark.parametrize('name', ['truesearch.status', 'truesearch.status:{}'])
+def test_status_event(share, name):
     status, _ = expect_status(share['dataset'])
     subscribers = "ps -T -o comm= -p $(systemctl show -p MainPID --value truesearch-indexer) | grep -c '^tsi-sub-'"
     with client() as c1, client() as c2:
-        events1, events2 = status_events(c1), status_events(c2)
+        events1, events2 = status_events(c1), status_events(c2, name)
         wait_for(lambda: events1 and events2, 10)
         assert events1[0].keys() == status.keys()
         # One indexer subscription serves both. The indexer lets a closed one go at its next status, within 30 s.
         wait_for(lambda: ssh(subscribers, check=False).strip() == '1', 40)
+
+
+def test_status_event_rejects_an_unknown_argument():
+    with client() as c:
+        payload = c.event_payload()
+        c.subscribe('truesearch.status:{"x": 1}', lambda event_type, **kwargs: None, payload)
+        assert payload['event'].wait(10)
+        assert payload['error'] == '[EINVAL] x: Extra inputs are not permitted\n'
 
 
 def test_status_event_follows_a_build(share):
