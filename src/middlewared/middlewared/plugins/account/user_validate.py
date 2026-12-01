@@ -588,8 +588,8 @@ async def common_validation(
     # Both requirements gate turning SSH password login on: an account that already has it keeps working, and a
     # later change of its home or shell is caught by the `home` and `shell` checks above.
     if new.ssh_password_enabled and (old is None or not old.ssh_password_enabled):
-        two_factor_config = await context.middleware.call("auth.twofactor.config")
-        if two_factor_config["enabled"] and two_factor_config["services"]["ssh"]:
+        two_factor_config = await context.call2(context.s.auth.twofactor.config)
+        if two_factor_config.enabled and two_factor_config.services.ssh:
             error = "2FA for this user needs to be explicitly configured before password based SSH access is enabled."
             if old is None:
                 verrors.add(

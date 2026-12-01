@@ -56,15 +56,15 @@ async def validate_require_nts(context: ServiceContext) -> None:
 async def validate_stig(context: ServiceContext, current_cred: Any) -> None:
     # The following validation steps ensure that users have the ability to
     # manage the TrueNAS server after enabling STIG compatibility.
-    two_factor = await context.middleware.call("auth.twofactor.config")
-    if not two_factor["enabled"]:
+    two_factor = await context.call2(context.s.auth.twofactor.config)
+    if not two_factor.enabled:
         raise ValidationError(
             "system_security_update.enable_gpos_stig",
             "Two factor authentication must be globally enabled before "
             "enabling General Purpose OS STIG compatibility mode.",
         )
 
-    if two_factor["services"]["ssh"] is False:
+    if not two_factor.services.ssh:
         raise ValidationError(
             "system_security_update.enable_gpos_stig",
             "Two factor authentication for SSH access must be enabled before "
