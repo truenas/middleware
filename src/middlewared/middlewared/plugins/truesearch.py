@@ -130,7 +130,7 @@ class TruesearchStatusEventSource(EventSource[TruesearchStatusEventSourceArgs]):
                 self._subscription = None
 
             if not self._cancel_sync.is_set():
-                self._publish(self.middleware.call_sync('truesearch.status'))
+                self._publish(self.middleware.call_sync2(self.middleware.services.truesearch.status))
                 self._cancel_sync.wait(RESUBSCRIBE_DELAY)
 
     def _publish(self, status: TruesearchStatusData) -> None:
