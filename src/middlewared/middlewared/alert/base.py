@@ -425,6 +425,20 @@ class AlertSource(CallMixin, ABC):
         """
         ...
 
+    async def reconcile(self, current_alerts: list[Alert[Any]]) -> list[Alert[Any]] | Alert[Any] | None:
+        """
+        The alert runtime calls this instead of `check`. By default it just calls `check`.
+
+        Override it when the result depends on the alerts that the source currently has, for example to keep an
+        alert while the condition stays just below the threshold that raised it.
+
+        :param current_alerts: the alerts that this source has now on the controller being checked, from its
+            previous run. Do not modify them. On HA, the active controller sends the standby's alerts in a request of
+            limited size, so do not override this in a source that can have many alerts on a controller.
+        :return: same as `check`.
+        """
+        return await self.check()
+
 
 class ThreadedAlertSource(AlertSource):
     async def check(self) -> list[Alert[Any]] | Alert[Any] | None:
