@@ -21,7 +21,8 @@ def path_in_ctldir(path_in: str | Path) -> bool:
         raise ValueError(f'{path_in}: not an absolute path')
 
     is_in_ctldir = False
-    while path.as_posix() != '/':
+    # Stop at the root, which is its own parent. pathlib keeps a leading '//' as the root, so it is not always '/'.
+    while path != path.parent:
         if not path.name == '.zfs':
             path = path.parent
             continue
