@@ -27,12 +27,17 @@ def migrate_autorid_to_rid(conn, config: dict) -> None:
     if idmap['idmap_domain']['idmap_backend'] != 'AUTORID':
         return
 
-    rangesize = idmap['idmap_domain']['rangesize']
+    # In principle this should not happen (not having a rangesize) - would require unsupported manual edits to DB.
+    # but we'll protect against it anyway by falling back to the idmap_autorid default from winbindd.
+    rangesize = idmap['idmap_domain'].get('rangesize', 100000)
     # Autorid sets offset for currently-joined domain at second rangesize increment
     range_low = idmap['idmap_domain']['range_low'] + rangesize
     range_high = idmap['idmap_domain']['range_high']
 
     new_domain = {
+        # Autorid was configured as the default domain `idmap config *`, but RID requires the domain's name.
+        # This is the same as the workgroup, which was set by a prior migration.
+        'name': idmap['idmap_domain']['name'],
         'idmap_backend': 'RID',
         'sssd_compat': False,
         'range_low': range_low,
