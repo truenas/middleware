@@ -1,6 +1,7 @@
 import pytest
 
 from middlewared.utils.filesystem import acl, attrs
+from middlewared.utils.filesystem.utils import path_in_ctldir
 
 
 @pytest.mark.parametrize('xattr_list,expected', [
@@ -47,3 +48,10 @@ def test__list_to_attr_mask_conversion_single(attr):
 def test__list_to_attr_mask_conversion_multi():
     payload = [attr.name for attr in attrs.SUPPORTED_ATTRS]
     assert attrs.zfs_attributes_to_mask(payload) == attrs.SUPPORTED_ATTRS
+
+
+@pytest.mark.timeout(10)
+@pytest.mark.parametrize('path', ['/', '/mnt/tank/dir', '//', '//mnt/tank/dir'])
+def test__path_in_ctldir_outside_ctldir(path):
+    # A leading '//' is kept as the root, so the walk must not wait for '/'.
+    assert path_in_ctldir(path) is False
