@@ -109,8 +109,11 @@ def format_disks(
 def release_disks(context: ServiceContext, disks: dict[str, DiskToFormat]) -> None:
     """Hand the formatted disks back to udev, once ZFS holds their partitions or creating the pool failed.
 
-    udev then processes the partitions' events, replacing the links the format step made with its own
-    in place. Never raises, since it runs on the failure path too.
+    udev then works through the queued events plus the ones the release adds, ending up with its own
+    links in place of the format step's. On a disk that had a partition, a change event for the old one
+    can run ahead of its remove, which then deletes the by-partuuid link until the add puts it back, so
+    everything that reads the links afterwards, registration first, depends on the settle below. Never
+    raises, since it runs on the failure path too.
     """
     for config in disks.values():
         if (formatted := config.pop("formatted", None)) is not None:
@@ -176,7 +179,12 @@ def register(context: ServiceContext, name: str, all_sed: bool) -> int:
         {"name": name, "guid": guid, "all_sed": all_sed},
         {"prefix": "vol_"},
     )
-    context.middleware.call_sync("datastore.insert", "storage.scrub", {"volume": pool_id}, {"prefix": "scrub_"})
+    try:
+        context.middleware.call_sync("datastore.insert", "storage.scrub", {"volume": pool_id}, {"prefix": "scrub_"})
+    except Exception:
+        # The caller learns pool_id only from the return, so its rollback could not drop this row.
+        context.middleware.call_sync("datastore.delete", "storage.volume", pool_id)
+        raise
     return pool_id
 
 

@@ -31,15 +31,6 @@ __all__ = (
 )
 
 
-def _guids_to_int(vdev: dict) -> None:
-    """Older API versions carried vdev guids as integers."""
-    vdev["guid"] = int(vdev["guid"])
-    if vdev.get("top_guid") is not None:
-        vdev["top_guid"] = int(vdev["top_guid"])
-    for child in vdev.get("children") or []:
-        _guids_to_int(child)
-
-
 class ZpoolPropertyValue(BaseModel):
     raw: str = Field(description="The raw string representation of the property.")
     source: str | None = Field(
@@ -104,11 +95,6 @@ class ZpoolVdev(BaseModel):
             "`zpool.list` results."
         ),
     )
-
-    @classmethod
-    def to_previous(cls, value):
-        _guids_to_int(value)
-        return value
 
 
 class ZpoolTopology(BaseModel):
@@ -190,14 +176,6 @@ class ZpoolEntry(BaseModel):
     scan: ZpoolScan | None = Field(default=None, description="Most recent scrub or resilver information.")
     expand: ZpoolExpand | None = Field(default=None, description="RAIDZ expansion information.")
     features: list[ZpoolFeature] | None = Field(default=None, description="Pool feature flags.")
-
-    @classmethod
-    def to_previous(cls, value):
-        value["guid"] = int(value["guid"])
-        for vdevs in (value.get("topology") or {}).values():
-            for vdev in vdevs:
-                _guids_to_int(vdev)
-        return value
 
 
 class ZpoolListOptions(BaseModel):
