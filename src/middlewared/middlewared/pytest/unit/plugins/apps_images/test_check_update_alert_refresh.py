@@ -32,6 +32,7 @@ def make_context(images):
 
 def registry(digests):
     """Stubs the registry so that each image (by name) is served at the digest given for it."""
+
     async def get_repo_digest(self, registry, image, tag, auth=None):
         return [digests[image.rsplit("/", 1)[-1]]]
 
