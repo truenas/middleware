@@ -213,7 +213,7 @@ class TrueNASLicenseService(TrueNASLicenseReconcileService, Service):
 
 async def on_system_ready(middleware: "Middleware", event_type: str, args: Any) -> None:
     try:
-        await middleware.call("truenas.license.process_hw_license_error")
+        await middleware.call2(middleware.services.truenas.license.process_hw_license_error)
     except Exception:
         middleware.logger.error("Error processing hardware entitlement error file", exc_info=True)
 

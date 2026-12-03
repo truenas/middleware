@@ -47,7 +47,7 @@ def resolution_choices() -> dict[str, str]:
 
 
 async def port_wizard(context: ServiceContext) -> VMPortWizard:
-    all_ports: set[int] = await context.middleware.call('port.get_all_used_ports')
+    all_ports = set(await context.call2(context.s.port.get_all_used_ports))
     port_iter: typing.Generator[int, None, None] = (p for p in range(5900, 65535) if p not in all_ports)
     return VMPortWizard(port=next(port_iter), web=next(port_iter))
 
@@ -68,12 +68,14 @@ async def all_used_display_device_ports(
 
 @functools.cache
 def bootloader_ovmf_choices() -> dict[str, str]:
-    return {path: path for path in os.listdir('/usr/share/OVMF') if re.findall(r'^OVMF_CODE.*.fd', path)}
+    with os.scandir('/usr/share/OVMF') as entries:
+        return {entry.name: entry.name for entry in entries if re.findall(r'^OVMF_CODE.*.fd', entry.name)}
 
 
 @functools.cache
 def bootloader_aavmf_choices() -> dict[str, str]:
-    return {path: path for path in os.listdir('/usr/share/AAVMF') if re.findall(r'^AAVMF_CODE.*.fd', path)}
+    with os.scandir('/usr/share/AAVMF') as entries:
+        return {entry.name: entry.name for entry in entries if re.findall(r'^AAVMF_CODE.*.fd', entry.name)}
 
 
 def random_mac() -> str:

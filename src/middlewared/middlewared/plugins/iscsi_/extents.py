@@ -2,8 +2,9 @@ from collections import defaultdict
 import hashlib
 import os
 import pathlib
-import subprocess
 import uuid
+
+from truenas_os_pyutils.io import safe_makedirs, safe_open_raw
 
 from middlewared.api import api_method
 from middlewared.api.current import (
@@ -28,9 +29,11 @@ from middlewared.service_exception import MatchNotFound
 import middlewared.sqlalchemy as sa
 from middlewared.utils import secrets
 from middlewared.utils.mount import resolve_dataset_path
+from middlewared.utils.path import symlink_in_path
 from middlewared.utils.service.path import check_path_service_write_allowed
 from middlewared.utils.size import format_size
 
+from .block_storage_delegate import extent_block_storage
 from .utils import sanitize_extent
 
 EXTENT_DEFAULT_VENDOR = 'TrueNAS'
@@ -40,7 +43,8 @@ EXTENT_DEFAULT_PRODUCT_ID = 'iSCSI Disk'
 def remove_extent_file(data: dict) -> str | bool:
     if data['type'] == 'FILE':
         try:
-            os.unlink(data['path'])
+            with safe_open_raw(os.path.dirname(data['path']), os.O_DIRECTORY) as dir_fd:
+                os.unlink(os.path.basename(data['path']), dir_fd=dir_fd)
         except FileNotFoundError:
             pass
         except Exception as e:
@@ -460,13 +464,13 @@ class iSCSITargetExtentService(SharingService):
 
     @private
     def clean_type_and_path(self, data, schema_name, verrors, old=None):
-        not_old_id = ('id', '!=', old['id']) if old else None
         if data['type'] is None:
             return data
 
         extent_type = data['type']
         disk = data['disk']
         path = data['path']
+        old_block_storage = extent_block_storage(old) if old else None
         if extent_type == 'DISK':
             if not disk:
                 verrors.add(f'{schema_name}.disk', 'This field is required')
@@ -474,12 +478,6 @@ class iSCSITargetExtentService(SharingService):
 
             if not disk.startswith('zvol/'):
                 verrors.add(f'{schema_name}.disk', 'Disk name must start with "zvol/"')
-                raise verrors
-
-            if namespaces := self.middleware.call_sync('nvmet.namespace.query', [['device_path', '=', disk]]):
-                ns = namespaces[0]
-                verrors.add(f'{schema_name}.disk',
-                            f'Disk currently in use by NVMe-oF subsystem {ns["subsys"]["name"]} NSID {ns["nsid"]}')
                 raise verrors
 
             device = os.path.join('/dev', disk)
@@ -493,12 +491,11 @@ class iSCSITargetExtentService(SharingService):
             if '@' in zvol_name and not data['ro']:
                 verrors.add(f'{schema_name}.ro', 'Must be set when disk is a ZFS Snapshot')
 
-            filters = [('disk', '=', disk)]
-            if not_old_id:
-                filters.append(not_old_id)
-            if used := self.middleware.call_sync('iscsi.extent.query', filters, {'select': ['name']}):
-                verrors.add(f'{schema_name}.disk',
-                            f'Disk currently in use by extent {used[0]["name"]}')
+            verrors.extend(
+                self.call_sync2(
+                    self.s.blockstorage.validate, f'{schema_name}.disk', 'ZVOL', disk, old=old_block_storage,
+                )
+            )
 
         elif extent_type == 'FILE':
             if not path:
@@ -511,6 +508,9 @@ class iSCSITargetExtentService(SharingService):
                         f'{schema_name}.path',
                         'You need to specify a filepath not a directory'
                     )
+
+            if symlink_in_path(path):
+                verrors.add(f'{schema_name}.path', 'Symbolic links are not permitted in the path')
 
             self.middleware.call_sync(
                 'iscsi.extent.validate_path_resides_in_volume',
@@ -526,18 +526,11 @@ class iSCSITargetExtentService(SharingService):
                     'Filepath may not contain space characters'
                 )
 
-            if namespaces := self.middleware.call_sync('nvmet.namespace.query', [['device_path', '=', path]]):
-                ns = namespaces[0]
-                verrors.add(f'{schema_name}.path',
-                            f'File currently in use by NVMe-oF subsystem {ns["subsys"]["name"]} NSID {ns["nsid"]}')
-                raise verrors
-
-            filters = [('path', '=', path)]
-            if not_old_id:
-                filters.append(not_old_id)
-            if used := self.middleware.call_sync('iscsi.extent.query', filters, {'select': ['name']}):
-                verrors.add(f'{schema_name}.path',
-                            f'File currently in use by extent {used[0]["name"]}')
+            verrors.extend(
+                self.call_sync2(
+                    self.s.blockstorage.validate, f'{schema_name}.path', 'FILE', path, old=old_block_storage,
+                )
+            )
 
         return data
 
@@ -625,9 +618,8 @@ class iSCSITargetExtentService(SharingService):
             path = data['path']
             dirs = '/'.join(path.split('/')[:-1])
 
-            # create extent directories
             try:
-                pathlib.Path(dirs).mkdir(parents=True, exist_ok=True)
+                safe_makedirs(dirs, exist_ok=True)
             except Exception as e:
                 raise CallError(
                     f'Failed to create {dirs} with error: {e}'
@@ -636,14 +628,16 @@ class iSCSITargetExtentService(SharingService):
             # create the extent, or perhaps extend it
             if not os.path.exists(path):
                 # create the extent
-                subprocess.run(['truncate', '-s', str(data['filesize']), path])
+                with safe_open_raw(path, os.O_WRONLY | os.O_CREAT) as fd:
+                    os.ftruncate(fd, int(data['filesize']))
             else:
                 if old:
                     old_size = int(old['filesize'])
                     new_size = int(data['filesize'])
                     # Only allow expansion
                     if new_size > old_size:
-                        subprocess.run(['truncate', '-s', str(data['filesize']), path])
+                        with safe_open_raw(path, os.O_WRONLY) as fd:
+                            os.ftruncate(fd, new_size)
                         # resync so connected initiators can see the new size
                         self.middleware.call_sync('iscsi.global.resync_lun_size_for_file', path)
                     elif old_size > new_size:

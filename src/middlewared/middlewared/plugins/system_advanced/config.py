@@ -92,7 +92,7 @@ class SystemAdvancedConfigServicePart(ConfigServicePart[SystemAdvancedEntry]):
         ))['sed_passwd']
         if passwd:
             return str(passwd)
-        return str(await self.middleware.call('kmip.sed_global_password'))
+        return str(await self.call2(self.s.kmip.sed_global_password))
 
     def login_banner(self) -> str:
         return str(self.middleware.call_sync('datastore.config', self._datastore)['adv_login_banner'])
@@ -111,7 +111,7 @@ class SystemAdvancedConfigServicePart(ConfigServicePart[SystemAdvancedEntry]):
                     'Serial port specified has not been identified by the system'
                 )
 
-            ups_port = (await self.middleware.call('ups.config')).port
+            ups_port = (await self.call2(self.s.ups.config)).port
             if f'/dev/{serialport}' == ups_port:
                 verrors.add(
                     'serialport',
@@ -248,7 +248,7 @@ class SystemAdvancedConfigServicePart(ConfigServicePart[SystemAdvancedEntry]):
                 adv_kmip_uid = (await self.middleware.call(
                     'datastore.config', self._datastore, {'prefix': self._datastore_prefix}
                 ))['kmip_uid']
-                self.create_task(self.middleware.call('kmip.reset_sed_global_password', adv_kmip_uid))
+                self.create_task(self.call2(self.s.kmip.reset_sed_global_password, adv_kmip_uid))
                 write['kmip_uid'] = None
 
             await self.middleware.call(
@@ -272,7 +272,7 @@ class SystemAdvancedConfigServicePart(ConfigServicePart[SystemAdvancedEntry]):
                 await (await self.call2(self.s.service.control, 'RESTART', 'syslogd')).wait(raise_error=True)
 
             if new_sed and old_sed != new_sed:
-                await self.middleware.call('kmip.sync_sed_keys')
+                await self.call2(self.s.kmip.sync_sed_keys)
 
             if new_config.kdump_enabled != old_config.kdump_enabled:
                 # kdump changes require a reboot to take effect. So just generating the kdump config

@@ -70,7 +70,7 @@ class UPSService(SystemServiceService[UPSEntry]):
 
     @private
     async def replace_alert(self, instance: OneShotAlertClass) -> None:
-        await self.call2(self.s.alert.oneshot_replace, alert_class_names(), instance)
+        await self.call2(self.s.alert.oneshot_replace, alert_class_names(), [instance], False)
 
     @private
     async def upssched_event(self, notify_type: str) -> None:
@@ -79,4 +79,4 @@ class UPSService(SystemServiceService[UPSEntry]):
 
 async def setup(middleware: Middleware) -> None:
     # Let's delete all UPS related alerts when starting middlewared ensuring we don't have any leftovers
-    await middleware.call('ups.dismiss_alerts')
+    await middleware.call2(middleware.services.ups.dismiss_alerts)

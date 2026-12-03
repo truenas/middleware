@@ -88,7 +88,7 @@ class ZettareplStatePart(ServicePart):
                 set(self.hold_tasks.keys()) | set(self.serializable_state.keys()))
 
     def _get_state_context(self) -> dict[str, Any]:
-        context: dict[str, Any] = self.middleware.call_sync("zettarepl.get_task_state_context")
+        context: dict[str, Any] = self.call_sync2(self.s.zettarepl.get_task_state_context)
         return context
 
     def _get_task_state(self, task_id: str, context: dict[str, Any]) -> dict[str, Any]:
@@ -116,7 +116,7 @@ class ZettareplStatePart(ServicePart):
             state["last_snapshot"] = self.last_snapshot.get(task_id, persisted.get("last_snapshot"))
 
             if task_state_datastore is REPLICATION_TASK_STATE:
-                state["job"] = self.middleware.call_sync("zettarepl.get_task_state_job", context, id_)
+                state["job"] = self.call_sync2(self.s.zettarepl.get_task_state_job, context, id_)
 
         return state
 
@@ -155,6 +155,11 @@ class ZettareplStatePart(ServicePart):
             if task_id not in active_task_ids:
                 self.last_snapshot.pop(task_id, None)
 
+        # A one-time task has no row to keep the state for, and nothing reads it after the job ends
+        for task_id in list(self.serializable_state.keys()):
+            if task_id not in active_task_ids and find_task_state_datastore(task_id) is None:
+                self.serializable_state.pop(task_id, None)
+
     def get_internal_task_state(self, task_id: str) -> dict[str, Any]:
         return self.state[task_id]
 
@@ -163,7 +168,7 @@ class ZettareplStatePart(ServicePart):
 
         if state["state"] in ("ERROR", "FINISHED"):
             self.serializable_state[task_id]["state"] = state
-            self.middleware.call_sync("zettarepl.flush_state")
+            self.call_sync2(self.s.zettarepl.flush_state)
 
         self._notify_state_change(task_id)
 
@@ -171,7 +176,7 @@ class ZettareplStatePart(ServicePart):
         self.last_snapshot[task_id] = last_snapshot
 
         self.serializable_state[task_id]["last_snapshot"] = last_snapshot
-        self.middleware.call_sync("zettarepl.flush_state")
+        self.call_sync2(self.s.zettarepl.flush_state)
 
         self._notify_state_change(task_id)
 
@@ -237,4 +242,6 @@ class ZettareplStatePart(ServicePart):
                     {task_state_datastore.column: ejson.dumps(state)}
                 )
             except NoRowsWereUpdatedException:
-                pass
+                # A delete can arrive while zettarepl runs the task. zettarepl then reports the final state after the
+                # delete. Clean up that state from the memory.
+                self.remove_task(task_id)

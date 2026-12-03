@@ -530,8 +530,9 @@ class KerberosKeytabService(CRUDService):
         method parses the system keytab and inserts as the AD_MACHINE_ACCOUNT keytab.
         """
         samba_keytabs = []
-        for file in os.listdir(SAMBA_KEYTAB_DIR):
-            samba_keytabs.append(extract_from_keytab(os.path.join(SAMBA_KEYTAB_DIR, file), []))
+        with os.scandir(SAMBA_KEYTAB_DIR) as entries:
+            for entry in entries:
+                samba_keytabs.append(extract_from_keytab(entry.path, []))
 
         if not samba_keytabs:
             return

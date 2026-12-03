@@ -3,7 +3,14 @@ from typing import Annotated, Literal
 
 from pydantic import Field, PositiveInt
 
-from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, Multiline, excluded_field
+from middlewared.api.base import (
+    MAX_SCRUB_THRESHOLD,
+    BaseModel,
+    Excluded,
+    ForUpdateMetaclass,
+    Multiline,
+    excluded_field,
+)
 
 from .common import CronModel
 
@@ -32,7 +39,7 @@ class PoolScrubCron(CronModel):
 
 class PoolScrubEntry(BaseModel):
     pool: PositiveInt = Field(description="ID of the pool to scrub.")
-    threshold: Annotated[int, Field(ge=0)] = Field(
+    threshold: Annotated[int, Field(ge=0, le=MAX_SCRUB_THRESHOLD)] = Field(
         default=35,
         description="Days before a scrub is due when a scrub should automatically start.",
     )
@@ -94,7 +101,11 @@ class PoolScrubScrubResult(BaseModel):
 
 class PoolScrubRunArgs(BaseModel):
     name: str = Field(description="Name of the pool to run scrub on.")
-    threshold: int = Field(default=35, description="Days before a scrub is due when the scrub should start.")
+    threshold: int = Field(
+        default=35,
+        le=MAX_SCRUB_THRESHOLD,
+        description="Days before a scrub is due when the scrub should start.",
+    )
 
 
 class PoolScrubRunResult(BaseModel):

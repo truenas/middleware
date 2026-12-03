@@ -195,7 +195,10 @@ class EtcService(Service):
             EtcEntry(renderer_type=RendererType.PY, path='truesearchd/truesearch.conf'),
         )),
         'truenas_s3': EtcGroup(
-            ctx=(CtxMethod(method='s3.render_data'),),
+            ctx=(
+                CtxMethod(method='s3.render_data'),
+                CtxMethod(method='system.security.config'),
+            ),
             entries=(
                 # the files describe buckets on user pools, so they wait for the
                 # boot-time bulk import
@@ -506,6 +509,7 @@ class EtcService(Service):
                 CtxMethod(method='ups.config'),
                 CtxMethod(method='system.general.config'),
                 CtxMethod(method='network.configuration.config'),
+                CtxMethod(method='auth.mechanism_choices'),
                 CtxMethod(method='service.started_or_enabled', args=['cifs']),
                 CtxMethod(method='service.started_or_enabled', args=['ups'], ctx_prefix='ups'),
             ),
@@ -519,6 +523,8 @@ class EtcService(Service):
                          path='local/truenas-discovery/services.d/DEV_INFO.conf', checkpoint=None),
                 EtcEntry(renderer_type=RendererType.PY,
                          path='local/truenas-discovery/services.d/HTTP.conf', checkpoint=None),
+                EtcEntry(renderer_type=RendererType.PY,
+                         path='local/truenas-discovery/services.d/TRUENAS_API.conf', checkpoint=None),
                 EtcEntry(renderer_type=RendererType.PY,
                          path='local/truenas-discovery/services.d/SMB.conf', checkpoint=None),
                 EtcEntry(renderer_type=RendererType.PY,

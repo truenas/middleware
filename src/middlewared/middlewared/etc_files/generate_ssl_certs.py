@@ -55,9 +55,11 @@ def render(service: Service, middleware: Middleware) -> None:
     expected_files |= write_certificates(certs)
 
     # We would like to remove certificates which have been deleted
-    found_files = {'/etc/certificates/' + f for f in os.listdir('/etc/certificates')}
-    for to_remove in found_files - expected_files:
-        if os.path.isdir(to_remove):
-            shutil.rmtree(to_remove)
-        else:
-            os.unlink(to_remove)
+    with os.scandir('/etc/certificates') as entries:
+        for entry in entries:
+            if entry.path in expected_files:
+                continue
+            if entry.is_dir():
+                shutil.rmtree(entry.path)
+            else:
+                os.unlink(entry.path)

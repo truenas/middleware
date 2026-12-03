@@ -430,75 +430,75 @@ class iSCSITargetService(Service):
             target = target_dir.rsplit('/', 1)[-1]
             if target.startswith(f'{global_info["basename"]}:HA:'):
                 continue
-            for session in os.listdir(os.path.join(target_dir, 'sessions')):
-                session_dir = os.path.join(target_dir, 'sessions', session)
-                ip_file = glob.glob(f'{session_dir}/*/ip')
-                if not ip_file:
-                    continue
+            with os.scandir(os.path.join(target_dir, 'sessions')) as session_entries:
+                for session_entry in session_entries:
+                    ip_file = glob.glob(f'{session_entry.path}/*/ip')
+                    if not ip_file:
+                        continue
 
-                # Initiator alias is another name sent by initiator but we are unable to retrieve it in scst
-                session_dict = {
-                    'initiator': session.rsplit('#', 1)[0],
-                    'initiator_alias': None,
-                    'target': target,
-                    'target_alias': target.rsplit(':', 1)[-1],
-                    'header_digest': None,
-                    'data_digest': None,
-                    'max_data_segment_length': None,
-                    'max_receive_data_segment_length': None,
-                    'max_xmit_data_segment_length': None,
-                    'max_burst_length': None,
-                    'first_burst_length': None,
-                    'immediate_data': False,
-                    'iser': False,
-                    'offload': False,  # It is a chelsio NIC driver to offload iscsi, we are not using it so far
-                }
-                with open(ip_file[0], 'r') as f:
-                    session_dict['initiator_addr'] = f.read().strip()
-                transport = os.path.join(os.path.dirname(ip_file[0]), 'transport')
-                with suppress(FileNotFoundError):
-                    with open(transport, 'r') as f:
-                        session_dict['iser'] = 'iSER' == f.read().strip()
-                for k, f, op in (
-                    ('header_digest', 'HeaderDigest', None),
-                    ('data_digest', 'DataDigest', None),
-                    ('max_burst_length', 'MaxBurstLength', lambda i: int(i)),
-                    (
-                        'max_receive_data_segment_length',
-                        'MaxRecvDataSegmentLength',
-                        lambda i: int(i),
-                    ),
-                    (
-                        'max_xmit_data_segment_length',
-                        'MaxXmitDataSegmentLength',
-                        lambda i: int(i),
-                    ),
-                    ('first_burst_length', 'FirstBurstLength', lambda i: int(i)),
-                    (
-                        'immediate_data',
-                        'ImmediateData',
-                        lambda i: True if i == 'Yes' else False,
-                    ),
-                ):
-                    f_path = os.path.join(session_dir, f)
-                    if os.path.exists(f_path):
-                        with open(f_path, 'r') as fd:
-                            data = fd.read().strip()
-                            if data != 'None':
-                                if op:
-                                    data = op(data)
-                                session_dict[k] = data
+                    # Initiator alias is another name sent by initiator but we are unable to retrieve it in scst
+                    session_dict = {
+                        'initiator': session_entry.name.rsplit('#', 1)[0],
+                        'initiator_alias': None,
+                        'target': target,
+                        'target_alias': target.rsplit(':', 1)[-1],
+                        'header_digest': None,
+                        'data_digest': None,
+                        'max_data_segment_length': None,
+                        'max_receive_data_segment_length': None,
+                        'max_xmit_data_segment_length': None,
+                        'max_burst_length': None,
+                        'first_burst_length': None,
+                        'immediate_data': False,
+                        'iser': False,
+                        'offload': False,  # It is a chelsio NIC driver to offload iscsi, we are not using it so far
+                    }
+                    with open(ip_file[0], 'r') as f:
+                        session_dict['initiator_addr'] = f.read().strip()
+                    transport = os.path.join(os.path.dirname(ip_file[0]), 'transport')
+                    with suppress(FileNotFoundError):
+                        with open(transport, 'r') as f:
+                            session_dict['iser'] = 'iSER' == f.read().strip()
+                    for k, f, op in (
+                        ('header_digest', 'HeaderDigest', None),
+                        ('data_digest', 'DataDigest', None),
+                        ('max_burst_length', 'MaxBurstLength', lambda i: int(i)),
+                        (
+                            'max_receive_data_segment_length',
+                            'MaxRecvDataSegmentLength',
+                            lambda i: int(i),
+                        ),
+                        (
+                            'max_xmit_data_segment_length',
+                            'MaxXmitDataSegmentLength',
+                            lambda i: int(i),
+                        ),
+                        ('first_burst_length', 'FirstBurstLength', lambda i: int(i)),
+                        (
+                            'immediate_data',
+                            'ImmediateData',
+                            lambda i: True if i == 'Yes' else False,
+                        ),
+                    ):
+                        f_path = os.path.join(session_entry.path, f)
+                        if os.path.exists(f_path):
+                            with open(f_path, 'r') as fd:
+                                data = fd.read().strip()
+                                if data != 'None':
+                                    if op:
+                                        data = op(data)
+                                    session_dict[k] = data
 
-                # We get recv/emit data segment length, keeping consistent with freebsd, we can
-                # take the maximum of two and show it for max_data_segment_length
-                if (
-                    session_dict['max_xmit_data_segment_length']
-                    and session_dict['max_receive_data_segment_length']
-                ):
-                    session_dict['max_data_segment_length'] = max(
-                        session_dict['max_receive_data_segment_length'],
-                        session_dict['max_xmit_data_segment_length'],
-                    )
+                    # We get recv/emit data segment length, keeping consistent with freebsd, we can
+                    # take the maximum of two and show it for max_data_segment_length
+                    if (
+                        session_dict['max_xmit_data_segment_length']
+                        and session_dict['max_receive_data_segment_length']
+                    ):
+                        session_dict['max_data_segment_length'] = max(
+                            session_dict['max_receive_data_segment_length'],
+                            session_dict['max_xmit_data_segment_length'],
+                        )
 
-                sessions.append(session_dict)
+                    sessions.append(session_dict)
         return sessions

@@ -9,7 +9,7 @@ import os
 import string
 from types import MappingProxyType
 import typing
-from typing import TYPE_CHECKING, Any, Literal, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
 from truenas_pylicensed.features import LicenseFeature
 
@@ -570,7 +570,7 @@ class SharingS3Service(SharingService[SharingS3Entry]):
         if not mounts:
             return
         try:
-            entries: list[SharingS3Entry] = await self.middleware.call("sharing.s3.query")
+            entries = cast(list[SharingS3Entry], await self.call2(self.s.sharing.s3.query))
             # DATASET buckets get no backup
             work = [
                 (mounts[entry.dataset], self.config_backup_row(entry))
@@ -590,7 +590,7 @@ class SharingS3Service(SharingService[SharingS3Entry]):
         """Pick the dataset for a bucket created without `dataset`:
         `managed_root_dataset/<name>`, with a `_N` suffix if that name is in use.
         An existing dataset is never reused."""
-        root = (await self.middleware.call("s3.config")).managed_root_dataset
+        root = (await self.call2(self.s.s3.config)).managed_root_dataset
         if not root:
             verrors.add(
                 f"{schema}.dataset",
@@ -1183,8 +1183,10 @@ class SharingS3Service(SharingService[SharingS3Entry]):
         `audit.config`."""
         if not (await self.call2(self.s.truenas.entitlements.check, LicenseFeature.S3_AUDIT)).entitled:
             return []
-        config: S3Entry = await self.middleware.call("s3.config")
-        buckets: list[SharingS3Entry] = await self.middleware.call("sharing.s3.query", [["enabled", "=", True]])
+        config: S3Entry = await self.call2(self.s.s3.config)
+        buckets = cast(
+            list[SharingS3Entry], await self.call2(self.s.sharing.s3.query, [["enabled", "=", True]])
+        )
         names = []
         for bucket in buckets:
             mask = bucket.audit if bucket.audit is not None else config.default_audit
@@ -1202,7 +1204,7 @@ class S3FSAttachmentDelegate(LockableFSAttachmentDelegate[SharingS3Entry]):
     async def remove_alert(self, attachment: SharingS3Entry) -> None:
         # a bucket deleted or toggled with its dataset is not missing it
         await super().remove_alert(attachment)
-        await self.middleware.call("alert.oneshot_delete", MISSING_ALERT, attachment.id)
+        await self.call2(self.s.alert.oneshot_delete, MISSING_ALERT, attachment.id)
 
     async def restart_reload_services(self, attachments: list[SharingS3Entry]) -> None:
         # the daemon pins a registered dataset's mount, so the restart must land before the ZFS operation

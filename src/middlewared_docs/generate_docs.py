@@ -425,42 +425,43 @@ def main(output_dir):
     shutil.rmtree(f"{output_dir}/html")
 
     apis_sorted.reverse()
-    for version in os.listdir(output_dir):
-        cwd = f"{output_dir}/{version}"
-        version_switch = [
-            (
-                f'<option value="{api.version}" {"selected" if api.version == version else ""}>'
-                + f"{api.version_title}"
-                + "</option>"
+    with os.scandir(output_dir) as entries:
+        for entry in entries:
+            cwd = entry.path
+            version_switch = [
+                (
+                    f'<option value="{api.version}" {"selected" if api.version == entry.name else ""}>'
+                    + f"{api.version_title}"
+                    + "</option>"
+                )
+                for api in apis_sorted
+            ]
+            version_switch = (
+                '<form class="form-inline">'
+                '<select class="form-control" onchange="navigateToVersion(this.value);">'
+                + "".join(version_switch)
+                + "</select>"
+                "</form>"
             )
-            for api in apis_sorted
-        ]
-        version_switch = (
-            '<form class="form-inline">'
-            '<select class="form-control" onchange="navigateToVersion(this.value);">'
-            + "".join(version_switch)
-            + "</select>"
-            "</form>"
-        )
 
-        for root, dirs, files in os.walk(cwd):
-            for filename in filter(lambda fname: fname.endswith(".html"), files):
-                with open(f"{root}/{filename}") as f:
-                    contents = f.read()
+            for root, dirs, files in os.walk(cwd):
+                for filename in filter(lambda fname: fname.endswith(".html"), files):
+                    with open(f"{root}/{filename}") as f:
+                        contents = f.read()
 
-                # Version switch
-                navbar = '<ul class="navbar-nav mr-auto">'
-                contents = contents.replace(navbar, version_switch + navbar)
+                    # Version switch
+                    navbar = '<ul class="navbar-nav mr-auto">'
+                    contents = contents.replace(navbar, version_switch + navbar)
 
-                # Make sphinx show a summary of the search result (sphinxbootstrap4theme breaks this)
-                contents = contents.replace('<div class="bodywrapper">', '<div class="bodywrapper" role="main">')
+                    # Make sphinx show a summary of the search result (sphinxbootstrap4theme breaks this)
+                    contents = contents.replace('<div class="bodywrapper">', '<div class="bodywrapper" role="main">')
 
-                with open(f"{root}/{filename}", "w") as f:
-                    f.write(contents)
+                    with open(f"{root}/{filename}", "w") as f:
+                        f.write(contents)
 
-        with tempfile.NamedTemporaryFile() as tf:
-            shutil.make_archive(tf.name, "zip", cwd)
-            shutil.move(f"{tf.name}.zip", cwd + "/" + docs_filename(version))
+            with tempfile.NamedTemporaryFile() as tf:
+                shutil.make_archive(tf.name, "zip", cwd)
+                shutil.move(f"{tf.name}.zip", cwd + "/" + docs_filename(entry.name))
 
 
 if __name__ == "__main__":

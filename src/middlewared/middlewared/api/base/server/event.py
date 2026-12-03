@@ -9,7 +9,7 @@ if TYPE_CHECKING:
 
 
 @functools.cache
-def event_source_models(event_source: type["EventSource"]) -> dict[str, type[BaseModel] | None]:
+def event_source_models(event_source: type["EventSource[Any]"]) -> dict[str, type[BaseModel] | None]:
     """
     Models that document an event source: its subscription parameters and each event type it sends.
 

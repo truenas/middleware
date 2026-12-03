@@ -109,7 +109,7 @@ async def validate_stig(context: ServiceContext, current_cred: Any) -> None:
             " in General Purpose OS STIG compatibility mode.",
         )
 
-    if (await context.middleware.call("docker.config")).pool:
+    if (await context.call2(context.s.docker.config)).pool:
         raise ValidationError(
             "system_security_update.enable_gpos_stig",
             "Please disable Apps as Apps are not supported under General Purpose OS STIG compatibility mode.",

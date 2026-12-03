@@ -403,7 +403,7 @@ class UPSBase(GraphBase):
     async def export_multiple_identifiers(
         self, query_params: dict[str, typing.Any], identifiers: typing.Sequence[str | None], aggregate: bool = True
     ) -> list[dict[str, typing.Any]]:
-        self.UPS_IDENTIFIER = f"local_{(await self.middleware.call('ups.config')).identifier}"
+        self.UPS_IDENTIFIER = f"local_{(await self.middleware.call2(self.middleware.services.ups.config)).identifier}"
         return await super().export_multiple_identifiers(query_params, identifiers, aggregate)
 
     def query_parameters(self) -> dict[str, typing.Any]:

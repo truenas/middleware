@@ -139,7 +139,6 @@ class ADHealthMixin:
         self.logger.warning('Attempting to recover from broken or missing AD secrets file')
         ds_config = self.middleware.call_sync('directoryservices.config')
         smb_config = self.middleware.call_sync('smb.config')
-        domain_info = get_domain_info(ds_config['configuration']['domain'])
 
         if not self.middleware.call_sync('directoryservices.secrets.restore', smb_config['netbiosname']):
             raise CallError(
@@ -147,6 +146,7 @@ class ADHealthMixin:
                 'candidate for restoration. Full rejoin of active directory will be required.'
             )
 
+        domain_info = get_domain_info(ds_config['configuration']['domain'])
         machine_pass = self.middleware.call_sync(
             'directoryservices.secrets.get_machine_secret',
             smb_config['workgroup']

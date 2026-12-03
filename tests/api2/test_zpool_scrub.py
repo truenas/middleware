@@ -3,10 +3,11 @@ import time
 
 import pytest
 
-from truenas_api_client import ClientException
+from truenas_api_client import ClientException, ValidationErrors
 from middlewared.test.integration.assets.pool import another_pool
 from middlewared.test.integration.utils import call, mock, ssh
 from middlewared.test.integration.utils.alert import wait_for_alerts_by_class
+from middlewared.test.integration.utils.poll import poll
 
 
 # ---------------------------------------------------------------------------
@@ -105,6 +106,15 @@ def test_nonexistent_pool():
             "pool_name": "nonexistent_pool_xyz",
             "action": "CANCEL",
         }, job=True)
+
+
+def test_threshold_too_large():
+    with pytest.raises(ValidationErrors) as ve:
+        call("zpool.scrub.run", {"pool_name": "nonexistent_pool_xyz", "threshold": 10001}, job=True)
+
+    assert [(e.attribute, e.errmsg) for e in ve.value.errors] == [
+        ("data.threshold", "Input should be less than or equal to 10000"),
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -248,6 +258,88 @@ class TestZpoolScrubActions:
         alerts = wait_for_alerts_by_class("ScrubNotStarted")
         assert name in [a["args"]["pool"] for a in alerts], alerts
 
+    def test_pause_paused_scrub(self, shared_pool):
+        name = shared_pool["name"]
+
+        _start_scrub_bg(name)
+        call("zpool.scrub.run", {"pool_name": name, "action": "PAUSE"}, job=True)
+
+        with pytest.raises(ClientException, match="'test': scrub is paused"):
+            call("zpool.scrub.run", {"pool_name": name, "action": "PAUSE"}, job=True)
+
+
+class TestStartValidation:
+    """START silently skips the scrub or creates a ScrubNotStarted alert when validation fails."""
+
+    def test_not_master_node(self, shared_pool):
+        name = shared_pool["name"]
+        scan = _get_scan(name)
+
+        with mock("failover.is_single_master_node", return_value=False):
+            call("zpool.scrub.run", {"pool_name": name, "action": "START", "threshold": 0}, job=True)
+
+        assert _get_scan(name) == scan
+
+    def test_pool_not_in_database(self):
+        call("zpool.scrub.run", {"pool_name": "nonexistent_pool_xyz", "action": "START", "threshold": 0}, job=True)
+
+        try:
+            alerts = poll(
+                lambda: [
+                    a["args"] for a in call("alert.list")
+                    if a["klass"] == "ScrubNotStarted" and a["args"]["pool"] == "nonexistent_pool_xyz"
+                ],
+                timeout=30,
+                message="ScrubNotStarted alert was not created",
+            )
+            assert alerts == [{"pool": "nonexistent_pool_xyz", "text": "'nonexistent_pool_xyz' not found"}]
+        finally:
+            call("alert.oneshot_delete", "ScrubNotStarted", "nonexistent_pool_xyz")
+
+    def test_recently_created_pool_not_due(self):
+        with another_pool({"name": "test_not_due"}) as p:
+            call("zpool.scrub.run", {"pool_name": p["name"], "action": "START", "threshold": 35}, job=True)
+
+            assert _get_scan(p["name"]) is None
+
+    def test_boot_pool_not_due(self):
+        boot_pool_name = call("boot.pool_name")
+        scan = _get_scan(boot_pool_name)
+
+        call("zpool.scrub.run", {"pool_name": boot_pool_name, "action": "START", "threshold": 1000}, job=True)
+
+        assert _get_scan(boot_pool_name) == scan
+
+
+class TestLegacyScrub:
+    """pool.scrub.scrub calls scrub_pool directly, without START validation."""
+
+    @pytest.fixture(autouse=True)
+    def _cancel_active_scrub(self, shared_pool):
+        yield
+        _cancel_scrub(shared_pool["name"])
+
+    def test_start_waits_for_finish(self, shared_pool):
+        name = shared_pool["name"]
+
+        job_id = call("pool.scrub.scrub", name, "START")
+        call("core.job_wait", job_id, job=True)
+
+        assert _get_scan(name)["state"] == "FINISHED"
+        assert call("core.get_jobs", [["id", "=", job_id]], {"get": True})["progress"] == {
+            "percent": 100,
+            "description": "Scrub finished",
+            "extra": None,
+        }
+
+    def test_start_while_scrubbing(self, shared_pool):
+        name = shared_pool["name"]
+
+        _start_scrub_bg(name)
+
+        with pytest.raises(ClientException, match="'test': scrub already in progress"):
+            call("pool.scrub.scrub", name, "START", job=True)
+
 
 class TestThreshold:
     """Verify that threshold logic skips scrubs when one ran recently."""
@@ -340,3 +432,28 @@ def test_start_creates_scrub_started_alert(shared_pool):
             assert [a["args"] for a in alerts] == [name], alerts
     finally:
         _cancel_scrub(name)
+
+
+@pytest.fixture(scope="class")
+def resilvering_pool():
+    with another_pool({"name": "test_resilver"}) as p:
+        _fill_pool(p["name"], _TOPOLOGY_FILL_MIB)
+        new_disk = call("disk.get_unused")[0]["devname"]
+        with suspended_scan_progress():
+            ssh(f"zpool attach -f {p['name']} {p['topology']['data'][0]['path']} /dev/{new_disk}")
+            yield p
+
+
+class TestResilverInProgress:
+    def test_start_is_skipped(self, resilvering_pool):
+        name = resilvering_pool["name"]
+
+        call("zpool.scrub.run", {"pool_name": name, "action": "START", "threshold": 0}, job=True)
+
+        scan = _get_scan(name)
+        assert scan["function"] == "RESILVER"
+        assert scan["state"] == "SCANNING"
+
+    def test_legacy_start_fails(self, resilvering_pool):
+        with pytest.raises(ClientException, match="'test_resilver': resilver in progress"):
+            call("pool.scrub.scrub", resilvering_pool["name"], "START", job=True)

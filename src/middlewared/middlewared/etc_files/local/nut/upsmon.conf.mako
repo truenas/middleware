@@ -10,7 +10,7 @@
 	):
 		middleware.logger.debug(f'UPSMON: {field} field empty, upsmon will fail to start.')
 	ident = ups_config.complete_identifier
-	xseries = (middleware.call_sync('truenas.get_chassis_hardware')).startswith('TRUENAS-X')
+	xseries = (middleware.call_sync2(middleware.services.truenas.get_chassis_hardware)).startswith('TRUENAS-X')
 	if not ups_config.shutdowncmd and not xseries:
             shutdown_cmd = '/sbin/shutdown -P now'
 	else:

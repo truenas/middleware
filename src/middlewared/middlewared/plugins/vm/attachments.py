@@ -14,6 +14,7 @@ from middlewared.api.current import (
     VMStopOptions,
 )
 from middlewared.common.attachment import FSAttachmentDelegate, UnlockedDataset
+from middlewared.common.block_storage import BlockStorageDelegate, BlockStorageKind, BlockStorageUse
 from middlewared.common.ports import PortDelegate, PortDetail
 from middlewared.plugins.zfs.zvol_utils import zvol_path_to_name
 from middlewared.service_exception import ValidationError
@@ -121,7 +122,7 @@ class VMFSAttachmentDelegate(FSAttachmentDelegate[dict[str, Any]]):
         if paths:
             await self.start_autostart_on_paths(paths)
 
-    async def start_on_import(self, path: str) -> None:
+    async def start_on_reimport(self, path: str) -> None:
         # Same reasoning as `start_on_unlock`: the generic path would start every stopped VM on the
         # pool, ignoring autostart entirely.
         await self.start_autostart_on_paths({path})
@@ -230,10 +231,42 @@ class VMPortDelegate(PortDelegate):
         return ports
 
 
+class VMBlockStorageDelegate(BlockStorageDelegate):
+
+    namespace = 'vm.device'
+
+    async def get_in_use(self) -> list[BlockStorageUse]:
+        vms = {vm['id']: vm['name'] for vm in await self.middleware.call('datastore.query', 'vm.vm')}
+        uses = []
+        for device in await self.middleware.call2(
+            self.middleware.services.vm.device.query,
+            [['vm', 'in', list(vms)], ['attributes.dtype', 'in', ['DISK', 'RAW']]],
+        ):
+            if not isinstance(device.attributes, (VMDiskDevice, VMRAWDevice)) or not device.attributes.path:
+                continue
+            kind: BlockStorageKind
+            if isinstance(device.attributes, VMDiskDevice):
+                kind = 'ZVOL'
+            else:
+                kind = 'FILE'
+            uses.append(BlockStorageUse(
+                kind=kind,
+                path=device.attributes.path,
+                id=device.id,
+                description=f'VM {vms[device.vm]}',
+                data=device.model_dump(),
+            ))
+
+        return uses
+
+
 async def setup(middleware: Middleware) -> None:
+    await middleware.call2(
+        middleware.services.blockstorage.register_attachment_delegate, VMBlockStorageDelegate(middleware)
+    )
     middleware.create_task(
         middleware.call2(
             middleware.services.zfs.resource.register_attachment_delegate, VMFSAttachmentDelegate(middleware)
         )
     )
-    await middleware.call('port.register_attachment_delegate', VMPortDelegate(middleware))
+    await middleware.call2(middleware.services.port.register_attachment_delegate, VMPortDelegate(middleware))

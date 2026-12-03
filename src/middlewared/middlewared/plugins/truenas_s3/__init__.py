@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import ipaddress
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
-from middlewared.api.current import S3Entry, ServiceEntry
+from middlewared.api.current import QueryOptions, S3Entry, SharingS3Entry
 from middlewared.common.attachment.certificate import CertificateServiceAttachmentDelegate
 from middlewared.common.license_reconcile import LicenseReconcileAction, LicenseReconcileDelegate
 from middlewared.common.listen import ConfigServiceListenDelegate, SystemServiceListenDelegateMixin
@@ -28,7 +28,7 @@ class S3ServicePortDelegate(ServicePortDelegate):
 
     async def config(self) -> dict[str, Any]:
         # the base class reads the config as a dict
-        config: S3Entry = await self.middleware.call("s3.config")
+        config: S3Entry = await self.call2(self.s.s3.config)
         return config.model_dump()
 
     async def get_ports_internal(self) -> list[tuple[str, int]]:
@@ -55,7 +55,7 @@ class S3ListenDelegate(
     that keep each port's TLS."""
 
     async def get_listen_state(self, ips: list[str]) -> list[dict[str, Any]]:
-        config: S3Entry = await self.middleware.call("s3.config")
+        config: S3Entry = await self.middleware.call2(self.middleware.services.s3.config)
         return [listener.model_dump() for listener in config.listeners]
 
     async def listens_on(self, state: list[dict[str, Any]], ip: str) -> bool:
@@ -78,7 +78,9 @@ class S3LicenseReconcileDelegate(LicenseReconcileDelegate):
     order = 30
 
     async def should_run(self, middleware: Middleware) -> bool:
-        svc: ServiceEntry = await middleware.call("service.query", [["service", "=", SERVICE]], {"get": True})
+        svc = await middleware.call2(
+            middleware.services.service.query, [["service", "=", SERVICE]], QueryOptions(get=True)
+        )
         return svc.state.lower() == "running"
 
 
@@ -91,18 +93,18 @@ class S3CertificateAttachment(CertificateServiceAttachmentDelegate):
 
     async def state(self, cert_id: int) -> bool:
         # hold the chosen certificate, or the UI's while none is chosen
-        config: S3Entry = await self.middleware.call("s3.config")
+        config: S3Entry = await self.call2(self.s.s3.config)
         if config.certificate is not None:
             return config.certificate == cert_id
         if not any(listener.tls for listener in config.listeners):
             return False
-        effective: int | None = await self.middleware.call("s3.effective_certificate", None)
+        effective: int | None = await self.call2(self.s.s3.effective_certificate, None)
         return effective == cert_id
 
 
 async def _reconfigure(middleware: Middleware, *_args: Any, **_kwargs: Any) -> None:
     try:
-        await middleware.call("s3.reconfigure")
+        await middleware.call2(middleware.services.s3.reconfigure)
     except Exception:
         middleware.logger.error("s3: failed to apply the configuration change", exc_info=True)
 
@@ -110,7 +112,7 @@ async def _reconfigure(middleware: Middleware, *_args: Any, **_kwargs: Any) -> N
 async def _user_deleted(middleware: Middleware, user_id: int) -> None:
     # a local account's keys go with it, then the credentials file follows
     try:
-        await middleware.call("s3.accesskey.delete_for_user", user_id)
+        await middleware.call2(middleware.services.s3.accesskey.delete_for_user, user_id)
     except Exception:
         middleware.logger.error("s3: failed to remove the access keys of deleted user %d", user_id, exc_info=True)
     await _reconfigure(middleware)
@@ -118,7 +120,7 @@ async def _user_deleted(middleware: Middleware, user_id: int) -> None:
 
 async def _ui_settings_updated(middleware: Middleware, config: dict[str, Any]) -> None:
     # a different certificate renders to other paths, which the daemon rotates to on reload
-    s3: S3Entry = await middleware.call("s3.config")
+    s3: S3Entry = await middleware.call2(middleware.services.s3.config)
     if s3.certificate is None and any(listener.tls for listener in s3.listeners):
         await _reconfigure(middleware)
 
@@ -128,7 +130,9 @@ async def _pool_post_import(middleware: Middleware, pool: dict[str, Any] | None)
         # the boot-time import renders the etc group through its own checkpoint
         return
     prefix = f"{pool['name']}/"
-    buckets = await middleware.call("sharing.s3.query", [["enabled", "=", True]])
+    buckets = cast(
+        list[SharingS3Entry], await middleware.call2(middleware.services.sharing.s3.query, [["enabled", "=", True]])
+    )
     if any(b.dataset == pool["name"] or b.dataset.startswith(prefix) for b in buckets):
         # rows returning to the registry need a restart
         try:
@@ -138,12 +142,12 @@ async def _pool_post_import(middleware: Middleware, pool: dict[str, Any] | None)
 
 
 async def setup(middleware: Middleware) -> None:
-    await middleware.call(
-        "port.register_attachment_delegate",
+    await middleware.call2(
+        middleware.services.port.register_attachment_delegate,
         S3ServicePortDelegate(middleware),
     )
-    await middleware.call(
-        "certificate.register_attachment_delegate",
+    await middleware.call2(
+        middleware.services.certificate.register_attachment_delegate,
         S3CertificateAttachment(middleware),
     )
     await middleware.call(

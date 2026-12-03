@@ -5,6 +5,7 @@ from pydantic import Field
 from middlewared.api.base import BaseModel
 
 __all__ = [
+    "ServiceVerb",
     "ServiceEntry",
     "ServiceReloadArgs",
     "ServiceReloadResult",
@@ -25,6 +26,9 @@ __all__ = [
     "ServiceControlArgs",
     "ServiceControlResult",
 ]
+
+
+ServiceVerb = Literal["START", "STOP", "RESTART", "RELOAD"]
 
 
 class ServiceEntry(BaseModel):
@@ -52,7 +56,7 @@ class ServiceUpdate(BaseModel):
 
 
 class ServiceControlArgs(BaseModel):
-    verb: Literal["START", "STOP", "RESTART", "RELOAD"] = Field(description="The service operation to perform.")
+    verb: ServiceVerb = Field(description="The service operation to perform.")
     service: str = Field(description="Name of the service to control.")
     options: ServiceOptions = Field(
         default_factory=ServiceOptions,

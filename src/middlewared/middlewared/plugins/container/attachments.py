@@ -35,7 +35,7 @@ class LXCFSAttachmentDelegate(FSAttachmentDelegate[dict[str, str]]):
                 results.append({'id': container_pool})
                 break
 
-        if not results and query_ds == (await self.middleware.call('lxc.config')).preferred_pool:
+        if not results and query_ds == (await self.call2(self.s.lxc.config)).preferred_pool:
             results.append({'id': query_ds})
 
         return results
@@ -44,7 +44,7 @@ class LXCFSAttachmentDelegate(FSAttachmentDelegate[dict[str, str]]):
         return attachment['id']
 
     async def delete(self, attachments: list[dict[str, str]]) -> None:
-        lxc_config = await self.middleware.call('lxc.config')
+        lxc_config = await self.call2(self.s.lxc.config)
         if (preferred_pool := lxc_config.preferred_pool) and any(
             attachment['id'] == preferred_pool for attachment in attachments
         ):
@@ -228,7 +228,7 @@ class ContainerFSAttachmentDelegate(FSAttachmentDelegate[dict[str, Any]]):
         if paths:
             await self.start_autostart_on_paths(paths)
 
-    async def start_on_import(self, path: str) -> None:
+    async def start_on_reimport(self, path: str) -> None:
         # Same reasoning as `start_on_unlock`: the generic path would start every stopped container
         # on the pool, ignoring autostart entirely.
         await self.start_autostart_on_paths([path])

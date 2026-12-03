@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import errno
 import os
-from typing import TYPE_CHECKING, Any, Literal, overload
+from typing import TYPE_CHECKING, Any, overload
 
 from middlewared.alert.source.deprecated_service import DeprecatedServiceAlert
 from middlewared.api import api_method
@@ -29,6 +29,7 @@ from middlewared.api.current import (
     ServiceUpdate,
     ServiceUpdateArgs,
     ServiceUpdateResult,
+    ServiceVerb,
 )
 from middlewared.common.license_reconcile import LicenseReconcileAction, LicenseReconcileDelegate
 from middlewared.service import CallError, CRUDService, filterable_api_method, job, periodic, private
@@ -229,7 +230,7 @@ class ServiceService(CRUDService[ServiceEntry]):
         self,
         app: App,
         job: Job,
-        verb: Literal['START', 'STOP', 'RESTART', 'RELOAD'],
+        verb: ServiceVerb,
         service: str,
         options: ServiceOptions = ServiceOptions(),
     ) -> bool:

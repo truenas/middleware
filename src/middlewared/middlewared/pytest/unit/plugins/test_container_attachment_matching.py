@@ -94,25 +94,19 @@ class StopJob:
 class StartOnUnlockDriver:
     """Drives `start_on_unlock` against a single autostart container, recording the actions taken."""
 
-    def __init__(self, state, devices=None, locked_paths=(), autostart=True):
+    def __init__(self, state, devices=None, locked_paths=()):
         self.actions: list[str] = []
-        self.container = container("tank/ds", devices, state=state, autostart=autostart)
+        self.container = container("tank/ds", devices, state=state)
         self.middleware = Middleware()
         self.middleware["filesystem.is_child"] = lambda child, parent: True
         self.middleware.services.zfs.resource.path_is_locked = lambda path: path in locked_paths
-        self.middleware.services.container.query = self._query
+        self.middleware.services.container.query = lambda *args: [self.container]
         self.middleware.services.container.get_instance = lambda *args: self.container
         self.middleware.services.container.start = self._record("start")
         self.middleware.services.container.stop = self._record("stop")
         self.middleware.services.container.delete_container_from_libvirt = self._record("teardown")
         self.middleware.services.container.delete_container_from_db = self._forbidden
         self.delegate = ContainerFSAttachmentDelegate(self.middleware)
-
-    def _query(self, filters=None, *args):
-        # Honor the `autostart` filter the autostart-aware start paths pass down
-        if filters and ("autostart", "=", True) in filters and not self.container.autostart:
-            return []
-        return [self.container]
 
     def _record(self, action):
         def record(*args):
@@ -126,10 +120,6 @@ class StartOnUnlockDriver:
 
     async def run(self):
         await self.delegate.start_on_unlock([({"name": "tank/ds", "type": "FILESYSTEM"}, "/mnt/tank/ds")])
-        return self.actions
-
-    async def run_import(self):
-        await self.delegate.start_on_import("/mnt/tank")
         return self.actions
 
     async def run_delete(self):
@@ -174,17 +164,6 @@ async def test_start_on_unlock_skips_zvol_only_unlock():
 
 
 @pytest.mark.asyncio
-async def test_start_on_import_starts_autostart_container():
-    assert await StartOnUnlockDriver("STOPPED").run_import() == ["start"]
-
-
-@pytest.mark.asyncio
-async def test_start_on_import_skips_non_autostart_container():
-    # A pool being re-imported must not boot containers the user never asked to autostart
-    assert await StartOnUnlockDriver("STOPPED", autostart=False).run_import() == []
-
-
-@pytest.mark.asyncio
 async def test_delete_tears_down_the_domain_without_removing_records():
     # The container's database row is the only copy of its definition and its rootfs dataset
     # outlives the delegate, so `delete` must never remove records -- the driver's stub raises if it
@@ -212,9 +191,7 @@ async def test_container_on_paths_matches_pool_path_via_name_derived_root():
     # `/mnt/<pool>`. The dataset's real mountpoint is `/mnt/.truenas_containers/<pool>/...`, which
     # is not -- switching to it would silently stop matching containers on pool export and lock.
     m = Middleware()
-    m["filesystem.is_child"] = lambda child, parent: any(
-        c == p or c.startswith(f"{p}/") for c in child for p in parent
-    )
+    m["filesystem.is_child"] = lambda child, parent: any(c == p or c.startswith(f"{p}/") for c in child for p in parent)
     delegate = ContainerFSAttachmentDelegate(m)
     c = container("tank/.truenas_containers/containers/c")
 
@@ -280,10 +257,12 @@ async def test_destroy_removes_container_rooted_outside_the_container_dataset():
 
 @pytest.mark.asyncio
 async def test_destroy_does_not_match_a_pool_whose_name_shares_a_prefix():
-    driver = DestroyDriver([
-        container("tank/.truenas_containers/containers/a", id_=1, name="a"),
-        container("tank2/.truenas_containers/containers/b", id_=2, name="b"),
-    ])
+    driver = DestroyDriver(
+        [
+            container("tank/.truenas_containers/containers/a", id_=1, name="a"),
+            container("tank2/.truenas_containers/containers/b", id_=2, name="b"),
+        ]
+    )
     assert await driver.run() == [("teardown", "a"), ("remove", "a")]
 
 

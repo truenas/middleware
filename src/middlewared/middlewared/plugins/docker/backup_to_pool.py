@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import typing
 
-from middlewared.api.current import ZFSResourceQuery, ZFSResourceSnapshotCreateArgsData
+from middlewared.api.current import ReplicationRunOnetimeArgsData, ZFSResourceQuery, ZFSResourceSnapshotCreateArgsData
 from middlewared.plugins.zfs.utils import get_encryption_info
 from middlewared.service import CallError, ServiceContext, ValidationErrors
 
@@ -44,9 +44,7 @@ async def backup_to_pool(context: ServiceContext, job: Job, target_pool: str) ->
     schema = f'ix-apps-{docker_config.pool}-to-{target_pool}-backup-%Y-%m-%d_%H-%M-%S'
     try:
         # Resolve naming schema to get snapshot name
-        snap_name = await context.middleware.call(
-            'replication.new_snapshot_name', schema
-        )
+        snap_name = await context.call2(context.s.replication.new_snapshot_name, schema)
         await context.call2(context.s.zfs.resource.snapshot.create_impl, ZFSResourceSnapshotCreateArgsData(
             dataset=applications_ds_name(docker_config.pool),
             name=snap_name,
@@ -73,20 +71,21 @@ async def incrementally_replicate_apps_dataset(
 ) -> None:
     old_ds = applications_ds_name(source_pool)
     new_ds = applications_ds_name(target_pool)
-    replication_job = await context.middleware.call(
-        'replication.run_onetime', {
-            'direction': 'PUSH',
-            'transport': 'LOCAL',
-            'source_datasets': [old_ds],
-            'target_dataset': new_ds,
-            'recursive': True,
-            'also_include_naming_schema': [schema],
-            'retention_policy': 'SOURCE',
-            'replicate': True,
-            'readonly': 'IGNORE',
-            'exclude_mountpoint_property': True,
-            'mount': False,
-        }
+    replication_job = await context.call2(
+        context.s.replication.run_onetime,
+        ReplicationRunOnetimeArgsData(
+            direction='PUSH',
+            transport='LOCAL',
+            source_datasets=[old_ds],
+            target_dataset=new_ds,
+            recursive=True,
+            also_include_naming_schema=[schema],
+            retention_policy='SOURCE',
+            replicate=True,
+            readonly='IGNORE',
+            exclude_mountpoint_property=True,
+            mount=False,
+        ),
     )
     await replication_job.wait()
     if replication_job.error:

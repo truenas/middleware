@@ -130,6 +130,9 @@ class DomainHealth(
             # We've recovered since last status check
             self.middleware.send_event(HEALTH_EVENT_NAME, 'CHANGED', fields=DSHealthObj.dump())
 
+        if initial_status is DSStatus.FAULTED and self.middleware.call_sync('failover.is_single_master_node'):
+            self.middleware.call_sync('directoryservices.cache.refresh_impl')
+
         return True
 
     def recover(self, attempts=0, last_reason=None) -> None:

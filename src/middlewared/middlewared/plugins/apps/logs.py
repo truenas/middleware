@@ -10,7 +10,7 @@ from middlewared.api.current import (
     AppContainerLogsFollowTailEventSourceArgs,
     AppContainerLogsFollowTailEventSourceEvent,
 )
-from middlewared.event import TypedEventSource
+from middlewared.event import EventSource
 from middlewared.service import CallError
 from middlewared.utils.timezone_choices import effective_timezone
 
@@ -39,7 +39,7 @@ APIClient._stream_raw_result = _fixed_stream_raw_result  # type: ignore[attr-def
 
 
 class AppContainerLogsFollowTailEventSource(
-    TypedEventSource[AppContainerLogsFollowTailEventSourceArgs]
+    EventSource[AppContainerLogsFollowTailEventSourceArgs]
 ):
 
     """
@@ -62,9 +62,9 @@ class AppContainerLogsFollowTailEventSource(
             raise CallError(f'Container "{container_id}" not found in app "{app_name}"', errno=errno.ENOENT)
 
     def run_sync(self) -> None:
-        app_name = self.typed_arg.app_name
-        container_id = self.typed_arg.container_id
-        tail_lines: int | str = self.typed_arg.tail_lines or 'all'
+        app_name = self.arg.app_name
+        container_id = self.arg.container_id
+        tail_lines: int | str = self.arg.tail_lines or 'all'
 
         self.validate_log_args(app_name, container_id)
         tz = ZoneInfo(effective_timezone(self.middleware.call_sync('system.general.config')['timezone']))

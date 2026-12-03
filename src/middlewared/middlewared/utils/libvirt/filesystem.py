@@ -17,7 +17,9 @@ class FilesystemDelegate(DeviceDelegate):
         update: bool = True,
     ) -> None:
         path = device['attributes']['source']
-        self.middleware.call_sync('container.device.validate_path_field', verrors, 'attributes.path', path)
+        self.middleware.call_sync2(
+            self.middleware.services.container.device.validate_path_field, verrors, 'attributes.path', path
+        )
         if instance is not None and not device_uniqueness_check(
             device, instance, ('DISK', 'RAW', 'CDROM', 'FILESYSTEM'),
         ):

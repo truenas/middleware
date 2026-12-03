@@ -1,6 +1,5 @@
 import enum
 import os
-import stat
 import subprocess
 
 AUDIT_DIR = '/etc/audit'
@@ -40,15 +39,14 @@ def set_audit_rules(gpos_stig_enabled: bool) -> None:
     rules_set = STIG_AUDIT_RULES if gpos_stig_enabled else NOSTIG_AUDIT_RULES
 
     # first remove all files that shouldn't be there
-    for rules_file in os.listdir(AUDIT_RULES_DIR):
-        full_path = os.path.join(AUDIT_RULES_DIR, rules_file)
-
-        if rules_file not in rules_set:
-            os.unlink(full_path)
-        elif not stat.S_ISLNK(os.lstat(full_path).st_mode):
-            os.unlink(full_path)
-        elif os.readlink(full_path) != os.path.join(CONF_AUDIT_RULES_DIR, rules_file):
-            os.unlink(full_path)
+    with os.scandir(AUDIT_RULES_DIR) as entries:
+        for entry in entries:
+            if entry.name not in rules_set:
+                os.unlink(entry.path)
+            elif not entry.is_symlink():
+                os.unlink(entry.path)
+            elif os.readlink(entry.path) != os.path.join(CONF_AUDIT_RULES_DIR, entry.name):
+                os.unlink(entry.path)
 
     for rules_file in rules_set:
         conf_path = os.path.join(CONF_AUDIT_RULES_DIR, rules_file)

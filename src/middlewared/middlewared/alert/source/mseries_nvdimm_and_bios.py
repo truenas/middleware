@@ -195,7 +195,7 @@ class NVDIMMAndBIOSAlertSource(ThreadedAlertSource):
     def check_sync(self) -> list[Alert[Any]]:
         alerts: list[Alert[Any]] = []
         sys = ("TRUENAS-M40", "TRUENAS-M50", "TRUENAS-M60")
-        if self.middleware.call_sync("truenas.get_chassis_hardware").startswith(sys):
+        if self.call_sync2(self.s.truenas.get_chassis_hardware).startswith(sys):
             old_bios = self.call_sync2(self.s.mseries.bios.is_old_version)
             if old_bios:
                 alerts.append(Alert(OldBiosVersionAlert()))

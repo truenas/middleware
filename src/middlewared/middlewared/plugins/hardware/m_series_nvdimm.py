@@ -275,7 +275,7 @@ def info(middleware: Middleware) -> list[NvdimmInfo]:
     """Raises ``OSError`` when an NVDIMM cannot be read."""
     results: list[NvdimmInfo] = []
     sys = ("TRUENAS-M40", "TRUENAS-M50", "TRUENAS-M60")
-    if not middleware.call_sync("truenas.get_chassis_hardware").startswith(sys):
+    if not middleware.call_sync2(middleware.services.truenas.get_chassis_hardware).startswith(sys):
         return results
 
     with os.scandir("/dev/") as sdir:
