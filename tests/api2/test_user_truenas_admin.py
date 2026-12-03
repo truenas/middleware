@@ -7,6 +7,7 @@ import tempfile
 import pytest
 import requests
 
+from middlewared.service_exception import CallError
 from middlewared.test.integration.assets.account import root_with_password_disabled
 from middlewared.test.integration.assets.keychain import ssh_keypair
 from middlewared.test.integration.utils import call, client, host, mock, url
@@ -19,7 +20,9 @@ def truenas_admin():
 
     with root_with_password_disabled() as context:
         context.client.call("datastore.update", "account.bsdusers", context.root_id, {"bsdusr_unixhash": "*"})
+        context.client.call("datastore.update", "system.settings", 1, {"stg_local_administrator_set_up": False})
         context.client.call("user.setup_local_administrator", "truenas_admin", "password")
+        assert context.client.call("datastore.config", "system.settings")["stg_local_administrator_set_up"] is True
         call("system.info", client_kwargs=dict(auth=("truenas_admin", "password")))
         # Quickly restore root password before anyone notices
         context.client.call("datastore.update", "account.bsdusers", context.root_id, context.root_backup)
@@ -31,6 +34,15 @@ def truenas_admin():
         finally:
             call("datastore.delete", "account.bsdusers", truenas_admin["id"])
             call("etc.generate", "user")
+
+
+def test_cannot_set_up_local_administrator_twice():
+    with root_with_password_disabled() as context:
+        context.client.call("datastore.update", "account.bsdusers", context.root_id, {"bsdusr_unixhash": "*"})
+        with pytest.raises(CallError, match="Local administrator is already set up"):
+            context.client.call("user.setup_local_administrator", "truenas_admin", "password")
+
+    assert call("user.query", [["username", "=", "truenas_admin"]]) == []
 
 
 def test_installer_admin_has_local_administrator_privilege(truenas_admin):

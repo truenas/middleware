@@ -1446,7 +1446,10 @@ class UserService(CRUDService):
         Set up local administrator (this method does not require authentication if local administrator is not already
         set up).
         """
-        if await self.middleware.call('user.has_local_administrator_set_up'):
+        if (
+            (await self.middleware.call('datastore.config', 'system.settings'))['stg_local_administrator_set_up'] or
+            await self.middleware.call('user.has_local_administrator_set_up')
+        ):
             raise CallError('Local administrator is already set up', errno.EEXIST)
 
         if username == 'truenas_admin':
