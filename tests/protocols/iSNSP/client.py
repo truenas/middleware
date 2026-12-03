@@ -17,9 +17,9 @@ class iSNSPClient(object):
 
     def connect(self, timeout=10):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.sock.connect((self.host, self.port))
         if timeout:
             self.sock.settimeout(timeout)
+        self.sock.connect((self.host, self.port))
 
     def close(self):
         if self.sock:
