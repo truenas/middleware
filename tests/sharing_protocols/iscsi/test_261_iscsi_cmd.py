@@ -1673,7 +1673,7 @@ def test__test_isns(iscsi_running):
     _target2 = f'{_name_base}:2'
     _initiator = f'iqn.2005-10.org.freenas.ctl:isnstest:{_name_base}:initiator'
     _iqn1 = f'{basename}:{_target1}'
-    _iqn2 = f'{basename}:{_target1}'
+    _iqn2 = f'{basename}:{_target2}'
 
     with isns_connection(isns_ip, _initiator) as isns_client:
         # First let's ensure that the targets are not already present.
@@ -1707,7 +1707,7 @@ def test__test_isns(iscsi_running):
                                 extent_id = extent_config['id']
                                 with target_extent_associate(target_id, extent_id):
                                     iqns = _isns_wait_for_iqn(isns_client, _iqn2)
-                                    for inq in [_iqn1, _iqn2]:
+                                    for iqn in [_iqn1, _iqn2]:
                                         assert iqn in iqns, iqn
 
                 # Now that iSNS is disabled again, ensure that our target is
