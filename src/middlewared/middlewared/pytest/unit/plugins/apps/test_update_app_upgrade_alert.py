@@ -102,7 +102,8 @@ async def test_ix_app_image_update_raises_alert():
 @pytest.mark.asyncio
 async def test_ix_app_template_update_without_image_update_raises_alert():
     context = make_context(True, [app_entry(
-        id="myapp", metadata={"name": "ix-app"}, version="1.2.3", latest_version="1.3.0",
+        id="myapp", metadata={"name": "ix-app", "app_version": "1.2.3"},
+        version="1.2.3", latest_version="1.3.0", latest_app_version="1.3.0",
     )])
 
     await update_app_upgrade_alert(context)
@@ -112,8 +113,11 @@ async def test_ix_app_template_update_without_image_update_raises_alert():
 
 @pytest.mark.asyncio
 async def test_ix_app_template_patch_update_without_image_update_does_not_raise_alert():
+    """An ix-app's app version follows its catalog version, so a patch bump changes both and must still be
+    ignored like for any other catalog app."""
     context = make_context(True, [app_entry(
-        id="myapp", metadata={"name": "ix-app"}, version="1.2.3", latest_version="1.2.4",
+        id="myapp", metadata={"name": "ix-app", "app_version": "1.2.3"},
+        version="1.2.3", latest_version="1.2.4", latest_app_version="1.2.4",
     )])
 
     await update_app_upgrade_alert(context)
@@ -140,6 +144,18 @@ async def test_catalog_app_version_change_still_raises_alert():
     context = make_context(True, [app_entry(
         id="jellyfin", metadata={"name": "jellyfin", "app_version": "10.9.0"},
         version="1.2.3", latest_version="1.3.0", latest_app_version="10.9.0",
+    )])
+
+    await update_app_upgrade_alert(context)
+
+    assert created_alert_apps(context) == "jellyfin"
+
+
+@pytest.mark.asyncio
+async def test_catalog_app_version_change_on_patch_bump_still_raises_alert():
+    context = make_context(True, [app_entry(
+        id="jellyfin", metadata={"name": "jellyfin", "app_version": "10.9.0"},
+        version="1.2.3", latest_version="1.2.4", latest_app_version="10.9.1",
     )])
 
     await update_app_upgrade_alert(context)
