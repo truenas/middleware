@@ -34,7 +34,8 @@ ZFS_PARAMETERS_DIR = '/sys/module/zfs/parameters'
 
 
 def zfs_parameters() -> set[str]:
-    return set(os.listdir(ZFS_PARAMETERS_DIR))
+    with os.scandir(ZFS_PARAMETERS_DIR) as entries:
+        return {entry.name for entry in entries}
 
 
 def zfs_parameter_path(name: str) -> str:
