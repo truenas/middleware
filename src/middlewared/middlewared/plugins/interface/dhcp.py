@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import dataclasses
+import logging
 import os
 import socket
 import struct
 
 from middlewared.plugins.service.services.dbus_router import system_dbus
+
+logger = logging.getLogger(__name__)
 
 __all__ = ("DHCPLease", "DHCPStatus", "dhcp_leases", "dhcp_reload", "dhcp_start", "dhcp_status", "dhcp_stop")
 
@@ -132,6 +136,21 @@ async def dhcp_stop(interface: str) -> None:
     """
     unit_name = f"ix-dhcpcd@{interface}.service"
     await system_dbus.call_unit_action_and_wait(unit_name, "Stop")
+    await asyncio.to_thread(restore_addr_gen_mode, interface)
+
+
+def restore_addr_gen_mode(interface: str) -> None:
+    # dhcpcd sets addr_gen_mode to none and adds the link-local address itself.
+    # `dhcpcd -x` removes that address, so let the kernel generate it again.
+    try:
+        with open("/proc/sys/net/ipv6/conf/default/addr_gen_mode") as f:
+            addr_gen_mode = f.read()
+        with open(f"/proc/sys/net/ipv6/conf/{interface}/addr_gen_mode", "w") as f:
+            f.write(addr_gen_mode)
+    except FileNotFoundError:
+        logger.debug("%s: interface is gone, not restoring addr_gen_mode", interface)
+    except Exception:
+        logger.warning("%s: failed to restore addr_gen_mode", interface, exc_info=True)
 
 
 async def dhcp_reload(interface: str) -> None:
