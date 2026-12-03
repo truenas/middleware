@@ -157,12 +157,14 @@ class JobsQueue:
                 queued_jobs = [another_job for another_job in self.queue if another_job.lock is job.lock]
                 if len(queued_jobs) >= job.options["lock_queue_size"]:
                     for queued_job in reversed(queued_jobs):
+                        job_creds = job.credentials
+                        queued_creds = queued_job.credentials
                         if (
-                            not credential_is_limited_to_own_jobs(job.credentials)
+                            not credential_is_limited_to_own_jobs(job_creds)
                             or (
-                                job.credentials.is_user_session
-                                and queued_job.credentials.is_user_session
-                                and job.credentials.user['username'] == queued_job.credentials.user['username']
+                                job_creds is not None and job_creds.is_user_session
+                                and queued_creds is not None and queued_creds.is_user_session
+                                and job_creds.user['username'] == queued_creds.user['username']
                             )
                         ):
                             if job.message_ids:
