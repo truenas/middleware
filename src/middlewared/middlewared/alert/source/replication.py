@@ -61,6 +61,8 @@ class ReplicationFailedAlert(AlertClass):
 
 
 class ReplicationAlertSource(AlertSource):
+    run_on_backup_node = False
+
     async def check(self) -> list[Alert[Any]]:
         alerts: list[Alert[Any]] = []
         snapshottasks = await self.middleware.call2(

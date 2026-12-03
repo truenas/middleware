@@ -25,6 +25,7 @@ class EncryptedDatasetAlert(AlertClass):
 class UnencryptedDatasetsAlertSource(AlertSource):
 
     schedule = IntervalSchedule(timedelta(hours=12))
+    run_on_backup_node = False
 
     async def check(self) -> list[Alert[Any]] | Alert[Any] | None:
         encrypted, unencrypted = set(), []
