@@ -327,6 +327,13 @@ class PrivilegeService(CRUDService):
         )
 
     @private
+    async def before_user_lock(self, user):
+        return await self.before_user_deactivation(
+            user,
+            'After locking this user no password-enabled local user',
+        )
+
+    @private
     async def before_user_delete(self, user):
         return await self.before_user_deactivation(user, 'After deleting this user no local user')
 
