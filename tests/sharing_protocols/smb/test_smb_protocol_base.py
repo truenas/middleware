@@ -104,7 +104,7 @@ def initialize_for_smb_tests(request):
                 call('smb.update', {'minimum_protocol': 'SMB2'})
 
 
-@pytest.fixture(scope='module')
+@pytest.fixture
 def mount_share():
     with smb_mount(TEST_DATA['share']['name'], SMB_USER, SMB_PWD) as mp:
         yield {'mountpoint': mp}
