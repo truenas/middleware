@@ -16,14 +16,17 @@ def zpool_minimal():
 @pytest.fixture(scope="module")
 def zpool_full():
     """Query the test pool with all optional sections enabled."""
-    results = call("zpool.list", {
-        "pool_names": [pool],
-        "properties": ["size", "capacity", "health"],
-        "topology": True,
-        "scan": True,
-        "expand": True,
-        "features": True,
-    })
+    results = call(
+        "zpool.list",
+        {
+            "pool_names": [pool],
+            "properties": ["size", "capacity", "health"],
+            "topology": True,
+            "scan": True,
+            "expand": True,
+            "features": True,
+        },
+    )
     assert len(results) == 1
     return results[0]
 
@@ -170,15 +173,23 @@ class TestZpoolListDefaults:
 
 
 def test_support_vdevs_topology():
-    with another_pool(topology=(4, lambda disks: {
-        "data": [{"type": "STRIPE", "disks": disks[0:1]}],
-        "cache": [{"type": "STRIPE", "disks": disks[1:2]}],
-        "log": [{"type": "STRIPE", "disks": disks[2:3]}],
-        "spares": disks[3:4],
-    })) as p:
+    with another_pool(
+        topology=(
+            4,
+            lambda disks: {
+                "data": [{"type": "STRIPE", "disks": disks[0:1]}],
+                "cache": [{"type": "STRIPE", "disks": disks[1:2]}],
+                "log": [{"type": "STRIPE", "disks": disks[2:3]}],
+                "spares": disks[3:4],
+            },
+        )
+    ) as p:
         topology = call("zpool.list", {"pool_names": [p["name"]], "topology": True})[0]["topology"]
 
-    assert {key: [vdev["vdev_type"] for vdev in vdevs] for key, vdevs in topology.items()} == {
+    vdev_types = {}
+    for key, vdevs in topology.items():
+        vdev_types[key] = [vdev["vdev_type"] for vdev in vdevs]
+    assert vdev_types == {
         "cache": ["disk"],
         "data": ["disk"],
         "dedup": [],
@@ -189,9 +200,14 @@ def test_support_vdevs_topology():
 
 
 def test_expand():
-    with another_pool(topology=(3, lambda disks: {
-        "data": [{"type": "RAIDZ1", "disks": disks[0:3]}],
-    })) as p:
+    with another_pool(
+        topology=(
+            3,
+            lambda disks: {
+                "data": [{"type": "RAIDZ1", "disks": disks[0:3]}],
+            },
+        )
+    ) as p:
         name = p["name"]
         assert call("zpool.list", {"pool_names": [name], "expand": True})[0]["expand"] is None
 
@@ -238,34 +254,39 @@ class TestZpoolListOffline:
     def test_offline_pool(self, exported_pool):
         call("datastore.update", "storage.volume", exported_pool["id"], {"vol_all_sed": False})
 
-        assert call("zpool.list", {"pool_names": ["test"]}) == [{
-            "id": exported_pool["id"],
-            "name": "test",
-            "guid": exported_pool["guid"],
-            "status": "OFFLINE",
-            "healthy": False,
-            "warning": False,
-            "status_code": None,
-            "status_detail": None,
-            "properties": None,
-            "topology": None,
-            "scan": None,
-            "expand": None,
-            "features": None,
-            "is_upgraded": None,
-            "all_sed": False,
-        }]
+        assert call("zpool.list", {"pool_names": ["test"]}) == [
+            {
+                "id": exported_pool["id"],
+                "name": "test",
+                "guid": exported_pool["guid"],
+                "status": "OFFLINE",
+                "healthy": False,
+                "warning": False,
+                "status_code": None,
+                "status_detail": None,
+                "properties": None,
+                "topology": None,
+                "scan": None,
+                "expand": None,
+                "features": None,
+                "is_upgraded": None,
+                "all_sed": False,
+            }
+        ]
 
-    @pytest.mark.parametrize("sed_enabled, locked_disks, status_code, status_detail", [
-        (False, [{"name": "sdz"}], None, None),
-        (True, [], None, None),
-        (
-            True,
-            [{"name": "sdz"}],
-            "LOCKED_SED_DISKS",
-            "Pool might have failed to import because of 'sdz' SED disk(s) being locked",
-        ),
-    ])
+    @pytest.mark.parametrize(
+        "sed_enabled, locked_disks, status_code, status_detail",
+        [
+            (False, [{"name": "sdz"}], None, None),
+            (True, [], None, None),
+            (
+                True,
+                [{"name": "sdz"}],
+                "LOCKED_SED_DISKS",
+                "Pool might have failed to import because of 'sdz' SED disk(s) being locked",
+            ),
+        ],
+    )
     def test_offline_all_sed_pool(self, exported_pool, sed_enabled, locked_disks, status_code, status_detail):
         call("datastore.update", "storage.volume", exported_pool["id"], {"vol_all_sed": True})
 

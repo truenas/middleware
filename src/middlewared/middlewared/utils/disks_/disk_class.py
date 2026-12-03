@@ -87,12 +87,15 @@ class FormattedPartition:
     The disk stays under the exclusive flock taken before the write until `release`, so udev
     neither reads the new table nor processes the partition's events, and the by-partuuid link
     is the one `format` made. Release once ZFS holds the partition, or once creating the pool
-    has failed; udev then replaces the link in place and catches up on the events. The lock is
-    a file object, so dropping the last reference releases it too."""
+    has failed; udev then works through the events and ends up with its own link on the path.
+    The lock is a file object, so dropping the last reference releases it too, but only
+    `release` makes sure udev looks at the devices again."""
 
     partition_uuid: uuid.UUID
     devname: str
     """The partition's kernel name (i.e. 'sda1')"""
+    disk: str
+    """The disk's kernel name (i.e. 'sda')"""
     lock: io.FileIO
 
     @property
@@ -100,7 +103,23 @@ class FormattedPartition:
         return f"/dev/disk/by-partuuid/{self.partition_uuid}"
 
     def release(self) -> None:
-        self.lock.close()
+        """Drop the lock, then have udev look at the disk and the partition again.
+
+        udevd skips an event once its disk has been locked for three minutes, and the partition's
+        add waits behind the disk's change, so a creation that holds the disks long enough loses
+        both and udev never records the partition or owns its link. A synthetic change for each
+        device, queued after the release, replaces whatever was dropped. Never raises.
+        """
+        try:
+            self.lock.close()
+        except OSError:
+            logger.warning("%s: failed to close the lock", self.disk, exc_info=True)
+        for devname in (self.disk, self.devname):
+            try:
+                with open(f"/sys/class/block/{devname}/uevent", "w") as f:
+                    f.write("change")
+            except OSError:
+                logger.warning("%s: failed to queue a udev change event", devname, exc_info=True)
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
@@ -609,19 +628,21 @@ class DiskEntry:
                         raise
                     time.sleep(0.1)
             devname = f"{self.name}p1" if self.name[-1].isdigit() else f"{self.name}1"
-            # udev makes no link while the disk is locked. When the caller releases the lock, with the
-            # pool holding the partition, udev's own link lands on this path by rename, so the path
-            # is never missing.
+            # udev makes no link while the disk is locked. Once the caller releases the lock, udev works
+            # through the queued events and ends up with its own link on this path. On a disk that had
+            # a partition, a change event for the old one can run ahead of its remove, which then deletes
+            # the link until the add puts it back, so the caller waits for udev to settle before it
+            # reads the path again.
             os.makedirs("/dev/disk/by-partuuid", exist_ok=True)
             os.symlink(f"../../{devname}", f"/dev/disk/by-partuuid/{part_uuid}")
         except Exception:
             # No finally: on success the lock lives on in the result until the caller releases it.
             lock.close()
             raise
-        return FormattedPartition(partition_uuid=part_uuid, devname=devname, lock=lock)
+        return FormattedPartition(partition_uuid=part_uuid, devname=devname, disk=self.name, lock=lock)
 
     @contextlib.contextmanager
-    def _sed_fd(self, dev_fd: int | None, writable: bool, exclusive: bool = False) -> typing.Iterator[int]:
+    def _sed_fd(self, dev_fd: int | None, writable: bool, exclusive: bool = False) -> typing.Generator[int]:
         """Yield an fd for SED operations.
 
         When ``dev_fd`` is provided it is used as-is and left open for the

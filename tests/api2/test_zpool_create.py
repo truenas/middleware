@@ -359,6 +359,15 @@ REJECTED = [
         id="duplicate-disk",
     ),
     pytest.param(
+        4,
+        # the two-disk "disk" entry is two top-level vdevs to the binding, which refuses the third one it sees;
+        # the refusal has to land on the second request entry
+        lambda d: {"data": [{"type": "disk", "disks": d[0:2]}, {"type": "mirror", "disks": d[2:4]}]},
+        {},
+        [("zpool.create.topology.data.1", None)],
+        id="binding-location-behind-a-multi-disk-entry",
+    ),
+    pytest.param(
         1,
         lambda d: {"data": [{"type": "disk", "disks": d[0:1]}]},
         {"filesystem_properties": {"recordsize": "3K"}},
