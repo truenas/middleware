@@ -607,20 +607,11 @@ class UserServicePart(CRUDServicePart[UserEntry]):
         group_ids = [group["id"]]
         group_ids.extend(new.groups)
 
-        # NAS-136301: prevent locking all admin accounts
         if data.locked is True:
-            number_admin_remaining = self.call_sync2(
-                self.s.user.query,
-                [
-                    ["roles", "rin", "FULL_ADMIN"],
-                    ["local", "=", True],
-                    ["locked", "=", False],
-                    ["id", "!=", entry.id],
-                ],
-                QueryOptions(count=True),
-            )
-            if 0 >= number_admin_remaining:
-                verrors.add("user_update.locked", "After locking this user no local users will have FULL_ADMIN role")
+            try:
+                self.call_sync2(self.s.privilege.before_user_lock, entry)
+            except CallError as e:
+                verrors.add("user_update.locked", e.errmsg)
 
         password_update = self.run_coroutine(
             common_validation(self, verrors, new, data, "user_update", group_ids, entry)

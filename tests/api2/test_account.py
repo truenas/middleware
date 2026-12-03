@@ -301,6 +301,40 @@ def test_account_last_admin(admin_users, name):
                 pass
 
 
+def test_cannot_lock_last_password_enabled_admin(admin_users):
+    target = [usr for usr in admin_users if usr['username'] == 'adminuser'][0]
+    others = [usr for usr in admin_users if usr['username'] != 'adminuser']
+    assert others, admin_users
+
+    saved = [
+        call('datastore.query', 'account.bsdusers', [['bsdusr_username', '=', other['username']]], {'get': True})
+        for other in others
+    ]
+    try:
+        for row in saved:
+            call('datastore.update', 'account.bsdusers', row['id'],
+                 {'bsdusr_password_disabled': True, 'bsdusr_unixhash': '*'})
+        call('etc.generate', 'user')
+
+        assert call('user.has_local_administrator_set_up') is True
+
+        with pytest.raises(
+            ValidationErrors,
+            match="After locking this user no password-enabled local user will have built-in privilege 'Local Administrator'.",
+        ):
+            with temporary_update(target, {'locked': True}):
+                pass
+
+        assert call('user.has_local_administrator_set_up') is True
+    finally:
+        for row in saved:
+            call('datastore.update', 'account.bsdusers', row['id'], {
+                'bsdusr_password_disabled': row['bsdusr_password_disabled'],
+                'bsdusr_unixhash': row['bsdusr_unixhash'],
+            })
+        call('etc.generate', 'user')
+
+
 def test_root_is_full_admin_and_in_builtin_admins(root_user, builtin_admin_group):
     """Confirm the root user account is a member of the 'builtin_administrators' group."""
     assert builtin_admin_group['id'] in root_user['groups']
