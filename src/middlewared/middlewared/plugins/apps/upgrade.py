@@ -380,22 +380,31 @@ async def update_app_upgrade_alert(context: ServiceContext) -> None:
         return
 
     # Get all apps with updates
-    # We only raise alerts in 2 cases:
-    # 1) app version changed
-    # 2) major/minor version change of catalog app version (ignore patch)
+    # We only raise alerts in 3 cases:
+    # 1) registry digest of an image tag used by a custom app or ix-app differs from the local one
+    #    (same tag, new digest, upgrading pulls the new digest)
+    # 2) app version changed
+    # 3) major/minor version change of catalog app version (ignore patch)
     apps_with_updates = []
     for app in await context.call2(context.s.app.query, [['upgrade_available', '=', True]]):
+        # Case 1: Digest update for a custom app or ix-app. A custom app has no catalog version, so this is
+        # its only kind of update. An ix-app can also have a template update, which falls through to the
+        # version checks below when it has no image update.
+        if app.image_updates_available and (app.custom_app or app.metadata.get('name') == IX_APP_NAME):
+            apps_with_updates.append(app.id)
+            continue
+
         latest_app_version = app.latest_app_version
         current_app_version = app.metadata.get('app_version')
         latest_version = app.latest_version
         current_version = app.version
 
-        # Case 1: App version changed
+        # Case 2: App version changed
         if latest_app_version and current_app_version and latest_app_version != current_app_version:
             apps_with_updates.append(app.id)
             continue
 
-        # Case 2: Major/minor catalog version change (ignore patch)
+        # Case 3: Major/minor catalog version change (ignore patch)
         if latest_version and current_version:
             with contextlib.suppress(InvalidVersion):
                 latest_v = Version(latest_version)
