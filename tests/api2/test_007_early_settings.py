@@ -1,6 +1,6 @@
 import stat
 
-from middlewared.test.integration.utils import call
+from middlewared.test.integration.utils import call, ssh
 
 # this is found in middlewared.plugins.sysctl.sysctl_info
 # but the client running the tests isn't guaranteed to have
@@ -53,3 +53,8 @@ def test_data_dir_perms():
 
     # Check perms of contents of `/data/subsystems` recursively
     check_permissions('/data/subsystems')
+
+
+def test_local_administrator_set_up_flag():
+    assert ssh('sqlite3 /data/factory-v1.db "SELECT stg_local_administrator_set_up FROM system_settings"') == '0\n'
+    assert call('datastore.config', 'system.settings')['stg_local_administrator_set_up'] is True

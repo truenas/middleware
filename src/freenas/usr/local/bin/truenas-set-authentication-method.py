@@ -76,5 +76,7 @@ if __name__ == "__main__":
 
         c.execute("UPDATE account_bsdusers SET bsdusr_password_disabled = 1 WHERE bsdusr_username = 'root'")
 
+    c.execute("UPDATE system_settings SET stg_local_administrator_set_up = 1")
+
     conn.commit()
     conn.close()
