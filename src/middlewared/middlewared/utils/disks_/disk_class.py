@@ -615,33 +615,35 @@ class DiskEntry:
             return False
         return info["locking"]["supported"]  # type: ignore[no-any-return]
 
-    def sed_status(self, dev_fd: int | None = None) -> str:
-        """Return the SED status string for this disk.
+    def sed_status(self, dev_fd: int | None = None) -> tuple[str, int | None]:
+        """Return the SED status string and the minimum SED password length for this disk.
 
-        Returns one of: 'NO_SED', 'FAILED', 'UNINITIALIZED', 'LOCKED', 'UNLOCKED'.
+        The status is one of: 'NO_SED', 'FAILED', 'UNINITIALIZED', 'LOCKED', 'UNLOCKED'.
         A missing device node (e.g. the disk was pulled) reports 'FAILED', i.e.
         temporarily unqueryable rather than a loss of SED capability.
+        The minimum length is 0 when the disk has none and None when the status is 'FAILED'.
         """
         try:
             with self._sed_fd(dev_fd, writable=False) as fd:
                 info = sed.get_device_info(fd)
+                min_length = info.get("min_pin_length", 0)
 
                 locking = info["locking"]
                 if not locking["supported"]:
-                    return "NO_SED"
+                    return "NO_SED", min_length
                 if info.get("ssc_type") == "enterprise":
                     # Enterprise SSC drives may or may not report locking.enabled
                     # accurately when factory-fresh — this is manufacturer-dependent.
                     # Use the MSID authentication probe as the source of truth.
                     if sed.is_uninitialized(fd, device_info=info):
-                        return "UNINITIALIZED"
+                        return "UNINITIALIZED", min_length
                 elif not locking["enabled"]:
-                    return "UNINITIALIZED"
+                    return "UNINITIALIZED", min_length
                 if locking["locked"]:
-                    return "LOCKED"
-                return "UNLOCKED"
+                    return "LOCKED", min_length
+                return "UNLOCKED", min_length
         except Exception:
-            return "FAILED"
+            return "FAILED", None
 
     def sed_unlock(self, password: str, dev_fd: int | None = None) -> tuple[bool, str | None]:
         """Unlock a SED disk.
