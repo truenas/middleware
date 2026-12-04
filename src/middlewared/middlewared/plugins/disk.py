@@ -211,6 +211,11 @@ class DiskService(CRUDService):
             if not entitlement.entitled:
                 raise ValidationError('disk_update.passwd', entitlement.message)
 
+            entry = DiskEntryObj(name=new['name'], devpath=f'/dev/{new["name"]}')
+            if new['sed'] and await asyncio.to_thread(entry.sed_status) == 'UNINITIALIZED':
+                if error := await asyncio.to_thread(entry.sed_password_error, new['passwd'], False):
+                    raise ValidationError('disk_update.passwd', error)
+
         if not new['passwd'] and old['passwd'] != new['passwd']:
             # We want to make sure kmip uid is None in this case
             if new['kmip_uid']:
