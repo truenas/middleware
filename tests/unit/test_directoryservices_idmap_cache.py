@@ -106,6 +106,8 @@ def run_update(ds_service, old, data):
                 | "directoryservices.restart_dependent_services"
             ):
                 return None
+            case "service.control":
+                return MagicMock()
 
         raise AssertionError(f"unexpected middleware call_sync: {method}")
 

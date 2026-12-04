@@ -162,11 +162,15 @@ class TestHTTPServiceTNCPortRegistration:
         self, http_service, mock_middleware
     ):
         """Test that after_restart hook calls _register_new_port and creates background task."""
+        discovery_job = MagicMock(wait=AsyncMock())
+
         async def mock_call(method, *args, **kwargs):
             if method == 'system.general.https_port_changed':
                 return (True, 8443)
             elif method == 'tn_connect.config':
                 return {'status': Status.CONFIGURED.name}
+            elif method == 'service.control':
+                return discovery_job
 
         mock_middleware.call.side_effect = mock_call
 
@@ -174,9 +178,11 @@ class TestHTTPServiceTNCPortRegistration:
         await http_service.after_restart()
 
         # Verify middleware.call was called for checking port change and TNC config
-        assert mock_middleware.call.call_count == 2
+        assert mock_middleware.call.call_count == 3
         mock_middleware.call.assert_any_call('system.general.https_port_changed')
         mock_middleware.call.assert_any_call('tn_connect.config')
+        mock_middleware.call.assert_any_call('service.control', 'RELOAD', 'discovery', {'ha_propagate': False})
+        discovery_job.wait.assert_awaited_once()
         # Verify create_task was called (background task created)
         mock_middleware.create_task.assert_called_once()
 
@@ -185,11 +191,15 @@ class TestHTTPServiceTNCPortRegistration:
         self, http_service, mock_middleware
     ):
         """Test that after_reload hook calls _register_new_port and creates background task."""
+        discovery_job = MagicMock(wait=AsyncMock())
+
         async def mock_call(method, *args, **kwargs):
             if method == 'system.general.https_port_changed':
                 return (True, 8443)
             elif method == 'tn_connect.config':
                 return {'status': Status.CONFIGURED.name}
+            elif method == 'service.control':
+                return discovery_job
 
         mock_middleware.call.side_effect = mock_call
 
@@ -197,8 +207,10 @@ class TestHTTPServiceTNCPortRegistration:
         await http_service.after_reload()
 
         # Verify middleware.call was called for checking port change and TNC config
-        assert mock_middleware.call.call_count == 2
+        assert mock_middleware.call.call_count == 3
         mock_middleware.call.assert_any_call('system.general.https_port_changed')
         mock_middleware.call.assert_any_call('tn_connect.config')
+        mock_middleware.call.assert_any_call('service.control', 'RELOAD', 'discovery', {'ha_propagate': False})
+        discovery_job.wait.assert_awaited_once()
         # Verify create_task was called (background task created)
         mock_middleware.create_task.assert_called_once()
