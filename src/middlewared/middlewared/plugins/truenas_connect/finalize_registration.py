@@ -2,6 +2,7 @@ import asyncio
 import datetime
 import logging
 
+from truenas_connect_utils.config import decode_and_validate_token
 from truenas_connect_utils.finalize import FinalizeResult, classify_finalize_response
 from truenas_connect_utils.status import Status
 from truenas_connect_utils.urls import get_registration_finalization_uri
@@ -9,7 +10,7 @@ from truenas_connect_utils.urls import get_registration_finalization_uri
 from middlewared.service import job, Service
 
 from .mixin import TNCAPIMixin
-from .utils import calculate_sleep, CLAIM_TOKEN_CACHE_KEY, decode_and_validate_token
+from .utils import calculate_sleep, CLAIM_TOKEN_CACHE_KEY
 
 
 logger = logging.getLogger('truenas_connect')
