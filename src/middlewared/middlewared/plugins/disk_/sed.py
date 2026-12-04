@@ -183,6 +183,11 @@ class DiskService(Service):
         verrors.check()
 
         entry = DiskEntry(name=disk['real_name'], devpath=f'/dev/{disk["real_name"]}')
+        is_global = not (options.get('password') or disk['passwd'])
+        if error := await asyncio.to_thread(entry.sed_password_error, password, is_global):
+            verrors.add('disk_sed_setup.password', error)
+        verrors.check()
+
         status, error = await asyncio.to_thread(entry.sed_initial_setup, password)
         if status != 'SUCCESS':
             reason = error or f'got {status!r} status'
