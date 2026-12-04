@@ -19,6 +19,7 @@ class AdminUserAlertSource(AlertSource):
     """
 
     schedule = IntervalSchedule(timedelta(hours=24))
+    run_on_backup_node = False
 
     async def check(self):
         try:
