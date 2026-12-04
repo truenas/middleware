@@ -65,6 +65,14 @@ volumes:
       device: {path}
 """
 
+POOLS_ROOT_COMPOSE = """\
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    volumes:
+      - /mnt:/pools:ro
+"""
+
 
 def warnings(path, service):
     return call("filesystem.compatibility.compatibility_warnings", path, service)
@@ -419,6 +427,30 @@ def test_custom_app_on_a_shared_path_requires_force(docker_pool, workload):
                 assert ve.value.errors[0].errmsg == f"{path} is also used by App 'compat-nginx'. {RISK}"
 
             assert alert_args() == []
+
+
+def test_app_binding_the_pools_root_is_a_consumer(docker_pool):
+    with dataset("compat_pools_root") as ds:
+        path = f"/mnt/{ds}"
+        with smb_share(path, "compat_pools_root"):
+            payload = {"custom_compose_config_string": POOLS_ROOT_COMPOSE, "custom_app": True}
+            with pytest.raises(ValidationErrors) as ve:
+                with app("compat-mnt", payload, {"remove_images": False}):
+                    pass
+            assert ve.value.errors[0].attribute == "options.force_path_conflicts"
+            assert ve.value.errors[0].errmsg == f"/mnt is also used by SMB share 'compat_pools_root' ({path}). {RISK}"
+
+            with app("compat-mnt", payload, {"remove_images": False}, FORCE):
+                # The app binds /mnt, so it also uses every path under /mnt
+                assert warnings(path, "sharing.nfs") == [consumer("app", "compat-mnt", "compat-mnt", "/mnt")]
+                assert {"path": "/mnt", "consumers": f"App 'compat-mnt', SMB share 'compat_pools_root' ({path})"} in (
+                    alert_args()
+                )
+                with pytest.raises(ServiceValidationErrors) as ve:
+                    call("sharing.nfs.create", {"path": path})
+                assert ve.value.errors[0].errmsg == f"{path} is also used by App 'compat-mnt' (/mnt). {RISK}"
+
+        assert warnings(path, "sharing.nfs") == []
 
 
 def test_catalog_app_on_a_shared_path_requires_force(docker_pool):

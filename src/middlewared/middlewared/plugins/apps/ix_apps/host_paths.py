@@ -11,8 +11,7 @@ from .lifecycle import get_rendered_template_config_of_app
 
 
 def compose_bind_sources(compose_config: dict[str, Any]) -> Generator[str]:
-    """The host paths the compose file bind-mounts. They are the service volumes in the short (`/host:/container`) or
-    the long syntax, and the top-level volumes that bind a host directory through `driver_opts`."""
+    """Yield the host paths that the compose file bind-mounts."""
     for service in (compose_config.get("services") or {}).values():
         for volume in service.get("volumes") or []:
             if isinstance(volume, dict):
@@ -29,17 +28,19 @@ def compose_bind_sources(compose_config: dict[str, Any]) -> Generator[str]:
 
 
 def get_host_paths(app: AppEntry) -> list[str]:
-    """The pool paths the app bind-mounts, each once, leaving out its own storage under the apps dataset. They are
-    the binds its rendered compose declares, which a stopped app keeps, and the ones its containers hold. Blocking:
-    it reads the rendered templates."""
+    """Return the bind-mount sources of the app, without duplicates."""
     sources = [volume.source for volume in app.active_workloads.volumes]
     if app.version is not None:
         with contextlib.suppress(FileNotFoundError):
             sources.extend(compose_bind_sources(get_rendered_template_config_of_app(app.name, app.version)))
-    return list(
-        dict.fromkeys(
-            source
-            for source in sources
-            if source.startswith("/mnt/") and not PurePath(os.path.normpath(source)).is_relative_to(IX_APPS_MOUNT_PATH)
-        )
-    )
+    pools = PurePath("/mnt")
+    host_paths: dict[str, None] = {}
+    for source in sources:
+        path = PurePath(os.path.normpath(source))
+        # Skips the app's own storage under the apps dataset
+        if path.is_relative_to(IX_APPS_MOUNT_PATH):
+            continue
+        # `/`, `/mnt` and `/mnt/tank` are included
+        if path.is_relative_to(pools) or pools.is_relative_to(path):
+            host_paths[source] = None
+    return list(host_paths)
