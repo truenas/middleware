@@ -82,6 +82,7 @@ class DiskService(Service):
             i.update({
                 'sed': db_disk.get('sed'),
                 'sed_status': db_disk.get('sed_status'),
+                'sed_min_password_length': db_disk.get('sed_min_password_length'),
             })
 
             # TODO: UI needs to remove dependency on `devname` since `name` is sufficient

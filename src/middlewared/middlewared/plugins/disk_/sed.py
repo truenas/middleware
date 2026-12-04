@@ -22,10 +22,10 @@ class DiskService(Service):
         password = disk['passwd'] or disk['global_passwd']
         entry = DiskEntry(name=disk['real_name'], devpath=f'/dev/{disk["real_name"]}')
         if disk['sed_status'] == 'UNINITIALIZED':
-            result = await asyncio.to_thread(entry.sed_initial_setup, password)
+            result, error = await asyncio.to_thread(entry.sed_initial_setup, password)
             if result == 'SUCCESS':
                 return True, disk['name'], None
-            return False, disk['name'], f'initial setup returned {result!r}'
+            return False, disk['name'], error or f'initial setup returned {result!r}'
         elif disk['sed_status'] == 'LOCKED':
             success, error = await asyncio.to_thread(entry.sed_unlock, password)
             if success:
@@ -90,6 +90,15 @@ class DiskService(Service):
                     'Global SED password must be set when uninitialized or locked SED disks are being used in a pool'
                 )
                 verrors.check()
+
+            for disk in to_setup_sed_disks:
+                if disk['sed_status'] != 'UNINITIALIZED':
+                    continue
+                entry = DiskEntry(name=disk['real_name'], devpath=f'/dev/{disk["real_name"]}')
+                password = disk['passwd'] or global_sed_password
+                if error := await asyncio.to_thread(entry.sed_password_error, password, not disk['passwd']):
+                    verrors.add(schema_name, error)
+            verrors.check()
 
             failed_setup_disks = []
             for success, disk_name, error in await asyncio_map(
@@ -169,9 +178,15 @@ class DiskService(Service):
         verrors.check()
 
         entry = DiskEntry(name=disk['real_name'], devpath=f'/dev/{disk["real_name"]}')
-        status = await asyncio.to_thread(entry.sed_initial_setup, password)
+        is_global = not (options.get('password') or disk['passwd'])
+        if error := await asyncio.to_thread(entry.sed_password_error, password, is_global):
+            verrors.add('disk_sed_setup.password', error)
+        verrors.check()
+
+        status, error = await asyncio.to_thread(entry.sed_initial_setup, password)
         if status != 'SUCCESS':
-            raise CallError(f'Failed to set up SED disk {disk["name"]!r} (got {status!r} status)')
+            reason = error or f'got {status!r} status'
+            raise CallError(f'Failed to set up SED disk {disk["name"]!r} ({reason})')
 
         # If a user had provided password, we would like to save that to the disk now
         if options.get('password'):
@@ -326,4 +341,4 @@ class DiskService(Service):
                 return
 
         entry = DiskEntry(name=disk_name, devpath=f'/dev/{disk_name}')
-        return await asyncio.to_thread(entry.sed_initial_setup, password)
+        return (await asyncio.to_thread(entry.sed_initial_setup, password))[0]
