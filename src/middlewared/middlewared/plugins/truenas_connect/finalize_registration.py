@@ -5,6 +5,7 @@ import datetime
 import logging
 from typing import Any
 
+from truenas_connect_utils.config import decode_and_validate_token
 from truenas_connect_utils.finalize import FinalizeResult, classify_finalize_response
 from truenas_connect_utils.status import Status
 from truenas_connect_utils.urls import get_registration_finalization_uri
@@ -13,7 +14,7 @@ from middlewared.service import ServiceContext
 
 from .internal import config_internal, set_status
 from .request import tnc_request
-from .utils import CLAIM_TOKEN_CACHE_KEY, calculate_sleep, decode_and_validate_token
+from .utils import CLAIM_TOKEN_CACHE_KEY, calculate_sleep
 
 logger = logging.getLogger('truenas_connect')
 

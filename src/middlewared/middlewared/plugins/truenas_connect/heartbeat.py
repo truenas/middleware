@@ -6,7 +6,7 @@ import logging
 from typing import Any
 
 from pydantic import Secret
-from truenas_connect_utils.config import get_account_id_and_system_id
+from truenas_connect_utils.config import decode_and_validate_token, get_account_id_and_system_id
 from truenas_connect_utils.urls import get_heartbeat_url
 
 from middlewared.alert.source.truenas_connect import TNCHeartbeatConnectionFailureAlert
@@ -23,7 +23,6 @@ from .utils import (
     HEARTBEAT_INTERVAL,
     HEARTBEAT_MAX_ELAPSED_DAYS,
     calculate_sleep,
-    decode_and_validate_token,
 )
 
 logger = logging.getLogger('truenas_connect')
