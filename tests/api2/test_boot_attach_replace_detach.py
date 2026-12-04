@@ -36,7 +36,7 @@ if not ha:
         assert state["topology"]["data"][0]["children"][0]["status"] == "ONLINE"
 
         to_replace = state["topology"]["data"][0]["children"][1]["name"]
-        assert to_replace.startswith(to_attach)
+        assert state["topology"]["data"][0]["children"][1]["disk"] == to_attach
         assert state["topology"]["data"][0]["children"][1]["status"] == "ONLINE"
 
         # Replace newly attached disk
@@ -49,7 +49,7 @@ if not ha:
         assert state["topology"]["data"][0]["children"][0]["status"] == "ONLINE"
 
         to_detach = state["topology"]["data"][0]["children"][1]["name"]
-        assert to_detach.startswith(replace_with)
+        assert state["topology"]["data"][0]["children"][1]["disk"] == replace_with
         assert state["topology"]["data"][0]["children"][1]["status"] == "ONLINE"
 
         # Detach replaced disk, returning the pool to its initial state

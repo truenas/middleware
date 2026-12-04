@@ -56,8 +56,8 @@ def find_vdev(pool, vname):
                 return child
 
             if child.type == 'disk':
-                path = child.path.replace('/dev/', '')
-                if path == vname:
+                path = child.path.removeprefix('/dev/')
+                if path == str(vname).removeprefix('/dev/'):
                     return child
 
             children += list(child.children)

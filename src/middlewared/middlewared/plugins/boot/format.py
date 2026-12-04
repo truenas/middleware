@@ -78,7 +78,7 @@ async def format_disk(context: ServiceContext, dev: str, options: BootFormatOpti
         disk_blocks = "{:,}".format(disk_details["blocks"])
         raise CallError(
             f"The new device ({dev}, {disk_details['size'] / (1024**3)} GB, {disk_blocks} blocks) "
-            f"does not have enough space to to hold the required new partitions ({', '.join(partition_strs)}). "
+            f"does not have enough space to hold the required new partitions ({', '.join(partition_strs)}). "
             "New mirrored devices might require more space than existing devices due to changes in the "
             "booting procedure."
         )
