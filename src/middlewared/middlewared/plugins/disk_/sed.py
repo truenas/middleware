@@ -91,6 +91,15 @@ class DiskService(Service):
                 )
                 verrors.check()
 
+            for disk in to_setup_sed_disks:
+                if disk['sed_status'] != 'UNINITIALIZED':
+                    continue
+                entry = DiskEntry(name=disk['real_name'], devpath=f'/dev/{disk["real_name"]}')
+                password = disk['passwd'] or global_sed_password
+                if error := await asyncio.to_thread(entry.sed_password_error, password, not disk['passwd']):
+                    verrors.add(schema_name, error)
+            verrors.check()
+
             failed_setup_disks = []
             for success, disk_name, error in await asyncio_map(
                 self.setup_sed_disk, [d | {'global_passwd': global_sed_password} for d in to_setup_sed_disks],
