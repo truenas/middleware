@@ -3,7 +3,7 @@ import ipaddress
 from os import curdir as dot
 import socket
 
-from middlewared.api.current import NetworkConfigurationUpdate, QueryOptions
+from middlewared.api.current import NetworkConfigurationUpdate, QueryOptions, ServiceOptions
 from middlewared.auth import TruenasNodeSessionManagerCredentials
 from middlewared.job import Job
 from middlewared.plugins.dns_client import DNSClientForwardLookupData, DNSClientOptions
@@ -11,14 +11,14 @@ from middlewared.plugins.network_.common import DEFAULT_NETWORK_DOMAIN
 from middlewared.service import Service, job, pass_app
 from middlewared.service_exception import CallError
 from middlewared.utils.directoryservices.common import ds_config_to_fqdn
-from middlewared.utils.directoryservices.constants import DomainJoinResponse, DSStatus, DSType
+from middlewared.utils.directoryservices.constants import DEF_SVC_OPTS, DomainJoinResponse, DSStatus, DSType
 from middlewared.utils.directoryservices.dns import (
     NSUPDATE_LOCK,
     dns_record_is_expired,
     remove_dns_record_state,
     update_dns_record_state,
 )
-from middlewared.utils.directoryservices.krb5 import kdc_saf_cache_set, kerberos_ticket
+from middlewared.utils.directoryservices.krb5 import kdc_saf_cache_get, kdc_saf_cache_set, kerberos_ticket
 
 from .activedirectory_join_mixin import ADJoinMixin
 from .ipa_join_mixin import IPAJoinMixin
@@ -58,6 +58,39 @@ class DomainConnection(
         self.middleware.call_sync('kerberos.stop')
         for etc_file in ds_type.etc_files:
             self.middleware.call_sync('etc.generate', etc_file)
+
+        self.restart_services(ds_type.value, False)
+
+    def restart_services(self, service_type: str, enabled: bool) -> None:
+        """ Restart the daemons of a directory service. sssd is stopped instead when `enabled` is False. Raises
+        CallError if a restarted daemon is not running. """
+        for svc in DSType(service_type).services:
+            if svc == 'sssd' and not enabled:
+                self.call_sync2(
+                    self.s.service.control, 'STOP', svc, ServiceOptions(**DEF_SVC_OPTS)
+                ).wait_sync(raise_error=True)
+            elif not self.call_sync2(
+                self.s.service.control, 'RESTART', svc, ServiceOptions(**DEF_SVC_OPTS)
+            ).wait_sync(raise_error=True):
+                raise CallError(f'{svc}: service is not running after restart.')
+
+    def sync_standby(self, service_type: str, enabled: bool) -> None:
+        """ Activate or deactivate the directory service on the standby controller. It logs failures instead of
+        raising them. """
+        if self.middleware.call_sync('failover.status') != 'MASTER':
+            return
+
+        try:
+            if enabled:
+                self.middleware.call_sync(
+                    'failover.call_remote', 'directoryservices.connection.activate_standby', [kdc_saf_cache_get()]
+                )
+            else:
+                self.middleware.call_sync(
+                    'failover.call_remote', 'directoryservices.connection.deactivate_standby', [service_type]
+                )
+        except Exception:
+            self.logger.warning('%s: failed to update the standby controller', service_type, exc_info=True)
 
     @pass_app()
     def activate_standby(self, app, kdc_affinity) -> None:
