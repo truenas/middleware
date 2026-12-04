@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 __all__ = ("DiskEntry", "iterate_disks", "VALID_WHOLE_DISK")
 
 
+SED_MAX_PASSWORD_LENGTH = 32
 RE_SERIAL_STRIP = re.compile(r'[\x00-\x1f\x7f\x22\x5c]')
 # sedutil-cli PBKDF2 parameters for legacy password compatibility
 SEDUTIL_ITERATIONS = 75000
@@ -563,10 +564,16 @@ class DiskEntry:
     def sed_password_error(self, password: str, is_global: bool) -> str | None:
         kind = "global" if is_global else "individual"
         min_length = (self.sed_device_info() or {}).get("min_pin_length", 0)
-        if len(password.encode("utf-8")) < min_length:
+        length = len(password.encode("utf-8"))
+        if length < min_length:
             return (
                 f"The {kind} SED password is too short for disk {self.name!r}. "
                 f"The disk needs at least {min_length} characters."
+            )
+        if length > SED_MAX_PASSWORD_LENGTH:
+            return (
+                f"The {kind} SED password is too long for disk {self.name!r}. "
+                f"A SED password can have at most {SED_MAX_PASSWORD_LENGTH} characters."
             )
         return None
 
