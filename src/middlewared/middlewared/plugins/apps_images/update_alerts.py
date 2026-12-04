@@ -11,6 +11,10 @@ from .utils import get_normalized_auth_config, normalize_reference
 logger = logging.getLogger('docker_image')
 
 
+def _tags_with_updates(image_cache):
+    return {tag for tag, update_available in image_cache.items() if update_available}
+
+
 class ContainerImagesService(Service, ContainerRegistryClientMixin):
 
     class Config:
@@ -34,6 +38,7 @@ class ContainerImagesService(Service, ContainerRegistryClientMixin):
         app_registries = {
             registry['uri']: registry for registry in await self.middleware.call('app.registry.query')
         }
+        previous = _tags_with_updates(self.IMAGE_CACHE)
         for image in images:
             for tag in image['repo_tags']:
                 try:
@@ -44,6 +49,14 @@ class ContainerImagesService(Service, ContainerRegistryClientMixin):
                     # A single misbehaving image/registry must not abort the whole sweep
                     # (and surface as an unretrieved task exception); log and move on.
                     logger.error('Failed to check for image update for %r', tag, exc_info=True)
+
+        # Catalog sync refreshes the AppUpdate alert before this check has run, so refresh it
+        # again if this check found new image updates or cleared old ones.
+        if _tags_with_updates(self.IMAGE_CACHE) != previous:
+            try:
+                await self.middleware.call('app.check_upgrade_alerts')
+            except Exception:
+                logger.error('AppUpdate: failed to refresh alert after image update check', exc_info=True)
 
     async def retrieve_digest(self, reference: str):
         repo_digests = []

@@ -297,22 +297,36 @@ class AppService(Service):
         await self.middleware.call('alert.oneshot_delete', 'AppUpdate', None)
 
         # Get all apps with updates
-        # We only raise alerts in 2 cases:
-        # 1) app version changed
-        # 2) major/minor version change of catalog app version (ignore patch)
+        # We only raise alerts in 3 cases:
+        # 1) registry digest of an image tag used by a custom app or ix-app differs from the local one
+        #    (same tag, new digest, upgrading pulls the new digest)
+        # 2) app version changed (not for ix-app, whose app version follows its catalog version)
+        # 3) major/minor version change of catalog app version (ignore patch)
         apps_with_updates = []
         for app in await self.middleware.call('app.query', [['upgrade_available', '=', True]]):
+            is_ix_app = app.get('metadata', {}).get('name') == IX_APP_NAME
+            # Case 1: Digest update for a custom app or ix-app. A custom app has no catalog version, so this is
+            # its only kind of update. An ix-app can also have a template update, which falls through to the
+            # version checks below when it has no image update.
+            if app.get('image_updates_available') and (app.get('custom_app') or is_ix_app):
+                apps_with_updates.append(app['id'])
+                continue
+
             latest_app_version = app.get('latest_app_version')
             current_app_version = app.get('metadata', {}).get('app_version')
             latest_version = app.get('latest_version')
             current_version = app.get('version')
 
-            # Case 1: App version changed
-            if latest_app_version and current_app_version and latest_app_version != current_app_version:
+            # Case 2: App version changed. An ix-app's app version is bumped along with its catalog version,
+            # so checking it would alert on patch bumps too. Leave those to case 3 like any other catalog app.
+            if (
+                not is_ix_app and latest_app_version and current_app_version
+                and latest_app_version != current_app_version
+            ):
                 apps_with_updates.append(app['id'])
                 continue
 
-            # Case 2: Major/minor catalog version change (ignore patch)
+            # Case 3: Major/minor catalog version change (ignore patch)
             if latest_version and current_version:
                 with contextlib.suppress(InvalidVersion):
                     latest_v = Version(latest_version)
