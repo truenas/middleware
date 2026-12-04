@@ -120,9 +120,9 @@ class DiskService(CRUDService):
         if context['sed_status']:
             if disk['sed']:
                 entry = DiskEntryObj(name=disk['name'], devpath=f'/dev/{disk["name"]}')
-                disk['sed_status'] = await asyncio.to_thread(entry.sed_status)
+                disk['sed_status'], disk['sed_min_password_length'] = await asyncio.to_thread(entry.sed_status)
             else:
-                disk['sed_status'] = None
+                disk['sed_status'] = disk['sed_min_password_length'] = None
 
         return disk
 
@@ -203,7 +203,7 @@ class DiskService(CRUDService):
                 raise ValidationError('disk_update.passwd', entitlement.message)
 
             entry = DiskEntryObj(name=new['name'], devpath=f'/dev/{new["name"]}')
-            if new['sed'] and await asyncio.to_thread(entry.sed_status) == 'UNINITIALIZED':
+            if new['sed'] and (await asyncio.to_thread(entry.sed_status))[0] == 'UNINITIALIZED':
                 if error := await asyncio.to_thread(entry.sed_password_error, new['passwd'], False):
                     raise ValidationError('disk_update.passwd', error)
 
