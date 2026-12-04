@@ -1,4 +1,5 @@
 import asyncio
+from collections import defaultdict
 import itertools
 
 from middlewared.api.current import ServiceOptions
@@ -132,9 +133,12 @@ class iSCSITargetAluaService(Service):
                                                                   [],
                                                                   {'select': ['id', 'name', 'mode']})}
 
-        # fcports: dict[id]: wwpn
+        # fcports: dict[id]: [wwpn, ...] (a target may be mapped to several FC ports)
         key = 'wwpn_b' if thisnode == 'B' else 'wwpn'
-        fcports = {t['target']['id']: t[key] for t in await self.middleware.call('fcport.query')}
+        fcports = defaultdict(list)
+        for t in await self.middleware.call('fcport.query'):
+            if t['target'] is not None:
+                fcports[t['target']['id']].append(t[key])
 
         assocs = await self.middleware.call('iscsi.targetextent.query')
 
@@ -182,13 +186,21 @@ class iSCSITargetAluaService(Service):
                                                    extent_name,
                                                    assoc['lunid'],
                                                    scst_prstate_save)
-                    if target_mode in ['FC', 'BOTH'] and target_id in fcports:
-                        if wwpn := wwn_as_colon_hex(fcports[target_id]):
-                            await self.middleware.call('iscsi.scst.replace_fc_lun',
-                                                       wwpn,
-                                                       extent_name,
-                                                       assoc['lunid'],
-                                                       scst_prstate_save)
+                    if target_mode in ['FC', 'BOTH']:
+                        # Repeating the pr_state copy for each port (and after iSCSI for BOTH) is safe: every
+                        # port's LUN still points at the same old device, and PR OUT is rejected while transitioning.
+                        for fcport_wwpn in fcports.get(target_id, []):
+                            if wwpn := wwn_as_colon_hex(fcport_wwpn):
+                                try:
+                                    await self.middleware.call('iscsi.scst.replace_fc_lun',
+                                                               wwpn,
+                                                               extent_name,
+                                                               assoc['lunid'],
+                                                               scst_prstate_save)
+                                except Exception:
+                                    self.logger.error('become_active: failed to replace LUN %r on FC port %r '
+                                                      'for extent %r', assoc['lunid'], wwpn, extent_name,
+                                                      exc_info=True)
         self.logger.debug('Updated LUNs')
         await self.middleware.call('iscsi.scst.set_node_optimized', thisnode)
         self.logger.debug('Switched optimized node')
@@ -743,24 +755,17 @@ class iSCSITargetAluaService(Service):
                     if attrs['mode'] in ['FC', 'BOTH']:
                         filters = [['target.id', '=', attrs['id']]]
                         options = {'select': ['wwpn', 'wwpn_b']}
-                        fcport = await self.middleware.call('fcport.query', filters, options)
-                        if fcport:
-                            this_node = await self.middleware.call('failover.node')
-                            if this_node == 'A':
-                                wwpn = fcport[0].get('wwpn')
-                            elif this_node == 'B':
-                                wwpn = fcport[0].get('wwpn_b')
-                            else:
-                                wwpn = None
-                        if wwpn:
-                            wwpn = wwn_as_colon_hex(wwpn)
-                            if wwpn:
+                        this_node = await self.middleware.call('failover.node')
+                        key = {'A': 'wwpn', 'B': 'wwpn_b'}.get(this_node)
+                        for fcport in await self.middleware.call('fcport.query', filters, options):
+                            if key and (wwpn := wwn_as_colon_hex(fcport.get(key))):
                                 try:
                                     await self.middleware.call('iscsi.scst.delete_fc_lun', wwpn, lun)
-                                    self.logger.debug('Deleted Fibre Channel LUN %r for target: %r', lun, target_name)
+                                    self.logger.debug('Deleted Fibre Channel LUN %r on port %r for target: %r',
+                                                      lun, wwpn, target_name)
                                 except Exception:
-                                    self.logger.warning('Failed to delete Fibre Channel LUN %r for target: %r',
-                                                        lun, target_name)
+                                    self.logger.warning('Failed to delete Fibre Channel LUN %r on port %r '
+                                                        'for target: %r', lun, wwpn, target_name, exc_info=True)
                 except MatchNotFound:
                     self.logger.warning('Could not retrieve mode for target: %r', target_name)
 
