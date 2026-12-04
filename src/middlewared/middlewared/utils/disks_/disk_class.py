@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 __all__ = ("DiskEntry", "iterate_disks", "VALID_WHOLE_DISK")
 
 
+SED_MAX_PASSWORD_LENGTH = 32
 RE_SERIAL_STRIP = re.compile(r'[\x00-\x1f\x7f\x22\x5c]')
 # sedutil-cli PBKDF2 parameters for legacy password compatibility
 SEDUTIL_ITERATIONS = 75000
@@ -591,6 +592,22 @@ class DiskEntry:
         except Exception:
             return None
 
+    def sed_password_error(self, password: str, is_global: bool) -> str | None:
+        kind = "global" if is_global else "individual"
+        min_length = (self.sed_device_info() or {}).get("min_pin_length", 0)
+        length = len(password.encode("utf-8"))
+        if length < min_length:
+            return (
+                f"The {kind} SED password is too short for disk {self.name!r}. "
+                f"The disk needs at least {min_length} characters."
+            )
+        if length > SED_MAX_PASSWORD_LENGTH:
+            return (
+                f"The {kind} SED password is too long for disk {self.name!r}. "
+                f"A SED password can have at most {SED_MAX_PASSWORD_LENGTH} characters."
+            )
+        return None
+
     def is_sed(self, dev_fd: int | None = None) -> bool:
         """Check if the disk supports SED (TCG Opal/Enterprise)."""
         info = self.sed_device_info(dev_fd)
@@ -598,33 +615,35 @@ class DiskEntry:
             return False
         return info["locking"]["supported"]  # type: ignore[no-any-return]
 
-    def sed_status(self, dev_fd: int | None = None) -> str:
-        """Return the SED status string for this disk.
+    def sed_status(self, dev_fd: int | None = None) -> tuple[str, int | None]:
+        """Return the SED status string and the minimum SED password length for this disk.
 
-        Returns one of: 'NO_SED', 'FAILED', 'UNINITIALIZED', 'LOCKED', 'UNLOCKED'.
+        The status is one of: 'NO_SED', 'FAILED', 'UNINITIALIZED', 'LOCKED', 'UNLOCKED'.
         A missing device node (e.g. the disk was pulled) reports 'FAILED', i.e.
         temporarily unqueryable rather than a loss of SED capability.
+        The minimum length is 0 when the disk has none and None when the status is 'FAILED'.
         """
         try:
             with self._sed_fd(dev_fd, writable=False) as fd:
                 info = sed.get_device_info(fd)
+                min_length = info.get("min_pin_length", 0)
 
                 locking = info["locking"]
                 if not locking["supported"]:
-                    return "NO_SED"
+                    return "NO_SED", min_length
                 if info.get("ssc_type") == "enterprise":
                     # Enterprise SSC drives may or may not report locking.enabled
                     # accurately when factory-fresh — this is manufacturer-dependent.
                     # Use the MSID authentication probe as the source of truth.
                     if sed.is_uninitialized(fd, device_info=info):
-                        return "UNINITIALIZED"
+                        return "UNINITIALIZED", min_length
                 elif not locking["enabled"]:
-                    return "UNINITIALIZED"
+                    return "UNINITIALIZED", min_length
                 if locking["locked"]:
-                    return "LOCKED"
-                return "UNLOCKED"
+                    return "LOCKED", min_length
+                return "UNLOCKED", min_length
         except Exception:
-            return "FAILED"
+            return "FAILED", None
 
     def sed_unlock(self, password: str, dev_fd: int | None = None) -> tuple[bool, str | None]:
         """Unlock a SED disk.
@@ -672,10 +691,11 @@ class DiskEntry:
         except Exception as e:
             return False, str(e)
 
-    def sed_initial_setup(self, password: str, dev_fd: int | None = None) -> str:
+    def sed_initial_setup(self, password: str, dev_fd: int | None = None) -> tuple[str, str | None]:
         """Provision a fresh SED disk with the given password.
 
-        Returns one of:
+        Returns (status, error). error is the reason for SETUP_FAILED, otherwise None.
+        status is one of:
             'NO_SED'           - Device does not support SED
             'ACCESS_GRANTED'   - Already provisioned and password is valid
             'LOCKING_DISABLED' - Provisioned but locking range not enabled
@@ -686,7 +706,7 @@ class DiskEntry:
             with self._sed_fd(dev_fd, writable=True) as fd:
                 info = sed.get_device_info(fd)
                 if not info["locking"]["supported"]:
-                    return "NO_SED"
+                    return "NO_SED", None
 
                 pw_bytes = password.encode("utf-8")
 
@@ -696,39 +716,39 @@ class DiskEntry:
                     # Use the MSID authentication probe as the source of truth.
                     try:
                         uninitialized = sed.is_uninitialized(fd, device_info=info)
-                    except Exception:
+                    except Exception as e:
                         logger.exception("SED initial setup failed for %r", self.devpath)
-                        return "SETUP_FAILED"
+                        return "SETUP_FAILED", str(e)
                     if not uninitialized:
                         try:
                             locking_info = sed.get_locking_info(fd, pw_bytes, device_info=info)
                             if locking_info["read_lock_enabled"] and locking_info["write_lock_enabled"]:
-                                return "ACCESS_GRANTED"
-                            return "LOCKING_DISABLED"
-                        except Exception:
+                                return "ACCESS_GRANTED", None
+                            return "LOCKING_DISABLED", None
+                        except Exception as e:
                             logger.exception("SED initial setup failed for %r", self.devpath)
-                            return "SETUP_FAILED"
+                            return "SETUP_FAILED", str(e)
                 elif info["locking"]["enabled"]:
                     try:
                         locking_info = sed.get_locking_info(fd, pw_bytes, device_info=info)
                         if locking_info["read_lock_enabled"] and locking_info["write_lock_enabled"]:
-                            return "ACCESS_GRANTED"
-                        return "LOCKING_DISABLED"
-                    except Exception:
+                            return "ACCESS_GRANTED", None
+                        return "LOCKING_DISABLED", None
+                    except Exception as e:
                         logger.exception("SED initial setup failed for %r", self.devpath)
-                        return "SETUP_FAILED"
+                        return "SETUP_FAILED", str(e)
 
                 try:
                     sed.initial_setup(fd, pw_bytes, device_info=info)
-                    return "SUCCESS"
-                except Exception:
+                    return "SUCCESS", None
+                except Exception as e:
                     logger.exception("SED initial setup failed for %r", self.devpath)
-                    return "SETUP_FAILED"
+                    return "SETUP_FAILED", str(e)
         except Exception:
             # FIXME: A SED whose device node is gone also lands here and is reported
             # as not being a SED disk. This happens when the disk drops off the bus.
             logger.exception("SED discovery failed for %r", self.devpath)
-            return "NO_SED"
+            return "NO_SED", None
 
     def sed_factory_reset(self, psid: str, dev_fd: int | None = None) -> tuple[bool, str]:
         """Factory reset a SED disk using the PSID from the drive label.
