@@ -29,6 +29,17 @@ class DSType(enum.Enum):
             case DSType.LDAP:
                 return ('ldap', 'pam', 'nss', 'kerberos')
 
+    @property
+    def services(self):
+        match self:
+            case DSType.AD:
+                return ('idmap',)
+            case DSType.IPA:
+                # winbindd adds the IPA SMB domain to its domain list only when it starts.
+                return ('sssd', 'idmap')
+            case DSType.LDAP:
+                return ('sssd',)
+
 
 class SASL_Wrapping(enum.Enum):
     PLAIN = 'PLAIN'
