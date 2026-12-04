@@ -67,10 +67,21 @@ def test_get_host_paths_of_a_running_app():
             "/mnt/.ix-apps/docker/volumes/abc/_data",
             "/etc/localtime",
             "/mnt/.ix-apps-lookalike/data",
+            "/mnt",
+            "/mnt/",
+            "/",
+            "/dev/dri",
         ],
     )
 
-    assert get_host_paths(app) == ["/mnt/tank/media", "/mnt/tank/media/../photos", "/mnt/.ix-apps-lookalike/data"]
+    assert get_host_paths(app) == [
+        "/mnt/tank/media",
+        "/mnt/tank/media/../photos",
+        "/mnt/.ix-apps-lookalike/data",
+        "/mnt",
+        "/mnt/",
+        "/",
+    ]
 
 
 def test_get_host_paths_of_a_stopped_app():
