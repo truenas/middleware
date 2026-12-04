@@ -591,6 +591,16 @@ class DiskEntry:
         except Exception:
             return None
 
+    def sed_password_error(self, password: str, is_global: bool) -> str | None:
+        kind = "global" if is_global else "individual"
+        min_length = (self.sed_device_info() or {}).get("min_pin_length", 0)
+        if len(password.encode("utf-8")) < min_length:
+            return (
+                f"The {kind} SED password is too short for disk {self.name!r}. "
+                f"The disk needs at least {min_length} characters."
+            )
+        return None
+
     def is_sed(self, dev_fd: int | None = None) -> bool:
         """Check if the disk supports SED (TCG Opal/Enterprise)."""
         info = self.sed_device_info(dev_fd)
