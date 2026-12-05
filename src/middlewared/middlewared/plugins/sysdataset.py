@@ -874,6 +874,9 @@ class SystemDatasetService(ConfigService):
         finally:
             os.close(target_fd)
 
+        # Close TDB handles opened before the mount; they are reopened lazily as needed.
+        close_sysdataset_tdb_handles()
+
     def _finalize_mount(self, datasets):
         """Post-mount steps shared by every reconcile action: per-dataset
         create_paths / post_mount_actions, then acltype + cores->coredump bind.
