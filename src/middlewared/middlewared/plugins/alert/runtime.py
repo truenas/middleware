@@ -409,12 +409,48 @@ async def handle_locked_alert_source(
     return this_node_alerts, other_node_alerts, locked
 
 
-async def run_other_node_alert_source(context: ServiceContext, name: str) -> list[Alert[Any]]:
+def alert_to_dict(alert: Alert[Any]) -> dict[str, Any]:
+    """The form in which `alert.run_source` passes alerts between controllers."""
+    return dict(alert.__dict__, instance=None, klass=alert.instance.config.name, args=alert.instance.args())
+
+
+def _naive_utc(value: Any) -> Any:
+    """The alert runtime keeps naive UTC timestamps, and JSON turns them into timezone-aware ones."""
+    if value is not None and value.tzinfo is not None:
+        return value.astimezone(timezone.utc).replace(tzinfo=None)
+    return value
+
+
+def alert_from_dict(alert: dict[str, Any]) -> Alert[Any]:
+    """The reverse of `alert_to_dict`: the alert as the controller that sent it has it, to the second."""
+    return Alert(
+        AlertClass.by_name[alert["klass"]].from_args(alert["args"]),
+        datetime=_naive_utc(alert["datetime"]),
+        last_occurrence=_naive_utc(alert["last_occurrence"]),
+        node=alert["node"],
+        dismissed=alert["dismissed"],
+        mail=alert["mail"],
+        _uuid=alert["uuid"],
+        _source=alert["source"],
+        _key=alert["key"],
+        _text=alert["text"],
+    )
+
+
+async def run_other_node_alert_source(
+    context: ServiceContext, alert_source: AlertSource, current_alerts: list[Alert[Any]]
+) -> list[Alert[Any]]:
+    name = alert_source.name
     keys = ("datetime", "last_occurrence", "dismissed", "mail")
     other_node_alerts: list[Alert[Any]] = []
     try:
         try:
-            for alert in await context.middleware.call("failover.call_remote", "alert.run_source", [name]):
+            args: list[Any] = [name]
+            # The other controller limits the size of the request, unlike that of the result, so only a source that
+            # reconciles is sent its current alerts.
+            if type(alert_source).reconcile is not AlertSource.reconcile:
+                args.append([alert_to_dict(alert) for alert in current_alerts])
+            for alert in await context.middleware.call("failover.call_remote", "alert.run_source", args):
                 klass = AlertClass.by_name[alert["klass"]]
                 instance = klass.from_args(alert["args"])
                 other_node_alerts.append(
@@ -476,13 +512,18 @@ async def run_alerts(context: ServiceContext, state: AlertState) -> None:
         )
         if not locked:
             context.logger.trace("Running alert source: %r", alert_source.name)  # type: ignore[attr-defined]
+            current_alerts = [a for a in state.alerts if a.source == alert_source.name]
             try:
-                this_node_alerts = await run_source(context, state, alert_source.name)
+                this_node_alerts = await run_source(
+                    context, state, alert_source.name, [a for a in current_alerts if a.node == fi.this_node]
+                )
             except UnavailableException:
                 pass
 
             if fi.run_on_backup_node and alert_source.run_on_backup_node:
-                other_node_alerts = await run_other_node_alert_source(context, alert_source.name)
+                other_node_alerts = await run_other_node_alert_source(
+                    context, alert_source, [a for a in current_alerts if a.node == fi.other_node]
+                )
 
         for talert, oalert in zip_longest(this_node_alerts, other_node_alerts, fillvalue=None):
             if talert is not None:
@@ -551,12 +592,14 @@ def should_expire_alert(alert: Alert[Any]) -> bool:
     return False
 
 
-async def run_source(context: ServiceContext, state: AlertState, source_name: str) -> list[Alert[Any]]:
+async def run_source(
+    context: ServiceContext, state: AlertState, source_name: str, current_alerts: list[Alert[Any]]
+) -> list[Alert[Any]]:
     alert_source = state.alert_sources[source_name]
 
     start = time.monotonic()
     try:
-        alerts = (await alert_source.check()) or []
+        alerts = (await alert_source.reconcile(current_alerts)) or []
     except UnavailableException:
         raise
     except Exception as e:

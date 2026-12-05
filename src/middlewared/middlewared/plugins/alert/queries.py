@@ -29,11 +29,13 @@ from middlewared.service import ServiceContext
 from middlewared.service_exception import CallError
 
 from .runtime import (
-    run_source as _run_source,
-)
-from .runtime import (
+    alert_from_dict,
+    alert_to_dict,
     send_alert_changed_event,
     send_alert_deleted_event,
+)
+from .runtime import (
+    run_source as _run_source,
 )
 from .serialize import AlertSerializer, get_alert_level, partition
 from .state import FAILOVER_ALERTS_BACKOFF_SECS, POLICIES, AlertSourceLock, AlertState
@@ -186,12 +188,12 @@ async def sources_stats(state: AlertState) -> dict[str, Any]:
     return stats
 
 
-async def run_source(context: ServiceContext, state: AlertState, source_name: str) -> list[dict[str, Any]]:
+async def run_source(
+    context: ServiceContext, state: AlertState, source_name: str, current_alerts: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
+    current = [alert_from_dict(alert) for alert in current_alerts or []]
     try:
-        return [
-            dict(alert.__dict__, instance=None, klass=alert.instance.config.name, args=alert.instance.args())
-            for alert in await _run_source(context, state, source_name)
-        ]
+        return [alert_to_dict(alert) for alert in await _run_source(context, state, source_name, current)]
     except UnavailableException:
         raise CallError("This alert checker is unavailable", CallError.EALERTCHECKERUNAVAILABLE)
 
