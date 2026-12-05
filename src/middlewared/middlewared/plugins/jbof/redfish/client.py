@@ -125,6 +125,10 @@ class RedfishClient(AbstractRedfishClient):
         cls.client_cache[key] = value
 
     @classmethod
+    def cache_unset(cls, key):
+        return cls.client_cache.pop(key, None)
+
+    @classmethod
     def cache_get(cls, mgmt_ip, jbof_query=None):
         try:
             return cls.client_cache[mgmt_ip]
@@ -444,7 +448,7 @@ class AsyncRedfishClient(AbstractRedfishClient):
 
     @classmethod
     def cache_unset(cls, key):
-        del cls.client_cache[key]
+        return cls.client_cache.pop(key, None)
 
     @classmethod
     async def cache_get(cls, uuid, jbof_query=None):
