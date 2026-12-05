@@ -1,5 +1,6 @@
 import pytest
 
+from middlewared.api.current import GPUInfo
 from middlewared.plugins.apps.resources_utils import get_normalized_gpu_choices
 
 
@@ -177,7 +178,7 @@ from middlewared.plugins.apps.resources_utils import get_normalized_gpu_choices
     ),
 ])
 def test_get_normalized_gpus(all_gpu_info, nvidia_gpus, should_work):
-    result = get_normalized_gpu_choices(all_gpu_info, nvidia_gpus)
+    result = get_normalized_gpu_choices([GPUInfo.model_validate(gpu) for gpu in all_gpu_info], nvidia_gpus)
     if should_work:
         assert result[0]['error'] is None
     else:

@@ -118,6 +118,7 @@ from middlewared.plugins.cloud_sync import CloudSyncService
 from middlewared.plugins.container import ContainerService
 from middlewared.plugins.container.lxc import LXCConfigService
 from middlewared.plugins.cron import CronJobService
+from middlewared.plugins.device import DeviceService
 from middlewared.plugins.dns_client import DNSClientService
 from middlewared.plugins.docker import DockerService
 from middlewared.plugins.ftp import FTPService
@@ -289,6 +290,7 @@ class ServiceContainer(BaseServiceContainer):
         self.cloudsync = CloudSyncService(middleware)
         self.container = ContainerService(middleware)
         self.cronjob = CronJobService(middleware)
+        self.device = DeviceService(middleware)
         self.dnsclient = DNSClientService(middleware)
         self.docker = DockerService(middleware)
         self.ftp = FTPService(middleware)

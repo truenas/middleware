@@ -72,7 +72,7 @@ class NetdataService(Service):
 
     def calculated_metrics_count(self) -> dict[int, int]:
         return get_metrics_approximation(
-            len(self.middleware.call_sync('device.get_disks', False, True)),
+            len(self.call_sync2(self.s.device.get_disk_serials)),
             cpu_info()['core_count'] or 0,
             self.middleware.call_sync('interface.query', [], {'count': True}),
             len(query_imported_fast_impl()),

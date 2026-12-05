@@ -9,7 +9,7 @@ class DiskService(Service):
         """
         Returns list of all partitions present in the system
         """
-        disks = await self.middleware.call('device.get_disks')
+        disks = await self.call2(self.s.device.get_disks)
         parts = []
         for disk in disks:
             parts.extend(await self.middleware.call('disk.list_partitions', disk))

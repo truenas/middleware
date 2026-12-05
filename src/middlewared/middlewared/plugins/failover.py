@@ -570,7 +570,7 @@ class FailoverService(ConfigService):
         try:
             lbd = await self.call2(self.s.boot.get_disks)
             return [
-                serial for disk, serial in (await self.middleware.call('device.get_disks', False, True)).items()
+                serial for disk, serial in (await self.call2(self.s.device.get_disk_serials)).items()
                 if disk not in lbd
             ]
         except Exception:

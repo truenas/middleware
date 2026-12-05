@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 async def serial_port_choices(context: ServiceContext) -> dict[str, str]:
     ports: dict[str, str] = {
-        e['name']: e['name'] for e in await context.middleware.call('device.get_info', {'type': 'SERIAL'})
+        serial.name: serial.name for serial in await context.call2(context.s.device.get_serials)
     }
     if not ports or (await context.call2(context.s.system.advanced.config)).serialport == 'ttyS0':
         # We should always add ttyS0 if ports is false or current value is the default one in db
