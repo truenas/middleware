@@ -75,7 +75,6 @@ class DSCacheFill:
     groups_handle = None
 
     def __enter__(self):
-        os.makedirs(CACHE_DIR, mode=0o700, exist_ok=True)
         file_prefix = f'directory_service_cache_tmp_{uuid4()}'
         try:
             self.users_handle = TDBHandle(os.path.join(CACHE_DIR, f'{file_prefix}_user.tdb'), CACHE_OPTIONS)
@@ -457,12 +456,10 @@ def query_cache_entries(
 
 def check_cache_version(truenas_version: str) -> None:
     """ Check that cache matches expected TrueNAS version and remove files if invalid. This should
-    be called only during middleware startup. These files are not particularly valuable and so
+    be called once the system dataset is mounted. These files are not particularly valuable and so
     error handling here is to simply delete them. They will be replaced when directory services
     initialize after the system.ready event."""
     is_valid = True
-
-    os.makedirs(CACHE_DIR, mode=0o700, exist_ok=True)
 
     for cache_file in DSCacheFile:
         try:
