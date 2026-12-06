@@ -145,14 +145,14 @@ class TDBHandle:
         Check whether the TDB handle is still valid
         If it is invalid, then a new handle object should be created.
         """
-        if not self.hdl or self.hdl.fd == FD_CLOSED:
+        if not self.hdl or self.hdl.fd == FD_CLOSED or self.full_path is None:
             return False
 
-        if not os.path.exists(f'/proc/self/fd/{self.hdl.fd}'):
+        # Compare identity, not path: a mount over a parent directory hides the file but leaves its path unchanged.
+        try:
+            return os.path.samestat(os.fstat(self.hdl.fd), os.stat(self.full_path))
+        except OSError:
             return False
-
-        # if file has been renamed or deleted from under us, readlink will show different path
-        return os.readlink(f'/proc/self/fd/{self.hdl.fd}') == self.full_path
 
     def parse_value(self, tdb_val: bytes) -> dict[str, Any] | str | bytes:
         out: dict[str, Any] | str | bytes

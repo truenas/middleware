@@ -211,7 +211,12 @@ class DSCache(Service):
             return [entry] if entry else []
 
         # options must be omitted to defer pagination logic to caller
-        entries = query_cache_entries(IDType[id_type], filters, {})
+        try:
+            entries = query_cache_entries(IDType[id_type], filters, {})
+        except FileNotFoundError:
+            # The cache directory does not exist until the system dataset is mounted
+            return []
+
         return sorted(entries, key=lambda i: i['id'])
 
     def idmap_online_check_wait_wbclient(self, job):
@@ -288,6 +293,9 @@ class DSCache(Service):
             waited += 1
 
         raise CallError('Timed out while waiting for domain to come online')
+
+    def check_version(self):
+        check_cache_version(self.middleware.call_sync('system.version_short'))
 
     @job(lock="directoryservices_cache_fill", lock_queue_size=1)
     def refresh_impl(self, job, force=False):
