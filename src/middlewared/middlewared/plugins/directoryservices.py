@@ -7,7 +7,6 @@ from middlewared.api.current import (
     DirectoryServicesCacheRefreshArgs, DirectoryServicesCacheRefreshResult,
     DirectoryServicesStatusChangedEvent,
 )
-from middlewared.plugins.directoryservices_.util_cache import check_cache_version
 from middlewared.service import Service, private, job
 from middlewared.service_exception import MatchNotFound
 from middlewared.utils.directoryservices.health import DSHealthObj
@@ -177,9 +176,3 @@ async def __init_directory_services(middleware, event_type, args):
 
 async def setup(middleware):
     middleware.event_subscribe('system.ready', __init_directory_services)
-
-    truenas_version = await middleware.call('system.version_short')
-    try:
-        await middleware.run_in_thread(check_cache_version, truenas_version)
-    except Exception:
-        middleware.logger.warning('Failed to check directory services cache', exc_info=True)
