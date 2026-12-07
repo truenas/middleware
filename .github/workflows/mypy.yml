@@ -125,7 +125,6 @@ jobs:
             middlewared/etc_files/local/sudoers.mako \
             middlewared/etc_files/local/users.oath.mako \
             middlewared/etc_files/login_banner.mako \
-            middlewared/etc_files/mail \
             middlewared/etc_files/motd.mako \
             middlewared/etc_files/netdata \
             middlewared/etc_files/nfs.conf.mako \

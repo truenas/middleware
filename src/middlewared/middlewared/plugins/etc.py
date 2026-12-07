@@ -271,7 +271,6 @@ class EtcService(Service):
                 EtcEntry(renderer_type=RendererType.MAKO, path='passwd', local_path='master.passwd'),
                 EtcEntry(renderer_type=RendererType.MAKO, path='shadow', group='shadow', mode=0o0640),
                 EtcEntry(renderer_type=RendererType.MAKO, path='local/sudoers', mode=0o440),
-                EtcEntry(renderer_type=RendererType.MAKO, path='aliases', local_path='mail/aliases'),
                 EtcEntry(renderer_type=RendererType.PY, path='web_ui_root_login_alert'),
                 EtcEntry(renderer_type=RendererType.MAKO, path='subuid'),
                 EtcEntry(renderer_type=RendererType.MAKO, path='subgid'),
