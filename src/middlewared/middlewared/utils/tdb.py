@@ -145,14 +145,14 @@ class TDBHandle:
         Check whether the TDB handle is still valid
         If it is invalid, then a new handle object should be created.
         """
-        if not self.hdl or self.hdl.fd == FD_CLOSED:
+        if not self.hdl or self.hdl.fd == FD_CLOSED or self.full_path is None:
             return False
 
-        if not os.path.exists(f'/proc/self/fd/{self.hdl.fd}'):
+        # Compare identity, not path: a mount over a parent directory hides the file but leaves its path unchanged.
+        try:
+            return os.path.samestat(os.fstat(self.hdl.fd), os.stat(self.full_path))
+        except OSError:
             return False
-
-        # if file has been renamed or deleted from under us, readlink will show different path
-        return os.readlink(f'/proc/self/fd/{self.hdl.fd}') == self.full_path
 
     def parse_value(self, tdb_val: bytes) -> dict[str, Any] | str | bytes:
         out: dict[str, Any] | str | bytes
@@ -271,9 +271,15 @@ class TDBHandle:
         """
         Clear all entries from the specified TDB file
 
+        tdb_wipe_all() frees space only up to the size this handle has mapped. Another process
+        may have grown the file since, so reopen first; otherwise the rest of the file stays
+        allocated but unreachable.
+
         Raises:
             RuntimeError
         """
+        self.close()
+        self._open()
         self.hdl.clear()
 
     @overload
@@ -361,16 +367,8 @@ class TDBHandle:
         """ Repack the database to free up space """
         self.hdl.repack()
 
-    def __init__(
-        self,
-        name: str,
-        options: TDBOptions
-    ):
-        self.name = name
-        self.path_type = TDBPathType(options.backend)
-        self.data_type = TDBDataType(options.data_type)
-
-        match os.path.basename(name):
+    def _open(self) -> None:
+        match os.path.basename(self.name):
             case 'gencache.tdb':
                 # See gencache_init() in source3/lib/gencache.c in Samba
                 tdb_flags = tdb.INCOMPATIBLE_HASH | tdb.NOSYNC | MUTEX_LOCKING
@@ -389,6 +387,16 @@ class TDBHandle:
                 open_flags = os.O_CREAT | os.O_RDWR
                 open_mode = 0o600
 
+        self.hdl = tdb.Tdb(self.full_path, 0, tdb_flags, open_flags, open_mode)
+
+    def __init__(
+        self,
+        name: str,
+        options: TDBOptions
+    ):
+        self.name = name
+        self.path_type = TDBPathType(options.backend)
+        self.data_type = TDBDataType(options.data_type)
         self.keys_null_terminated = keys_are_null_terminated(name, self.data_type)
 
         match self.path_type:
@@ -404,7 +412,7 @@ class TDBHandle:
 
                 self.full_path = f'{self.path_type.value}/{name}.tdb'
 
-        self.hdl = tdb.Tdb(self.full_path, 0, tdb_flags, open_flags, open_mode)
+        self._open()
         self.options = options
 
 

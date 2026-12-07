@@ -132,6 +132,12 @@ def get_system_dataset_spec(pool_name: str, uuid: str) -> list:
                     'mode': 0o700
                 },
             ],
+            'post_mount_actions': [
+                {
+                    'method': 'directoryservices.cache.check_version',
+                    'args': [],
+                }
+            ]
         },
         {
             'name': os.path.join(pool_name, '.system/cores'),

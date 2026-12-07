@@ -609,6 +609,8 @@ class SystemDatasetService(ConfigService):
 
             mounted = True
             if path == SYSDATASET_PATH:
+                # Close TDB handles opened before the mount; they are reopened lazily as needed.
+                close_sysdataset_tdb_handles()
                 self.__create_relevant_paths(ds_config['name'], ds_config.get('create_paths', []))
                 self.__post_mount_actions(ds_config['name'], ds_config.get('post_mount_actions', []))
 
