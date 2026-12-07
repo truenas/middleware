@@ -11,6 +11,7 @@ from truenas_api_client import json
 from truenas_pypam import PAMCode
 
 from middlewared.api.base.server.app import App
+from middlewared.api.current import AuthPasswordPlain
 from middlewared.auth import (
     ApiKeySessionManagerCredentials,
     AuthenticationContext,
@@ -19,7 +20,7 @@ from middlewared.auth import (
 )
 from middlewared.job import Job, State
 from middlewared.pipe import InputPipes, Pipes
-from middlewared.plugins.auth_.login_ex_impl import login_ex_password_plain
+from middlewared.plugins.auth.login_ex_impl import login_ex_password_plain
 from middlewared.service_exception import CallError
 from middlewared.utils.auth import AA_LEVEL1, CURRENT_AAL
 from middlewared.utils.origin import ConnectionOrigin
@@ -141,8 +142,8 @@ async def authenticate(
             # PAM file, which doesn't require knowing password). These ideally are
             # single-use tokens.
             try:
-                token = await middleware.call(
-                    'auth.get_token_for_action',
+                token = await middleware.call2(
+                    middleware.services.auth.get_token_for_action,
                     credentials['credentials_data']['token'],
                     origin,
                     method,
@@ -158,8 +159,8 @@ async def authenticate(
             return token
 
         case 'LOGIN_PASSWORD':
-            twofactor_auth = await middleware.call('auth.twofactor.config')
-            if twofactor_auth['enabled']:
+            twofactor_auth = await middleware.call2(middleware.services.auth.twofactor.config)
+            if twofactor_auth.enabled:
                 raise web.HTTPUnauthorized(text='HTTP Basic Auth is unavailable when OTP is enabled')
 
             # Initialize authentication context if needed
@@ -172,10 +173,11 @@ async def authenticate(
                 middleware,
                 app=app,
                 auth_ctx=app.authentication_context,
-                auth_data={
-                    'username': credentials['credentials_data']['username'],
-                    'password': credentials['credentials_data']['password']
-                }
+                auth_data=AuthPasswordPlain(
+                    mechanism='PASSWORD_PLAIN',
+                    username=credentials['credentials_data']['username'],
+                    password=credentials['credentials_data']['password'],
+                ),
             )
 
             if pam_resp.code != PAMCode.PAM_SUCCESS:
@@ -302,14 +304,14 @@ class FileApplication:
         else:
             origin = await self.middleware.run_in_thread(ConnectionOrigin.create, request)
             auth_token = qs["auth_token"][0]
-            token = await self.middleware.call("auth.get_token", auth_token, origin)
+            token = await self.middleware.call2(self.middleware.services.auth.get_token, auth_token, origin)
             if not token:
                 denied = True
             else:
-                if token["attributes"].get("job") != job_id:
+                if token.attributes.get("job") != job_id:
                     denied = True
                 else:
-                    filename = token["attributes"].get("filename")
+                    filename = token.attributes.get("filename")
         if denied:
             resp = web.Response()
             resp.set_status(401)
