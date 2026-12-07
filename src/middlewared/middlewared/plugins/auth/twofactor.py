@@ -1,8 +1,7 @@
 from __future__ import annotations
 
+from base64 import b32encode
 from typing import TYPE_CHECKING
-
-import pyotp
 
 from middlewared.api import api_method
 from middlewared.api.current import (
@@ -12,6 +11,7 @@ from middlewared.api.current import (
     TwoFactorAuthUpdateResult,
 )
 from middlewared.service import GenericConfigService, periodic, private
+from middlewared.utils.crypto import ssl_random
 
 from .twofactor_config import (
     TwoFactorAuthServicePart,
@@ -62,7 +62,7 @@ class TwoFactorAuthService(GenericConfigService[TwoFactorAuthEntry]):
 
     @private
     def generate_base32_secret(self) -> str:
-        return pyotp.random_base32()
+        return b32encode(ssl_random(20)).decode()
 
     @private
     def get_users_config(self) -> list[TwoFactorUserSecret]:
