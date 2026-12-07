@@ -40,8 +40,10 @@
 
 	# The `password` method cannot send a one-time code, so it always fails when 2FA is enabled for SSH.
 	# That failed attempt also makes sshd reject a correct keyboard-interactive login on the same connection.
-	twofactor_auth = middleware.call_sync('auth.twofactor.config')
-	password_method = 'no' if twofactor_auth['enabled'] and twofactor_auth['services']['ssh'] else 'yes'
+	twofactor_auth = middleware.call_sync2(middleware.services.auth.twofactor.config)
+	password_method = 'yes'
+	if twofactor_auth.enabled and twofactor_auth.services.ssh:
+		password_method = 'no'
 
 	users = middleware.call_sync2(middleware.services.user.query, [['local', '=', True]])
 	root_user = next(user for user in users if user.username == 'root')

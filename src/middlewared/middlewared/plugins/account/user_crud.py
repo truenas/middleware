@@ -277,7 +277,7 @@ class UserServicePart(CRUDServicePart[UserEntry]):
                     case DSType.AD:
                         # We do not cache 2FA mappings since they have security implications
                         # So they need to be reapplied on every user.query call
-                        ad_users_2fa_mapping = set(await self.middleware.call("auth.twofactor.get_ad_users"))
+                        ad_users_2fa_mapping = set(await self.call2(self.s.auth.twofactor.get_ad_users))
                         if ad_users_2fa_mapping:
                             for u in ds_users:
                                 u["twofactor_auth_configured"] = u["sid"] in ad_users_2fa_mapping
@@ -560,7 +560,7 @@ class UserServicePart(CRUDServicePart[UserEntry]):
 
         credentials = app.authenticated_credentials if app else None
         if credentials is not None and credentials.is_user_session:
-            same_user_logged_in = entry.username == (self.middleware.call_sync("auth.me", app=app))["pw_name"]
+            same_user_logged_in = entry.username == self.call_sync2(self.s.auth.me, app=app).pw_name
         else:
             same_user_logged_in = False
 
@@ -596,7 +596,7 @@ class UserServicePart(CRUDServicePart[UserEntry]):
 
         if (
             same_user_logged_in
-            and (self.middleware.call_sync("auth.twofactor.config"))["enabled"]
+            and self.call_sync2(self.s.auth.twofactor.config).enabled
             and not entry.twofactor_auth_configured
         ):
             verrors.add(

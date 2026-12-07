@@ -38,8 +38,8 @@ async def format_disk(context: ServiceContext, dev: str, options: BootFormatOpti
     if wipe_job.error:
         raise CallError(wipe_job.error)
 
-    disk_details = await context.middleware.call("device.get_disk", dev)
-    if not disk_details:
+    disk_details = await context.call2(context.s.device.get_disk, dev)
+    if disk_details is None or disk_details.sectorsize is None or disk_details.size is None:
         raise CallError(f"Details for {dev} not found.")
 
     commands: list[list[str]] = []
@@ -68,16 +68,14 @@ async def format_disk(context: ServiceContext, dev: str, options: BootFormatOpti
 
     # 73 sectors are reserved by Linux for GPT tables and
     # our 4096 bytes alignment offset for the boot disk
-    partitions.append(("GPT partition table", 73 * disk_details["sectorsize"]))
+    partitions.append(("GPT partition table", 73 * disk_details.sectorsize))
     total_partition_size = sum(map(lambda y: y[1], partitions))
-    if disk_details["size"] < total_partition_size:
-        partition_strs = [
-            "%s: %s blocks" % (p[0], "{:,}".format(p[1] // disk_details["sectorsize"])) for p in partitions
-        ]
-        partition_strs.append("total of %s blocks" % "{:,}".format(total_partition_size // disk_details["sectorsize"]))
-        disk_blocks = "{:,}".format(disk_details["blocks"])
+    if disk_details.size < total_partition_size:
+        partition_strs = ["%s: %s blocks" % (p[0], "{:,}".format(p[1] // disk_details.sectorsize)) for p in partitions]
+        partition_strs.append("total of %s blocks" % "{:,}".format(total_partition_size // disk_details.sectorsize))
+        disk_blocks = "{:,}".format(disk_details.blocks)
         raise CallError(
-            f"The new device ({dev}, {disk_details['size'] / (1024**3)} GB, {disk_blocks} blocks) "
+            f"The new device ({dev}, {disk_details.size / (1024**3)} GB, {disk_blocks} blocks) "
             f"does not have enough space to hold the required new partitions ({', '.join(partition_strs)}). "
             "New mirrored devices might require more space than existing devices due to changes in the "
             "booting procedure."
@@ -87,11 +85,11 @@ async def format_disk(context: ServiceContext, dev: str, options: BootFormatOpti
     if options.legacy_schema:
         if options.legacy_schema == "BIOS_ONLY":
             commands.extend(
-                (["sgdisk", f"-a{4096 // disk_details['sectorsize']}", "-n1:0:+512K", "-t1:EF02", f"/dev/{dev}"],)
+                (["sgdisk", f"-a{4096 // disk_details.sectorsize}", "-n1:0:+512K", "-t1:EF02", f"/dev/{dev}"],)
             )
         elif options.legacy_schema == "EFI_ONLY":
             commands.extend(
-                (["sgdisk", f"-a{4096 // disk_details['sectorsize']}", "-n1:0:+260M", "-t1:EF00", f"/dev/{dev}"],)
+                (["sgdisk", f"-a{4096 // disk_details.sectorsize}", "-n1:0:+260M", "-t1:EF00", f"/dev/{dev}"],)
             )
 
         # Creating standard-size partitions first leads to better alignment and more compact disk usage
@@ -104,7 +102,7 @@ async def format_disk(context: ServiceContext, dev: str, options: BootFormatOpti
     else:
         commands.extend(
             (
-                ["sgdisk", f"-a{4096 // disk_details['sectorsize']}", "-n1:0:+1024K", "-t1:EF02", f"/dev/{dev}"],
+                ["sgdisk", f"-a{4096 // disk_details.sectorsize}", "-n1:0:+1024K", "-t1:EF02", f"/dev/{dev}"],
                 ["sgdisk", "-n2:0:+524288K", "-t2:EF00", f"/dev/{dev}"],
             )
         )
@@ -120,7 +118,7 @@ async def format_disk(context: ServiceContext, dev: str, options: BootFormatOpti
                 "{} failed:\n{}{}".format(" ".join(command), p.stdout.decode("utf-8"), p.stderr.decode("utf-8"))
             )
 
-    await context.middleware.call("device.settle_udev_events")
+    await context.call2(context.s.device.settle_udev_events)
 
 
 async def install_loader(context: ServiceContext, dev: str) -> None:

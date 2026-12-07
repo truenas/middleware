@@ -33,6 +33,7 @@ jobs:
             middlewared/plugins/app_registry/ \
             middlewared/plugins/apps/ \
             middlewared/plugins/apps_images/ \
+            middlewared/plugins/auth/ \
             middlewared/plugins/boot/ \
             middlewared/plugins/boot_environment/ \
             middlewared/plugins/catalog/ \
@@ -42,6 +43,7 @@ jobs:
             middlewared/plugins/cloud_sync/ \
             middlewared/plugins/container/ \
             middlewared/plugins/cron/ \
+            middlewared/plugins/device/ \
             middlewared/plugins/docker/ \
             middlewared/plugins/ftp/ \
             middlewared/plugins/hardware/ \

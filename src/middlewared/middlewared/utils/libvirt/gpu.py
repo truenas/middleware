@@ -22,14 +22,14 @@ class GPUDelegate(DeviceDelegate):
         pci_addr = device['attributes']['pci_address']
         gpu_type = device['attributes']['gpu_type']
         gpu = next((
-            g for g in self.middleware.call_sync('device.get_gpus')
-            if g['vendor'] == gpu_type and g['addr']['pci_slot'] == pci_addr
+            g for g in self.middleware.call_sync2(self.middleware.services.device.get_gpus)
+            if g.vendor == gpu_type and g.addr.pci_slot == pci_addr
         ), None)
         if gpu is None:
             verrors.add(
                 'attribute.gpu_type', f'Unable to locate {gpu_type!r} GPU at {pci_addr!r} pci slot'
             )
-        elif gpu['available_to_host'] is False:
+        elif gpu.available_to_host is False:
             verrors.add(
                 'attribute.pci_address',
                 'GPU is not available to host for consumption'

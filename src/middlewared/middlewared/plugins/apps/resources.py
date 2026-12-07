@@ -120,7 +120,7 @@ async def gpu_choices(context: ServiceContext) -> AppGPUResponse:
 
 async def gpu_choices_internal(context: ServiceContext) -> list[dict[str, Any]]:
     return get_normalized_gpu_choices(
-        await context.middleware.call('device.get_gpus'),
+        await context.call2(context.s.device.get_gpus),
         await context.middleware.run_in_thread(get_nvidia_gpus),
     )
 
