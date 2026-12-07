@@ -14,12 +14,11 @@ import os
 import smtplib
 import typing
 
-import html2text
-
 from middlewared.api.base.model import _NotRequired
 from middlewared.api.current import MailEntry, MailSendMessage, MailUpdate
 from middlewared.service import CallError, NetworkActivityDisabled, ServiceContext, ValidationError
 from middlewared.utils import ProductName
+from middlewared.utils.html_text import html_to_text
 from middlewared.utils.mako import get_template
 
 from .config import validate_config
@@ -55,7 +54,7 @@ def send(
         if "html" not in message:
             raise ValidationError("text", "Text is required when HTML is not set")
 
-        message["text"] = html2text.html2text(message["html"])
+        message["text"] = html_to_text(message["html"])
 
     if add_html and "html" not in message:
         template = get_template("assets/templates/mail.html")

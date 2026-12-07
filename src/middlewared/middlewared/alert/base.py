@@ -8,13 +8,12 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeAlias
 
-import html2text
-
 from middlewared.alert.applicability.engine import Rule
 from middlewared.alert.schedule import BaseSchedule, CrontabSchedule, IntervalSchedule
 from middlewared.api.base import BaseModel
 from middlewared.api.current import MailSendMessage
 from middlewared.utils import ProductName
+from middlewared.utils.html_text import html_to_text
 from middlewared.utils.service.call_mixin import CallMixin
 
 if TYPE_CHECKING:
@@ -492,7 +491,7 @@ class AlertService[T: BaseModel](CallMixin, ABC):
         if self.html:
             return html
 
-        return html2text.html2text(html).rstrip()
+        return html_to_text(html)
 
 
 class ThreadedAlertService[T: BaseModel](AlertService[T]):
@@ -530,7 +529,7 @@ class ThreadedAlertService[T: BaseModel](AlertService[T]):
         if self.html:
             return html
 
-        return html2text.html2text(html).rstrip()
+        return html_to_text(html)
 
 
 class ProThreadedAlertService[T: BaseModel](ThreadedAlertService[T]):

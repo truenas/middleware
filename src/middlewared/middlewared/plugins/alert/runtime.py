@@ -7,7 +7,6 @@ import time
 from typing import Any
 import uuid
 
-import html2text
 from truenas_api_client.exc import ReserveFDException
 from truenas_pylicensed.features import LicenseFeature
 
@@ -28,6 +27,7 @@ from middlewared.plugins.failover_.constants import NETWORK_ERRORS
 from middlewared.service import ServiceContext
 from middlewared.service_exception import CallError
 from middlewared.utils.entitlements import get_facts
+from middlewared.utils.html_text import html_to_text
 from middlewared.utils.time_utils import utc_now
 
 from .alert_classes import (
@@ -267,11 +267,11 @@ async def _maybe_open_proactive_support_ticket(
     if gone_proactive_support_alerts:
         msg.append("The following alerts were cleared:")
         for alert in gone_proactive_support_alerts:
-            msg.append(f"* {html2text.html2text(alert.formatted)}")
+            msg.append(f"* {html_to_text(alert.formatted)}")
     if new_proactive_support_alerts:
         msg.append("The following new alerts appeared:")
         for alert in new_proactive_support_alerts:
-            msg.append(f"* {html2text.html2text(alert.formatted)}")
+            msg.append(f"* {html_to_text(alert.formatted)}")
 
     serial: str = (await context.middleware.call("system.dmidecode_info"))["system-serial-number"]
 
