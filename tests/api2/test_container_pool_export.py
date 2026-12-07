@@ -204,3 +204,17 @@ def test_restored_autostart_container_not_started_twice(image):
             assert call("container.get_instance", c["id"])["status"]["state"] == "RUNNING"
             assert "failed to start container after import" not in log.text
             assert "already started" not in log.text
+
+
+def test_preferred_pool_follows_pool_rename(image):
+    preferred_pool = call("lxc.config")["preferred_pool"]
+    try:
+        with another_pool({"name": POOL_NAME}) as pool:
+            call("lxc.update", {"preferred_pool": POOL_NAME})
+            with container(image, options={"pool": POOL_NAME}):
+                call("pool.export", pool["id"], {"cascade": False, "destroy": False}, job=True)
+                call("pool.import_pool", {"guid": pool["guid"], "name": "test_container_export_renamed"}, job=True)
+
+                assert call("lxc.config")["preferred_pool"] == "test_container_export_renamed"
+    finally:
+        call("lxc.update", {"preferred_pool": preferred_pool})
