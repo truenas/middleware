@@ -155,12 +155,11 @@ class FileFollowTailEventSource(EventSource[FileFollowTailEventSourceArgs]):
 
     def _follow_path(self, f: IO[str]) -> Generator[list[str], None, None]:
         # Poll for new data. For performance reasons do not send websocket events more than twice a second.
-        while True:
+        while not self._cancel_sync.is_set():
             if data := f.read():
                 yield splitlines_maxlen(data, MAX_LINE_LENGTH)
 
-            if self._cancel_sync.wait(0.5):
-                return
+            self._cancel_sync.wait(0.5)
 
 
 def _require_service_write_allowed(middleware: Middleware, schema_name: str, path: str) -> None:
