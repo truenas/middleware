@@ -16,14 +16,12 @@ from middlewared.api.current import (
 )
 from middlewared.service import (
     GenericConfigService,
-    ServiceContext,
     job,
     periodic,
     private,
 )
 
 from .config import MailConfigServicePart
-from .gmail import gmail
 from .queue import MailQueue
 from .send import send
 from .send_queue import send_mail_queue
@@ -99,4 +97,3 @@ class MailService(GenericConfigService[MailEntry]):
 
 async def setup(middleware: Middleware) -> None:
     await middleware.call("network.general.register_activity", "mail", "Mail")
-    await middleware.run_in_thread(gmail.initialize, ServiceContext(middleware, middleware.logger))
