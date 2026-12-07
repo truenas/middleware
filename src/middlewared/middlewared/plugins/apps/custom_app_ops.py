@@ -39,7 +39,6 @@ def convert_to_custom_app(context: ServiceContext, job: Job, app_name: str) -> A
         context, app_name, app, AppDelete(remove_images=False, remove_ix_volumes=False), None, False,
     )
 
-    # The app keeps the paths it already has
     return create_custom_app(context, job, {
         'app_name': app_name,
         'custom_compose_config': rendered_config,

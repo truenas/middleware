@@ -12,6 +12,8 @@ from middlewared.api.base import (
     excluded_field,
 )
 
+from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
+
 __all__ = [
     "ContainerNICDevice",
     "ContainerUSBDevice",
@@ -23,6 +25,8 @@ __all__ = [
     "ContainerDeviceUpdate",
     "ContainerDeviceDeleteOptions",
     "ContainerDeviceOptions",
+    "ContainerDevicePathCompatibilityChecksArgs",
+    "ContainerDevicePathCompatibilityChecksResult",
     "ContainerDeviceCreateArgs",
     "ContainerDeviceCreateResult",
     "ContainerDeviceUpdateArgs",
@@ -130,6 +134,17 @@ class ContainerDeviceOptions(BaseModel):
         default=False,
         description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
         "rejected and the conflicting consumers are named.",
+    )
+
+
+class ContainerDevicePathCompatibilityChecksArgs(BaseModel):
+    paths: list[NonEmptyString] = Field(description="The host paths a container wants to use.")
+
+
+class ContainerDevicePathCompatibilityChecksResult(BaseModel):
+    result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
+        description="Every path with the consumers that conflict with a container on it. "
+        "The list is empty when none does.",
     )
 
 

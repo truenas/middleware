@@ -243,24 +243,9 @@ def create_app(context: ServiceContext, job: Job, data: AppCreate, options: AppO
     if data.custom_app:
         return create_custom_app(context, job, data.model_dump(expose_secrets=True), options)
 
-    verrors = ValidationErrors()
-    if not data.catalog_app:
-        verrors.add('app_create.catalog_app', 'This field is required')
-    verrors.check()
-    assert data.catalog_app is not None
-
     app_name = data.app_name
-    complete_app_details = context.call_sync2(
-        context.s.catalog.get_app_details,
-        data.catalog_app,
-        CatalogAppVersionDetails(train=data.train),
-    )
-    version = data.version
-    if version == 'latest':
-        version = get_latest_version_from_app_versions(complete_app_details.versions)
-
-    if version not in complete_app_details.versions:
-        raise CallError(f'Version {version} not found in {data.catalog_app} app', errno=errno.ENOENT)
+    complete_app_details, version = resolve_catalog_version(context, data)
+    verrors = ValidationErrors()
 
     app_metadata = complete_app_details.versions[version].get('app_metadata') or {}
     annotations = app_metadata.get('annotations') or {}
@@ -286,6 +271,30 @@ def create_app(context: ServiceContext, job: Job, data: AppCreate, options: AppO
     return create_internal(
         context, job, app_name, version, data.values.get_secret_value(), complete_app_details, options,
     )
+
+
+def resolve_catalog_version(context: ServiceContext, data: AppCreate) -> tuple[Any, str]:
+    """Return the catalog app details and the version that `app.create` with `data` installs.
+    A `version` of `latest` resolves to the newest healthy version."""
+    verrors = ValidationErrors()
+    if not data.catalog_app:
+        verrors.add('app_create.catalog_app', 'This field is required')
+    verrors.check()
+    assert data.catalog_app is not None
+
+    complete_app_details = context.call_sync2(
+        context.s.catalog.get_app_details,
+        data.catalog_app,
+        CatalogAppVersionDetails(train=data.train),
+    )
+    version = data.version
+    if version == 'latest':
+        version = get_latest_version_from_app_versions(complete_app_details.versions)
+
+    if version not in complete_app_details.versions:
+        raise CallError(f'Version {version} not found in {data.catalog_app} app', errno=errno.ENOENT)
+
+    return complete_app_details, version
 
 
 @overload

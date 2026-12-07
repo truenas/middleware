@@ -7,7 +7,7 @@ from middlewared.service import ServiceContext, ValidationErrors
 from middlewared.utils.yaml import safe_yaml_load
 
 from .compose_utils import validate_compose_config
-from .ix_apps.host_paths import compose_bind_sources
+from .ix_apps.host_paths import compose_bind_sources, shared_host_paths
 
 
 def validate_payload(data: dict[str, Any], schema: str) -> dict[str, Any]:
@@ -53,7 +53,6 @@ def validate_compose_host_paths(
     if options.force_path_conflicts:
         return
     verrors = ValidationErrors()
-    context.call_sync2(
-        context.s.filesystem.compatibility.validate_paths, verrors, list(compose_bind_sources(compose_config)), 'app',
-    )
+    host_paths = shared_host_paths(compose_bind_sources(compose_config))
+    context.call_sync2(context.s.filesystem.compatibility.validate_paths, verrors, host_paths, 'app')
     verrors.check()

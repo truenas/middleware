@@ -14,6 +14,7 @@ from middlewared.api.base import (
     excluded_field,
 )
 
+from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
 from .zfs_tier import TierInfo
 
 __all__ = [
@@ -49,6 +50,8 @@ __all__ = [
     "SharingS3Create",
     "SharingS3Update",
     "SharingS3Options",
+    "SharingS3PathCompatibilityChecksArgs",
+    "SharingS3PathCompatibilityChecksResult",
     "SharingS3CreateArgs",
     "SharingS3CreateResult",
     "SharingS3UpdateArgs",
@@ -564,6 +567,17 @@ class SharingS3Options(BaseModel):
         default=False,
         description="Proceed even if the dataset is also used by another conflicting consumer. Without it, such a "
         "dataset is rejected and the conflicting consumers are named.",
+    )
+
+
+class SharingS3PathCompatibilityChecksArgs(BaseModel):
+    datasets: list[NonEmptyString] = Field(description="The datasets an S3 bucket wants to use.")
+
+
+class SharingS3PathCompatibilityChecksResult(BaseModel):
+    result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
+        description="Every dataset with the consumers that conflict with an S3 bucket on it. "
+        "The list is empty when none does.",
     )
 
 

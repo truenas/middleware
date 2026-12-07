@@ -40,6 +40,8 @@ from middlewared.api.current import (
     AppOptions,
     AppOutdatedDockerImagesArgs,
     AppOutdatedDockerImagesResult,
+    AppPathCompatibilityChecksArgs,
+    AppPathCompatibilityChecksResult,
     AppPullImages,
     AppPullImagesArgs,
     AppPullImagesResult,
@@ -73,11 +75,13 @@ from middlewared.api.current import (
     AppUsedHostIpsResult,
     AppUsedPortsArgs,
     AppUsedPortsResult,
+    FilesystemCompatibilityPathConsumer,
     QueryOptions,
 )
 from middlewared.plugins.app_registry import AppRegistryService
 from middlewared.plugins.apps_images import AppImageService
 from middlewared.service import GenericCRUDService, filterable_api_method, job, private
+from middlewared.service.full_admin import check_full_admin_model
 
 from .app_scale import redeploy_app, start_app, stop_app
 from .available_apps_info import (
@@ -102,6 +106,7 @@ from .ix_apps.utils import get_app_name_from_project_name
 from .ix_volumes import AppsIxVolumeService
 from .logs import AppContainerLogsFollowTailEventSource
 from .metadata import app_metadata_generate
+from .path_compatibility import requested_host_paths
 from .pull_images import outdated_docker_images_for_app, pull_images_for_app
 from .resources import (
     available_space,
@@ -283,6 +288,27 @@ class AppService(GenericCRUDService[AppEntry, str]):
         Retrieve user specified configuration of ``app_name``.
         """
         return get_app_config(self.context, app_name)
+
+    @api_method(
+        AppPathCompatibilityChecksArgs,
+        AppPathCompatibilityChecksResult,
+        roles=['APPS_READ'],
+        pass_app=True,
+        check_annotations=True,
+    )
+    def path_compatibility_checks(
+        self, app: App, data: AppCreate | AppUpdate, app_name: str | None = None
+    ) -> dict[str, list[FilesystemCompatibilityPathConsumer]]:
+        """
+        Return the consumers that conflict with the app on each host path that ``data`` holds.
+
+        Call this before :method:`app.create` or :method:`app.update` with the same ``data`` to show the user
+        the consumers that make the call fail without ``force_path_conflicts``.
+        """
+        check_full_admin_model(app, 'data', type(data), data)
+        return self.context.call_sync2(
+            self.context.s.filesystem.compatibility.checks, requested_host_paths(self.context, data, app_name), 'app'
+        )
 
     @api_method(
         AppContainerConsoleChoicesArgs, AppContainerConsoleChoicesResult,

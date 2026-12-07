@@ -5,6 +5,7 @@ from pydantic import ConfigDict, Field, RootModel, Secret
 from middlewared.api.base import BaseModel, FullAdmin, LongString, Multiline, NonEmptyString, single_argument_result
 
 from .catalog import CatalogAppInfo
+from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
 
 __all__ = [
     "AppCategoriesArgs",
@@ -15,6 +16,8 @@ __all__ = [
     "AppEntry",
     "AppCreate",
     "AppOptions",
+    "AppPathCompatibilityChecksArgs",
+    "AppPathCompatibilityChecksResult",
     "AppCreateArgs",
     "AppCreateResult",
     "AppUpdateArgs",
@@ -318,6 +321,20 @@ class AppUpdateArgs(BaseModel):
 
 class AppUpdateResult(BaseModel):
     result: AppEntry = Field(description="The updated application entry with new configuration details.")
+
+
+class AppPathCompatibilityChecksArgs(BaseModel):
+    data: AppCreate | AppUpdate = Field(description="The data of the `app.create` or `app.update` call to check.")
+    app_name: str | None = Field(
+        default=None,
+        description="Name of the installed application that `data` updates. `null` when `data` creates one.",
+    )
+
+
+class AppPathCompatibilityChecksResult(BaseModel):
+    result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
+        description="Every path with the consumers that conflict with an app on it. The list is empty when none does.",
+    )
 
 
 class AppDelete(BaseModel):

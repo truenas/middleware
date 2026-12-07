@@ -4,7 +4,7 @@ import pytest
 
 from middlewared.api.current import AppEntry
 from middlewared.api.v28_0_0.app import AppActiveWorkloads, AppVolumes
-from middlewared.plugins.apps.ix_apps.host_paths import compose_bind_sources, get_host_paths
+from middlewared.plugins.apps.ix_apps.host_paths import compose_bind_sources, get_host_paths, shared_host_paths
 from middlewared.plugins.apps.ix_apps.path import get_app_volume_path
 
 COMPOSE = {
@@ -15,6 +15,7 @@ COMPOSE = {
                 "/mnt/tank/web:/data",
                 "/mnt/tank/web:/data-again:ro",
                 "named:/named",
+                "/anonymous",
                 {"type": "bind", "source": "/mnt/tank/long", "target": "/long"},
                 {"type": "volume", "source": "named", "target": "/named-long"},
                 {"type": "tmpfs", "target": "/tmp"},
@@ -42,6 +43,12 @@ def test_compose_bind_sources():
 
 def test_compose_bind_sources_without_volumes():
     assert list(compose_bind_sources({"services": {"web": {"image": "nginx"}}})) == []
+
+
+def test_shared_host_paths():
+    assert shared_host_paths(
+        ["/etc/localtime", "/mnt/.ix-apps/app_mounts/plex", "/mnt/tank/web", "/mnt", "/", "/mnt/tank/web"]
+    ) == ["/mnt/tank/web", "/mnt", "/"]
 
 
 def volume(source):

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from middlewared.api import api_method
 from middlewared.api.current import (
+    FilesystemCompatibilityPathConsumer,
     NfsShareCreate,
     NfsShareUpdate,
     QueryOptions,
@@ -13,6 +14,8 @@ from middlewared.api.current import (
     SharingNFSDeleteResult,
     SharingNFSEntry,
     SharingNFSOptions,
+    SharingNFSPathCompatibilityChecksArgs,
+    SharingNFSPathCompatibilityChecksResult,
     SharingNFSUpdateArgs,
     SharingNFSUpdateResult,
 )
@@ -94,6 +97,23 @@ class SharingNFSService(GenericSharingService[SharingNFSEntry]):
         """
         await self._svc_part.do_delete(audit_callback, id_)
         return True
+
+    @api_method(
+        SharingNFSPathCompatibilityChecksArgs,
+        SharingNFSPathCompatibilityChecksResult,
+        roles=["SHARING_NFS_READ"],
+        check_annotations=True,
+    )
+    async def path_compatibility_checks(
+        self, paths: list[str]
+    ) -> dict[str, list[FilesystemCompatibilityPathConsumer]]:
+        """
+        Return the consumers that conflict with an NFS share on each of ``paths``.
+
+        Call this before :method:`sharing.nfs.create` or :method:`sharing.nfs.update` to show the user the
+        consumers that make the call fail without ``force_path_conflicts``.
+        """
+        return await self.call2(self.s.filesystem.compatibility.checks, paths, "sharing.nfs")
 
 
 async def pool_post_import(middleware: Middleware, pool: dict[str, Any] | None) -> None:

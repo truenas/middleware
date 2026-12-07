@@ -46,7 +46,6 @@ def rollback(context: ServiceContext, job: Job, app_name: str, options: AppRollb
         get_installed_app_version_path(app_name, options.app_version)
     )
     config = get_current_app_config(app_name, options.app_version)
-    # The app keeps the paths it already has
     new_values = context.run_coroutine(normalize_and_validate_values(
         context, rollback_version, config, False, get_installed_app_path(app_name),
         AppOptions(force_path_conflicts=True), app,

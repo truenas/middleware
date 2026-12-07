@@ -15,6 +15,7 @@ from truenas_pylicensed.features import LicenseFeature
 
 from middlewared.api import api_method
 from middlewared.api.current import (
+    FilesystemCompatibilityPathConsumer,
     S3AuditAction,
     S3Entry,
     SharingS3AuditChoicesArgs,
@@ -28,6 +29,8 @@ from middlewared.api.current import (
     SharingS3ForceDisableVersioningArgs,
     SharingS3ForceDisableVersioningResult,
     SharingS3Options,
+    SharingS3PathCompatibilityChecksArgs,
+    SharingS3PathCompatibilityChecksResult,
     SharingS3RecoverableBucket,
     SharingS3RecoverableBucketsArgs,
     SharingS3RecoverableBucketsResult,
@@ -1136,6 +1139,26 @@ class SharingS3Service(SharingService[SharingS3Entry]):
                 "This dataset has snapdir disabled, so the .zfs/snapshot directory the backed-up snapshot "
                 "selection is served through does not open.",
             )
+
+    @api_method(
+        SharingS3PathCompatibilityChecksArgs,
+        SharingS3PathCompatibilityChecksResult,
+        roles=["SHARING_S3_READ"],
+        check_annotations=True,
+    )
+    async def path_compatibility_checks(
+        self, datasets: list[str]
+    ) -> dict[str, list[FilesystemCompatibilityPathConsumer]]:
+        """
+        Return the consumers that conflict with an S3 bucket on each of ``datasets``.
+
+        Call this before :method:`sharing.s3.create` or :method:`sharing.s3.update` to show the user the
+        consumers that make the call fail without ``force_path_conflicts``.
+        """
+        warnings = await self.call2(
+            self.s.filesystem.compatibility.checks, [f"/mnt/{dataset}" for dataset in datasets], "sharing.s3"
+        )
+        return {dataset: warnings[f"/mnt/{dataset}"] for dataset in datasets}
 
     @api_method(
         SharingS3RecoverableBucketsArgs,

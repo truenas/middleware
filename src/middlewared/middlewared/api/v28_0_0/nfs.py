@@ -13,6 +13,7 @@ from middlewared.api.base import (
     excluded_field,
 )
 
+from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
 from .zfs_tier import TierInfo
 
 __all__ = [
@@ -28,6 +29,8 @@ __all__ = [
     "NfsShareUpdate",
     "SharingNFSEntry",
     "SharingNFSOptions",
+    "SharingNFSPathCompatibilityChecksArgs",
+    "SharingNFSPathCompatibilityChecksResult",
     "SharingNFSCreateArgs",
     "SharingNFSCreateResult",
     "SharingNFSUpdateArgs",
@@ -221,6 +224,17 @@ class SharingNFSOptions(BaseModel):
         default=False,
         description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
         "rejected and the conflicting consumers are named.",
+    )
+
+
+class SharingNFSPathCompatibilityChecksArgs(BaseModel):
+    paths: list[NonEmptyString] = Field(description="The host paths an NFS share wants to use.")
+
+
+class SharingNFSPathCompatibilityChecksResult(BaseModel):
+    result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
+        description="Every path with the consumers that conflict with an NFS share on it. "
+        "The list is empty when none does.",
     )
 
 

@@ -2,9 +2,10 @@ from typing import Literal
 
 from pydantic import Field
 
-from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, FullAdmin, excluded_field
+from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, FullAdmin, NonEmptyString, excluded_field
 
 from .common import CronModel
+from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
 from .keychain import KeychainCredentialEntry
 
 __all__ = [
@@ -12,6 +13,8 @@ __all__ = [
     "RsyncTaskCreate",
     "RsyncTaskUpdate",
     "RsyncTaskOptions",
+    "RsyncTaskPathCompatibilityChecksArgs",
+    "RsyncTaskPathCompatibilityChecksResult",
     "RsyncTaskCreateArgs",
     "RsyncTaskCreateResult",
     "RsyncTaskUpdateArgs",
@@ -141,6 +144,17 @@ class RsyncTaskOptions(BaseModel):
         default=False,
         description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
         "rejected and the conflicting consumers are named.",
+    )
+
+
+class RsyncTaskPathCompatibilityChecksArgs(BaseModel):
+    paths: list[NonEmptyString] = Field(description="The host paths an rsync task wants to use.")
+
+
+class RsyncTaskPathCompatibilityChecksResult(BaseModel):
+    result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
+        description="Every path with the consumers that conflict with an rsync task on it. "
+        "The list is empty when none does.",
     )
 
 

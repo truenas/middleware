@@ -16,6 +16,7 @@ from middlewared.api.base import (
 )
 
 from .cloud import BaseCloudEntry, CloudTaskAttributes
+from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
 
 __all__ = [
     "CloudTaskAttributes",
@@ -27,6 +28,8 @@ __all__ = [
     "CloudSyncProviderTaskSchemaItem",
     "RestoreOpts",
     "CloudSyncOptions",
+    "CloudSyncPathCompatibilityChecksArgs",
+    "CloudSyncPathCompatibilityChecksResult",
     "CloudSyncCreateArgs",
     "CloudSyncCreateResult",
     "CloudSyncRestoreArgs",
@@ -124,6 +127,17 @@ class CloudSyncOptions(BaseModel):
         default=False,
         description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
         "rejected and the conflicting consumers are named.",
+    )
+
+
+class CloudSyncPathCompatibilityChecksArgs(BaseModel):
+    paths: list[NonEmptyString] = Field(description="The host paths a cloud sync task wants to use.")
+
+
+class CloudSyncPathCompatibilityChecksResult(BaseModel):
+    result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
+        description="Every path with the consumers that conflict with a cloud sync task on it. "
+        "The list is empty when none does.",
     )
 
 

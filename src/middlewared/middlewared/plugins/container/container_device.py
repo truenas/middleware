@@ -17,11 +17,14 @@ from middlewared.api.current import (
     ContainerDeviceNicAttachChoicesArgs,
     ContainerDeviceNicAttachChoicesResult,
     ContainerDeviceOptions,
+    ContainerDevicePathCompatibilityChecksArgs,
+    ContainerDevicePathCompatibilityChecksResult,
     ContainerDeviceUpdate,
     ContainerDeviceUpdateArgs,
     ContainerDeviceUpdateResult,
     ContainerDeviceUsbChoicesArgs,
     ContainerDeviceUsbChoicesResult,
+    FilesystemCompatibilityPathConsumer,
     USBPassthroughDevice,
 )
 from middlewared.async_validators import check_path_resides_within_volume
@@ -88,6 +91,23 @@ class ContainerDeviceService(GenericCRUDService[ContainerDeviceEntry]):
     ) -> bool:
         """Delete a container device of ``id``."""
         return await self._svc_part.do_delete(id_, options, audit_callback=audit_callback)
+
+    @api_method(
+        ContainerDevicePathCompatibilityChecksArgs,
+        ContainerDevicePathCompatibilityChecksResult,
+        roles=['CONTAINER_DEVICE_READ'],
+        check_annotations=True,
+    )
+    async def path_compatibility_checks(
+        self, paths: list[str]
+    ) -> dict[str, list[FilesystemCompatibilityPathConsumer]]:
+        """
+        Return the consumers that conflict with a container on each of ``paths``.
+
+        Call this before :method:`container.device.create` or :method:`container.device.update` to show the user the
+        consumers that make the call fail without ``force_path_conflicts``.
+        """
+        return await self.call2(self.s.filesystem.compatibility.checks, paths, 'container')
 
     @api_method(
         ContainerDeviceNicAttachChoicesArgs, ContainerDeviceNicAttachChoicesResult,

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from middlewared.api import api_method
 from middlewared.api.current import (
+    FilesystemCompatibilityPathConsumer,
     SharingWebshareCreate,
     SharingWebshareCreateArgs,
     SharingWebshareCreateResult,
@@ -11,6 +12,8 @@ from middlewared.api.current import (
     SharingWebshareDeleteResult,
     SharingWebshareEntry,
     SharingWebshareOptions,
+    SharingWebsharePathCompatibilityChecksArgs,
+    SharingWebsharePathCompatibilityChecksResult,
     SharingWebshareUpdate,
     SharingWebshareUpdateArgs,
     SharingWebshareUpdateResult,
@@ -92,3 +95,20 @@ class SharingWebshareService(GenericSharingService[SharingWebshareEntry]):
         that are accessing the share.
         """
         await self._svc_part.do_delete(audit_callback, id_)
+
+    @api_method(
+        SharingWebsharePathCompatibilityChecksArgs,
+        SharingWebsharePathCompatibilityChecksResult,
+        roles=["SHARING_WEBSHARE_READ"],
+        check_annotations=True,
+    )
+    async def path_compatibility_checks(
+        self, paths: list[str]
+    ) -> dict[str, list[FilesystemCompatibilityPathConsumer]]:
+        """
+        Return the consumers that conflict with a Webshare share on each of ``paths``.
+
+        Call this before :method:`sharing.webshare.create` or :method:`sharing.webshare.update` to show the user the
+        consumers that make the call fail without ``force_path_conflicts``.
+        """
+        return await self.call2(self.s.filesystem.compatibility.checks, paths, "sharing.webshare")

@@ -29,6 +29,7 @@ from middlewared.utils.smb import (
 )
 
 from .common import QueryFilters, QueryOptions
+from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
 from .zfs_tier import TierInfo
 
 __all__ = [
@@ -51,6 +52,8 @@ __all__ = [
     "SharingSMBSharePrecheckResult",
     "SharingSMBEntry",
     "SharingSMBOptions",
+    "SharingSMBPathCompatibilityChecksArgs",
+    "SharingSMBPathCompatibilityChecksResult",
     "SharingSMBCreateArgs",
     "SharingSMBCreateResult",
     "SharingSMBUpdateArgs",
@@ -1290,6 +1293,17 @@ class SharingSMBOptions(BaseModel):
         default=False,
         description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
         "rejected and the conflicting consumers are named.",
+    )
+
+
+class SharingSMBPathCompatibilityChecksArgs(BaseModel):
+    paths: list[NonEmptyString] = Field(description="The host paths an SMB share wants to use.")
+
+
+class SharingSMBPathCompatibilityChecksResult(BaseModel):
+    result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
+        description="Every path with the consumers that conflict with an SMB share on it. "
+        "The list is empty when none does.",
     )
 
 

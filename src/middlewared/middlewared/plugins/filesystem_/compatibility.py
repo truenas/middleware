@@ -3,14 +3,7 @@ from __future__ import annotations
 from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, Any
 
-from middlewared.api import api_method
-from middlewared.api.current import (
-    ContainerFilesystemDevice,
-    FilesystemCompatibilityCompatibilityWarningsArgs,
-    FilesystemCompatibilityCompatibilityWarningsResult,
-    FilesystemCompatibilityPathConsumer,
-    QueryOptions,
-)
+from middlewared.api.current import ContainerFilesystemDevice, FilesystemCompatibilityPathConsumer, QueryOptions
 from middlewared.plugins.apps.ix_apps.host_paths import get_host_paths
 from middlewared.service import Service, ValidationErrors, private
 
@@ -23,15 +16,17 @@ ResolvedConsumers = list[tuple[FilesystemCompatibilityPathConsumer, PurePath]]
 
 
 def resolved(consumers: list[FilesystemCompatibilityPathConsumer]) -> ResolvedConsumers:
-    """Blocking: it resolves every path."""
+    """Return every consumer with its resolved path. It blocks on the filesystem."""
     return [(consumer, Path(consumer.path).resolve()) for consumer in consumers]
 
 
 def overlapping(
     consumers: ResolvedConsumers, path: PurePath, service: str
 ) -> list[FilesystemCompatibilityPathConsumer]:
-    """The consumers that conflict with `service` on the resolved `path`: those whose path is `path`, a parent of it
-    or a child of it. A workload conflicts with everything but its own kind. Sharers never conflict with each other."""
+    """Return the consumers that conflict with `service` on the resolved `path`.
+    A consumer conflicts when its path is `path`, a parent of it or a child of it.
+    A workload conflicts with every service except its own kind.
+    Sharers never conflict with each other."""
     return [
         consumer
         for consumer, consumer_path in consumers
@@ -44,7 +39,7 @@ def overlapping(
 def conflicts_on(
     consumers: list[FilesystemCompatibilityPathConsumer], paths: list[str], service: str
 ) -> dict[str, list[FilesystemCompatibilityPathConsumer]]:
-    """Blocking: every path, once, with the consumers that conflict with `service` on it."""
+    """Return every path once, with the consumers that conflict with `service` on it. It blocks on the filesystem."""
     resolved_consumers = resolved(consumers)
     return {path: overlapping(resolved_consumers, Path(path).resolve(), service) for path in dict.fromkeys(paths)}
 
@@ -52,14 +47,19 @@ def conflicts_on(
 def conflicting_paths(
     consumers: list[FilesystemCompatibilityPathConsumer],
 ) -> dict[str, list[FilesystemCompatibilityPathConsumer]]:
+    """Return every workload path that another consumer also uses, with all of its consumers. It blocks on the
+    filesystem."""
     resolved_consumers = resolved(consumers)
-    conflicts = {}
+    conflicts: dict[str, list[FilesystemCompatibilityPathConsumer]] = {}
     for consumer, path in resolved_consumers:
-        if consumer.service not in WORKLOADS or consumer.path in conflicts:
+        if consumer.service not in WORKLOADS:
             continue
-        if others := overlapping(resolved_consumers, path, consumer.service):
-            conflicts[consumer.path] = sorted([consumer, *others], key=lambda c: (c.service, c.name, c.path))
-    return conflicts
+        others = overlapping(resolved_consumers, path, consumer.service)
+        if not others:
+            continue
+        group = conflicts.setdefault(consumer.path, [])
+        group.extend(c for c in (consumer, *others) if c not in group)
+    return {path: sorted(group, key=lambda c: (c.service, c.name, c.path)) for path, group in conflicts.items()}
 
 
 def describe(consumers: list[FilesystemCompatibilityPathConsumer], path: str) -> str:
@@ -89,8 +89,9 @@ class FilesystemCompatibilityService(Service):
 
     @private
     async def path_consumers(self) -> list[FilesystemCompatibilityPathConsumer]:
-        """Every consumer with the host path it uses. A disabled share or task, or a task that only reads its path,
-        is none."""
+        """Return every consumer with the host path that it uses.
+        A disabled share or task is not a consumer.
+        A task that only reads its path is not a consumer."""
         options = QueryOptions(extra={"retrieve_locked_info": False})
         consumers = []
         for share in await self.middleware.call("sharing.smb.query", [["enabled", "=", True]], options.model_dump()):
@@ -142,7 +143,8 @@ class FilesystemCompatibilityService(Service):
                 consumers.append(
                     FilesystemCompatibilityPathConsumer(service="app", id=app.name, name=app.name, path=path)
                 )
-        names = {container.id: container.name for container in await self.call2(self.s.container.query)}
+        containers = await self.call2(self.s.container.query, [], QueryOptions(extra={"retrieve_status": False}))
+        names = {container.id: container.name for container in containers}
         for device in await self.call2(self.s.container.device.query, [["attributes.dtype", "=", "FILESYSTEM"]]):
             assert isinstance(device.attributes, ContainerFilesystemDevice)
             consumers.append(
@@ -155,26 +157,11 @@ class FilesystemCompatibilityService(Service):
             )
         return consumers
 
-    @api_method(
-        FilesystemCompatibilityCompatibilityWarningsArgs,
-        FilesystemCompatibilityCompatibilityWarningsResult,
-        roles=["READONLY_ADMIN"],
-        check_annotations=True,
-    )
-    async def compatibility_warnings(self, path: str, service: str) -> list[FilesystemCompatibilityPathConsumer]:
-        """
-        The consumers that also use ``path`` and conflict with the consumer of ``service`` that wants to use it.
-        A consumer uses ``path`` when its host path is ``path``, a parent of it or a child of it. An app or a container
-        conflicts with everything but another of its own kind. Shares and tasks that write the path never conflict
-        with each other.
-
-        A file-sharing protocol, an app and a container are separate operating-system environments. Each one makes
-        its own assumptions about locking, caching, permissions, ownership and application state. Giving two of them
-        the same data breaks these assumptions. The API refuses to create or update such a consumer unless
-        the caller sets ``force_path_conflicts``.
-        """
+    @private
+    async def checks(self, paths: list[str], service: str) -> dict[str, list[FilesystemCompatibilityPathConsumer]]:
+        """Return every path with the consumers that conflict with a consumer of `service` on it."""
         consumers = await self.path_consumers()
-        return (await self.middleware.run_in_thread(conflicts_on, consumers, [path], service))[path]
+        return await self.middleware.run_in_thread(conflicts_on, consumers, paths, service)
 
     @private
     async def validate_path(self, verrors: ValidationErrors, path: str, service: str) -> None:
@@ -182,21 +169,19 @@ class FilesystemCompatibilityService(Service):
 
     @private
     async def validate_paths(self, verrors: ValidationErrors, paths: list[str], service: str) -> None:
-        consumers = await self.path_consumers()
-        conflicts = await self.middleware.run_in_thread(conflicts_on, consumers, paths, service)
-        for path, conflicting in conflicts.items():
+        for path, conflicting in (await self.checks(paths, service)).items():
             if conflicting:
                 verrors.add(
                     "options.force_path_conflicts",
                     f"{path} is also used by {describe(conflicting, path)}. Exposing the same data to another "
                     "operating-system environment can cause inconsistent data, application failures, permission "
-                    "changes, or data corruption. Set `force_path_conflicts` to proceed anyway.",
+                    "changes, or data corruption.",
                 )
 
     @private
     async def conflicts(self) -> dict[str, str]:
-        """Every path an app or a container uses that another consumer also uses, with all of its consumers
-        described."""
+        """Return every workload path that another consumer also uses.
+        The value describes all consumers of the path."""
         conflicts = await self.middleware.run_in_thread(conflicting_paths, await self.path_consumers())
         return {path: describe(consumers, path) for path, consumers in conflicts.items()}
 

@@ -12,6 +12,7 @@ from middlewared.alert.source.smb_audit import SMBAuditShareDisabledAlert
 from middlewared.alert.source.smb_recordsize import SMBVeeamFastCloneAlert
 from middlewared.api import api_method
 from middlewared.api.current import (
+    FilesystemCompatibilityPathConsumer,
     GroupGetGroupObj,
     QueryOptions,
     ServiceOptions,
@@ -22,6 +23,8 @@ from middlewared.api.current import (
     SharingSMBEntry,
     SharingSMBGetaclArgs,
     SharingSMBGetaclResult,
+    SharingSMBPathCompatibilityChecksArgs,
+    SharingSMBPathCompatibilityChecksResult,
     SharingSMBPresetsArgs,
     SharingSMBPresetsResult,
     SharingSMBSetaclArgs,
@@ -1443,6 +1446,23 @@ class SharingSMBService(SharingService):
             await self.validate_share_name(data[share_field.NAME], 'sharing.smb.share_precheck', verrors)
 
         verrors.check()
+
+    @api_method(
+        SharingSMBPathCompatibilityChecksArgs,
+        SharingSMBPathCompatibilityChecksResult,
+        roles=['SHARING_SMB_READ'],
+        check_annotations=True,
+    )
+    async def path_compatibility_checks(
+        self, paths: list[str]
+    ) -> dict[str, list[FilesystemCompatibilityPathConsumer]]:
+        """
+        Return the consumers that conflict with an SMB share on each of ``paths``.
+
+        Call this before :method:`sharing.smb.create` or :method:`sharing.smb.update` to show the user the
+        consumers that make the call fail without ``force_path_conflicts``.
+        """
+        return await self.call2(self.s.filesystem.compatibility.checks, paths, 'sharing.smb')
 
     @private
     async def home_exists(self, home, old=None):
