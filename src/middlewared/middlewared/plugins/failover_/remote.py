@@ -9,6 +9,7 @@ import errno
 from functools import partial
 import json
 import logging
+import os
 import socket
 import threading
 import time
@@ -21,6 +22,7 @@ from websocket._exceptions import WebSocketBadStatusException
 from middlewared.plugins.failover_.constants import NETWORK_ERRORS
 from middlewared.service import CallError, Service, private
 from middlewared.service_exception import ValidationError
+from middlewared.utils.multipart import MultipartBody
 from middlewared.utils.threading import set_thread_name, start_daemon_thread
 
 logger = logging.getLogger('failover.remote')
@@ -231,20 +233,23 @@ class RemoteClient:
         proxies = {'http': '', 'https': ''}
 
         options = options or {}
-        r = requests.post(
-            f'http://{self.remote_ip}:6000/_upload/',
-            proxies=proxies,
-            files=[
-                ('data', json.dumps({
-                    'method': 'filesystem.put',
-                    'params': [remote_path, options],
-                })),
-                ('file', open(local_path, 'rb')),
-            ],
-            headers={
-                'Authorization': f'Token {token}',
-            },
-        )
+        with open(local_path, 'rb') as f:
+            body = MultipartBody(
+                {'data': json.dumps({'method': 'filesystem.put', 'params': [remote_path, options]})},
+                'file',
+                os.path.basename(local_path),
+                f,
+                os.fstat(f.fileno()).st_size,
+            )
+            r = requests.post(
+                f'http://{self.remote_ip}:6000/_upload/',
+                proxies=proxies,
+                data=body,
+                headers={
+                    'Authorization': f'Token {token}',
+                    'Content-Type': body.content_type,
+                },
+            )
         if r.status_code != 200:
             # The POST request to remote side failed as opposed to the job being initialized
             # and then failing. In this case the best we can do is pass through the error text.
