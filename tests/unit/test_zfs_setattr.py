@@ -709,7 +709,8 @@ def test_overlay_hides_nfs4_acl(nfs4_folder):
     with overlay(nfs4_folder) as (lower, upper, merged):
         path = os.path.join(merged, os.path.basename(mk(lower)))
         assert run_as("owner", lambda: os.getxattr(path, NFS4ACL)) == errno.EOPNOTSUPP
-        assert run_as("owner", lambda: os.setxattr(path, NFS4ACL, acl_bytes(mk(lower)))) == errno.EOPNOTSUPP
+        acl = acl_bytes(mk(lower))
+        assert run_as("owner", lambda: os.setxattr(path, NFS4ACL, acl)) == errno.EOPNOTSUPP
         assert NFS4ACL not in os.listxattr(path)
 
 
