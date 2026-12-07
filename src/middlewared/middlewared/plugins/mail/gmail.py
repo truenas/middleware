@@ -1,4 +1,5 @@
 import base64
+import dataclasses
 from email.mime.base import MIMEBase
 import time
 
@@ -27,10 +28,10 @@ class GMailConfigurationDiscardedAlert(OneShotAlertClass):
     )
 
 
+@dataclasses.dataclass(slots=True)
 class GMail:
-    def __init__(self) -> None:
-        # Refresh token, access token and its monotonic expiry time
-        self.cached_token: tuple[str, str, float] = ("", "", 0.0)
+    # Refresh token, access token and its monotonic expiry time
+    cached_token: tuple[str, str, float] = ("", "", 0.0)
 
     def send(self, context: ServiceContext, message: MIMEBase, config: MailEntry) -> None:
         context.middleware.call_sync("network.general.will_perform_activity", "mail")
