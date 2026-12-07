@@ -69,11 +69,13 @@ from middlewared.utils.zfs import query_imported_fast_impl
 
 ENCRYPTION_CACHE_LOCK = asyncio.Lock()
 
-# Timeouts in seconds for prepare_failover. Keep their sum under the 20 seconds that
+# Timeouts in seconds for become_passive: the steps of prepare_failover, then the announcement of the planned
+# takeover, which can also wait 2 seconds to connect. Keep their sum under the 20 seconds that
 # failover.reboot.other_node allows for become_passive.
 SMB_FAILOVER_FIREWALL_TIMEOUT = 3
 FAILOVER_SYNC_TIMEOUT = 10
 SMB_FAILOVER_MARK_TIMEOUT = 3
+PLANNED_TAKEOVER_TIMEOUT = 1
 
 logger = logging.getLogger('failover')
 
@@ -347,7 +349,8 @@ class FailoverService(ConfigService):
         of the zpool being imported at the same time on both nodes (which can ultimately end in data corruption).
 
         prepare_failover runs first: it syncs the pools and, with SMB stateful failover, keeps SMB durable
-        handles.
+        handles. Then the other controller learns that this one resets itself, so its takeover skips fenced's
+        check of this controller's reservation keys.
         """
         if self.middleware.call_sync('failover.config')['disabled'] is True:
             raise ValidationError('failover.become_passive', 'Failover must be enabled.')
@@ -355,7 +358,25 @@ class FailoverService(ConfigService):
             try:
                 self.prepare_failover()
             finally:
-                stcnith_reboot()
+                try:
+                    self.announce_planned_takeover()
+                finally:
+                    stcnith_reboot()
+
+    @private
+    def announce_planned_takeover(self):
+        """
+        Tell the other controller that this one resets itself next. Its takeover then starts fenced without the
+        ~11 second check of this controller's keys. That check only guards against preempting a controller that is
+        still running. Without the announcement the takeover waits for the check.
+        """
+        try:
+            self.middleware.call_sync(
+                'failover.call_remote', 'failover.events.planned_takeover', [],
+                {'timeout': PLANNED_TAKEOVER_TIMEOUT, 'raise_connect_error': False},
+            )
+        except Exception:
+            self.logger.warning('Failover preparation: announcing the planned takeover failed', exc_info=True)
 
     @private
     def prepare_failover(self):

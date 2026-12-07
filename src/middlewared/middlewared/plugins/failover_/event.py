@@ -22,6 +22,7 @@ from middlewared.plugins.directoryservices import DEPENDENT_SERVICES
 from middlewared.plugins.docker.state_utils import Status as DockerStatus
 # from middlewared.plugins.failover_.zpool_cachefile import ZPOOL_CACHE_FILE
 from middlewared.plugins.failover_.event_exceptions import AllZpoolsFailedToImport, IgnoreFailoverEvent, FencedError
+from middlewared.plugins.failover_.planned_takeover import PlannedTakeover
 from middlewared.plugins.failover_.scheduled_reboot_alert import WATCHDOG_ALERT_FILE
 from middlewared.plugins.failover_.stcnith import stcnith_reboot
 from middlewared.plugins.service_.services.all import all_services
@@ -89,6 +90,10 @@ class FailoverEventsService(Service):
     # that fenced on the other node waits
     ZPOOL_SYNC_TIMEOUT = 4  # seconds
     SMB_MARK_TIMEOUT = 2  # seconds
+
+    # set by the other controller's `failover.become_passive`, see `planned_takeover`. The MASTER event follows
+    # it by a few seconds, once VRRP notices that the other controller reset.
+    PLANNED_TAKEOVER = PlannedTakeover(max_age=15)
 
     async def service_action(self, service, timeout, verb):
         logger.info('%s %s', verb, service)
@@ -419,6 +424,14 @@ class FailoverEventsService(Service):
         elif event == 'BACKUP':
             return self.run_call('failover.events.vrrp_backup', fobj, ifname, event)
 
+    def planned_takeover(self):
+        """
+        Called by the other controller's `failover.become_passive` after it synced its pools and just before it
+        resets itself. The takeover that follows starts fenced without checking the other controller's keys.
+        """
+        self.PLANNED_TAKEOVER.announce()
+        logger.info('The other controller announced a planned failover')
+
     def fenced_start_loop(self, max_retries=4):
         # When active node is rebooted administratively from shell, the
         # fenced process will continue running on the node until systemd
@@ -538,7 +551,13 @@ class FailoverEventsService(Service):
             logger.warning('Done stopping fenced')
 
             logger.warning('Restarting fenced')
-            fenced_error = self.fenced_start_loop()
+            if self.PLANNED_TAKEOVER.take():
+                # The other controller announced that it resets itself, so fenced skips the ~11 seconds it spends
+                # checking that controller's keys. The graceful BACKUP path never announces and keeps the check.
+                logger.warning('Planned failover: starting fenced without checking the other controller\'s keys')
+                fenced_error = self.run_call('failover.fenced.start', True)
+            else:
+                fenced_error = self.fenced_start_loop()
             logger.warning('Done restarting fenced')
 
         # starting fenced daemon failed....which is bad
