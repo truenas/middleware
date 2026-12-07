@@ -45,7 +45,6 @@ module = [
     "google.*",
     "google_auth_httplib2.*",
     "googleapiclient.*",
-    "influxdb.*",
     "jeepney.*",
     "josepy.*",
     "kmip.*",
