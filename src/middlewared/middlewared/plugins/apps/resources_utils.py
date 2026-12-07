@@ -1,5 +1,7 @@
 from typing import Any
 
+from middlewared.api.current import GPUInfo
+
 
 def get_gpu_base_dict() -> dict[str, Any]:
     return {
@@ -13,20 +15,20 @@ def get_gpu_base_dict() -> dict[str, Any]:
 
 
 def get_normalized_gpu_choices(
-    all_gpus_info: list[dict[str, Any]], nvidia_gpus: dict[str, Any],
+    all_gpus_info: list[GPUInfo], nvidia_gpus: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    gpus_by_slot = {gpu['addr']['pci_slot']: gpu for gpu in all_gpus_info}
+    gpus_by_slot = {gpu.addr.pci_slot: gpu for gpu in all_gpus_info}
     gpus: list[dict[str, Any]] = []
     for pci_slot, gpu_info in gpus_by_slot.items():
         gpu_config = get_gpu_base_dict() | {
-            'vendor': gpu_info['vendor'],
-            'description': gpu_info['description'],
-            'gpu_details': gpu_info,
+            'vendor': gpu_info.vendor,
+            'description': gpu_info.description,
+            'gpu_details': gpu_info.model_dump(),
             'pci_slot': pci_slot,
         }
         gpus.append(gpu_config)
 
-        if gpu_info['vendor'] == 'NVIDIA':
+        if gpu_info.vendor == 'NVIDIA':
             if pci_slot not in nvidia_gpus:
                 gpu_config.update({
                     'error': 'Unable to locate GPU details from procfs',
@@ -53,7 +55,7 @@ def get_normalized_gpu_choices(
                 'description': nvidia_gpu.get('model') or gpu_config['description'],
             })
 
-        if not gpu_info['available_to_host']:
+        if not gpu_info.available_to_host:
             gpu_config.update({
                 'error': 'GPU not available to host',
             })

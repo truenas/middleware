@@ -66,10 +66,10 @@ async def validate_gpu_pci_ids(
 ) -> ValidationErrors:
     available = set()
     critical_gpus = set()
-    for gpu in await context.middleware.call('device.get_gpus'):
-        available.add(gpu['addr']['pci_slot'])
-        if gpu['uses_system_critical_devices']:
-            critical_gpus.add(gpu['addr']['pci_slot'])
+    for gpu in await context.call2(context.s.device.get_gpus):
+        available.add(gpu.addr.pci_slot)
+        if gpu.uses_system_critical_devices:
+            critical_gpus.add(gpu.addr.pci_slot)
 
     provided = set(isolated_gpu_pci_ids)
     not_available = provided - available
@@ -121,7 +121,7 @@ async def validate_isolated_gpus_on_boot(context: ServiceContext) -> None:
             return
 
         current_gpu_pci_slots = {
-            gpu['addr']['pci_slot'] for gpu in await context.middleware.call('device.get_gpus')
+            gpu.addr.pci_slot for gpu in await context.call2(context.s.device.get_gpus)
         }
         invalid_pci_ids = isolated_pci_ids - current_gpu_pci_slots
 

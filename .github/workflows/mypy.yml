@@ -43,6 +43,7 @@ jobs:
             middlewared/plugins/cloud_sync/ \
             middlewared/plugins/container/ \
             middlewared/plugins/cron/ \
+            middlewared/plugins/device/ \
             middlewared/plugins/docker/ \
             middlewared/plugins/ftp/ \
             middlewared/plugins/hardware/ \

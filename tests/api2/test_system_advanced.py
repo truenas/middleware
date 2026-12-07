@@ -50,6 +50,17 @@ def test_debugkernel_initrd():
         assert any("debug" in initrd for initrd in initrds)
     finally:
         call("system.advanced.update", {"debugkernel": False})
+        # Disabling the debug kernel keeps its initrd, and the next run expects a single initrd.
+        ssh(
+            "cd /usr/local/bin && python3 -c '"
+            "import glob, os\n"
+            "from upgrade_pyutils.rootfs import ReadonlyRootfsManager\n"
+            "with ReadonlyRootfsManager() as rootfs:\n"
+            "    rootfs.make_writeable()\n"
+            "    for initrd in glob.glob(\"/boot/initrd.img-*-debug*\"):\n"
+            "        os.unlink(initrd)\n"
+            "'"
+        )
 
 
 def test_kernel_extra_options_may_only_be_changed_by_a_full_admin():

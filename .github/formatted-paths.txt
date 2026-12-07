@@ -7,7 +7,7 @@ src/middlewared/middlewared/plugins/boot
 src/middlewared/middlewared/plugins/certificate
 src/middlewared/middlewared/plugins/cloud
 src/middlewared/middlewared/plugins/cloud_credentials
-src/middlewared/middlewared/plugins/device.py
+src/middlewared/middlewared/plugins/device/
 src/middlewared/middlewared/plugins/ftp
 src/middlewared/middlewared/plugins/grub_config.py
 src/middlewared/middlewared/plugins/initramfs.py

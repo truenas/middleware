@@ -2,6 +2,7 @@ from datetime import timedelta
 import re
 
 from middlewared.alert.source.dif_formatted_disks import DifFormattedAlert
+from middlewared.api.current import DeviceDisk
 from middlewared.service import Service, ServiceChangeMixin, job, private
 from middlewared.utils.disks import dev_to_ident
 from middlewared.utils.time_utils import utc_now
@@ -22,7 +23,7 @@ class DiskService(Service, ServiceChangeMixin):
             if await self.middleware.call('failover.status') == 'BACKUP':
                 return
 
-        disks = await self.middleware.call('device.get_disks')
+        disks = await self.call2(self.s.device.get_disks)
         # Abort if the disk is not recognized as an available disk
         if name not in disks:
             return
@@ -54,7 +55,7 @@ class DiskService(Service, ServiceChangeMixin):
         else:
             disk['disk_identifier'] = await self.middleware.call('datastore.insert', 'storage.disk', disk)
 
-        if disks[name]['dif']:
+        if disks[name].dif:
             await self.call2(self.s.alert.oneshot_create, DifFormattedAlert(name))
         else:
             await self.call2(self.s.alert.oneshot_delete, 'DifFormatted', None)
@@ -67,11 +68,7 @@ class DiskService(Service, ServiceChangeMixin):
         if number_of_disks <= 25:
             # output logging information to middlewared.log in case we sync disks
             # when not all the disks have been resolved
-            log_info = {
-                ok: {
-                    ik: iv for ik, iv in ov.items() if ik in ('lunid', 'serial')
-                } for ok, ov in sys_disks.items()
-            }
+            log_info = {name: {'lunid': disk.lunid, 'serial': disk.serial} for name, disk in sys_disks.items()}
             self.logger.info('Found disks: %r', log_info)
         else:
             self.logger.info('Found %d disks', number_of_disks)
@@ -91,9 +88,9 @@ class DiskService(Service, ServiceChangeMixin):
 
         for disk, info in sys_disks.items():
             if tp == 'uuid':
-                for part in filter(lambda x: x['partition_uuid'] == value, info['parts']):
-                    return part['disk']
-            elif info.get(mapping[tp]) == value:
+                for part in filter(lambda x: x.partition_uuid == value, info.parts):
+                    return part.disk
+            elif getattr(info, mapping[tp]) == value:
                 return disk
 
     @private
@@ -117,7 +114,7 @@ class DiskService(Service, ServiceChangeMixin):
 
         job.set_progress(10, 'Enumerating system disks')
         sed_enabled_system = self.middleware.call_sync('system.sed_enabled')
-        sys_disks = self.middleware.call_sync('device.get_disks', True)
+        sys_disks = self.call_sync2(self.s.device.get_disks, True)
         number_of_disks = self.log_disk_info(sys_disks)
 
         job.set_progress(20, 'Enumerating disk information from database')
@@ -161,7 +158,7 @@ class DiskService(Service, ServiceChangeMixin):
                 disk['disk_name'] = name
 
             if name in sys_disks:
-                if sys_disks[name]['dif']:
+                if sys_disks[name].dif:
                     dif_formatted_disks.append(name)
 
                 self._map_device_disk_to_db(disk, sys_disks[name])
@@ -201,7 +198,7 @@ class DiskService(Service, ServiceChangeMixin):
             if sed_enabled_system and (new or disk.get('disk_sed') is None):
                 disk['disk_sed'] = self.middleware.call_sync('disk.is_sed', name)
 
-            if sys_disks[name]['dif']:
+            if sys_disks[name].dif:
                 dif_formatted_disks.append(name)
 
             if not new:
@@ -253,11 +250,19 @@ class DiskService(Service, ServiceChangeMixin):
         # storage_disk.disk_size is a string
         return dict(disk, disk_size=None if disk.get('disk_size') is None else str(disk['disk_size'])) != original_disk
 
-    def _map_device_disk_to_db(self, db_disk, disk):
-        only_update_if_true = ('size',)
-        update_keys = ('serial', 'lunid', 'rotationrate', 'type', 'size', 'subsystem', 'number', 'model', 'bus')
-        for key in filter(lambda k: k in update_keys and (k not in only_update_if_true or disk[k]), disk):
-            db_disk[f'disk_{key}'] = disk[key]
+    def _map_device_disk_to_db(self, db_disk, disk: DeviceDisk):
+        db_disk.update({
+            'disk_serial': disk.serial,
+            'disk_lunid': disk.lunid,
+            'disk_rotationrate': disk.rotationrate,
+            'disk_type': disk.type,
+            'disk_subsystem': disk.subsystem,
+            'disk_number': disk.number,
+            'disk_model': disk.model,
+            'disk_bus': disk.bus,
+        })
+        if disk.size:
+            db_disk['disk_size'] = disk.size
 
     @private
     def sync_size_if_changed(self, name: str):
