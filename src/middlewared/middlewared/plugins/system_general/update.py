@@ -29,22 +29,23 @@ class SystemGeneralModel(sa.Model):
     __tablename__ = 'system_settings'
 
     id = sa.Column(sa.Integer(), primary_key=True)
-    stg_guiaddress = sa.Column(sa.JSON(list), default=['0.0.0.0'])
-    stg_guiv6address = sa.Column(sa.JSON(list), default=['::'])
-    stg_guiallowlist = sa.Column(sa.JSON(list), default=[])
-    stg_guiport = sa.Column(sa.Integer(), default=80)
-    stg_guihttpsport = sa.Column(sa.Integer(), default=443)
-    stg_guihttpsredirect = sa.Column(sa.Boolean(), default=False)
-    stg_guihttpsprotocols = sa.Column(sa.JSON(list), default=['TLSv1', 'TLSv1.1', 'TLSv1.2', 'TLSv1.3'])
-    stg_guix_frame_options = sa.Column(sa.String(120), default='SAMEORIGIN')
-    stg_guiconsolemsg = sa.Column(sa.Boolean(), default=True)
-    stg_kbdmap = sa.Column(sa.String(120), default='us')
-    stg_timezone = sa.Column(sa.String(120), default='America/Los_Angeles')
-    stg_wizardshown = sa.Column(sa.Boolean(), default=False)
+    stg_guiaddress = sa.Column(sa.JSON(list))
+    stg_guiv6address = sa.Column(sa.JSON(list))
+    stg_guiallowlist = sa.Column(sa.JSON(list))
+    stg_guiport = sa.Column(sa.Integer())
+    stg_guihttpsport = sa.Column(sa.Integer())
+    stg_guihttpsredirect = sa.Column(sa.Boolean())
+    stg_guihttpsprotocols = sa.Column(sa.JSON(list))
+    stg_guix_frame_options = sa.Column(sa.String(120))
+    stg_guiconsolemsg = sa.Column(sa.Boolean())
+    stg_kbdmap = sa.Column(sa.String(120))
+    stg_timezone = sa.Column(sa.String(120))
+    stg_wizardshown = sa.Column(sa.Boolean())
     stg_pwenc_check = sa.Column(sa.String(100))
     stg_guicertificate_id = sa.Column(sa.ForeignKey('system_certificate.id'), index=True, nullable=True)
     stg_usage_collection = sa.Column(sa.Boolean(), nullable=True)
-    stg_ds_auth = sa.Column(sa.Boolean(), default=False)
+    stg_ds_auth = sa.Column(sa.Boolean())
+    stg_local_administrator_set_up = sa.Column(sa.Boolean())
 
 
 class SystemGeneralService(ConfigService):
@@ -84,6 +85,7 @@ class SystemGeneralService(ConfigService):
             data['usage_collection'] = not security_config.enable_gpos_stig
 
         data.pop('pwenc_check')
+        data.pop('local_administrator_set_up')
 
         return data
 

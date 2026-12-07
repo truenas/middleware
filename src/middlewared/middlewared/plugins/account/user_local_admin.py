@@ -26,7 +26,8 @@ async def setup_local_administrator(
     password: str,
     options: UserSetupLocalAdministratorOptions,
 ) -> None:
-    if await context.call2(context.s.user.has_local_administrator_set_up):
+    settings = await context.middleware.call("datastore.config", "system.settings")
+    if settings["stg_local_administrator_set_up"] or await context.call2(context.s.user.has_local_administrator_set_up):
         raise CallError("Local administrator is already set up", errno.EEXIST)
 
     if username == "truenas_admin":
