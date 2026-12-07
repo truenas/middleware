@@ -48,8 +48,9 @@ class SimpleService(ServiceInterface, IdentifiableServiceInterface):
     async def restart(self) -> None:
         await self._unit_action("Restart")
 
-    async def reload(self) -> None:
+    async def reload(self) -> bool | None:
         await self._unit_action("Reload")
+        return None
 
     async def identify(self, procname: str) -> bool:
         return False

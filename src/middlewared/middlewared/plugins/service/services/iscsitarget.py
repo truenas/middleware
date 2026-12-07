@@ -114,17 +114,20 @@ class ISCSITargetService(SwitchableSimpleService):
     async def after_stop(self) -> None:
         await self.middleware.call("iscsi.alua.after_stop")
 
-    async def reload(self) -> None:
+    async def reload(self) -> bool | None:
         if await self._lio_mode():
             # In LIO mode reloads are handled by etc.generate('lio') which rewrites
             # the configfs tree directly.  No scstadmin reload is needed.
-            return
+            return None
         if await self.middleware.call("iscsi.global.direct_config_enabled"):
+            # Returns False if the configuration could not be (fully) applied.
             return await self.middleware.call("iscsi.scst.apply_config_file")  # type: ignore[no-any-return]
         else:
+            # Legacy scstadmin path: failures are not reported (unchanged behavior).
             await run(
                 ["scstadmin", "-noprompt", "-preserve_cluster_mode", "-force", "-config", "/etc/scst.conf"], check=False
             )
+            return None
 
     async def become_active(self) -> None:
         """If we are becoming the ACTIVE node on a HA system, and if SCST was already loaded

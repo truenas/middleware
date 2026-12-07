@@ -309,7 +309,7 @@ class iSCSITargetService(Service):
         try:
             SCSTAdmin.apply_config_file('/etc/scst.conf')
         except Exception:
-            self.logger.debug('Failed to apply SCST configuration', exc_info=True)
+            self.logger.warning('/etc/scst.conf: failed to apply SCST configuration', exc_info=True)
             return False
         return True
 
