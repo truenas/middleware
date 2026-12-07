@@ -1,8 +1,9 @@
+import base64
 import contextlib
+import hashlib
+import hmac
 import time
 import typing
-
-import pyotp
 
 from middlewared.test.integration.utils import call
 
@@ -23,6 +24,15 @@ def get_user_secret_sid(user_sid: str, get: typing.Optional[bool] = True) -> typ
     return call('datastore.query', 'account.twofactor_user_auth', [['user_sid', '=', user_sid]], {'get': get})
 
 
+def totp_token(secret: str, interval: int, digits: int) -> str:
+    """ Return the current RFC 6238 TOTP token for a base32 `secret`. """
+    counter = int(time.time() // interval)
+    digest = hmac.new(base64.b32decode(secret, casefold=True), counter.to_bytes(8, 'big'), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    code = int.from_bytes(digest[offset:offset + 4], 'big') & 0x7FFFFFFF
+    return str(code % 10 ** digits).zfill(digits)
+
+
 # Tracks the last TOTP token handed out per secret so the same one is never returned
 # twice: pam_oath enforces RFC 6238 one-time use and rejects a replayed token.
 _last_totp_token: dict[str, str] = {}
@@ -39,13 +49,13 @@ def get_2fa_totp_token(users_config: dict) -> str:
     """
     secret = users_config['secret']
     interval = users_config['interval']
-    totp = pyotp.TOTP(secret, interval=interval, digits=users_config['otp_digits'])
+    digits = users_config['otp_digits']
 
-    token = totp.now()
+    token = totp_token(secret, interval, digits)
     seconds_left = interval - (time.time() % interval)
     if _last_totp_token.get(secret) == token or seconds_left < 5:
         time.sleep(seconds_left + 1)
-        token = totp.now()
+        token = totp_token(secret, interval, digits)
 
     _last_totp_token[secret] = token
     return token

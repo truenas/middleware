@@ -25,7 +25,6 @@ PACKAGES=(
     python3-cryptography
     python3-pip
     python3-pyfakefs
-    python3-pyotp
     python3-pytest
     python3-pytest-asyncio
     python3-pytest-dependency

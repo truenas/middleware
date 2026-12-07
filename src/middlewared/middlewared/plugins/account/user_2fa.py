@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import errno
 from typing import TYPE_CHECKING
-
-import pyotp
+from urllib.parse import quote, urlencode
 
 from middlewared.api.base import BaseModel
 from middlewared.api.current import (
@@ -86,15 +85,15 @@ async def _provisioning_uri(
     secret: str,
     user_twofactor_config: TwoFactorUserConfig,
 ) -> str:
-    uri: str = pyotp.totp.TOTP(
-        secret,
-        interval=user_twofactor_config.interval,
-        digits=user_twofactor_config.otp_digits,
-    ).provisioning_uri(
-        f"{username}-{await context.middleware.call('system.hostname')}@{ProductName.PRODUCT_NAME}",
-        "TrueNAS",
-    )
-    return uri
+    # Key URI format: https://github.com/google/google-authenticator/wiki/Key-Uri-Format
+    params: dict[str, str | int] = {"secret": secret, "issuer": "TrueNAS"}
+    if user_twofactor_config.otp_digits != 6:
+        params["digits"] = user_twofactor_config.otp_digits
+    if user_twofactor_config.interval != 30:
+        params["period"] = user_twofactor_config.interval
+
+    name = f"{username}-{await context.middleware.call('system.hostname')}@{ProductName.PRODUCT_NAME}"
+    return f"otpauth://totp/TrueNAS:{quote(name)}?{urlencode(params, quote_via=quote)}"
 
 
 async def provisioning_uri(context: ServiceContext, username: str) -> str:
