@@ -830,9 +830,6 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
             self._systemd_notifier.notify("WATCHDOG=1")
             await asyncio.sleep(60)
 
-    def plugin_route_add(self, plugin_name, route, method):
-        self.app.router.add_route('*', f'/_plugins/{plugin_name}/{route}', method)
-
     def register_wsclient(self, client: RpcWebSocketApp):
         self.__wsclients[client.session_id] = client
 

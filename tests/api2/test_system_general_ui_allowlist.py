@@ -14,7 +14,6 @@ def test_system_general_ui_allowlist():
         protected_endpoints = (
             "/_download",
             "/_upload",
-            "/_plugins",
             "/api/docs",
             "/api/v2.0",
             "/progress",
