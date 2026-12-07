@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from middlewared.api.current import TrueNASConnectEntry
+from middlewared.api.current import ServiceOptions, TrueNASConnectEntry
 from middlewared.plugins.service.services.pseudo.misc import HttpService
 from truenas_connect_utils.status import Status
 
@@ -203,6 +203,8 @@ class TestHTTPServiceTNCPortRegistration:
         self, http_service, mock_middleware
     ):
         """Test that after_restart hook calls _register_new_port and creates background task."""
+        discovery_job = MagicMock(wait=AsyncMock())
+
         async def call_handler(method, *args, **kwargs):
             if method == 'system.general.https_port_changed':
                 return (True, 8443)
@@ -211,6 +213,8 @@ class TestHTTPServiceTNCPortRegistration:
         async def call2_handler(fn, *args, **kwargs):
             if fn is mock_middleware.services.tn_connect.config:
                 return make_tnc_entry(status=Status.CONFIGURED.name)
+            if fn is mock_middleware.services.service.control:
+                return discovery_job
             raise AssertionError(f'Unexpected call2: {fn}')
 
         mock_middleware.call.side_effect = call_handler
@@ -222,8 +226,11 @@ class TestHTTPServiceTNCPortRegistration:
         # Verify legacy call was for port-change check, and call2 was for tn_connect.config.
         # call2 positional args don't include the framework kwargs added by CallMixin.
         mock_middleware.call.assert_called_once_with('system.general.https_port_changed')
-        assert mock_middleware.call2.call_count == 1
-        assert mock_middleware.call2.call_args[0] == (mock_middleware.services.tn_connect.config,)
+        assert [c[0] for c in mock_middleware.call2.call_args_list] == [
+            (mock_middleware.services.tn_connect.config,),
+            (mock_middleware.services.service.control, 'RELOAD', 'discovery', ServiceOptions(ha_propagate=False)),
+        ]
+        discovery_job.wait.assert_awaited_once()
         # Verify create_task was called (background task created)
         mock_middleware.create_task.assert_called_once()
 
@@ -232,6 +239,8 @@ class TestHTTPServiceTNCPortRegistration:
         self, http_service, mock_middleware
     ):
         """Test that after_reload hook calls _register_new_port and creates background task."""
+        discovery_job = MagicMock(wait=AsyncMock())
+
         async def call_handler(method, *args, **kwargs):
             if method == 'system.general.https_port_changed':
                 return (True, 8443)
@@ -240,6 +249,8 @@ class TestHTTPServiceTNCPortRegistration:
         async def call2_handler(fn, *args, **kwargs):
             if fn is mock_middleware.services.tn_connect.config:
                 return make_tnc_entry(status=Status.CONFIGURED.name)
+            if fn is mock_middleware.services.service.control:
+                return discovery_job
             raise AssertionError(f'Unexpected call2: {fn}')
 
         mock_middleware.call.side_effect = call_handler
@@ -251,7 +262,10 @@ class TestHTTPServiceTNCPortRegistration:
         # Verify legacy call was for port-change check, and call2 was for tn_connect.config.
         # call2 positional args don't include the framework kwargs added by CallMixin.
         mock_middleware.call.assert_called_once_with('system.general.https_port_changed')
-        assert mock_middleware.call2.call_count == 1
-        assert mock_middleware.call2.call_args[0] == (mock_middleware.services.tn_connect.config,)
+        assert [c[0] for c in mock_middleware.call2.call_args_list] == [
+            (mock_middleware.services.tn_connect.config,),
+            (mock_middleware.services.service.control, 'RELOAD', 'discovery', ServiceOptions(ha_propagate=False)),
+        ]
+        discovery_job.wait.assert_awaited_once()
         # Verify create_task was called (background task created)
         mock_middleware.create_task.assert_called_once()
