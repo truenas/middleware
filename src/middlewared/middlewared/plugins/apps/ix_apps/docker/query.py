@@ -2,9 +2,7 @@ from collections import defaultdict
 from itertools import chain, repeat
 from typing import Any
 
-from middlewared.utils.docker import DockerError, docker_request
-
-from .utils import PROJECT_KEY
+from middlewared.utils.docker import PROJECT_KEY, DockerError, docker_request
 
 
 def list_resources_by_project(project_name: str | None = None) -> dict[str, dict[str, list[Any]]]:

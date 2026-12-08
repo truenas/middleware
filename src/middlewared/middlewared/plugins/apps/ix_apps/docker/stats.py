@@ -1,9 +1,7 @@
 from collections import defaultdict
 from typing import Any
 
-from middlewared.utils.docker import DockerError, docker_request
-
-from .utils import PROJECT_KEY
+from middlewared.utils.docker import PROJECT_KEY, DockerError, docker_request
 
 
 def get_default_stats() -> defaultdict[str, dict[str, Any]]:

@@ -1,6 +1,5 @@
-from middlewared.plugins.apps.ix_apps.docker.utils import PROJECT_KEY
 from middlewared.service import ServiceContext
-from middlewared.utils.docker import DockerStream
+from middlewared.utils.docker import PROJECT_KEY, DockerStream
 
 from .state_management import validate_state
 

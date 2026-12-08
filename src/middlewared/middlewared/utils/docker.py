@@ -16,6 +16,8 @@ from urllib.parse import urlencode
 from middlewared.service_exception import CallError
 
 DOCKER_SOCKET = "/var/run/docker.sock"
+# Docker Compose puts this label on every container, network and volume of a project.
+PROJECT_KEY = "com.docker.compose.project"
 # The docker SDK uses the same timeout for requests that are not streamed.
 DOCKER_TIMEOUT = 60
 
@@ -37,9 +39,10 @@ class UnixHTTPConnection(http.client.HTTPConnection):
 
     def connect(self) -> None:
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        # Store the socket first, so that close() also closes it when connect() fails.
+        self.sock = self.unix_sock = sock
         sock.settimeout(self.timeout)
         sock.connect(DOCKER_SOCKET)
-        self.sock = self.unix_sock = sock
 
 
 def open_response(
@@ -67,19 +70,20 @@ def open_response(
         data = json.dumps(body)
         headers["Content-Type"] = "application/json"
 
-    conn = UnixHTTPConnection(timeout)
-    try:
+    with contextlib.ExitStack() as cleanup:
+        conn = UnixHTTPConnection(timeout)
+        cleanup.callback(conn.close)
         conn.request(method, path, data, headers)
         response = conn.getresponse()
+        # When Docker closes the connection after the response, the response owns the socket.
+        cleanup.callback(response.close)
         if response.status < 400:
+            # The caller closes them now.
+            cleanup.pop_all()
             return conn, response
 
         error = response.read()
-    except BaseException:
-        conn.close()
-        raise
 
-    conn.close()
     try:
         message = json.loads(error)["message"]
     except (ValueError, KeyError, TypeError):
@@ -90,7 +94,7 @@ def open_response(
 def docker_request(method: str, path: str, query: dict[str, Any] | None = None, body: Any = None) -> Any:
     """Send a request and return the decoded JSON response, or None when the response is empty."""
     conn, response = open_response(method, path, query, body)
-    with contextlib.closing(conn):
+    with contextlib.closing(conn), response:
         data = response.read()
     return json.loads(data) if data else None
 
@@ -112,6 +116,7 @@ class DockerStream:
         return self
 
     def __exit__(self, *args: object) -> None:
+        self.response.close()
         self.conn.close()
 
     def stop(self) -> None:
