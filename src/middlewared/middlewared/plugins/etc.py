@@ -77,7 +77,7 @@ class EtcService(Service):
 
         },
         'app_registry': [
-            {'type': 'py', 'path': 'docker/config.json'},
+            {'type': 'py', 'path': 'docker/config.json', 'mode': 0o600},
         ],
         'docker': [
             {'type': 'py', 'path': 'docker/daemon.json'},
