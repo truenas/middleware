@@ -186,7 +186,7 @@ class EtcService(Service):
             ),
         ),
         'app_registry': EtcGroup(entries=(
-            EtcEntry(renderer_type=RendererType.PY, path='docker/config.json'),
+            EtcEntry(renderer_type=RendererType.PY, path='docker/config.json', mode=0o600),
         )),
         'docker': EtcGroup(entries=(
             EtcEntry(renderer_type=RendererType.PY, path='docker/daemon.json'),
