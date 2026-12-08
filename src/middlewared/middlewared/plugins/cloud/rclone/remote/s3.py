@@ -1,20 +1,11 @@
 from __future__ import annotations
 
-import base64
-from email.utils import formatdate
-import hashlib
-import hmac
 from typing import TYPE_CHECKING, Any
-from urllib.parse import quote, urlsplit
-import xml.etree.ElementTree as ET
-
-import requests
 
 from middlewared.api.current import S3CredentialsModel
 from middlewared.plugins.cloud.rclone.base import BaseRcloneRemote
-from middlewared.utils.aws import aws_request, check_response
+from middlewared.utils.aws import AWSClient
 from middlewared.utils.lang import undefined
-from middlewared.utils.network import INTERNET_TIMEOUT
 
 if TYPE_CHECKING:
     from middlewared.api.current import CloudTaskAttributes
@@ -35,32 +26,16 @@ class S3RcloneRemote(BaseRcloneRemote[S3CredentialsModel]):
 
     task_attributes = ["region", "encryption", "storage_class"]
 
-    def get_bucket_location(self, credentials: S3CredentialsModel, bucket: str) -> str | None:
-        # Only call this when the credentials have no region. Then AWS wants the request signed for us-east-1.
-        endpoint = credentials.endpoint.strip().rstrip("/") or "https://s3.amazonaws.com"
-        url = f"{endpoint}/{quote(bucket, safe='')}?location"
-        access_key = credentials.access_key_id.get_secret_value()
-        secret_key = credentials.secret_access_key.get_secret_value()
-
-        if credentials.signatures_v2.get_secret_value():
-            # AWS Signature Version 2, for old S3-compatible servers.
-            date = formatdate(usegmt=True)
-            string_to_sign = f"GET\n\n\n{date}\n{urlsplit(url).path}?location"
-            signature = base64.b64encode(
-                hmac.new(secret_key.encode(), string_to_sign.encode(), hashlib.sha1).digest()
-            ).decode()
-            r = requests.get(
-                url,
-                headers={"Date": date, "Authorization": f"AWS {access_key}:{signature}"},
-                timeout=INTERNET_TIMEOUT,
-                allow_redirects=False,
-            )
-            check_response(r)
-        else:
-            r = aws_request("GET", url, region="us-east-1", service="s3", access_key=access_key, secret_key=secret_key)
-
-        # The response is <LocationConstraint>, which is empty for us-east-1.
-        return ET.fromstring(r.content).text
+    def _get_client(self, credentials: S3CredentialsModel) -> AWSClient:
+        client = AWSClient(
+            "s3",
+            signature_version="s3" if credentials.signatures_v2.get_secret_value() else "v4",
+            endpoint_url=credentials.endpoint.strip() or None,
+            region_name=credentials.region.get_secret_value().strip() or None,
+            aws_access_key_id=credentials.access_key_id.get_secret_value(),
+            aws_secret_access_key=credentials.secret_access_key.get_secret_value(),
+        )
+        return client
 
     def validate_task_basic(
         self,
@@ -73,7 +48,8 @@ class S3RcloneRemote(BaseRcloneRemote[S3CredentialsModel]):
 
         if not credentials.skip_region.get_secret_value():
             if not credentials.region.get_secret_value().strip():
-                attributes.region = self.get_bucket_location(credentials, attributes.bucket) or "us-east-1"
+                response = self._get_client(credentials).get_bucket_location(Bucket=attributes.bucket)
+                attributes.region = response["LocationConstraint"] or "us-east-1"
 
     def get_credentials_extra(self, credentials: S3CredentialsModel) -> dict[str, Any]:
         result: dict[str, Any] = {"provider": credentials.provider or "Other"}

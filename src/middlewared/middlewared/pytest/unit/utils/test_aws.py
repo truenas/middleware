@@ -1,8 +1,9 @@
 import datetime
+import xml.etree.ElementTree as ET
 
 import pytest
 
-from middlewared.utils.aws import canonical_query, sign_v4
+from middlewared.utils.aws import canonical_query, dict_to_xml, sign_v2, sign_v4
 
 # The AWS Signature Version 4 test suite, as botocore keeps it in tests/unit/auth/aws4_testsuite.
 SUITE_KEYS = {
@@ -56,6 +57,39 @@ def test_s3_get_bucket_lifecycle_example():
     )
 
 
+def test_s3_signature_v2_example():
+    # The GET Object example from the S3 documentation for Signature Version 2, with a path-style URL.
+    headers = sign_v2(
+        "GET",
+        "https://s3.amazonaws.com/awsexamplebucket1/photos/puppy.jpg",
+        "AKIAIOSFODNN7EXAMPLE",
+        "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+        date="Tue, 27 Mar 2007 19:36:42 +0000",
+    )
+    assert headers["Authorization"] == "AWS AKIAIOSFODNN7EXAMPLE:qgk2+6Sv9/oM7G3qLEjTH1a1l1g="
+
+
 def test_canonical_query():
     assert canonical_query("location") == "location="
     assert canonical_query("b=2&a=x y") == "a=x%20y&b=2"
+
+
+def test_change_batch_xml():
+    root = ET.Element("ChangeBatch")
+    dict_to_xml(
+        root,
+        {
+            "Comment": "c",
+            "Changes": [
+                {
+                    "Action": "UPSERT",
+                    "ResourceRecordSet": {"Name": "a&b", "TTL": 10, "ResourceRecords": [{"Value": '"v"'}]},
+                }
+            ],
+        },
+    )
+    assert ET.tostring(root, encoding="unicode") == (
+        "<ChangeBatch><Comment>c</Comment><Changes><Change><Action>UPSERT</Action><ResourceRecordSet>"
+        '<Name>a&amp;b</Name><TTL>10</TTL><ResourceRecords><ResourceRecord><Value>"v"</Value></ResourceRecord>'
+        "</ResourceRecords></ResourceRecordSet></Change></Changes></ChangeBatch>"
+    )
