@@ -1,21 +1,34 @@
+import base64
+import json
 import typing
 from typing import Any
-
-import docker.errors
+from urllib.parse import quote
 
 from middlewared.service import CallError
+from middlewared.utils.docker import DockerError, DockerStream, docker_request
 
 from .casing import convert_case_for_dict_or_list
-from .utils import get_docker_client
 
 
 def list_images() -> list[dict[str, Any]]:
-    with get_docker_client() as client:
-        return [
-            image for image in map(
-                lambda i: convert_case_for_dict_or_list(i.attrs), client.images.list()
-            )
-        ]
+    return [
+        convert_case_for_dict_or_list(docker_request('GET', f'/images/{image["Id"]}/json'))
+        for image in docker_request('GET', '/images/json')
+    ]
+
+
+def parse_repository_tag(image: str) -> tuple[str, str | None]:
+    # This is how the docker SDK splits an image reference. A digest comes after "@". A tag comes after the
+    # last ":" unless that ":" is part of the registry address, such as "localhost:5000/image".
+    repository, separator, digest = image.rpartition('@')
+    if separator:
+        return repository, digest
+
+    repository, separator, tag = image.rpartition(':')
+    if separator and '/' not in tag:
+        return repository, tag
+
+    return image, None
 
 
 def pull_image(
@@ -29,27 +42,27 @@ def pull_image(
     if password and not username:
         raise CallError('Username is required when password is provided')
 
-    auth_config = {
-        'username': username,
-        'password': password,
-        'registry': registry_uri,
-    } if username else None
+    headers = None
+    if username:
+        auth_config = {'username': username, 'password': password, 'registry': registry_uri}
+        headers = {'X-Registry-Auth': base64.urlsafe_b64encode(json.dumps(auth_config).encode()).decode()}
 
-    with get_docker_client() as client:
-        try:
-            response = client.api.pull(image_tag, auth_config=auth_config, stream=True, decode=True)
-            for line in response:
+    repository, tag = parse_repository_tag(image_tag)
+    # Docker pulls every tag of the image when the tag is empty, so use "latest" as the docker SDK does
+    query = {'fromImage': repository, 'tag': tag or 'latest'}
+    try:
+        with DockerStream('POST', '/images/create', query, headers) as stream:
+            for line in stream.json_lines():
                 if callback:
                     callback(line)
-        except docker.errors.APIError as e:
-            raise CallError(f'Failed to pull {image_tag!r} image: {e!s}')
+    except DockerError as e:
+        raise CallError(f'Failed to pull {image_tag!r} image: {e.errmsg}')
 
 
 def delete_image(image_id: str, force: bool = False) -> None:
-    with get_docker_client() as client:
-        try:
-            client.images.remove(image=image_id, force=force)
-        except docker.errors.ImageNotFound:
+    try:
+        docker_request('DELETE', f'/images/{quote(image_id, safe="/:")}', {'force': int(force)})
+    except DockerError as e:
+        if e.status == 404:
             raise CallError(f'{image_id!r} image not found')
-        except docker.errors.APIError as e:
-            raise CallError(f'Failed to delete {image_id!r} image: {e!s}')
+        raise CallError(f'Failed to delete {image_id!r} image: {e.errmsg}')

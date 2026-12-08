@@ -27,8 +27,6 @@ for level, names in {
         'websocket',  # we dont need websocket debug messages
     ),
     logging.ERROR: (
-        'docker.auth',
-        'docker.utils.config',  # Prevent debug docker logs
         'httpx._client',  # Prevent httpx debug spam
         'kmip.services.kmip_client',  # Prevent kmip client spam
     ),
