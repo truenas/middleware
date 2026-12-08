@@ -5,16 +5,17 @@ from typing import Any
 from urllib.parse import quote
 
 from middlewared.service import CallError
-from middlewared.utils.docker import DockerError, DockerStream, docker_request
+from middlewared.utils.docker import DockerError, DockerStream, docker_connection, docker_request
 
 from .casing import convert_case_for_dict_or_list
 
 
 def list_images() -> list[dict[str, Any]]:
-    return [
-        convert_case_for_dict_or_list(docker_request('GET', f'/images/{image["Id"]}/json'))
-        for image in docker_request('GET', '/images/json')
-    ]
+    with docker_connection() as conn:
+        return [
+            convert_case_for_dict_or_list(docker_request('GET', f'/images/{image["Id"]}/json', conn=conn))
+            for image in docker_request('GET', '/images/json', conn=conn)
+        ]
 
 
 def parse_repository_tag(image: str) -> tuple[str, str | None]:

@@ -2,7 +2,7 @@ from collections import defaultdict
 from itertools import chain, repeat
 from typing import Any
 
-from middlewared.utils.docker import PROJECT_KEY, DockerError, docker_request
+from middlewared.utils.docker import PROJECT_KEY, DockerError, docker_connection, docker_request
 
 
 def list_resources_by_project(project_name: str | None = None) -> dict[str, dict[str, list[Any]]]:
@@ -21,12 +21,14 @@ def list_resources_by_project(project_name: str | None = None) -> dict[str, dict
 
 def list_resources_by_project_internal(project_name: str | None = None) -> dict[str, dict[str, list[Any]]]:
     label_filter = {'label': [f'{PROJECT_KEY}={project_name}' if project_name else PROJECT_KEY]}
-    containers = [
-        docker_request('GET', f'/containers/{container["Id"]}/json')
-        for container in docker_request('GET', '/containers/json', {'all': 1, 'filters': label_filter})
-    ]
-    networks = docker_request('GET', '/networks', {'filters': label_filter})
-    volumes = docker_request('GET', '/volumes', {'filters': label_filter})['Volumes'] or []
+    with docker_connection() as conn:
+        containers = [
+            docker_request('GET', f'/containers/{container["Id"]}/json', conn=conn)
+            for container in docker_request('GET', '/containers/json', {'all': 1, 'filters': label_filter}, conn=conn)
+        ]
+        networks = docker_request('GET', '/networks', {'filters': label_filter}, conn=conn)
+        volumes = docker_request('GET', '/volumes', {'filters': label_filter}, conn=conn)['Volumes'] or []
+
     projects: defaultdict[str, dict[str, list[Any]]] = defaultdict(
         lambda: {'containers': [], 'networks': [], 'volumes': []}
     )

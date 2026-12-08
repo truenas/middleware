@@ -52,11 +52,13 @@ def open_response(
     body: Any = None,
     headers: dict[str, str] | None = None,
     timeout: float | None = DOCKER_TIMEOUT,
+    conn: UnixHTTPConnection | None = None,
 ) -> tuple[UnixHTTPConnection, http.client.HTTPResponse]:
     """
     Send a request and return the connection and the response. Raise `DockerError` for an error response.
 
-    A dict in `query`, such as `filters`, is sent as JSON, as the Docker API expects.
+    A dict in `query`, such as `filters`, is sent as JSON, as the Docker API expects. Without `conn`, this opens a
+    new connection.
     """
     if query:
         params: dict[str, Any] = {}
@@ -71,7 +73,9 @@ def open_response(
         headers["Content-Type"] = "application/json"
 
     with contextlib.ExitStack() as cleanup:
-        conn = UnixHTTPConnection(timeout)
+        if conn is None:
+            conn = UnixHTTPConnection(timeout)
+        # A failed request can leave data on the connection. http.client opens a new connection for the next request.
         cleanup.callback(conn.close)
         conn.request(method, path, data, headers)
         response = conn.getresponse()
@@ -91,11 +95,35 @@ def open_response(
     raise DockerError(response.status, message)
 
 
-def docker_request(method: str, path: str, query: dict[str, Any] | None = None, body: Any = None) -> Any:
-    """Send a request and return the decoded JSON response, or None when the response is empty."""
-    conn, response = open_response(method, path, query, body)
-    with contextlib.closing(conn), response:
-        data = response.read()
+def docker_connection() -> contextlib.closing[UnixHTTPConnection]:
+    """Return a connection for several `docker_request()` calls. Docker keeps it open between requests."""
+    return contextlib.closing(UnixHTTPConnection(DOCKER_TIMEOUT))
+
+
+def docker_request(
+    method: str,
+    path: str,
+    query: dict[str, Any] | None = None,
+    body: Any = None,
+    conn: UnixHTTPConnection | None = None,
+) -> Any:
+    """
+    Send a request and return the decoded JSON response, or None when the response is empty.
+
+    Give `conn` from `docker_connection()` to send several requests on one connection, for example in a loop.
+    """
+    if conn is None:
+        with docker_connection() as conn:
+            return docker_request(method, path, query, body, conn)
+
+    conn, response = open_response(method, path, query, body, conn=conn)
+    with contextlib.ExitStack() as cleanup:
+        # A failed read leaves data on the connection, so do not use it again.
+        cleanup.callback(conn.close)
+        with response:
+            data = response.read()
+        cleanup.pop_all()
+
     return json.loads(data) if data else None
 
 
