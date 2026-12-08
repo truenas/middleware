@@ -6,8 +6,6 @@ from middlewared.api.current import MailEntry, MailUpdate
 from middlewared.service import ConfigServicePart, ValidationError
 import middlewared.sqlalchemy as sa
 
-from .gmail import gmail
-
 
 class MailModel(sa.Model):
     __tablename__ = "system_email"
@@ -73,7 +71,6 @@ class MailConfigServicePart(ConfigServicePart[MailEntry]):
 
         await self._update(new)
 
-        await self.middleware.run_in_thread(gmail.initialize, self)
         await self.call2(self.s.alert.oneshot_delete, "GMailConfigurationDiscarded", None)
 
         return await self.config()

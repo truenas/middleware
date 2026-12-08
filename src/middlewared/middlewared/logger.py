@@ -33,7 +33,6 @@ for level, names in {
     logging.ERROR: (
         'docker.auth',
         'docker.utils.config',  # Prevent debug docker logs
-        'googleapiclient',  # issues garbage warnings
         'httpx._client',  # Prevent httpx debug spam
         'kmip.services.kmip_client',  # Prevent kmip client spam
     ),
