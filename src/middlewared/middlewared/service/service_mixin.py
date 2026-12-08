@@ -30,7 +30,7 @@ class ServiceChangeMixin(CallMixin):
 
             if not started:
                 raise CallError(
-                    f'The {service} service failed to start',
+                    f'The {service} service failed to {verb}',
                     CallError.ESERVICESTARTFAILURE,
                     [service],
                 )

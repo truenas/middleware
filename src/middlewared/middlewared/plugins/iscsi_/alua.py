@@ -18,6 +18,12 @@ RELOAD_REMOTE_QUICK_RETRIES = 10
 STANDBY_ENABLE_DEVICES_RETRIES = 10
 REMOTE_RELOAD_LONG_DELAY_SECS = 300
 SCST_MISSING_LOG_INTERVAL = 30
+# Delays before retrying the final STANDBY reload if the SCST configuration failed to apply.
+# E.g. FC NPIV targets cannot be created until their parent port has logged into the fabric,
+# which has been seen to take up to ~5s after the port's target mode enable returns.
+# After the initial backoff, keep retrying every STANDBY_RELOAD_SLOW_RETRY_SECONDS.
+STANDBY_RELOAD_RETRY_DELAYS = (5, 10, 20, 30)
+STANDBY_RELOAD_SLOW_RETRY_SECONDS = 60
 
 
 class iSCSITargetAluaService(Service):
@@ -547,19 +553,63 @@ class iSCSITargetAluaService(Service):
             except Exception as e:
                 self.logger.warning('Failed to reload iscsitarget: %r', e, exc_info=True)
         if local_requires_reload:
-            rjob = await self.middleware.call(
-                'service.control',
-                'RELOAD',
-                'iscsitarget',
-                self.HA_PROPAGATE
-            )
-            await rjob.wait(raise_error=True)
+            if not await self._standby_reload_local(job):
+                job.set_progress(100, 'Abandoned job.')
+                return
             self.logger.debug('Reloaded iscsitarget service (local)')
 
         job.set_progress(100, 'All targets in cluster_mode')
         self.standby_starting = False
         self.standby_alua_ready = True
         self.logger.debug('ALUA started on STANDBY')
+
+    async def _standby_reload_local(self, job):
+        """
+        Reload the local iscsitarget service, retrying until the SCST configuration applies.
+
+        A failed apply leaves SCST running with a partial configuration, e.g. FC NPIV targets (and everything
+        after them) missing because the parent port has not yet logged into the fabric.  Like the other phases
+        of standby_after_start this retries for as long as the job is active, so that the node is not marked
+        ALUA ready (which lets become_active skip restarting iscsitarget) while partially configured.
+
+        Stopping or restarting iscsitarget through middleware ends the retries, as before_stop clears
+        standby_starting.
+
+        Returns True once a reload succeeds, or False if the job was abandoned.
+        """
+        failures = 0
+        while self.standby_starting:
+            try:
+                rjob = await self.middleware.call(
+                    'service.control',
+                    'RELOAD',
+                    'iscsitarget',
+                    self.HA_PROPAGATE
+                )
+                reloaded = await rjob.wait(raise_error=True)
+            except Exception:
+                # Fail-safe: service.control logs and returns False for reload errors.
+                self.logger.warning('iscsitarget: unexpected error reloading on STANDBY', exc_info=True)
+                reloaded = False
+
+            if reloaded:
+                if failures:
+                    self.logger.info('iscsitarget: applied configuration on STANDBY after %d failed attempts', failures)
+                return True
+
+            failures += 1
+            if failures <= len(STANDBY_RELOAD_RETRY_DELAYS):
+                delay = STANDBY_RELOAD_RETRY_DELAYS[failures - 1]
+            else:
+                delay = STANDBY_RELOAD_SLOW_RETRY_SECONDS
+            if failures == 1:
+                self.logger.warning(
+                    'iscsitarget: failed to apply configuration on STANDBY, some paths through this controller '
+                    'may be unavailable.  Retrying until it applies'
+                )
+            job.set_progress(None, f'Failed to apply configuration (attempt {failures}), retrying in {delay} seconds')
+            await asyncio.sleep(delay)
+        return False
 
     @job(lock='standby_delayed_reload', transient=True)
     async def standby_delayed_reload(self, job):
