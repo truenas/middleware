@@ -1,7 +1,7 @@
-import uuid
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any, BinaryIO
+from uuid import uuid4
 
 CHUNK_SIZE = 1024 * 1024
 
@@ -36,7 +36,7 @@ class MultipartBody:
     len: int | None = field(init=False)
 
     def __post_init__(self) -> None:
-        boundary = uuid.uuid4().hex
+        boundary = uuid4().hex
         self.content_type = f'multipart/form-data; boundary={boundary}'
         parts: list[str] = []
         for name, value in self.fields.items():
