@@ -62,6 +62,10 @@ class ServiceInterface(CallMixin):
         pass
 
     async def reload(self):
+        """
+        Return `False` to report a failed reload that leaves the service's units running (and so would pass the
+        health check). Any other return value leaves the outcome to the health check.
+        """
         raise NotImplementedError
 
     async def before_reload(self):

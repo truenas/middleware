@@ -50,6 +50,7 @@ class SimpleService(ServiceInterface, IdentifiableServiceInterface):
 
     async def reload(self):
         await self._unit_action("Reload")
+        return None
 
     async def identify(self, procname):
         pass
