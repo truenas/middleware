@@ -38,8 +38,6 @@ module = [
     "apps_ci.*",
     "apps_schema.*",
     "apps_validation.*",
-    "boto3.*",
-    "botocore.*",
     "catalog_reader.*",
     "jeepney.*",
     "josepy.*",
