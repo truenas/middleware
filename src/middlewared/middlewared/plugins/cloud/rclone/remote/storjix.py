@@ -2,21 +2,15 @@ from __future__ import annotations
 
 import errno
 import io
+import re
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 import xml.etree.ElementTree as ET
 
-import boto3
-import botocore
-from botocore.auth import SigV4Auth
-from botocore.awsrequest import AWSRequest
-from botocore.credentials import Credentials
-import requests
-
 from middlewared.api.current import StorjIxCredentialsModel
 from middlewared.plugins.cloud.rclone.base import BaseRcloneRemote
 from middlewared.service_exception import CallError
-from middlewared.utils.network import INTERNET_TIMEOUT
+from middlewared.utils.aws import AWSError, aws_request
 
 if TYPE_CHECKING:
     from middlewared.api.current import CloudTaskAttributes
@@ -41,24 +35,29 @@ class StorjIxRcloneRemote(BaseRcloneRemote[StorjIxCredentialsModel]):
     rclone_type = "s3"
 
     def create_bucket(self, credentials: StorjIxCredentialsModel, name: str) -> None:
-        s3_client = boto3.client(
-            "s3",
-            config=botocore.config.Config(user_agent="ix-storj-1"),
-            endpoint_url=str(credentials.endpoint),
-            aws_access_key_id=credentials.access_key_id.get_secret_value(),
-            aws_secret_access_key=credentials.secret_access_key.get_secret_value(),
-        )
+        # This is the bucket name check that botocore made. The name goes into the URL path, so it must not
+        # contain characters such as "/" or "?".
+        if not re.fullmatch(r"[a-zA-Z0-9.\-_]{1,255}", name):
+            raise StorjIxError(
+                "The bucket name can only contain lowercase letters, numbers, and hyphens.", errno.EINVAL
+            )
+
         # s3 bucket naming rules: https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucketnamingrules.html
         try:
-            s3_client.create_bucket(Bucket=name)
-        except s3_client.exceptions.BucketAlreadyExists as e:
-            raise CallError(str(e), errno=errno.EEXIST)
-        except botocore.exceptions.ParamValidationError as e:
-            raise StorjIxError(
-                "The bucket name can only contain lowercase letters, numbers, and hyphens.", errno.EINVAL, str(e)
+            aws_request(
+                "PUT",
+                f"{str(credentials.endpoint).rstrip('/')}/{name}",
+                region="us-east-1",
+                service="s3",
+                access_key=credentials.access_key_id.get_secret_value(),
+                secret_key=credentials.secret_access_key.get_secret_value(),
+                # Storj uses this user agent to attribute the bucket to TrueNAS.
+                headers={"User-Agent": "ix-storj-1"},
             )
-        except botocore.exceptions.ClientError as e:
-            if "InvalidBucketName" in e.args[0]:
+        except AWSError as e:
+            if e.code == "BucketAlreadyExists":
+                raise CallError(str(e), errno=errno.EEXIST)
+            if e.code == "InvalidBucketName":
                 raise StorjIxError(
                     "The bucket name must be between 3-63 characters in length and cannot contain uppercase.",
                     errno.EINVAL,
@@ -67,18 +66,14 @@ class StorjIxRcloneRemote(BaseRcloneRemote[StorjIxCredentialsModel]):
             raise
 
     def list_buckets(self, credentials: StorjIxCredentialsModel) -> list[Any]:
-        endpoint = credentials.endpoint
-        url = f"{endpoint}?attribution"
-
-        creds = Credentials(
-            credentials.access_key_id.get_secret_value(),
-            credentials.secret_access_key.get_secret_value(),
+        r = aws_request(
+            "GET",
+            f"{credentials.endpoint}?attribution",
+            region="us-east-1",
+            service="s3",
+            access_key=credentials.access_key_id.get_secret_value(),
+            secret_key=credentials.secret_access_key.get_secret_value(),
         )
-        request = AWSRequest(method="GET", url=url)
-        SigV4Auth(creds, "s3", "").add_auth(request)
-
-        r = requests.get(url, headers=dict(request.headers), timeout=INTERNET_TIMEOUT)
-        r.raise_for_status()
 
         ns = "{http://s3.amazonaws.com/doc/2006-03-01/}"
 

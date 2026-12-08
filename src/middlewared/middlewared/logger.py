@@ -23,7 +23,6 @@ for level, names in {
                         # logs with that much information and raise the log level in this case
         'aiohttp.internal',  # We dont need internal aiohttp debug logging
         'asyncio',  # asyncio runs in debug mode but we do not need INFO/DEBUG
-        'botocore',  # We dont need internal botocore debug logging
         'urllib3',
         'websocket',  # we dont need websocket debug messages
     ),
