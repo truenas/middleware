@@ -1,23 +1,28 @@
 from __future__ import annotations
 
-import asyncio
+import base64
+import contextlib
 import glob
+import hmac
 import os
 import pathlib
+import re
 import shlex
+import subprocess
+import tempfile
 from typing import TYPE_CHECKING, Any
 
-import asyncssh
 from truenas_os_pyutils.io import atomic_write, safe_open, safe_open_raw
 
 from middlewared.api.current import UserGetUserObj, UserGetUserObjData
 from middlewared.service import CallError, ValidationErrors
-from middlewared.utils import run
 
 from .utils import get_host_key_file_contents_from_ssh_credentials
 
 if TYPE_CHECKING:
     from .crud import RsyncTaskServicePart
+
+__all__ = ("host_key_is_known", "validate_rsync_task")
 
 
 async def get_ssh_credentials_connect_kwargs(
@@ -49,8 +54,8 @@ async def get_ssh_credentials_connect_kwargs(
         "host": cred_attrs.host,
         "port": cred_attrs.port,
         "username": cred_attrs.username,
-        "client_keys": [asyncssh.import_private_key(private_key)],
-        "known_hosts": asyncssh.SSHKnownHosts(get_host_key_file_contents_from_ssh_credentials(cred_attrs)),
+        "private_key": private_key,
+        "known_hosts": get_host_key_file_contents_from_ssh_credentials(cred_attrs),
     }
 
 
@@ -105,13 +110,62 @@ def get_connect_kwargs(
 KNOWN_HOSTS_MAX_SIZE = 4 * 1024 * 1024
 
 
-def host_key_is_known(known_hosts: asyncssh.SSHKnownHosts, host: str, port: int) -> bool:
-    """`known_hosts` stores a non-default port as a `[host]:port` entry, so the port is a part of the lookup."""
-    return bool(known_hosts.match(host, "", port)[0])
+def known_hosts_patterns(known_hosts: str) -> list[str]:
+    """
+    Return the host field of each host key line in `known_hosts`. Raise ValueError for a line that is not valid.
+    `@cert-authority` and `@revoked` lines are checked, but they do not hold host keys.
+    """
+    patterns = []
+    for number, line in enumerate(known_hosts.splitlines(), 1):
+        fields = line.split()
+        if not fields or fields[0].startswith("#"):
+            continue
+
+        marker = fields[0].startswith("@")
+        if len(fields) < (4 if marker else 3):
+            raise ValueError(f"Invalid entry on line {number}")
+
+        if not marker:
+            patterns.append(fields[0])
+
+    return patterns
 
 
-async def get_known_hosts(
-    part: RsyncTaskServicePart,
+def host_matches(name: str, patterns: str) -> bool:
+    """Match `name` against a known_hosts host field. The field is one hashed name or a list of patterns."""
+    if patterns.startswith("|1|"):
+        try:
+            salt, digest = (base64.b64decode(value, validate=True) for value in patterns[3:].split("|"))
+        except ValueError:
+            return False
+
+        return hmac.compare_digest(hmac.digest(salt, name.encode(), "sha1"), digest)
+
+    matched = False
+    for pattern in patterns.lower().split(","):
+        regex = re.escape(pattern.removeprefix("!")).replace(r"\*", ".*").replace(r"\?", ".")
+        if re.fullmatch(regex, name):
+            if pattern.startswith("!"):
+                # A negated pattern overrides all other patterns of the line
+                return False
+
+            matched = True
+
+    return matched
+
+
+def host_key_is_known(known_hosts: str, host: str, port: int) -> bool:
+    """
+    `known_hosts` stores a non-default port as a `[host]:port` entry, so the port is a part of the lookup.
+    Like OpenSSH, also accept a plain `host` entry for a non-default port.
+    Raise ValueError if `known_hosts` has a line that is not valid.
+    """
+    host = host.lower()
+    names = [host] if port == 22 else [f"[{host}]:{port}", host]
+    return any(host_matches(name, patterns) for patterns in known_hosts_patterns(known_hosts) for name in names)
+
+
+def get_known_hosts(
     verrors: ValidationErrors,
     schema: str,
     known_hosts_path: pathlib.Path,
@@ -121,19 +175,15 @@ async def get_known_hosts(
     port: int,
     pw_uid: int,
     pw_gid: int,
-) -> asyncssh.SSHKnownHosts | None:
-    def read_known_hosts() -> str:
-        with safe_open(str(known_hosts_path)) as f:
-            text: str = f.read(KNOWN_HOSTS_MAX_SIZE)
-            return text
-
+) -> str | None:
     try:
         try:
-            known_hosts_text = await part.middleware.run_in_thread(read_known_hosts)
+            with safe_open(str(known_hosts_path)) as f:
+                known_hosts_text: str = f.read(KNOWN_HOSTS_MAX_SIZE)
         except FileNotFoundError:
             known_hosts_text = ""
 
-        known_hosts = asyncssh.SSHKnownHosts(known_hosts_text)
+        known = host_key_is_known(known_hosts_text, host, port)
     except Exception as e:
         verrors.add(
             f"{schema}.remotehost",
@@ -141,23 +191,23 @@ async def get_known_hosts(
         )
         return None
 
-    if not ssh_keyscan or host_key_is_known(known_hosts, host, port):
-        return known_hosts
+    if not ssh_keyscan or known:
+        return known_hosts_text
 
     if known_hosts_text and not known_hosts_text.endswith("\n"):
         known_hosts_text += "\n"
 
-    known_hosts_text += (
-        await run(
-            ["ssh-keyscan", "-p", str(port), "--", host],
-            encoding="utf-8",
-            errors="ignore",
-        )
+    known_hosts_text += subprocess.run(
+        ["ssh-keyscan", "-p", str(port), "--", host],
+        capture_output=True,
+        check=True,
+        encoding="utf-8",
+        errors="ignore",
     ).stdout
 
     # If for whatever reason the dir does not exist, let's create it
     # An example of this is when we run rsync tests we nuke the directory
-    def handle_ssh_dir() -> None:
+    try:
         with safe_open_raw(str(ssh_dir_path.parent), os.O_DIRECTORY) as home_fd:
             try:
                 os.mkdir(ssh_dir_path.name, 0o700, dir_fd=home_fd)
@@ -169,77 +219,98 @@ async def get_known_hosts(
 
         with atomic_write(str(known_hosts_path), "w", uid=pw_uid, gid=pw_gid, perms=0o600) as f:
             f.write(known_hosts_text)
-
-    try:
-        await part.middleware.run_in_thread(handle_ssh_dir)
     except OSError as e:
         verrors.add(f"{schema}.remotehost", f"Failed to update {known_hosts_path}: {e.strerror}")
         return None
 
-    return asyncssh.SSHKnownHosts(known_hosts_text)
+    return known_hosts_text
 
 
-async def validate_remote_path(
+def write_temporary_file(exit_stack: contextlib.ExitStack[bool | None], text: str) -> str:
+    """Write `text` to a file that only root can read. The file is deleted when `exit_stack` closes."""
+    f = exit_stack.enter_context(tempfile.NamedTemporaryFile("w"))
+    f.write(text)
+    f.flush()
+    return f.name
+
+
+def validate_remote_path(
     verrors: ValidationErrors, schema: str, connect_kwargs: dict[str, Any], remote_path: str
 ) -> None:
-    try:
-        async with await asyncssh.connect(
-            **connect_kwargs,
-            options=asyncssh.SSHClientConnectionOptions(connect_timeout=5),
-        ) as conn:
-            await conn.run(f"ls -d {shlex.quote(remote_path)}", check=True)
-    except asyncio.TimeoutError:
-        verrors.add(f"{schema}.remotehost", "SSH timeout occurred. Remote path cannot be validated.")
-    except OSError as e:
-        if e.errno == 113:
-            verrors.add(
-                f"{schema}.remotehost",
-                f"Connection to the remote host {connect_kwargs['host']} on port {connect_kwargs['port']} failed.",
-            )
+    host, port, username = connect_kwargs["host"], connect_kwargs["port"], connect_kwargs["username"]
+    command = [
+        "ssh",
+        "-F/dev/null",
+        "-oBatchMode=yes",
+        "-oConnectTimeout=5",
+        "-oGlobalKnownHostsFile=/dev/null",
+        "-oIdentitiesOnly=yes",
+        "-oLogLevel=ERROR",
+        "-oStrictHostKeyChecking=yes",
+        f"-p{port}",
+        f"-l{username}",
+    ]
+    with contextlib.ExitStack() as exit_stack:
+        command.append(f"-oUserKnownHostsFile={write_temporary_file(exit_stack, connect_kwargs['known_hosts'])}")
+        if "private_key" in connect_kwargs:
+            key_files = [write_temporary_file(exit_stack, connect_kwargs["private_key"])]
         else:
-            verrors.add(f"{schema}.remotehost", e.__str__())
-    except asyncssh.HostKeyNotVerifiable as e:
-        verrors.add(
-            f"{schema}.remotehost",
-            f"Failed to verify remote host key: {e.reason}",
-            CallError.ESSLCERTVERIFICATIONERROR,
-        )
-    except asyncssh.DisconnectError as e:
-        verrors.add(
-            f"{schema}.remotehost",
-            f"Disconnect Error [error code {e.code}: {e.reason}] was generated when trying to "
-            f"communicate with remote host {connect_kwargs['host']} and remote user "
-            f"{connect_kwargs['username']}.",
-        )
-    except asyncssh.ProcessError as e:
-        stderr = e.stderr
-        if isinstance(stderr, bytes):
-            stderr = stderr.decode(errors="ignore")
+            key_files = connect_kwargs["client_keys"]
+
+        command += [f"-i{key_file}" for key_file in key_files]
+        command += ["--", host, f"ls -d {shlex.quote(remote_path)}"]
+        result = subprocess.run(command, capture_output=True, encoding="utf-8", errors="ignore")
+
+    if result.returncode == 0:
+        return
+
+    # ssh exits with 255 when it fails, otherwise with the exit code of the remote command
+    stderr = result.stderr.replace("\r", "").strip()
+    if result.returncode != 255:
         verrors.add(
             f"{schema}.remotepath",
             "The Remote Path you specified does not exist or is not a directory. "
             "Either create one yourself on the remote machine or uncheck the "
-            f"validate_rpath field. {stderr.strip()}",
+            f"validate_rpath field. {stderr}",
         )
-    except asyncssh.Error as e:
-        if e.__class__.__name__ in e.__str__():
-            exception_reason = e.__str__()
-        else:
-            exception_reason = e.__class__.__name__ + " " + e.__str__()
+    elif "Host key verification failed" in stderr:
+        # The line before the last one gives the reason. The lines above it warn at length about a changed key.
+        lines = stderr.splitlines()
         verrors.add(
-            f"{schema}.remotepath", f"Remote Path could not be validated. An exception was raised. {exception_reason}"
+            f"{schema}.remotehost",
+            f"Failed to verify remote host key: {lines[-2] if len(lines) > 1 else lines[-1]}",
+            CallError.ESSLCERTVERIFICATIONERROR,
+        )
+    else:
+        verrors.add(
+            f"{schema}.remotehost",
+            f"Failed to connect to remote host {host} on port {port} as user {username}: {stderr}",
         )
 
 
 async def validate_ssh_task(
     part: RsyncTaskServicePart, verrors: ValidationErrors, data: dict[str, Any], schema: str, user: UserGetUserObjData
 ) -> None:
+    connect_kwargs = None
+    if data["ssh_credentials"]:
+        connect_kwargs = await get_ssh_credentials_connect_kwargs(part, verrors, data["ssh_credentials"], schema)
+
+    # The other checks read and write files and run commands, so one thread does all of them
+    await part.middleware.run_in_thread(validate_ssh_connection, verrors, data, schema, user, connect_kwargs)
+
+
+def validate_ssh_connection(
+    verrors: ValidationErrors,
+    data: dict[str, Any],
+    schema: str,
+    user: UserGetUserObjData,
+    connect_kwargs: dict[str, Any] | None,
+) -> None:
     ssh_dir_path = pathlib.Path(os.path.join(user.pw_dir, ".ssh"))
     known_hosts_path = pathlib.Path(os.path.join(ssh_dir_path, "known_hosts"))
 
     known_hosts_location: Any
     if data["ssh_credentials"]:
-        connect_kwargs = await get_ssh_credentials_connect_kwargs(part, verrors, data["ssh_credentials"], schema)
         known_hosts_location = "SSH Connection Settings"
     else:
         connect_kwargs = get_connect_kwargs(verrors, data, schema, user.pw_dir)
@@ -253,8 +324,7 @@ async def validate_ssh_task(
         return
 
     if "known_hosts" not in connect_kwargs:
-        if known_hosts := await get_known_hosts(
-            part,
+        known_hosts = get_known_hosts(
             verrors,
             schema,
             known_hosts_path,
@@ -264,14 +334,15 @@ async def validate_ssh_task(
             int(connect_kwargs["port"]),
             user.pw_uid,
             user.pw_gid,
-        ):
+        )
+        if known_hosts is not None:
             connect_kwargs["known_hosts"] = known_hosts
             known_hosts_location = known_hosts_path
 
     verrors.check()
 
     if data["validate_rpath"]:
-        await validate_remote_path(verrors, schema, connect_kwargs, remote_path)
+        validate_remote_path(verrors, schema, connect_kwargs, remote_path)
     elif not host_key_is_known(
         connect_kwargs["known_hosts"], connect_kwargs["host"], int(connect_kwargs["port"])
     ):
