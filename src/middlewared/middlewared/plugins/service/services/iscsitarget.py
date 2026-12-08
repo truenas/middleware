@@ -135,6 +135,7 @@ class ISCSITargetService(SwitchableSimpleService):
                 if await self.middleware.call('iscsi.scst.is_kernel_module_loaded'):
                     try:
                         await self.middleware.call("iscsi.alua.become_active")
+                        return
                     except Exception:
                         self.middleware.logger.warning('Failover exception', exc_info=True)
                         # Fall through
