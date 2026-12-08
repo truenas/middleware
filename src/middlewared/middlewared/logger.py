@@ -9,8 +9,6 @@ import socket
 import typing
 import warnings
 
-from cryptography.utils import CryptographyDeprecationWarning
-
 from .utils.time_utils import utc_now
 
 # Set logging levels
@@ -47,9 +45,6 @@ for level, names in {
 # `middlewared.api.base.ForUpdateMetaclass` to work so this warning is false positive.
 # Excluding this default from the generated JSON schema is the correct behavior, so there is no real issue here.
 warnings.filterwarnings("ignore", module="pydantic.json_schema")
-
-# asyncssh imports various weak crypto algorithms generating log spam on every middleware start
-warnings.filterwarnings("ignore", category=CryptographyDeprecationWarning)
 
 # Pydantic serializer warnings:
 # Expected `bool` but got `Undefined`- serialized value may not be as expected
