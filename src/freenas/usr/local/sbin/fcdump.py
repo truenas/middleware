@@ -19,15 +19,13 @@ The tool reads data from sysfs filesystem paths:
 Requires:
 - Linux system with FC HBAs
 - Python 3.6+
-- rich library for formatted output
 - Appropriate permissions to read sysfs FC data
 
 Usage:
-    python3 fcdump.py [--format {rich,text,json}] [--pretty]
+    python3 fcdump.py [--format {text,json}] [--pretty]
 
 Examples:
-    python3 fcdump.py                    # Rich formatted output (default)
-    python3 fcdump.py -f text            # Plain text with ASCII tables
+    python3 fcdump.py                    # Plain text with ASCII tables (default)
     python3 fcdump.py -f json            # JSON output (compact)
     python3 fcdump.py -f json --pretty   # JSON output (pretty-printed)
 """
@@ -37,15 +35,6 @@ import glob
 import json
 import argparse
 from typing import Dict, List, Any
-from rich.console import Console
-from rich.table import Table
-from rich import box
-
-console = Console()
-
-# Global output configuration (deprecated - will be removed)
-output_format = "rich"  # Default format
-json_pretty = False     # Pretty print JSON
 
 # SFP EEPROM field offsets and sizes (per SFF-8472 Rev 12.4)
 # Serial ID Data memory map at A0h (Table 4-1: "Serial ID Data")
@@ -667,16 +656,15 @@ def parse_arguments() -> argparse.Namespace:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Output formats:
-  rich     - Rich formatted tables with colors (default)
-  text     - Plain text tables with ASCII box drawing
+  text     - Plain text tables with ASCII box drawing (default)
   json     - JSON format output
         """
     )
     parser.add_argument(
         '--format', '-f',
-        choices=['rich', 'text', 'json'],
-        default='rich',
-        help='Output format (default: rich)'
+        choices=['text', 'json'],
+        default='text',
+        help='Output format (default: text)'
     )
     parser.add_argument(
         '--pretty', '-p',
@@ -801,7 +789,7 @@ def decode_sfp_field(value: int,
 
     Returns:
         Dictionary with 'value' and 'text' keys for JSON output,
-        or formatted string for text/rich output
+        or formatted string for text output
     """
     # Special handling for SFF-8024 Table 4-2 encoding types reserved values
     if decode_table is SFP_ENCODING_TYPES and 0x09 <= value <= 0xFF:
@@ -821,7 +809,7 @@ def format_decoded_field(decoded: Dict[str, Any],
         for_json: True if formatting for JSON output
 
     Returns:
-        Dictionary for JSON, formatted string for text/rich
+        Dictionary for JSON, formatted string for text
     """
     if for_json:
         return decoded
@@ -1074,7 +1062,8 @@ def group_fc_statistics(stats: Dict[str, Dict[str, Any]]) -> \
                     seconds_str = seconds_data["processed"]
                     bandwidth = calculate_bandwidth(processed_value,
                                                     seconds_str)
-                    stat_data["bandwidth_estimate"] = bandwidth.strip()
+                    if bandwidth:
+                        stat_data["bandwidth_estimate"] = bandwidth
 
                 group_data[key] = stat_data
                 matched.add(key)
@@ -1103,7 +1092,7 @@ def calculate_bandwidth(frames_str: str, seconds_str: str) -> str:
         seconds_str: String containing time period in seconds
 
     Returns:
-        Formatted bandwidth string with Gbps suffix, or empty string if
+        Formatted bandwidth string (e.g. "1.23 Gbps"), or empty string if
         invalid
     """
     if frames_str == "N/A" or not frames_str.isdigit():
@@ -1116,7 +1105,7 @@ def calculate_bandwidth(frames_str: str, seconds_str: str) -> str:
         return ""
     bandwidth_bps = (frames * FC_FRAME_SIZE_BYTES * FC_BITS_PER_BYTE) / seconds
     bandwidth_gbps = bandwidth_bps / GBPS_CONVERSION
-    return f" ({bandwidth_gbps:.2f} Gbps)"
+    return f"{bandwidth_gbps:.2f} Gbps"
 
 
 def render_sfp_data_json(sfp_data: Dict[str, Any]) -> Dict[str, Any]:
@@ -1191,54 +1180,6 @@ def render_sfp_data_text(sfp_data: Dict[str, Any]) -> str:
     return draw_text_table(title, ["Field", "Value"], rows)
 
 
-def render_sfp_data_rich(sfp_data: Dict[str, Any]) -> Table:
-    """Render SFP data for rich output."""
-    path = sfp_data['path']
-    host_name, filename = extract_host_and_filename(path)
-    title = f"SFP EEPROM: {host_name}/{filename}"
-    table = Table(title=title, title_style="bold green", box=box.SQUARE)
-    table.add_column("Field", style="cyan", no_wrap=True)
-    table.add_column("Value", style="white")
-
-    if not sfp_data["success"]:
-        table.add_row("Error", sfp_data["error"])
-        return table
-
-    for field_name, field_data in sfp_data["fields"].items():
-        if isinstance(field_data, str):
-            # Simple string field
-            value = field_data
-        elif isinstance(field_data, dict):
-            if "structured" in field_data:
-                # Protocol support - use multiline format for rich
-                if field_data["raw_list"]:
-                    if len(field_data["raw_list"]) == 1:
-                        value = field_data["raw_list"][0]
-                    else:
-                        value = field_data["raw_list"][0]
-                        for item in field_data["raw_list"][1:]:
-                            value += "\n" + item
-                else:
-                    value = "None"
-            elif "text" in field_data:
-                # Decoded field
-                value = f"{field_data['value']} ({field_data['text']})"
-            elif "unit" in field_data:
-                # Numeric field with unit
-                if field_data["unit"] == "N/A":
-                    value = "N/A"
-                else:
-                    value = f"{field_data['value']} {field_data['unit']}"
-            else:
-                value = str(field_data)
-        else:
-            value = str(field_data)
-
-        table.add_row(field_name, value)
-
-    return table
-
-
 def render_fc_stats_json(fc_stats: Dict[str, Dict[str, Any]]) -> \
         Dict[str, Any]:
     """Render FC statistics for JSON output."""
@@ -1302,34 +1243,6 @@ def render_fc_stats_text(fc_stats: Dict[str, Dict[str, Any]]) -> str:
     return "\n".join(output_lines)
 
 
-def render_fc_stats_rich(fc_stats: Dict[str, Dict[str, Any]]) -> None:
-    """Render FC statistics for rich output."""
-    for host_name, host_data in fc_stats.items():
-        console.print(f"\n[bold magenta]Statistics for "
-                      f"{host_name}[/bold magenta]")
-
-        if not host_data["success"]:
-            console.print(f"[red]{host_data['error']}[/red]")
-            continue
-
-        for group_name, group_data in host_data["grouped_stats"].items():
-            if not group_data:
-                continue
-
-            table = Table(title=group_name, title_style="bold blue",
-                          box=box.SQUARE)
-            table.add_column("Key", style="yellow")
-            table.add_column("Value", style="white")
-
-            for stat_name, stat_data in group_data.items():
-                value = stat_data["processed"]
-                if "bandwidth_estimate" in stat_data:
-                    value += f" ({stat_data['bandwidth_estimate']})"
-                table.add_row(stat_name, value)
-
-            console.print(table)
-
-
 def main() -> None:
     """
     Main entry point - scan for SFP transceivers and FC statistics.
@@ -1385,7 +1298,7 @@ def main() -> None:
         else:
             print(json.dumps(json_output, sort_keys=True))
 
-    elif output_format == "text":
+    else:
         # Handle SFP data
         if sfp_data:
             for path, data in sfp_data.items():
@@ -1401,21 +1314,6 @@ def main() -> None:
         if fc_data:
             fc_text = render_fc_stats_text(fc_data)
             print_text_output(fc_text)
-
-    else:  # rich format (default)
-        # Handle SFP data
-        if sfp_data:
-            for path, data in sfp_data.items():
-                table = render_sfp_data_rich(data)
-                console.print(table)
-        else:
-            msg = (f"[yellow]No SFP EEPROM files found under "
-                   f"{FC_HOST_SFP_PATH_PATTERN}[/yellow]")
-            console.print(msg)
-
-        # Handle FC statistics
-        if fc_data:
-            render_fc_stats_rich(fc_data)
 
 
 if __name__ == "__main__":
