@@ -210,7 +210,7 @@ def get_system_dataset_spec(pool_name: str, uuid: str) -> list:
             },
             'post_mount_actions': [
                 {
-                    'method': 'truesearch.configure',
+                    'method': 'truesearch.post_dataset_mount_action',
                     'args': [],
                 }
             ]
