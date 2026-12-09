@@ -7,8 +7,6 @@ Create Date: 2025-03-17 16:41:53.749089+00:00
 
 """
 import datetime
-import dateutil
-import dateutil.parser
 import re
 from OpenSSL import crypto
 
@@ -66,9 +64,10 @@ def cert_issuer(cert: dict, cas: dict[str, dict]) -> str | dict | None:
     return issuer
 
 
-def parse_cert_date_string(date_value: str) -> str:
-    t1 = dateutil.parser.parse(date_value)
-    t2 = t1.astimezone(dateutil.tz.tzlocal())
+def parse_cert_date_string(date_value: bytes) -> str:
+    # pyOpenSSL gives an ASN.1 time, for example b'20260508205652Z'
+    t1 = datetime.datetime.strptime(date_value.decode(), '%Y%m%d%H%M%S%z')
+    t2 = t1.astimezone()
     return t2.ctime()
 
 
@@ -84,9 +83,9 @@ def load_certificate(certificate: str) -> bool:
         datetime.datetime.now() > datetime.datetime.strptime(
             parse_cert_date_string(cert.get_notAfter()), '%a %b %d %H:%M:%S %Y'
         )
-    except (crypto.Error, OverflowError):
+    except (crypto.Error, OverflowError, ValueError):
         # Overflow error is raised when the certificate has a lifetime which will never expire
-        # and we don't support such certificates
+        # and we don't support such certificates. ValueError is raised for a date that is not an ASN.1 time.
         return False
     else:
         return True

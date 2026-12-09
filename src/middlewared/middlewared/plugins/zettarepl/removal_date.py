@@ -6,7 +6,6 @@ import errno
 import subprocess
 from typing import TYPE_CHECKING, Any
 
-from dateutil.tz import tzlocal
 from zettarepl.snapshot.list import list_snapshots
 from zettarepl.snapshot.name import parse_snapshot_name
 from zettarepl.snapshot.task.snapshot_owner import PeriodicSnapshotTaskSnapshotOwner
@@ -182,15 +181,16 @@ class ZettareplRemovalDatePart(ServicePart):
                 else:
                     property_destroy_at = None
 
+            # The removal dates are naive local times. astimezone() adds the local time zone.
             if task_destroy_at is not None:
                 snapshot["retention"] = {
-                    "datetime": task_destroy_at.replace(tzinfo=tzlocal()),
+                    "datetime": task_destroy_at.astimezone(),
                     "source": "periodic_snapshot_task",
                     "periodic_snapshot_task_id": task_destroy_at_id,
                 }
             elif property_destroy_at is not None:
                 snapshot["retention"] = {
-                    "datetime": property_destroy_at.replace(tzinfo=tzlocal()),
+                    "datetime": property_destroy_at.astimezone(),
                     "source": "property",
                 }
             else:

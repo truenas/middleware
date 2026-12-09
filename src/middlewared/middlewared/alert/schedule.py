@@ -1,7 +1,5 @@
 from abc import ABC, abstractmethod
-from datetime import datetime, timedelta
-
-from dateutil.tz import tzlocal
+from datetime import UTC, datetime, timedelta
 
 
 class BaseSchedule(ABC):
@@ -26,6 +24,8 @@ class CrontabSchedule(BaseSchedule):
         if last_run == datetime.min:
             return True
 
-        local_now = now + tzlocal().utcoffset(now)  # type: ignore[operator]
-        local_last_run = last_run + tzlocal().utcoffset(last_run)  # type: ignore[operator]
+        # `now` and `last_run` are naive UTC. astimezone() gives the local time with the offset that applies at that
+        # time, so the hour is also correct near a change to or from daylight saving time.
+        local_now = now.replace(tzinfo=UTC).astimezone()
+        local_last_run = last_run.replace(tzinfo=UTC).astimezone()
         return local_now.hour == self.hour and local_last_run.date() != local_now.date()

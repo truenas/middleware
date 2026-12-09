@@ -1,9 +1,8 @@
+from datetime import datetime
 import errno
 from typing import Any
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
-
-from dateutil.parser import ParserError, parse
 
 from middlewared.api.current import (
     AppContainerLogsFollowTailEventSourceArgs,
@@ -62,8 +61,8 @@ class AppContainerLogsFollowTailEventSource(
                 ts_raw = log_entry.split(maxsplit=1)[0].strip()
                 timestamp: str | None
                 try:
-                    timestamp = str(parse(ts_raw).astimezone(tz))
-                except (TypeError, ParserError):
+                    timestamp = str(datetime.fromisoformat(ts_raw).astimezone(tz))
+                except ValueError:
                     timestamp = None
                 else:
                     log_entry = log_entry.split(maxsplit=1)[-1].lstrip()
