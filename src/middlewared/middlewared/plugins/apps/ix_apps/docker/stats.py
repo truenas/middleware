@@ -1,9 +1,7 @@
 from collections import defaultdict
 from typing import Any
 
-import requests
-
-from .utils import PROJECT_KEY, get_docker_client
+from middlewared.utils.docker import PROJECT_KEY, DockerError, docker_connection, docker_request
 
 
 def get_default_stats() -> defaultdict[str, dict[str, Any]]:
@@ -24,7 +22,7 @@ def list_resources_stats_by_project(project_name: str | None = None) -> dict[str
         # do when we list resources by project)
         try:
             return list_resources_stats_by_project_internal(project_name)
-        except requests.exceptions.HTTPError:
+        except DockerError:
             retries -= 1
             if retries == 0:
                 raise
@@ -33,11 +31,13 @@ def list_resources_stats_by_project(project_name: str | None = None) -> dict[str
 
 def list_resources_stats_by_project_internal(project_name: str | None = None) -> dict[str, dict[str, Any]]:
     projects = get_default_stats()
-    with get_docker_client() as client:
-        label_filter = {'label': f'{PROJECT_KEY}={project_name}' if project_name else PROJECT_KEY}
-        for container in client.containers.list(all=True, filters=label_filter, sparse=False):
-            stats = container.stats(stream=False, decode=None, one_shot=True)
-            project = container.labels.get(PROJECT_KEY)
+    label_filter = {'label': [f'{PROJECT_KEY}={project_name}' if project_name else PROJECT_KEY]}
+    with docker_connection() as conn:
+        for container in docker_request('GET', '/containers/json', {'all': 1, 'filters': label_filter}, conn=conn):
+            stats = docker_request(
+                'GET', f'/containers/{container["Id"]}/stats', {'stream': 'false', 'one-shot': 'true'}, conn=conn
+            )
+            project = (container['Labels'] or {}).get(PROJECT_KEY)
             if not project:
                 continue
 
