@@ -14,6 +14,7 @@ from middlewared.api.base.handler.result import serialize_result
 from middlewared.api.current import TrueNASConnectEntry
 from middlewared.plugins.truenas_connect.config import TrueNASConnectConfigServicePart
 from middlewared.plugins.truenas_connect.hostname import TNCHostnameService
+from middlewared.plugins.truenas_connect.post_install import post_install_process_impl
 from middlewared.plugins.truenas_connect.utils import CONFIGURED_TNC_STATES, TNC_IPS_CACHE_KEY
 from middlewared.service import CallError, ValidationErrors
 from middlewared.utils.license import FeatureInfo, LicenseInfo, LicenseOrigin
@@ -1052,3 +1053,33 @@ def test_registration_uri_result_allows_uris_over_the_default_string_limit(api_v
     uri = 'https://tnc.example/?license=' + 'A' * BaseModel.model_config['str_max_length']
     model = importlib.import_module(f'middlewared.api.{api_version}.tn_connect').TrueNASConnectGetRegistrationUriResult
     assert serialize_result(model, uri, expose_secrets=False, allow_fallback=False) == uri
+
+
+POST_INSTALL_TNC_CONFIG = {
+    'enabled': True,
+    'initialization_completed': True,
+    'certificate_public_key': 'certificate',
+    'certificate_private_key': 'private key',
+    'csr_public_key': 'csr',
+    'heartbeat_service_base_url': 'https://heartbeat.example.com',
+    'jwt_token': 'token',
+    'registration_details': {},
+    'account_service_base_url': 'https://account.example.com',
+    'leca_service_base_url': 'https://leca.example.com',
+    'tnc_base_url': 'https://tnc.example.com',
+}
+
+
+@pytest.mark.parametrize('missing_key', ['csr_public_key', 'heartbeat_service_base_url', 'tnc_base_url'])
+@pytest.mark.asyncio
+async def test_post_install_with_a_missing_key_writes_nothing(missing_key):
+    context = MagicMock()
+    context.middleware.call = AsyncMock()
+    tnc_config = dict(POST_INSTALL_TNC_CONFIG)
+    del tnc_config[missing_key]
+
+    with pytest.raises(KeyError):
+        await post_install_process_impl(context, {'tnc_config': tnc_config})
+
+    # Before, the certificate was inserted before some of the keys were read
+    context.middleware.call.assert_not_called()

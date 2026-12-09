@@ -35,22 +35,16 @@ async def post_install_process_impl(
         return
 
     logger.debug('TNC Post Install: TNC initialization completed, setting up TNC')
-    cert_id = await context.middleware.call(
-        'datastore.insert',
-        'system.certificate', {
-            'name': f'truenas_connect_{str(uuid.uuid4())[-5:]}',
-            'type': CERT_TYPE_EXISTING,
-            'certificate': tnc_config['certificate_public_key'],
-            'privatekey': tnc_config['certificate_private_key'],
-            'renew_days': CERT_RENEW_DAYS,
-            'CSR': tnc_config['csr_public_key'],
-        }, {'prefix': 'cert_'}
-    )
-    await context.middleware.call('etc.generate', 'ssl')
-
-    logger.debug('TNC Post Install: TNC certificate saved to database successfully, updating configuration')
+    # Read all the keys before anything is written, so that a missing key does not leave an unused certificate
+    certificate: dict[str, Any] = {
+        'name': f'truenas_connect_{str(uuid.uuid4())[-5:]}',
+        'type': CERT_TYPE_EXISTING,
+        'certificate': tnc_config['certificate_public_key'],
+        'privatekey': tnc_config['certificate_private_key'],
+        'renew_days': CERT_RENEW_DAYS,
+        'CSR': tnc_config['csr_public_key'],
+    }
     payload: dict[str, Any] = {
-        'certificate': cert_id,
         'enabled': True,
         'heartbeat_url': tnc_config['heartbeat_service_base_url'],
     }
@@ -60,6 +54,12 @@ async def post_install_process_impl(
     ):
         payload[k] = tnc_config[k]
 
+    payload['certificate'] = await context.middleware.call(
+        'datastore.insert', 'system.certificate', certificate, {'prefix': 'cert_'}
+    )
+    await context.middleware.call('etc.generate', 'ssl')
+
+    logger.debug('TNC Post Install: TNC certificate saved to database successfully, updating configuration')
     await set_status(context, Status.CONFIGURED.name, payload)
     logger.debug('TNC Post Install: Triggering task for syncing IPs to run after 5 minutes')
     asyncio.get_event_loop().call_later(
