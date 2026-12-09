@@ -1,8 +1,6 @@
 import os
 from typing import Any
 
-from apps_validation.json_schema_utils import APP_CONFIG_MIGRATIONS_SCHEMA
-from jsonschema import ValidationError, validate
 from packaging.version import Version
 import yaml
 
@@ -54,17 +52,13 @@ def get_migration_scripts(app_name: str, current_version: str, target_version: s
     try:
         with open(migration_yaml_path, 'r') as f:
             data = safe_yaml_load(f)
-
-        validate(data, APP_CONFIG_MIGRATIONS_SCHEMA)
     except FileNotFoundError:
         return migration_files
     except yaml.YAMLError:
         migration_files['error'] = 'Invalid YAML'
         return migration_files
-    except ValidationError:
-        migration_files['error'] = 'Data structure in the YAML file does not conform to the JSON schema'
-        return migration_files
-    else:
+
+    try:
         for migrations in data['migrations']:
             migration_file = migrations['file']
             from_constraint = migrations.get('from', {})
@@ -89,5 +83,8 @@ def get_migration_scripts(app_name: str, current_version: str, target_version: s
                         'error': f'{migration_file!r} Migration file is not executable',
                         'migration_file': migration_file_path
                     })
+    except (AttributeError, KeyError, TypeError, ValueError):
+        # A file that does not have the structure we read, or that has an invalid version, fails here
+        return {'error': 'Data structure in the YAML file is not valid', 'migration_files': []}
 
-        return migration_files
+    return migration_files

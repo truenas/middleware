@@ -3,6 +3,7 @@ import unittest
 import pytest
 
 from middlewared.plugins.catalog.apps_util import get_app_details
+from middlewared.service import CallError
 
 
 @pytest.mark.parametrize('app_data, versions, expected', [
@@ -153,3 +154,11 @@ def test_get_app_details(mock_retrieve_cached_versions_data, mock_normalize_ques
     if isinstance(expected, dict):
         result = get_app_details('/path/to/app', app_data, {})
         assert expected == result
+
+
+@unittest.mock.patch('middlewared.plugins.catalog.apps_util.retrieve_cached_versions_data')
+def test_get_app_details_with_malformed_versions(mock_retrieve_cached_versions_data):
+    mock_retrieve_cached_versions_data.return_value = {'1.0.0': 'not a dict'}
+
+    with pytest.raises(CallError, match='Unable to validate'):
+        get_app_details('/path/to/app', {}, {})

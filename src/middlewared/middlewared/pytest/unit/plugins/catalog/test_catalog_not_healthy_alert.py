@@ -1,9 +1,11 @@
 import json
 from unittest.mock import MagicMock, mock_open, patch
 
+import pytest
+
 from middlewared.alert.source.catalogs import CatalogNotHealthyAlert
 from middlewared.api.current import CatalogApps
-from middlewared.plugins.catalog.apps_details import retrieve_trains_data_from_json
+from middlewared.plugins.catalog.apps_details import get_trains, retrieve_trains_data_from_json
 
 LOCATION = "/mnt/tank/ix-apps/catalogs/TRUENAS"
 
@@ -32,7 +34,6 @@ def alert_calls(context, method):
 def read_trains(context, catalog, options, healthy=True, train_names=("community",), catalog_data=None):
     with (
         patch("middlewared.plugins.catalog.apps_details.retrieve_train_names", return_value=list(train_names)),
-        patch("middlewared.plugins.catalog.apps_details.json_schema_validate"),
         patch("builtins.open", mock_open(read_data=catalog_data or catalog_json(healthy))),
     ):
         return retrieve_trains_data_from_json(context, catalog, options)
@@ -82,3 +83,20 @@ def test_unhealthy_app_raises_the_alert_instead_of_clearing_it():
     created = alert_calls(context, "oneshot_create")
     assert len(created) == 1
     assert isinstance(created[0][0], CatalogNotHealthyAlert)
+
+
+@pytest.mark.parametrize("catalog_data", [
+    "not json",
+    json.dumps({"community": ["actual-budget"]}),
+    json.dumps({"community": {"actual-budget": {"healthy": True, "last_update": "yesterday"}}}),
+])
+def test_malformed_catalog_json_returns_no_trains(catalog_data):
+    context = MagicMock()
+    with (
+        patch("middlewared.plugins.catalog.apps_details.os.path.exists", return_value=True),
+        patch("middlewared.plugins.catalog.apps_details.retrieve_train_names", return_value=["community"]),
+        patch("builtins.open", mock_open(read_data=catalog_data)),
+    ):
+        assert get_trains(context, make_catalog(), CatalogApps(retrieve_all_trains=True)) == {}
+
+    context.logger.error.assert_called_once()
