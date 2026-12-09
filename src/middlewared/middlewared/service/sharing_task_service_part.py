@@ -208,7 +208,8 @@ class SharingTaskServicePart[E, PK = int](CRUDServicePart[E, PK]):
         Performs path validation based on location type (LOCAL/EXTERNAL/ZVOL) and optionally
         resolves the path to its ZFS dataset components. A local path whose writes belong to another
         service is refused unless `local_path_info` says this share or task only reads it. A disabled entry is not
-        checked for buckets below its path; it is checked when enabled."""
+        checked against the pools or for buckets below its path; it is checked when enabled. So an entry whose
+        pool is gone stays editable while it is disabled."""
         name = f"{schema}.{self.path_field}"
         path = data[self.path_field]
         await self.validate_zvol_path(verrors, name, path)
@@ -223,7 +224,8 @@ class SharingTaskServicePart[E, PK = int](CRUDServicePart[E, PK]):
                 data.update(dataset=None, relative_path=None)
 
         elif loc is FSLocation.LOCAL:
-            await self.validate_local_path(verrors, name, path)
+            if data[self.enabled_field]:
+                await self.validate_local_path(verrors, name, path)
             if split_path:
                 ds, rel_path = await self.middleware.run_in_thread(resolve_dataset_path, path, self.middleware)
                 data.update(dataset=ds, relative_path=rel_path)

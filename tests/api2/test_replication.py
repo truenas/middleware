@@ -731,3 +731,33 @@ def test_run_replication_task_error_no_snapshots():
                 call("replication.run", task["id"], job=True)
 
             assert call("replication.get_instance", task["id"])["state"]["state"] == "ERROR"
+
+
+def test_task_stays_editable_after_pool_destroy():
+    with another_pool() as p:
+        call("pool.dataset.create", {"name": f"{p['name']}/leftover"})
+        with snapshot_task(
+            {
+                "dataset": f"{p['name']}/leftover",
+                "recursive": False,
+                "lifetime_value": 1,
+                "lifetime_unit": "WEEK",
+                "naming_schema": "auto-%Y-%m-%d_%H-%M",
+                "schedule": {"minute": "0", "hour": "0", "dom": "*", "month": "*", "dow": "*"},
+            }
+        ) as snapshot:
+            with replication_task(
+                {
+                    **BASE_REPLICATION,
+                    "name": "leftover",
+                    "source_datasets": [f"{p['name']}/leftover"],
+                    "target_dataset": f"{pool}/leftover-target",
+                    "periodic_snapshot_tasks": [snapshot["id"]],
+                    "auto": True,
+                }
+            ) as task:
+                call("pool.export", p["id"], {"destroy": True, "cascade": False}, job=True)
+
+                assert call("replication.get_instance", task["id"])["enabled"] is False
+                updated = call("replication.update", task["id"], {"name": "leftover-renamed"})
+                assert updated["name"] == "leftover-renamed"

@@ -138,12 +138,12 @@ async def validate_share_path(
         )
         return
 
-    tgt_stat = await part.middleware.call("filesystem.stat", data.path)
-
-    if tgt_stat.type == "SYMLINK":
-        verrors.add(f"{schema_name}.path", f"Symbolic links are not allowed: {data.path}.")
-
-    tgt_realpath = tgt_stat.realpath
+    tgt_realpath = data.path
+    if data.enabled:
+        tgt_stat = await part.middleware.call("filesystem.stat", data.path)
+        if tgt_stat.type == "SYMLINK":
+            verrors.add(f"{schema_name}.path", f"Symbolic links are not allowed: {data.path}.")
+        tgt_realpath = tgt_stat.realpath
 
     for share in other_shares:
         if tgt_realpath != await share_realpath(part, share.path):
