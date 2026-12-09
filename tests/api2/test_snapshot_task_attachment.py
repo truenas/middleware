@@ -68,3 +68,13 @@ def test_attachment_delegate_toggle():
             assert call("pool.snapshottask.get_instance", task["id"])["enabled"] is True
         finally:
             call("pool.snapshottask.delete", task["id"])
+
+
+def test_task_stays_editable_after_pool_destroy():
+    with another_pool() as p:
+        call("pool.dataset.create", {"name": f"{p['name']}/leftover"})
+        with snapshot_task({"dataset": f"{p['name']}/leftover", **TASK_DATA}) as task:
+            call("pool.export", p["id"], {"destroy": True, "cascade": False}, job=True)
+
+            assert call("pool.snapshottask.get_instance", task["id"])["enabled"] is False
+            assert call("pool.snapshottask.update", task["id"], {"lifetime_value": 2})["lifetime_value"] == 2

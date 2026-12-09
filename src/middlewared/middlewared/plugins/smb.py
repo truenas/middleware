@@ -1332,7 +1332,7 @@ class SharingSMBService(SharingService):
                     f'{schema_name}.path',
                     'External paths may only be set for shares with an EXTERNAL_SHARE purpose'
                 )
-            else:
+            elif data[share_field.ENABLED]:
                 stat_info = await self.middleware.call('filesystem.stat', data[share_field.PATH])
                 if not data[share_field.OPTS].get(share_field.ACL, True) and stat_info.acl:
                     verrors.add(

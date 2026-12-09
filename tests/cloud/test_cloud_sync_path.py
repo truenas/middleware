@@ -4,7 +4,7 @@ import pytest
 from truenas_api_client import ClientException
 
 from middlewared.test.integration.assets.cloud_sync import credential, task
-from middlewared.test.integration.assets.pool import dataset
+from middlewared.test.integration.assets.pool import another_pool, dataset
 from middlewared.test.integration.utils import call, ssh
 
 
@@ -80,3 +80,22 @@ def test_local_path_must_reside_within_volume_mount_point():
                 assert "must reside within volume mount point" in str(ve.value)
         finally:
             ssh(f"rmdir {forged_path}")
+
+
+def test_task_stays_editable_after_pool_destroy():
+    with another_pool() as p:
+        call("pool.dataset.create", {"name": f"{p['name']}/leftover"})
+        with offline_ftp_credential() as c:
+            with task(
+                {
+                    "direction": "PUSH",
+                    "transfer_mode": "COPY",
+                    "path": f"/mnt/{p['name']}/leftover",
+                    "credentials": c["id"],
+                    "attributes": {"folder": ""},
+                }
+            ) as t:
+                call("pool.export", p["id"], {"destroy": True, "cascade": False}, job=True)
+
+                assert call("cloudsync.get_instance", t["id"])["enabled"] is False
+                assert call("cloudsync.update", t["id"], {"description": "leftover"})["description"] == "leftover"

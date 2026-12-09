@@ -218,3 +218,11 @@ def test_preferred_pool_follows_pool_rename(image):
                 assert call("lxc.config")["preferred_pool"] == "test_container_export_renamed"
     finally:
         call("lxc.update", {"preferred_pool": preferred_pool})
+
+
+def test_destroy_without_cascade_keeps_container_editable(image):
+    with another_pool({"name": POOL_NAME}) as pool:
+        with container(image, options={"pool": POOL_NAME}) as c:
+            call("pool.export", pool["id"], {"cascade": False, "destroy": True}, job=True)
+
+            assert call("container.update", c["id"], {"description": "leftover"})["description"] == "leftover"
