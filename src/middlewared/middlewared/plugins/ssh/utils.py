@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 import ipaddress
+from types import MappingProxyType
 from typing import Any
 
 # The address of each HA node on the internal interface (`failover.local_ip`).
-HA_INTERNAL_IPS = {"A": "169.254.10.1", "B": "169.254.10.2"}
+HA_INTERNAL_IPS = MappingProxyType({"A": "169.254.10.1", "B": "169.254.10.2"})
 
 
 def listen_addresses(
