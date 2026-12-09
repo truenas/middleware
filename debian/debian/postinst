@@ -83,10 +83,6 @@ systemctl mask uuidd.service uuidd.socket
 # Prevent `apt.systemd.daily[3756924]: /usr/lib/apt/apt.systemd.daily: 325: apt-config: Permission denied`
 systemctl mask apt-daily.timer apt-daily-upgrade.timer
 
-# We don't use LVM and this service can add significant boot delays
-# on large disk systems
-systemctl mask lvm2-monitor.service
-
 # ipa-epn.service is in conflict with our implementation of support for IPA
 systemctl mask ipa-epn.service ipa-epn.timer
 
