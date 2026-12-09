@@ -81,7 +81,8 @@ def set_interfaces():
             }
         ],
     }
-    call("failover.update", {"disabled": True, "master": True})
+    # CI VMs can stall for seconds, which would trigger failover with the default timeout
+    call("failover.update", {"disabled": True, "master": True, "timeout": 10})
     call("interface.update", interface, payload)
     call("interface.commit")
     call("interface.checkin")
