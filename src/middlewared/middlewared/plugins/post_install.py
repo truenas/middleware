@@ -1,47 +1,9 @@
 import json
 import os
 
-import jsonschema
-from truenas_connect_utils.install_schema import TNC_CONFIG_SCHEMA
-
 from middlewared.service import Service
 
 PATH = "/data/post-install.json"
-
-SCHEMA = {
-    "$schema": "http://json-schema.org/draft-07/schema#",
-    "type": "object",
-    "additionalProperties": False,
-    "properties": {
-        "network_interfaces": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "required": ["name"],
-                "additionalProperties": False,
-                "properties": {
-                    "name": {"type": "string"},
-                    "aliases": {
-                        "type": "array",
-                        "items": {
-                            "type": "object",
-                            "required": ["type", "address", "netmask"],
-                            "additionalProperties": False,
-                            "properties": {
-                                "type": {"type": "string"},
-                                "address": {"type": "string"},
-                                "netmask": {"type": "integer"},
-                            },
-                        },
-                    },
-                    "ipv4_dhcp": {"type": "boolean"},
-                    "ipv6_auto": {"type": "boolean"},
-                },
-            },
-        },
-        "tnc_config": TNC_CONFIG_SCHEMA,
-    },
-}
 
 
 class PostInstallService(Service):
@@ -53,8 +15,6 @@ class PostInstallService(Service):
             try:
                 with open(PATH) as f:
                     data = json.load(f)
-
-                jsonschema.validate(data, SCHEMA)
 
                 self.process_data(data)
             finally:
