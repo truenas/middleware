@@ -6,6 +6,7 @@ import pytest
 from middlewared.plugins.ssh import SSHServicePortDelegate
 from middlewared.plugins.ssh.utils import listen_addresses
 from middlewared.pytest.unit.middleware import Middleware
+from middlewared.service import CallError
 
 INTERFACES = [
     {
@@ -35,47 +36,57 @@ INTERFACES = [
 
 
 @pytest.mark.parametrize(
-    "bindiface,ha_node,expected",
+    "bindiface,internal_ip,expected",
     [
         ([], None, []),
         (["eno3"], None, []),
         (["eno1"], None, ["127.0.0.1", "192.168.0.10", "fe80::1%eno1"]),
         (["eno2"], None, ["127.0.0.1", "10.0.0.10", "2001:db8::10"]),
         (["eno1", "eno2"], None, ["127.0.0.1", "192.168.0.10", "fe80::1%eno1", "10.0.0.10", "2001:db8::10"]),
-        (["eno2"], "A", ["127.0.0.1", "10.0.0.10", "2001:db8::10", "169.254.10.1"]),
-        (["eno2"], "B", ["127.0.0.1", "10.0.0.10", "2001:db8::10", "169.254.10.2"]),
-        (["eno2"], "MANUAL", ["127.0.0.1", "10.0.0.10", "2001:db8::10"]),
+        (["eno2"], "169.254.10.1", ["127.0.0.1", "10.0.0.10", "2001:db8::10", "169.254.10.1"]),
         # sshd already listens everywhere, the internal interface included.
-        ([], "A", []),
-        (["eno3"], "A", []),
+        ([], "169.254.10.1", []),
+        (["eno3"], "169.254.10.1", []),
     ],
 )
-def test_listen_addresses(bindiface, ha_node, expected):
-    assert listen_addresses(INTERFACES, bindiface, ha_node) == expected
+def test_listen_addresses(bindiface, internal_ip, expected):
+    assert listen_addresses(INTERFACES, bindiface, internal_ip) == expected
 
 
 @pytest.mark.parametrize(
-    "tcpport,bindiface,licensed,expected",
+    "tcpport,bindiface,licensed,local_ip,expected",
     [
-        (22, [], False, [("0.0.0.0", 22), ("::", 22)]),
+        (22, [], False, None, [("0.0.0.0", 22), ("::", 22)]),
         # An interface with no address leaves sshd without a `ListenAddress`, so it listens everywhere.
-        (22, ["eno3"], False, [("0.0.0.0", 22), ("::", 22)]),
-        (2222, ["eno2"], False, [("127.0.0.1", 2222), ("10.0.0.10", 2222), ("2001:db8::10", 2222)]),
+        (22, ["eno3"], False, None, [("0.0.0.0", 22), ("::", 22)]),
+        (2222, ["eno2"], False, None, [("127.0.0.1", 2222), ("10.0.0.10", 2222), ("2001:db8::10", 2222)]),
         (
             22,
             ["eno2"],
             True,
+            "169.254.10.2",
             [("127.0.0.1", 22), ("10.0.0.10", 22), ("2001:db8::10", 22), ("169.254.10.2", 22)],
         ),
-        (0, ["eno2"], False, []),
+        # `failover.local_ip` raises when the node position is unknown.
+        (
+            22,
+            ["eno2"],
+            True,
+            CallError("Node MANUAL invalid"),
+            [("127.0.0.1", 22), ("10.0.0.10", 22), ("2001:db8::10", 22)],
+        ),
+        (0, ["eno2"], False, None, []),
     ],
 )
 @pytest.mark.asyncio
-async def test_ssh_port_delegate_ports(tcpport, bindiface, licensed, expected):
+async def test_ssh_port_delegate_ports(tcpport, bindiface, licensed, local_ip, expected):
     m = Middleware()
     m.services.ssh.config = AsyncMock(return_value=SimpleNamespace(tcpport=tcpport, bindiface=bindiface))
     m["interface.query"] = m._query_filter(INTERFACES)
     m["failover.licensed"] = AsyncMock(return_value=licensed)
-    m["failover.node"] = AsyncMock(return_value="B")
+    if isinstance(local_ip, Exception):
+        m["failover.local_ip"] = AsyncMock(side_effect=local_ip)
+    else:
+        m["failover.local_ip"] = AsyncMock(return_value=local_ip)
 
     assert await SSHServicePortDelegate(m).get_ports_internal() == expected

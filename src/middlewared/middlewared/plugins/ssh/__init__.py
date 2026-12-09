@@ -12,7 +12,7 @@ from middlewared.api.current import (
     SSHUpdateResult,
 )
 from middlewared.common.ports import WILDCARD_IPS, ServicePortDelegate
-from middlewared.service import SystemServiceService, private
+from middlewared.service import CallError, SystemServiceService, private
 
 from .config import SSHServicePart
 from .keys import cleanup_host_keys, generate_host_keys, save_host_keys
@@ -84,11 +84,15 @@ class SSHServicePortDelegate(ServicePortDelegate):
         addresses: list[str] = []
         if config.bindiface:
             interfaces = await self.middleware.call("interface.query", [["name", "in", config.bindiface]])
-            ha_node = None
+            internal_ip = None
             if await self.middleware.call("failover.licensed"):
-                ha_node = await self.middleware.call("failover.node")
+                try:
+                    internal_ip = await self.middleware.call("failover.local_ip")
+                except CallError:
+                    # The node position is unknown, so this node has no internal interface address.
+                    pass
 
-            addresses = listen_addresses(interfaces, config.bindiface, ha_node)
+            addresses = listen_addresses(interfaces, config.bindiface, internal_ip)
 
         # Without a `ListenAddress` sshd listens on every IPv4 and IPv6 address.
         return [(address, config.tcpport) for address in addresses or WILDCARD_IPS]

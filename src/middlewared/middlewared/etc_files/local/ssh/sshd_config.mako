@@ -2,6 +2,7 @@
 	import os
 	import stat
 	from middlewared.plugins.ssh.utils import listen_addresses
+	from middlewared.service import CallError
 
 	ssh_config = render_ctx['ssh.config']
 
@@ -18,8 +19,15 @@
 	sftp_log_level = ssh_config.sftp_log_level or 'ERROR'
 	sftp_log_facility = ssh_config.sftp_log_facility or 'AUTH'
 
-	ha_node = render_ctx['failover.node'] if render_ctx['failover.licensed'] else None
-	bind_ifaces = listen_addresses(render_ctx['interface.query'], ssh_config.bindiface, ha_node)
+	internal_ip = None
+	if render_ctx['failover.licensed']:
+		try:
+			internal_ip = middleware.call_sync('failover.local_ip')
+		except CallError:
+			# The node position is unknown, so this node has no internal interface address.
+			pass
+
+	bind_ifaces = listen_addresses(render_ctx['interface.query'], ssh_config.bindiface, internal_ip)
 
 	# sshd keeps the first value it reads for a keyword, and aux params come last in this file.
 	# `ChallengeResponseAuthentication` is the deprecated alias for the same keyword.
