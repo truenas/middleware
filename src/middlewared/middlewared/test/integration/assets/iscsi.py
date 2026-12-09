@@ -36,6 +36,14 @@ def iscsi_extent(data, remove=False, force=False):
 
 
 @contextlib.contextmanager
+def iscsi_extent_target(extent_data, target_name):
+    with iscsi_extent(extent_data) as extent:
+        with iscsi_target({"name": target_name}) as target:
+            with iscsi_targetextent({"target": target["id"], "extent": extent["id"], "lunid": 0}):
+                yield extent
+
+
+@contextlib.contextmanager
 def iscsi_initiator(data):
     initiator = call("iscsi.initiator.create", data)
 
@@ -63,6 +71,16 @@ def iscsi_target(data):
         yield target
     finally:
         call("iscsi.target.delete", target["id"])
+
+
+@contextlib.contextmanager
+def iscsi_targetextent(data):
+    targetextent = call("iscsi.targetextent.create", data)
+
+    try:
+        yield targetextent
+    finally:
+        call("iscsi.targetextent.delete", targetextent["id"], True)
 
 
 def target_login_test(portal_ip, target_name, check_surfaced_luns=None):
