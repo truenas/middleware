@@ -2,7 +2,7 @@ import pytest
 
 from middlewared.service_exception import ValidationErrors
 from middlewared.test.integration.assets.iscsi import iscsi_extent
-from middlewared.test.integration.assets.pool import dataset
+from middlewared.test.integration.assets.pool import dataset, pool
 from middlewared.test.integration.utils import call, poll
 
 
@@ -57,19 +57,26 @@ def test__iscsi_extent__create_with_invalid_disk_with_whitespace(request):
         )
 
 
-def test__iscsi_extent__locked(request):
-    with dataset("test zvol", {
-        "type": "VOLUME",
-        "volsize": 1048576,
+@pytest.mark.parametrize("dataset_name,dataset_data,extent_data", [
+    (
+        "test zvol",
+        {"type": "VOLUME", "volsize": 1048576},
+        {"name": "test_extent", "type": "DISK", "disk": f"zvol/{pool}/test+zvol"},
+    ),
+    (
+        "test_file",
+        {},
+        {"name": "test_extent", "type": "FILE", "path": f"/mnt/{pool}/test_file/extent", "filesize": 1048576},
+    ),
+])
+def test__iscsi_extent__locked(dataset_name, dataset_data, extent_data):
+    with dataset(dataset_name, {
+        **dataset_data,
         "inherit_encryption": False,
         "encryption": True,
         "encryption_options": {"passphrase": "testtest"},
     }) as ds:
-        with iscsi_extent({
-            "name": "test_extent",
-            "type": "DISK",
-            "disk": f"zvol/{ds.replace(' ', '+')}",
-        }) as extent:
+        with iscsi_extent(extent_data) as extent:
             assert not extent["locked"]
 
             call("pool.dataset.lock", ds, job=True)

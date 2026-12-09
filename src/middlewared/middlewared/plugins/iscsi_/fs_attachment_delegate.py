@@ -10,9 +10,6 @@ class ISCSIFSAttachmentDelegate(LockableFSAttachmentDelegate):
     service = 'iscsitarget'
     service_class = iSCSITargetExtentService
 
-    async def get_query_filters(self, enabled, options=None):
-        return [['type', '=', 'DISK']] + (await super().get_query_filters(enabled, options))
-
     async def delete(self, attachments):
         orphan_targets_ids = set()
         for attachment in attachments:
