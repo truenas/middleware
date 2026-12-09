@@ -48,6 +48,11 @@ warnings.filterwarnings("ignore", module="pydantic.json_schema")
 # This is expected for our update models.
 warnings.filterwarnings("ignore", category=UserWarning, module="middlewared.api.base.model")
 
+# urllib3 InsecureRequestWarning:
+# Unverified HTTPS request is being made to host
+# The JBOF redfish clients connect with verify=False by design.
+warnings.filterwarnings("ignore", message="Unverified HTTPS request", module="urllib3")
+
 logging.TRACE = 6
 
 ACME_LOGFILE = '/var/log/acme.log'

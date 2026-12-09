@@ -9,7 +9,6 @@ from urllib.parse import urlencode
 import aiohttp
 import requests
 from truenas_api_client import Client
-from urllib3.exceptions import InsecureRequestWarning
 
 from middlewared.service import CallError
 from middlewared.utils import MIDDLEWARE_RUN_DIR
@@ -96,11 +95,6 @@ class RedfishClient(AbstractRedfishClient):
 
         if username and password:
             self.login()
-
-    @classmethod
-    def setup(cls):
-        # Silence InsecureRequestWarning: Unverified HTTPS request is being made to host
-        requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
     @classmethod
     def ping(cls, mgmt_ip, timeout=DEFAULT_REDFISH_TIMEOUT_SECS):
