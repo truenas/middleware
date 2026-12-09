@@ -29,6 +29,7 @@ from middlewared.utils.smb import (
 )
 
 from .common import QueryFilters, QueryOptions
+from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
 from .zfs_tier import TierInfo
 
 __all__ = [
@@ -50,6 +51,9 @@ __all__ = [
     "SharingSMBSharePrecheckArgs",
     "SharingSMBSharePrecheckResult",
     "SharingSMBEntry",
+    "SharingSMBOptions",
+    "SharingSMBPathCompatibilityChecksArgs",
+    "SharingSMBPathCompatibilityChecksResult",
     "SharingSMBCreateArgs",
     "SharingSMBCreateResult",
     "SharingSMBUpdateArgs",
@@ -1284,8 +1288,33 @@ class SmbShareCreate(SharingSMBEntry):
         return self
 
 
+class SharingSMBOptions(BaseModel):
+    force_path_conflicts: bool = Field(
+        default=True,  # FIXME: Set to False when UI part is ready
+        description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
+        "rejected and the conflicting consumers are named.",
+    )
+
+
+class SharingSMBPathCompatibilityChecksArgs(BaseModel):
+    paths: list[NonEmptyString] = Field(description="The host paths an SMB share wants to use.")
+
+
+class SharingSMBPathCompatibilityChecksResult(BaseModel):
+    result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
+        description="Every path with the consumers that conflict with an SMB share on it. "
+        "The list is empty when none does.",
+    )
+
+
 class SharingSMBCreateArgs(BaseModel):
     data: SmbShareCreate = Field(description="SMB share configuration data for the new share.")
+    options: SharingSMBOptions = Field(default=SharingSMBOptions(), description="Options for the path the share uses.")
+
+    @classmethod
+    def from_previous(cls, value):
+        value["options"] = {"force_path_conflicts": True}
+        return value
 
 
 class SharingSMBCreateResult(BaseModel):
@@ -1299,6 +1328,12 @@ class SmbShareUpdate(SmbShareCreate, metaclass=ForUpdateMetaclass):
 class SharingSMBUpdateArgs(BaseModel):
     id: int = Field(description="ID of the SMB share to update.")
     data: SmbShareUpdate = Field(description="Updated SMB share configuration data.")
+    options: SharingSMBOptions = Field(default=SharingSMBOptions(), description="Options for the path the share uses.")
+
+    @classmethod
+    def from_previous(cls, value):
+        value["options"] = {"force_path_conflicts": True}
+        return value
 
 
 class SharingSMBUpdateResult(BaseModel):

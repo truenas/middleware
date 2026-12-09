@@ -12,6 +12,8 @@ from middlewared.api.base import (
     excluded_field,
 )
 
+from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
+
 __all__ = [
     "ContainerNICDevice",
     "ContainerUSBDevice",
@@ -22,6 +24,9 @@ __all__ = [
     "ContainerDeviceCreate",
     "ContainerDeviceUpdate",
     "ContainerDeviceDeleteOptions",
+    "ContainerDeviceOptions",
+    "ContainerDevicePathCompatibilityChecksArgs",
+    "ContainerDevicePathCompatibilityChecksResult",
     "ContainerDeviceCreateArgs",
     "ContainerDeviceCreateResult",
     "ContainerDeviceUpdateArgs",
@@ -124,8 +129,35 @@ class ContainerDeviceCreate(ContainerDeviceEntry):
     id: Excluded = excluded_field()
 
 
+class ContainerDeviceOptions(BaseModel):
+    force_path_conflicts: bool = Field(
+        default=True,  # FIXME: Set to False when UI part is ready
+        description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
+        "rejected and the conflicting consumers are named.",
+    )
+
+
+class ContainerDevicePathCompatibilityChecksArgs(BaseModel):
+    paths: list[NonEmptyString] = Field(description="The host paths a container wants to use.")
+
+
+class ContainerDevicePathCompatibilityChecksResult(BaseModel):
+    result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
+        description="Every path with the consumers that conflict with a container on it. "
+        "The list is empty when none does.",
+    )
+
+
 class ContainerDeviceCreateArgs(BaseModel):
     container_device_create: ContainerDeviceCreate = Field(description="Container device creation parameters.")
+    options: ContainerDeviceOptions = Field(
+        default=ContainerDeviceOptions(), description="Options for the path the device uses."
+    )
+
+    @classmethod
+    def from_previous(cls, value):
+        value["options"] = {"force_path_conflicts": True}
+        return value
 
 
 class ContainerDeviceCreateResult(BaseModel):
@@ -143,6 +175,14 @@ class ContainerDeviceUpdateArgs(BaseModel):
     container_device_update: ContainerDeviceUpdate = Field(
         description="Updated configuration for the container device.",
     )
+    options: ContainerDeviceOptions = Field(
+        default=ContainerDeviceOptions(), description="Options for the path the device uses."
+    )
+
+    @classmethod
+    def from_previous(cls, value):
+        value["options"] = {"force_path_conflicts": True}
+        return value
 
 
 class ContainerDeviceUpdateResult(BaseModel):

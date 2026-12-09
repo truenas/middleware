@@ -37,8 +37,11 @@ from middlewared.api.current import (
     AppIpChoicesArgs,
     AppIpChoicesResult,
     AppLatestItem,
+    AppOptions,
     AppOutdatedDockerImagesArgs,
     AppOutdatedDockerImagesResult,
+    AppPathCompatibilityChecksArgs,
+    AppPathCompatibilityChecksResult,
     AppPullImages,
     AppPullImagesArgs,
     AppPullImagesResult,
@@ -72,11 +75,13 @@ from middlewared.api.current import (
     AppUsedHostIpsResult,
     AppUsedPortsArgs,
     AppUsedPortsResult,
+    FilesystemCompatibilityPathConsumer,
     QueryOptions,
 )
 from middlewared.plugins.app_registry import AppRegistryService
 from middlewared.plugins.apps_images import AppImageService
 from middlewared.service import GenericCRUDService, filterable_api_method, job, private
+from middlewared.service.full_admin import check_full_admin_model
 
 from .app_scale import redeploy_app, start_app, stop_app
 from .available_apps_info import (
@@ -101,6 +106,7 @@ from .ix_apps.utils import get_app_name_from_project_name
 from .ix_volumes import AppsIxVolumeService
 from .logs import AppContainerLogsFollowTailEventSource
 from .metadata import app_metadata_generate
+from .path_compatibility import requested_host_paths
 from .pull_images import outdated_docker_images_for_app, pull_images_for_app
 from .resources import (
     available_space,
@@ -196,26 +202,26 @@ class AppService(GenericCRUDService[AppEntry, str]):
     @api_method(
         AppCreateArgs, AppCreateResult,
         audit='App: Creating',
-        audit_extended=lambda data: data['app_name'],
+        audit_extended=lambda data, options=None: data['app_name'],
         roles=['APPS_WRITE'],
         check_annotations=True,
     )
     @job(lock=lambda args: f'app_create_{args[0].get("app_name")}', logs=True, abortable=True)
-    def do_create(self, job: Job, data: AppCreate) -> AppEntry:
+    def do_create(self, job: Job, data: AppCreate, options: AppOptions = AppOptions()) -> AppEntry:
         """Create an app with ``app_name`` using ``catalog_app`` with ``train`` and ``version``."""
-        return create_app(self.context, job, data)
+        return create_app(self.context, job, data, options)
 
     @api_method(
         AppUpdateArgs, AppUpdateResult,
         audit='App: Updating',
-        audit_extended=lambda app_name, data: app_name,
+        audit_extended=lambda app_name, data, options=None: app_name,
         roles=['APPS_WRITE'],
         check_annotations=True,
     )
     @job(lock=lambda args: f'app_update_{args[0]}', abortable=True)
-    def do_update(self, job: Job, app_name: str, data: AppUpdate) -> AppEntry:
+    def do_update(self, job: Job, app_name: str, data: AppUpdate, options: AppOptions = AppOptions()) -> AppEntry:
         """Update ``app_name`` app with new configuration."""
-        return update_app(self.context, job, app_name, data)
+        return update_app(self.context, job, app_name, data, options)
 
     @api_method(
         AppDeleteArgs, AppDeleteResult,
@@ -282,6 +288,27 @@ class AppService(GenericCRUDService[AppEntry, str]):
         Retrieve user specified configuration of ``app_name``.
         """
         return get_app_config(self.context, app_name)
+
+    @api_method(
+        AppPathCompatibilityChecksArgs,
+        AppPathCompatibilityChecksResult,
+        roles=['APPS_READ'],
+        pass_app=True,
+        check_annotations=True,
+    )
+    def path_compatibility_checks(
+        self, app: App, data: AppCreate | AppUpdate, app_name: str | None = None
+    ) -> dict[str, list[FilesystemCompatibilityPathConsumer]]:
+        """
+        Return the consumers that conflict with the app on each host path that ``data`` holds.
+
+        Call this before :method:`app.create` or :method:`app.update` with the same ``data`` to show the user
+        the consumers that make the call fail without ``force_path_conflicts``.
+        """
+        check_full_admin_model(app, 'data', type(data), data)
+        return self.context.call_sync2(
+            self.context.s.filesystem.compatibility.checks, requested_host_paths(self.context, data, app_name), 'app'
+        )
 
     @api_method(
         AppContainerConsoleChoicesArgs, AppContainerConsoleChoicesResult,

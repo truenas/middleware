@@ -15,6 +15,7 @@ from truenas_pylicensed.features import LicenseFeature
 
 from middlewared.api import api_method
 from middlewared.api.current import (
+    FilesystemCompatibilityPathConsumer,
     S3AuditAction,
     S3Entry,
     SharingS3AuditChoicesArgs,
@@ -27,6 +28,9 @@ from middlewared.api.current import (
     SharingS3Entry,
     SharingS3ForceDisableVersioningArgs,
     SharingS3ForceDisableVersioningResult,
+    SharingS3Options,
+    SharingS3PathCompatibilityChecksArgs,
+    SharingS3PathCompatibilityChecksResult,
     SharingS3RecoverableBucket,
     SharingS3RecoverableBucketsArgs,
     SharingS3RecoverableBucketsResult,
@@ -715,10 +719,10 @@ class SharingS3Service(SharingService[SharingS3Entry]):
         SharingS3CreateArgs,
         SharingS3CreateResult,
         audit="S3 bucket create",
-        audit_extended=lambda data: data["name"],
+        audit_extended=lambda data, options=None: data["name"],
         check_annotations=True,
     )
-    async def do_create(self, data: SharingS3Create) -> SharingS3Entry:
+    async def do_create(self, data: SharingS3Create, options: SharingS3Options = SharingS3Options()) -> SharingS3Entry:
         """
         Create an S3 bucket.
 
@@ -760,6 +764,10 @@ class SharingS3Service(SharingService[SharingS3Entry]):
                 and is_written(self.logger, data.dataset, await self.writers())
             ):
                 verrors.add("sharing_s3_create.dataset", WRITERS_REACH_BUCKET)
+            if data.enabled and data.dataset is not None and not options.force_path_conflicts:
+                await self.call2(
+                    self.s.filesystem.compatibility.validate_path, verrors, f"/mnt/{data.dataset}", "sharing.s3"
+                )
             verrors.check()
             assert owner_uid is not None
             assert data.dataset is not None
@@ -798,7 +806,10 @@ class SharingS3Service(SharingService[SharingS3Entry]):
         audit_callback=True,
         check_annotations=True,
     )
-    async def do_update(self, audit_callback: AuditCallback, id_: int, data: SharingS3Update) -> SharingS3Entry:
+    async def do_update(
+        self, audit_callback: AuditCallback, id_: int, data: SharingS3Update,
+        options: SharingS3Options = SharingS3Options(),
+    ) -> SharingS3Entry:
         """
         Update S3 bucket ``id``.
 
@@ -841,6 +852,10 @@ class SharingS3Service(SharingService[SharingS3Entry]):
                 resolved = await self.resolve_owner("sharing_s3_update", new.owner, verrors)
                 if resolved is not None:
                     owner_uid = resolved
+            if new.enabled and not options.force_path_conflicts:
+                await self.call2(
+                    self.s.filesystem.compatibility.validate_path, verrors, f"/mnt/{new.dataset}", "sharing.s3"
+                )
             verrors.check()
 
             # a new owner is not applied to the s3data directory
@@ -1124,6 +1139,26 @@ class SharingS3Service(SharingService[SharingS3Entry]):
                 "This dataset has snapdir disabled, so the .zfs/snapshot directory the backed-up snapshot "
                 "selection is served through does not open.",
             )
+
+    @api_method(
+        SharingS3PathCompatibilityChecksArgs,
+        SharingS3PathCompatibilityChecksResult,
+        roles=["SHARING_S3_READ"],
+        check_annotations=True,
+    )
+    async def path_compatibility_checks(
+        self, datasets: list[str]
+    ) -> dict[str, list[FilesystemCompatibilityPathConsumer]]:
+        """
+        Return the consumers that conflict with an S3 bucket on each of ``datasets``.
+
+        Call this before :method:`sharing.s3.create` or :method:`sharing.s3.update` to show the user the
+        consumers that make the call fail without ``force_path_conflicts``.
+        """
+        warnings = await self.call2(
+            self.s.filesystem.compatibility.checks, [f"/mnt/{dataset}" for dataset in datasets], "sharing.s3"
+        )
+        return {dataset: warnings[f"/mnt/{dataset}"] for dataset in datasets}
 
     @api_method(
         SharingS3RecoverableBucketsArgs,

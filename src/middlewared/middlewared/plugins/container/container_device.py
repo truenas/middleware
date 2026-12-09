@@ -16,11 +16,15 @@ from middlewared.api.current import (
     ContainerDeviceNicAttachChoices,
     ContainerDeviceNicAttachChoicesArgs,
     ContainerDeviceNicAttachChoicesResult,
+    ContainerDeviceOptions,
+    ContainerDevicePathCompatibilityChecksArgs,
+    ContainerDevicePathCompatibilityChecksResult,
     ContainerDeviceUpdate,
     ContainerDeviceUpdateArgs,
     ContainerDeviceUpdateResult,
     ContainerDeviceUsbChoicesArgs,
     ContainerDeviceUsbChoicesResult,
+    FilesystemCompatibilityPathConsumer,
     USBPassthroughDevice,
 )
 from middlewared.async_validators import check_path_resides_within_volume
@@ -56,12 +60,14 @@ class ContainerDeviceService(GenericCRUDService[ContainerDeviceEntry]):
     @api_method(
         ContainerDeviceCreateArgs, ContainerDeviceCreateResult,
         audit='Container device create',
-        audit_extended=lambda data: f'{data["attributes"]["dtype"]}',
+        audit_extended=lambda data, options=None: f'{data["attributes"]["dtype"]}',
         check_annotations=True,
     )
-    async def do_create(self, data: ContainerDeviceCreate) -> ContainerDeviceEntry:
+    async def do_create(
+        self, data: ContainerDeviceCreate, options: ContainerDeviceOptions = ContainerDeviceOptions()
+    ) -> ContainerDeviceEntry:
         """Create a new device for the container of id ``container``."""
-        return await self._svc_part.do_create(data)
+        return await self._svc_part.do_create(data, options)
 
     @api_method(
         ContainerDeviceUpdateArgs, ContainerDeviceUpdateResult,
@@ -70,9 +76,10 @@ class ContainerDeviceService(GenericCRUDService[ContainerDeviceEntry]):
     )
     async def do_update(
         self, audit_callback: AuditCallback, id_: int, data: ContainerDeviceUpdate,
+        options: ContainerDeviceOptions = ContainerDeviceOptions(),
     ) -> ContainerDeviceEntry:
         """Update a container device of ``id``."""
-        return await self._svc_part.do_update(id_, data, audit_callback=audit_callback)
+        return await self._svc_part.do_update(id_, data, options, audit_callback=audit_callback)
 
     @api_method(
         ContainerDeviceDeleteArgs, ContainerDeviceDeleteResult,
@@ -84,6 +91,23 @@ class ContainerDeviceService(GenericCRUDService[ContainerDeviceEntry]):
     ) -> bool:
         """Delete a container device of ``id``."""
         return await self._svc_part.do_delete(id_, options, audit_callback=audit_callback)
+
+    @api_method(
+        ContainerDevicePathCompatibilityChecksArgs,
+        ContainerDevicePathCompatibilityChecksResult,
+        roles=['CONTAINER_DEVICE_READ'],
+        check_annotations=True,
+    )
+    async def path_compatibility_checks(
+        self, paths: list[str]
+    ) -> dict[str, list[FilesystemCompatibilityPathConsumer]]:
+        """
+        Return the consumers that conflict with a container on each of ``paths``.
+
+        Call this before :method:`container.device.create` or :method:`container.device.update` to show the user the
+        consumers that make the call fail without ``force_path_conflicts``.
+        """
+        return await self.call2(self.s.filesystem.compatibility.checks, paths, 'container')
 
     @api_method(
         ContainerDeviceNicAttachChoicesArgs, ContainerDeviceNicAttachChoicesResult,

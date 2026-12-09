@@ -4,12 +4,16 @@ from typing import TYPE_CHECKING
 
 from middlewared.api import api_method
 from middlewared.api.current import (
+    FilesystemCompatibilityPathConsumer,
     RsyncTaskCreate,
     RsyncTaskCreateArgs,
     RsyncTaskCreateResult,
     RsyncTaskDeleteArgs,
     RsyncTaskDeleteResult,
     RsyncTaskEntry,
+    RsyncTaskOptions,
+    RsyncTaskPathCompatibilityChecksArgs,
+    RsyncTaskPathCompatibilityChecksResult,
     RsyncTaskRunArgs,
     RsyncTaskRunResult,
     RsyncTaskUpdate,
@@ -48,20 +52,39 @@ class RsyncTaskService(GenericTaskPathService[RsyncTaskEntry], TaskStateMixin):
         self._svc_part = RsyncTaskServicePart(self.context)
 
     @api_method(RsyncTaskCreateArgs, RsyncTaskCreateResult, check_annotations=True)
-    async def do_create(self, data: RsyncTaskCreate) -> RsyncTaskEntry:
+    async def do_create(self, data: RsyncTaskCreate, options: RsyncTaskOptions = RsyncTaskOptions()) -> RsyncTaskEntry:
         """Create a Rsync Task."""
-        return await self._svc_part.do_create(data)
+        return await self._svc_part.do_create(data, options)
 
     @api_method(RsyncTaskUpdateArgs, RsyncTaskUpdateResult, check_annotations=True)
-    async def do_update(self, id_: int, data: RsyncTaskUpdate) -> RsyncTaskEntry:
+    async def do_update(
+        self, id_: int, data: RsyncTaskUpdate, options: RsyncTaskOptions = RsyncTaskOptions()
+    ) -> RsyncTaskEntry:
         """Update Rsync Task of ``id``."""
-        return await self._svc_part.do_update(id_, data)
+        return await self._svc_part.do_update(id_, data, options)
 
     @api_method(RsyncTaskDeleteArgs, RsyncTaskDeleteResult, check_annotations=True)
     async def do_delete(self, id_: int) -> bool:
         """Delete Rsync Task of ``id``."""
         await self._svc_part.do_delete(id_)
         return True
+
+    @api_method(
+        RsyncTaskPathCompatibilityChecksArgs,
+        RsyncTaskPathCompatibilityChecksResult,
+        roles=["SNAPSHOT_TASK_READ"],
+        check_annotations=True,
+    )
+    async def path_compatibility_checks(
+        self, paths: list[str]
+    ) -> dict[str, list[FilesystemCompatibilityPathConsumer]]:
+        """
+        Return the consumers that conflict with an rsync task on each of ``paths``.
+
+        Call this before :method:`rsynctask.create` or :method:`rsynctask.update` to show the user the
+        consumers that make the call fail without ``force_path_conflicts``.
+        """
+        return await self.call2(self.s.filesystem.compatibility.checks, paths, "rsynctask")
 
     @api_method(RsyncTaskRunArgs, RsyncTaskRunResult, roles=["SNAPSHOT_TASK_WRITE"], check_annotations=True)
     @job(lock=lambda args: args[-1], lock_queue_size=1, logs=True)

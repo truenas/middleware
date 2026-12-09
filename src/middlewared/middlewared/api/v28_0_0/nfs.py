@@ -13,6 +13,7 @@ from middlewared.api.base import (
     excluded_field,
 )
 
+from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
 from .zfs_tier import TierInfo
 
 __all__ = [
@@ -27,6 +28,9 @@ __all__ = [
     "NfsShareCreate",
     "NfsShareUpdate",
     "SharingNFSEntry",
+    "SharingNFSOptions",
+    "SharingNFSPathCompatibilityChecksArgs",
+    "SharingNFSPathCompatibilityChecksResult",
     "SharingNFSCreateArgs",
     "SharingNFSCreateResult",
     "SharingNFSUpdateArgs",
@@ -215,8 +219,33 @@ class NfsShareCreate(SharingNFSEntry):
     tier: Excluded = excluded_field()
 
 
+class SharingNFSOptions(BaseModel):
+    force_path_conflicts: bool = Field(
+        default=True,  # FIXME: Set to False when UI part is ready
+        description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
+        "rejected and the conflicting consumers are named.",
+    )
+
+
+class SharingNFSPathCompatibilityChecksArgs(BaseModel):
+    paths: list[NonEmptyString] = Field(description="The host paths an NFS share wants to use.")
+
+
+class SharingNFSPathCompatibilityChecksResult(BaseModel):
+    result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
+        description="Every path with the consumers that conflict with an NFS share on it. "
+        "The list is empty when none does.",
+    )
+
+
 class SharingNFSCreateArgs(BaseModel):
     data: NfsShareCreate = Field(description="NFS share configuration data for the new share.")
+    options: SharingNFSOptions = Field(default=SharingNFSOptions(), description="Options for the path the share uses.")
+
+    @classmethod
+    def from_previous(cls, value):
+        value["options"] = {"force_path_conflicts": True}
+        return value
 
 
 class SharingNFSCreateResult(BaseModel):
@@ -230,6 +259,12 @@ class NfsShareUpdate(NfsShareCreate, metaclass=ForUpdateMetaclass):
 class SharingNFSUpdateArgs(BaseModel):
     id: int = Field(description="ID of the NFS share to update.")
     data: NfsShareUpdate = Field(description="Updated NFS share configuration data.")
+    options: SharingNFSOptions = Field(default=SharingNFSOptions(), description="Options for the path the share uses.")
+
+    @classmethod
+    def from_previous(cls, value):
+        value["options"] = {"force_path_conflicts": True}
+        return value
 
 
 class SharingNFSUpdateResult(BaseModel):
