@@ -70,18 +70,15 @@ class ZpoolCapacityCriticalAlert(AlertClass):
 class ZpoolCapacityAlertSource(AlertSource):
     schedule = IntervalSchedule(timedelta(minutes=5))
 
-    async def check(self) -> list[Alert[Any]] | Alert[Any] | None:
-        return await self.reconcile([])
-
-    async def reconcile(self, current_alerts: list[Alert[Any]]) -> list[Alert[Any]] | Alert[Any] | None:
-        thresholds = [
+    async def reconcile(self, current_alerts: list[Alert[Any]]) -> list[Alert[Any]]:
+        thresholds = (
             (95, ZpoolCapacityCriticalAlert),
             (90, ZpoolCapacityWarningAlert),
             (85, ZpoolCapacityNoticeAlert),
-        ]
+        )
         # The threshold of each pool's current alert.
         previous = {
-            alert.instance.args()["volume"]: target_capacity
+            alert.instance.volume: target_capacity
             for alert in current_alerts
             for target_capacity, klass in thresholds
             if isinstance(alert.instance, klass)

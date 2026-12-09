@@ -202,8 +202,11 @@ class AlertService(Service):
         self, source_name: str, current_alerts: builtins.list[dict[str, Any]] | None = None
     ) -> builtins.list[dict[str, Any]]:
         """
-        `current_alerts` are the source's alerts from the previous run, in the form this method returns them, for
-        sources that depend on them. Without them the source is checked as if it had no alerts.
+        Run the alert source and return its alerts in the `Alert.dump` form.
+
+        :param source_name: alert source name (without `AlertSource` suffix)
+        :param current_alerts: the alerts that the source has now, in the same form. Without them the source is
+            checked as if it had none.
         """
         return await queries.run_source(self.context, self._state, source_name, current_alerts)
 
