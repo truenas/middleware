@@ -3,7 +3,7 @@ import contextlib
 import pytest
 
 from middlewared.service_exception import ValidationErrors
-from middlewared.test.integration.assets.pool import dataset
+from middlewared.test.integration.assets.pool import another_pool, dataset
 from middlewared.test.integration.utils import call
 
 
@@ -54,3 +54,13 @@ def test_unbalanced_quotes_name_the_parameter(task):
         call("rsynctask.update", task["id"], {"extra": ["-avz", '--rsync-path="sudo rsync']})
 
     assert ve.value.errors[0].attribute == "rsync_task_update.extra.1"
+
+
+def test_task_stays_editable_after_pool_destroy():
+    with another_pool() as p:
+        call("pool.dataset.create", {"name": f"{p['name']}/leftover"})
+        with rsync_task(f"/mnt/{p['name']}/leftover", []) as task:
+            call("pool.export", p["id"], {"destroy": True, "cascade": False}, job=True)
+
+            assert call("rsynctask.get_instance", task["id"])["enabled"] is False
+            assert call("rsynctask.update", task["id"], {"desc": "leftover"})["desc"] == "leftover"
