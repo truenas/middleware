@@ -603,6 +603,8 @@ class EtcService(Service):
             ctx=(
                 CtxMethod(method='ssh.config'),
                 CtxMethod(method='interface.query'),
+                CtxMethod(method='failover.licensed'),
+                CtxMethod(method='failover.node'),
                 CtxMethod(method='system.advanced.login_banner'),
             ),
             entries=(

@@ -84,7 +84,11 @@ class SSHServicePortDelegate(ServicePortDelegate):
         addresses: list[str] = []
         if config.bindiface:
             interfaces = await self.middleware.call("interface.query", [["name", "in", config.bindiface]])
-            addresses = listen_addresses(interfaces, config.bindiface)
+            ha_node = None
+            if await self.middleware.call("failover.licensed"):
+                ha_node = await self.middleware.call("failover.node")
+
+            addresses = listen_addresses(interfaces, config.bindiface, ha_node)
 
         # Without a `ListenAddress` sshd listens on every IPv4 and IPv6 address.
         return [(address, config.tcpport) for address in addresses or WILDCARD_IPS]

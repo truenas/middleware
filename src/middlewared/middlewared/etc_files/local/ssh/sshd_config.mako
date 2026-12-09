@@ -18,7 +18,8 @@
 	sftp_log_level = ssh_config.sftp_log_level or 'ERROR'
 	sftp_log_facility = ssh_config.sftp_log_facility or 'AUTH'
 
-	bind_ifaces = listen_addresses(render_ctx['interface.query'], ssh_config.bindiface)
+	ha_node = render_ctx['failover.node'] if render_ctx['failover.licensed'] else None
+	bind_ifaces = listen_addresses(render_ctx['interface.query'], ssh_config.bindiface, ha_node)
 
 	# sshd keeps the first value it reads for a keyword, and aux params come last in this file.
 	# `ChallengeResponseAuthentication` is the deprecated alias for the same keyword.
