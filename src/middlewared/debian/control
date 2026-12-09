@@ -73,7 +73,6 @@ Architecture: amd64 arm64
 Depends: alembic,
          auditd,
          chrony,
-         cryptsetup,
          ethtool,
          gdisk,
          hdparm,
