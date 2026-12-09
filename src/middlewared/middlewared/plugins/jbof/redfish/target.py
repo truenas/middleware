@@ -1,5 +1,4 @@
 import requests
-import urllib3
 
 from middlewared.service import Service
 
@@ -97,8 +96,3 @@ class JBOFRedfishService(Service):
             auth = (kwargs.get('username', 'Admin'), kwargs.get('password', ''))
 
         return req(url, auth=auth, verify=False, data=kwargs.get('data', {})).json()
-
-
-async def setup(middleware):
-    # Silence InsecureRequestWarning: Unverified HTTPS request is being made to host
-    requests.packages.urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
