@@ -14,17 +14,17 @@ def listen_addresses(interfaces: Iterable[dict[str, Any]], bindiface: list[str])
     """
     addresses = []
     for iface in interfaces:
-        if iface['name'] not in bindiface:
+        if iface["name"] not in bindiface:
             continue
 
-        for alias in iface.get('state', {}).get('aliases', []):
-            if alias.get('type') in ('INET', 'INET6') and alias.get('address'):
-                if ipaddress.ip_address(alias['address']).is_link_local:
+        for alias in iface.get("state", {}).get("aliases", []):
+            if alias.get("type") in ("INET", "INET6") and alias.get("address"):
+                if ipaddress.ip_address(alias["address"]).is_link_local:
                     addresses.append(f"{alias['address']}%{iface['name']}")
                 else:
-                    addresses.append(alias['address'])
+                    addresses.append(alias["address"])
 
     if addresses:
-        addresses.insert(0, '127.0.0.1')
+        addresses.insert(0, "127.0.0.1")
 
     return addresses
