@@ -7,7 +7,7 @@ from truenas_api_client import ClientException
 from middlewared.service_exception import CallError, ValidationError, ValidationErrors
 from middlewared.test.integration.assets.cloud_backup import task
 from middlewared.test.integration.assets.cloud_sync import credential
-from middlewared.test.integration.assets.pool import dataset
+from middlewared.test.integration.assets.pool import another_pool, dataset
 from middlewared.test.integration.assets.s3 import (
     s3_account,
     s3_bucket,
@@ -235,3 +235,20 @@ def test_sync_without_write_access(read_only_task):
         call("cloud_backup.sync", read_only_task["id"], job=True)
 
     assert ve.value.error == "[EFAULT] unable to create lock in backend: client.PutObject: Access Denied"
+
+
+def test_task_stays_editable_after_pool_destroy(s3_credentials):
+    with another_pool() as p:
+        call("pool.dataset.create", {"name": f"{p['name']}/leftover"})
+        with task(
+            {
+                "path": f"/mnt/{p['name']}/leftover",
+                "credentials": s3_credentials.read_write["id"],
+                "attributes": {"bucket": "cloud-backup-errors", "folder": "leftover"},
+                "password": "test",
+            }
+        ) as t:
+            call("pool.export", p["id"], {"destroy": True, "cascade": False}, job=True)
+
+            assert call("cloud_backup.get_instance", t["id"])["enabled"] is False
+            assert call("cloud_backup.update", t["id"], {"description": "leftover"})["description"] == "leftover"

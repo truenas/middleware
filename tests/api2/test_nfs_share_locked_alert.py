@@ -1,7 +1,7 @@
 import contextlib
 
 from middlewared.service_exception import InstanceNotFound
-from middlewared.test.integration.assets.pool import dataset
+from middlewared.test.integration.assets.pool import another_pool, dataset
 from middlewared.test.integration.utils import call
 from middlewared.test.integration.utils.alert import (
     wait_for_share_locked_alert,
@@ -73,3 +73,13 @@ def test_share_locked_alert_on_dataset_lock_unlock():
 
                 assert wait_for_share_locked_alert_cleared('NFS', share_id), \
                     'ShareLocked alert was not cleared after unlocking dataset'
+
+
+def test_share_stays_editable_after_pool_destroy():
+    with another_pool() as p:
+        call('pool.dataset.create', {'name': f'{p["name"]}/leftover'})
+        with nfs_share(f'/mnt/{p["name"]}/leftover') as share_id:
+            call('pool.export', p['id'], {'destroy': True, 'cascade': False}, job=True)
+
+            assert call('sharing.nfs.get_instance', share_id)['enabled'] is False
+            assert call('sharing.nfs.update', share_id, {'comment': 'leftover'})['comment'] == 'leftover'

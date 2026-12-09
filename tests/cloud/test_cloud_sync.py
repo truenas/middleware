@@ -7,7 +7,7 @@ from middlewared.test.integration.assets.cloud_sync import (
     credential, task, local_ftp_credential, local_ftp_task, run_task,
 )
 from middlewared.test.integration.assets.ftp import anonymous_ftp_server, ftp_server_with_user_account
-from middlewared.test.integration.assets.pool import dataset
+from middlewared.test.integration.assets.pool import another_pool, dataset
 from middlewared.test.integration.utils import call, pool, ssh, truenas_server
 
 import sys
@@ -241,3 +241,28 @@ if ha:
                 assert file2_contents
 
                 assert file1_contents == file2_contents
+
+
+def test_task_stays_editable_after_pool_destroy():
+    with another_pool() as p:
+        call("pool.dataset.create", {"name": f"{p['name']}/leftover"})
+        with credential({
+            "provider": {
+                "type": "FTP",
+                "host": "localhost",
+                "port": 21,
+                "user": "anonymous",
+                "pass": "",
+            },
+        }) as c:
+            with task({
+                "direction": "PUSH",
+                "transfer_mode": "COPY",
+                "path": f"/mnt/{p['name']}/leftover",
+                "credentials": c["id"],
+                "attributes": {"folder": ""},
+            }) as t:
+                call("pool.export", p["id"], {"destroy": True, "cascade": False}, job=True)
+
+                assert call("cloudsync.get_instance", t["id"])["enabled"] is False
+                assert call("cloudsync.update", t["id"], {"description": "leftover"})["description"] == "leftover"

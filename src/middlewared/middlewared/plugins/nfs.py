@@ -803,7 +803,9 @@ class SharingNFSService(SharingService):
         This module does checks that encompass both hosts and networks.
         """
 
-        tgt_realpath = (await self.middleware.call('filesystem.stat', data['path']))['realpath']
+        tgt_realpath = data['path']
+        if data['enabled']:
+            tgt_realpath = (await self.middleware.call('filesystem.stat', data['path']))['realpath']
 
         used_networks = set()
         used_hosts = set()  # host names without an entry in the cache
@@ -915,16 +917,18 @@ class SharingNFSService(SharingService):
             return
 
         # We test other shares that are sharing the same path
-        tgt_stat = await self.middleware.call('filesystem.stat', data["path"])
+        tgt_realpath = data["path"]
+        if data["enabled"]:
+            tgt_stat = await self.middleware.call('filesystem.stat', data["path"])
 
-        # Sanity check: no symlinks
-        if tgt_stat['type'] == "SYMLINK":
-            verrors.add(
-                f"{schema_name}.path",
-                f"Symbolic links are not allowed: {data['path']}."
-            )
+            # Sanity check: no symlinks
+            if tgt_stat['type'] == "SYMLINK":
+                verrors.add(
+                    f"{schema_name}.path",
+                    f"Symbolic links are not allowed: {data['path']}."
+                )
 
-        tgt_realpath = tgt_stat['realpath']
+            tgt_realpath = tgt_stat['realpath']
 
         for share in other_shares:
             try:

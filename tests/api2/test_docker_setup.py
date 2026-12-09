@@ -178,3 +178,12 @@ def test_ix_apps_mountpoint_inherited_on_pool_unset():
             {'paths': [docker_ds], 'properties': ['mountpoint']}
         )
         assert ix_apps[0]['properties']['mountpoint']['value'] != IX_APPS_MOUNT_PATH
+
+
+def test_docker_pool_can_be_unset_after_pool_destroy():
+    with another_pool({'name': 'docker_leftover_pool'}) as pool:
+        with docker(pool):
+            call('pool.export', pool['id'], {'destroy': True, 'cascade': False}, job=True)
+
+            assert call('docker.config')['pool'] == 'docker_leftover_pool'
+            assert call('docker.update', {'pool': None}, job=True)['pool'] is None
