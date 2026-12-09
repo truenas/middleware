@@ -68,11 +68,13 @@ async def validate_values(
 
 
 def question_host_paths(
-    app_version_details: dict[str, Any], values: dict[str, Any], update: bool, old_values: USER_VALUES = NOT_PROVIDED,
+    app_version_details: dict[str, Any], values: dict[str, Any], update: bool, old_values: USER_VALUES | None = None,
 ) -> list[str]:
     """Return the `hostpath` answers that `validate_values` with the same arguments checks.
     `construct_schema` fills the defaults of `values` first.
     An answer to a question that `show_if` hides is not returned."""
+    if old_values is None:
+        old_values = NOT_PROVIDED
     new_values = construct_schema(app_version_details, values, update, old_values)['new_values']
     return list(host_paths_in_answers(app_version_details['schema']['questions'], new_values))
 
