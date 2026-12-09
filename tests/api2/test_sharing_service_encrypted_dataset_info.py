@@ -33,13 +33,19 @@ def lock_dataset(dataset_name):
     ('sharing.smb', {}, {'name': 'test_smb_share'}, 'path'),
     ('sharing.nfs', {}, {},  'path'),
     ('iscsi.extent', {'type': 'VOLUME', 'volsize': 268451840, 'volblocksize': '16K'}, {'name': 'test-extend'}, 'disk'),
+    ('iscsi.extent', {}, {'name': 'test-file-extent', 'type': 'FILE', 'filesize': 1048576}, 'path'),
 ])
 def test_service_encrypted_dataset_default_info(namespace, dataset_creation_params, share_creation_params, path_field):
     with dataset('test_sharing_locked_ds_info', data={
         **ENCRYPTION_PARAMETERS,
         **dataset_creation_params,
     }) as ds:
-        path = f'zvol/{ds}' if dataset_creation_params.get('type') == 'VOLUME' else f'/mnt/{ds}'
+        if dataset_creation_params.get('type') == 'VOLUME':
+            path = f'zvol/{ds}'
+        elif share_creation_params.get('type') == 'FILE':
+            path = f'/mnt/{ds}/extent'
+        else:
+            path = f'/mnt/{ds}'
         share_creation_params[path_field] = path
         share = call(f'{namespace}.create', share_creation_params)
         assert share['locked'] is False
@@ -58,6 +64,10 @@ def test_service_encrypted_dataset_default_info(namespace, dataset_creation_para
         {'name': 'test-extend'}, 'disk',
         [['name', 'type'], ['name', 'type', 'locked']]
     ),
+    (
+        'iscsi.extent', {}, {'name': 'test-file-extent', 'type': 'FILE', 'filesize': 1048576}, 'path',
+        [['name', 'type'], ['name', 'type', 'locked']]
+    ),
 ])
 def test_service_encrypted_dataset_selected_info(
     namespace, dataset_creation_params, share_creation_params, path_field, selected_fields,
@@ -66,7 +76,12 @@ def test_service_encrypted_dataset_selected_info(
         **ENCRYPTION_PARAMETERS,
         **dataset_creation_params,
     }) as ds:
-        path = f'zvol/{ds}' if dataset_creation_params.get('type') == 'VOLUME' else f'/mnt/{ds}'
+        if dataset_creation_params.get('type') == 'VOLUME':
+            path = f'zvol/{ds}'
+        elif share_creation_params.get('type') == 'FILE':
+            path = f'/mnt/{ds}/extent'
+        else:
+            path = f'/mnt/{ds}'
         share_creation_params[path_field] = path
         assert call(f'{namespace}.create', share_creation_params)['locked'] is False
 
@@ -80,6 +95,7 @@ def test_service_encrypted_dataset_selected_info(
     ('sharing.smb', {}, {'name': 'test_smb_share'}, 'path'),
     ('sharing.nfs', {}, {}, 'path'),
     ('iscsi.extent', {'type': 'VOLUME', 'volsize': 268451840, 'volblocksize': '16K'}, {'name': 'test-extend'}, 'disk'),
+    ('iscsi.extent', {}, {'name': 'test-file-extent', 'type': 'FILE', 'filesize': 1048576}, 'path'),
 ])
 def test_service_encrypted_dataset_retrieve_info_with_cache(
     namespace, dataset_creation_params, share_creation_params, path_field
@@ -88,7 +104,12 @@ def test_service_encrypted_dataset_retrieve_info_with_cache(
         **ENCRYPTION_PARAMETERS,
         **dataset_creation_params,
     }) as ds:
-        path = f'zvol/{ds}' if dataset_creation_params.get('type') == 'VOLUME' else f'/mnt/{ds}'
+        if dataset_creation_params.get('type') == 'VOLUME':
+            path = f'zvol/{ds}'
+        elif share_creation_params.get('type') == 'FILE':
+            path = f'/mnt/{ds}/extent'
+        else:
+            path = f'/mnt/{ds}'
         share = call(f'{namespace}.create', {**share_creation_params, path_field: path})
         assert share['locked'] is False
         with lock_dataset(ds):
