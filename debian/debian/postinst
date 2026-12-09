@@ -4,12 +4,10 @@ mkdir -p /var/trash
 for file in \
     /etc/cron.d/certbot \
     /etc/cron.d/e2scrub_all \
-    /etc/cron.d/mdadm \
     /etc/cron.d/sysstat \
     /etc/cron.daily/apt-compat \
     /etc/cron.daily/calendar \
     /etc/cron.daily/dpkg \
-    /etc/cron.daily/mdadm \
     /etc/cron.daily/man-db \
     /etc/cron.daily/sysstat \
     /etc/cron.weekly/man-db \
@@ -84,13 +82,6 @@ systemctl mask libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket libvirtd
 systemctl mask uuidd.service uuidd.socket
 # Prevent `apt.systemd.daily[3756924]: /usr/lib/apt/apt.systemd.daily: 325: apt-config: Permission denied`
 systemctl mask apt-daily.timer apt-daily-upgrade.timer
-
-# mdmonitor.service in particular causes mdadm to send emails to the MAILADDR line
-# in /etc/mdadm/mdadm.conf. By default, that's the root account, so end-users are
-# getting unnecessary emails about these devices. Since middlewared service is
-# solely responsible for managing md devices there is no reason to run this monitor
-# service. This prevents unnecessary emails from being sent out.
-systemctl mask mdadm.service mdmonitor.service
 
 # We don't use LVM and this service can add significant boot delays
 # on large disk systems
