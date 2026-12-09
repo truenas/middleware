@@ -79,6 +79,7 @@ def workload(ubuntu_image):
         yield c
 
 
+@pytest.mark.skip(reason="FIXME: Remove this when UI part is ready")
 def test_shares_on_a_workload_path_require_force(workload):
     with dataset("compat") as parent, dataset("compat/shared") as ds:
         path = f"/mnt/{ds}"
@@ -177,6 +178,7 @@ def test_shares_on_a_workload_path_require_force(workload):
                 assert call("container.device.path_compatibility_checks", [path])[path] == []
 
 
+@pytest.mark.skip(reason="FIXME: Remove this when UI part is ready")
 def test_webshare_on_a_workload_path_requires_force(workload):
     with entitled("WEBSHARE"), dataset("compat_webshare") as ds:
         path = f"/mnt/{ds}"
@@ -203,6 +205,7 @@ def test_webshare_on_a_workload_path_requires_force(workload):
                 call("sharing.webshare.delete", share["id"])
 
 
+@pytest.mark.skip(reason="FIXME: Remove this when UI part is ready")
 def test_s3_bucket_on_a_workload_path_requires_force(workload):
     with user({"username": "compat_s3", "full_name": "compat", "group_create": True, "password": "test1234"}):
         with dataset("compat_s3") as ds:
@@ -231,6 +234,7 @@ def test_s3_bucket_on_a_workload_path_requires_force(workload):
                     call("sharing.s3.delete", bucket["id"])
 
 
+@pytest.mark.skip(reason="FIXME: Remove this when UI part is ready")
 def test_cloud_sync_pull_task_on_a_workload_path_requires_force(workload):
     with dataset("compat_cloudsync") as ds, local_ftp_credential() as credential:
         path = f"/mnt/{ds}"
@@ -272,6 +276,7 @@ def test_cloud_sync_pull_task_on_a_workload_path_requires_force(workload):
                 ]
 
 
+@pytest.mark.skip(reason="FIXME: Remove this when UI part is ready")
 def test_rsync_pull_task_on_a_workload_path_requires_force(workload):
     with dataset("compat_rsync") as ds:
         path = f"/mnt/{ds}"
@@ -313,6 +318,7 @@ def test_rsync_pull_task_on_a_workload_path_requires_force(workload):
                 call("rsynctask.delete", pull["id"])
 
 
+@pytest.mark.skip(reason="FIXME: Remove this when UI part is ready")
 def test_container_filesystem_device_on_a_shared_path_requires_force(workload):
     with dataset("compat_container") as ds:
         path = f"/mnt/{ds}"
@@ -399,6 +405,7 @@ def docker_pool():
             yield pool
 
 
+@pytest.mark.skip(reason="FIXME: Remove this when UI part is ready")
 def test_custom_app_on_a_shared_path_requires_force(docker_pool, workload):
     with dataset("compat_custom_app") as ds, dataset("compat_private") as private:
         path = f"/mnt/{ds}"
@@ -518,6 +525,7 @@ def test_custom_app_on_a_shared_path_requires_force(docker_pool, workload):
             assert [alert["args"] for alert in call("alert.run_source", "PathUsedByMultipleServices")] == []
 
 
+@pytest.mark.skip(reason="FIXME: Remove this when UI part is ready")
 def test_app_binding_the_pools_root_is_a_consumer(docker_pool):
     with dataset("compat_pools_root") as ds:
         path = f"/mnt/{ds}"
@@ -552,6 +560,7 @@ def test_app_binding_the_pools_root_is_a_consumer(docker_pool):
         assert call("sharing.nfs.path_compatibility_checks", [path])[path] == []
 
 
+@pytest.mark.skip(reason="FIXME: Remove this when UI part is ready")
 def test_catalog_app_on_a_shared_path_requires_force(docker_pool):
     with dataset("compat_catalog_app") as ds:
         path = f"/mnt/{ds}"

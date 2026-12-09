@@ -141,7 +141,7 @@ class RsyncTaskCreate(RsyncTaskEntry):
 
 class RsyncTaskOptions(BaseModel):
     force_path_conflicts: bool = Field(
-        default=False,
+        default=True,  # FIXME: Set to False when UI part is ready
         description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
         "rejected and the conflicting consumers are named.",
     )

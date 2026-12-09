@@ -564,7 +564,7 @@ class SharingS3Update(SharingS3Create, metaclass=ForUpdateMetaclass):
 
 class SharingS3Options(BaseModel):
     force_path_conflicts: bool = Field(
-        default=False,
+        default=True,  # FIXME: Set to False when UI part is ready
         description="Proceed even if the dataset is also used by another conflicting consumer. Without it, such a "
         "dataset is rejected and the conflicting consumers are named.",
     )

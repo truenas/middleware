@@ -267,7 +267,7 @@ class AppCreate(BaseModel):
 
 class AppOptions(BaseModel):
     force_path_conflicts: bool = Field(
-        default=False,
+        default=True,  # FIXME: Set to False when UI part is ready
         description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
         "rejected and the conflicting consumers are named.",
     )
@@ -594,7 +594,7 @@ class AppUpgradeOptions(BaseModel):
         description="Whether to create snapshots of host path volumes before upgrade.",
     )
     force_path_conflicts: bool = Field(
-        default=False,
+        default=True,  # FIXME: Set to False when UI part is ready
         description="Proceed even if a path the app uses has another conflicting consumer. The check runs only when "
         "the call includes `values`. An upgrade without `values` keeps the paths the app already has. Without the "
         "flag, the upgrade rejects such a path and names the conflicting consumers.",
