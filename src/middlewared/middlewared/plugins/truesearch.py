@@ -438,6 +438,17 @@ class TruesearchService(Service):
             if gone := {row.id for row in before} - {row.id for row in after}:
                 await self.middleware.run_in_thread(self._drop, sorted(gone))
 
+    @private
+    async def post_dataset_mount_action(self) -> None:
+        """
+        Configure the service once its index dataset is mounted, unless the system is still booting. At boot the
+        dataset is mounted inside the pool import that ix-zfs.service runs, and systemd starts the daemons only after
+        that service ends. A start from here would hold the import until it timed out, so the service is configured
+        after the boot instead.
+        """
+        if await self.middleware.call('system.ready'):
+            await self.configure()
+
     def _wait_released(self, before: list[TargetRow], after: list[TargetRow]) -> None:
         held = {row.id: row.root for row in after if row.enabled}
         released = [row.root for row in before if row.enabled and row.root and row.id not in held]
