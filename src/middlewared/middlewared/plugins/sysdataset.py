@@ -1094,8 +1094,8 @@ class SystemDatasetService(ConfigService):
         if self.call_sync2(self.s.service.started, 'open-vm-tools'):
             restart.append('open-vm-tools')
         # Both TrueSearch daemons map the index files on the system dataset, and one daemon alone still holds them.
-        # After a swap, the post-mount action of the index dataset runs `truesearch.configure`, which starts them
-        # again. After a failure, it runs here.
+        # After a swap, the post-mount action of the index dataset, `truesearch.post_dataset_mount_action`, starts
+        # them again. After a failure, `truesearch.configure` runs here.
         truesearch = self.call_sync2(self.s.truesearch.alive)
         finished = False
 
