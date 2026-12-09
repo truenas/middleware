@@ -1,6 +1,5 @@
 from typing import Annotated, Any, Literal
 
-from annotated_types import Ge, Le
 from pydantic import Discriminator, Field, Secret, field_validator, model_validator
 
 from middlewared.api.base import (
@@ -31,7 +30,7 @@ __all__ = [
     'DirectoryServicesStatusChangedEvent',
 ]
 
-IdmapId = Annotated[int, Ge(TRUENAS_IDMAP_MIN), Le(TRUENAS_IDMAP_MAX)]
+IdmapId = Annotated[int, Field(ge=TRUENAS_IDMAP_MIN, le=TRUENAS_IDMAP_MAX)]
 
 DSStatus = Literal['DISABLED', 'FAULTED', 'LEAVING', 'JOINING', 'HEALTHY']
 DSType = Literal['ACTIVEDIRECTORY', 'IPA', 'LDAP']

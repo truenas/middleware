@@ -1,6 +1,5 @@
 from typing import Annotated, Any
 
-from annotated_types import MaxLen
 from pydantic import Field, Secret, StringConstraints, ValidationError, create_model
 import pytest
 
@@ -71,7 +70,7 @@ class Marked(Checked):
     non_empty: Multiline[NonEmptyString] = Field(default="x")
     long: Multiline[LongString] = Field(default="")
     long_non_empty: Multiline[LongNonEmptyString] = Field(default="x")
-    constrained: Multiline[Annotated[str, MaxLen(32)]] = Field(default="")
+    constrained: Multiline[Annotated[str, Field(max_length=32)]] = Field(default="")
     optional: Multiline[str] | None = Field(default=None)
     in_list: list[Multiline[str]] = Field(default_factory=list)
     in_dict: dict[str, Multiline[str]] = Field(default_factory=dict)
