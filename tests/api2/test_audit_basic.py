@@ -388,26 +388,29 @@ class TestAuditOpsHA:
             evt0 = remote_audit_entry[0]['event_data']
             assert username in description, f"tries={tries}\nENTRY:\n{evt0}"
 
-    def test_audit_ha_export(self, standby_audit_event):
-        """
-        Confirm we can download 'Active' and 'Standby' audit DB.
-        With a failed user delete on the 'Standby' controller download the
-        audit DB from both controllers and confirm the failure is
-        in the 'Standby' audit DB and not in the 'Active' audit DB.
-        """
+    @pytest.fixture(scope='class')
+    def standby_delete_tag(self, standby_audit_event):
         assert standby_audit_event
-        username = standby_audit_event['username']
+        return f"Delete user {standby_audit_event['username']}"
+
+    def test_audit_ha_export_active(self, standby_delete_tag):
+        """
+        Confirm that audit.export rejects a remote controller export as unsupported.
+        Confirm that the active controller report does not contain the failed user delete
+        from the standby controller.
+        """
         report_path_active = call('audit.export', {'export_format': 'CSV'}, job=True)
-        report_path_standby = ""
-        # NOTE: Collecting the audit db from the remote contoller is temporarily disabled
         with pytest.raises(Exception, match='remote controller is not currently supported'):
-            report_path_standby = call('audit.export', {'export_format': 'CSV', 'remote_controller': True}, job=True)
+            call('audit.export', {'export_format': 'CSV', 'remote_controller': True}, job=True)
 
-        # Confirm entry NOT in active controller audit DB
         with pytest.raises(AssertionError):
-            check_audit_download(report_path_active, 'CSV', f"Delete user {username}")
+            check_audit_download(report_path_active, 'CSV', standby_delete_tag)
 
-        # Confirm entry IS in standby controller audit DB ()
-        # See note above regarding the remote controller
-        with pytest.raises(AssertionError):
-            check_audit_download(report_path_standby, 'CSV', f"Delete user {username}")
+    @pytest.mark.skip(reason="audit.export does not support the remote controller yet")
+    def test_audit_ha_export_standby(self, standby_delete_tag):
+        """
+        Confirm that the standby controller report contains the failed user delete
+        from the standby controller.
+        """
+        report_path_standby = call('audit.export', {'export_format': 'CSV', 'remote_controller': True}, job=True)
+        check_audit_download(report_path_standby, 'CSV', standby_delete_tag)
