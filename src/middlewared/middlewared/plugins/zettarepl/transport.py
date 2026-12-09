@@ -34,7 +34,6 @@ async def handle_ssh_exceptions() -> AsyncIterator[None]:
         )
     except (
         socket.timeout,
-        paramiko.ssh_exception.NoValidConnectionsError,
         paramiko.ssh_exception.SSHException,
         IOError,
         OSError,
