@@ -11,11 +11,12 @@ from middlewared.api.current import (
     SSHUpdateArgs,
     SSHUpdateResult,
 )
-from middlewared.common.ports import ServicePortDelegate
+from middlewared.common.ports import WILDCARD_IPS, ServicePortDelegate
 from middlewared.service import SystemServiceService, private
 
 from .config import SSHServicePart
 from .keys import cleanup_host_keys, generate_host_keys, save_host_keys
+from .utils import listen_addresses
 
 if typing.TYPE_CHECKING:
     from middlewared.main import Middleware
@@ -74,6 +75,19 @@ class SSHServicePortDelegate(ServicePortDelegate):
     namespace = "ssh"
     port_fields = ["tcpport"]
     title = "SSH Service"
+
+    async def get_ports_internal(self) -> list[tuple[str, int]]:
+        config = await self.call2(self.s.ssh.config)
+        if not config.tcpport:
+            return []
+
+        addresses: list[str] = []
+        if config.bindiface:
+            interfaces = await self.middleware.call("interface.query", [["name", "in", config.bindiface]])
+            addresses = listen_addresses(interfaces, config.bindiface)
+
+        # Without a `ListenAddress` sshd listens on every IPv4 and IPv6 address.
+        return [(address, config.tcpport) for address in addresses or WILDCARD_IPS]
 
 
 async def setup(middleware: Middleware) -> None:

@@ -1,8 +1,7 @@
 <%
 	import os
-	import ipaddress
 	import stat
-	from middlewared.utils.filter_list import filter_list
+	from middlewared.plugins.ssh.utils import listen_addresses
 
 	ssh_config = render_ctx['ssh.config']
 
@@ -19,18 +18,7 @@
 	sftp_log_level = ssh_config.sftp_log_level or 'ERROR'
 	sftp_log_facility = ssh_config.sftp_log_facility or 'AUTH'
 
-	ifaces = filter_list(render_ctx['interface.query'], [['name', 'in', ssh_config.bindiface]])
-	bind_ifaces = []
-	for iface in ifaces:
-		for alias in iface.get('state', {}).get('aliases', []):
-			if alias.get('type') in ('INET', 'INET6') and alias.get('address'):
-				if ipaddress.ip_address(alias['address']).is_link_local:
-					bind_ifaces.append(f"{alias['address']}%{iface['name']}")
-				else:
-					bind_ifaces.append(alias['address'])
-
-	if bind_ifaces:
-		bind_ifaces.insert(0, '127.0.0.1')
+	bind_ifaces = listen_addresses(render_ctx['interface.query'], ssh_config.bindiface)
 
 	# sshd keeps the first value it reads for a keyword, and aux params come last in this file.
 	# `ChallengeResponseAuthentication` is the deprecated alias for the same keyword.
