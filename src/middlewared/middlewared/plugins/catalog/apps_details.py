@@ -7,13 +7,10 @@ import os
 import typing
 
 from apps_ci.names import CACHED_CATALOG_FILE_NAME
-from apps_validation.json_schema_utils import CATALOG_JSON_SCHEMA
 from catalog_reader.app_utils import get_app_details_base
 from catalog_reader.catalog import retrieve_train_names
 from catalog_reader.recommended_apps import retrieve_recommended_apps as retrieve_recommended_apps_from_catalog_reader
 from catalog_reader.train_utils import get_train_path
-from jsonschema import ValidationError as JsonValidationError
-from jsonschema import validate as json_schema_validate
 from pydantic import ConfigDict, Field
 
 from middlewared.alert.source.catalogs import CatalogNotHealthyAlert
@@ -116,8 +113,9 @@ def get_trains(
         # If the data is malformed or something similar, let's read the data then from filesystem
         try:
             return retrieve_trains_data_from_json(context, catalog, options)
-        except (json.JSONDecodeError, JsonValidationError):
-            context.logger.error('Invalid catalog json file specified for %r catalog', catalog.id)
+        except (AttributeError, KeyError, TypeError, ValueError):
+            # A file that is not valid JSON, or that does not have the structure we read, fails here
+            context.logger.error('Invalid catalog json file specified for %r catalog', catalog.id, exc_info=True)
 
     return {}
 
@@ -130,8 +128,6 @@ def retrieve_trains_data_from_json(
     )
     with open(os.path.join(catalog.location, CACHED_CATALOG_FILE_NAME), 'r') as f:
         catalog_data = json.loads(f.read())
-        json_schema_validate(catalog_data, CATALOG_JSON_SCHEMA)
-
         data = {k: v for k, v in catalog_data.items() if k in trains_to_traverse}
 
     if catalog.label == OFFICIAL_LABEL:
