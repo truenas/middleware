@@ -14,6 +14,7 @@ MSG_SIZE_EXTENDED_METHODS = frozenset({
     'filesystem.file_receive',
     'failover.datastore.sql',
     'failover.jobs_copy.receive_job',
+    'alert.run_source',
 })
 
 
