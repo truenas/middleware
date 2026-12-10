@@ -196,13 +196,13 @@ class ShellWorkerThread(threading.Thread):
                 pid, rv = os.waitpid(self.shell_pid, os.WNOHANG)
             except ChildProcessError:
                 break
-            if self._die:
-                return
             if pid <= 0:
                 time.sleep(1)
 
         t_reader.join()
         t_writer.join()
+        # Close only after both threads exit so the fd number can't be reused under them.
+        os.close(master_fd)
         run_coro_threadsafe(self.ws.close(), self.loop)
 
     def die(self):
