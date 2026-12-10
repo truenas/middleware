@@ -123,16 +123,16 @@ def test_002_configure_interface(request, ws_client, get_payload):
     # 6. Verify there are no more pending interface changes
     assert ws_client.call("interface.has_pending_changes") is False
 
-    if ha:
-        # on HA, keepalived is responsible for configuring the VIP so let's give it
-        # some time to settle
-        time.sleep(3)
-
     # We've configured the interface so let's make sure the ip addresses on the interface
-    # match reality
-    reality = set(
-        [i["address"] for i in ws_client.call("interface.ip_in_use", {"ipv4": True})]
-    )
+    # match reality. On HA, keepalived adds the VIP only after it enters MASTER state, which
+    # takes the failover `timeout` set above plus the VRRP advertisement interval.
+    for _ in range(30):
+        reality = set(
+            [i["address"] for i in ws_client.call("interface.ip_in_use", {"ipv4": True})]
+        )
+        if reality == set(get_payload[1]):
+            break
+        time.sleep(1)
     assert reality == set(get_payload[1])
 
     if ha:
