@@ -13,7 +13,6 @@ from truenas_pylicensed.features import LicenseFeature
 from middlewared.alert.applicability import Applicability, class_rule_name, source_rule_name
 from middlewared.alert.base import (
     Alert,
-    AlertClass,
     AlertLevel,
     AlertSource,
     OneShotAlertClass,
@@ -396,35 +395,29 @@ async def handle_locked_alert_source(
     this_node: str,
     other_node: str,
 ) -> tuple[list[Alert[Any]], list[Alert[Any]], set[str]]:
+    """The alerts that the source has now on each controller, and its locks. A locked source keeps these alerts."""
     this_node_alerts: list[Alert[Any]] = []
     other_node_alerts: list[Alert[Any]] = []
     locked = state.blocked_sources[name]
     if locked:
         context.logger.debug("Not running alert source %r because it is blocked", name)
-        for i in filter(lambda x: x.source == name, state.alerts):
-            if i.node == this_node:
-                this_node_alerts.append(i)
-            elif i.node == other_node:
-                other_node_alerts.append(i)
+    for i in filter(lambda x: x.source == name, state.alerts):
+        if i.node == this_node:
+            this_node_alerts.append(i)
+        elif i.node == other_node:
+            other_node_alerts.append(i)
     return this_node_alerts, other_node_alerts, locked
 
 
-async def run_other_node_alert_source(context: ServiceContext, name: str) -> list[Alert[Any]]:
-    keys = ("datetime", "last_occurrence", "dismissed", "mail")
+async def run_other_node_alert_source(
+    context: ServiceContext, name: str, current_alerts: list[Alert[Any]]
+) -> list[Alert[Any]]:
     other_node_alerts: list[Alert[Any]] = []
     try:
         try:
-            for alert in await context.middleware.call("failover.call_remote", "alert.run_source", [name]):
-                klass = AlertClass.by_name[alert["klass"]]
-                instance = klass.from_args(alert["args"])
-                other_node_alerts.append(
-                    Alert(
-                        instance,
-                        **{k: v for k, v in alert.items() if k in keys},
-                        _source=alert["source"],
-                        _key=alert["key"],
-                    )
-                )
+            current = [alert.dump() for alert in current_alerts]
+            for alert in await context.middleware.call("failover.call_remote", "alert.run_source", [name, current]):
+                other_node_alerts.append(Alert.from_dump(alert))
         except CallError as e:
             if e.errno not in NETWORK_ERRORS + (CallError.EALERTCHECKERUNAVAILABLE,):
                 raise
@@ -477,12 +470,14 @@ async def run_alerts(context: ServiceContext, state: AlertState) -> None:
         if not locked:
             context.logger.trace("Running alert source: %r", alert_source.name)  # type: ignore[attr-defined]
             try:
-                this_node_alerts = await run_source(context, state, alert_source.name)
+                this_node_alerts = await run_source(context, state, alert_source.name, this_node_alerts)
             except UnavailableException:
-                pass
+                this_node_alerts = []
 
             if fi.run_on_backup_node and alert_source.run_on_backup_node:
-                other_node_alerts = await run_other_node_alert_source(context, alert_source.name)
+                other_node_alerts = await run_other_node_alert_source(context, alert_source.name, other_node_alerts)
+            else:
+                other_node_alerts = []
 
         for talert, oalert in zip_longest(this_node_alerts, other_node_alerts, fillvalue=None):
             if talert is not None:
@@ -551,12 +546,14 @@ def should_expire_alert(alert: Alert[Any]) -> bool:
     return False
 
 
-async def run_source(context: ServiceContext, state: AlertState, source_name: str) -> list[Alert[Any]]:
+async def run_source(
+    context: ServiceContext, state: AlertState, source_name: str, current_alerts: list[Alert[Any]]
+) -> list[Alert[Any]]:
     alert_source = state.alert_sources[source_name]
 
     start = time.monotonic()
     try:
-        alerts = (await alert_source.check()) or []
+        alerts = await alert_source.reconcile(current_alerts)
     except UnavailableException:
         raise
     except Exception as e:
@@ -574,8 +571,6 @@ async def run_source(context: ServiceContext, state: AlertState, source_name: st
         ]
     else:
         state.alert_sources_errors.discard(source_name)
-        if not isinstance(alerts, list):
-            alerts = [alerts]
     finally:
         run_time = time.monotonic() - start
         source_stat = state.sources_run_times[source_name]

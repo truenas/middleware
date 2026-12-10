@@ -186,12 +186,12 @@ async def sources_stats(state: AlertState) -> dict[str, Any]:
     return stats
 
 
-async def run_source(context: ServiceContext, state: AlertState, source_name: str) -> list[dict[str, Any]]:
+async def run_source(
+    context: ServiceContext, state: AlertState, source_name: str, current_alerts: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
+    current = [Alert.from_dump(alert) for alert in current_alerts or []]
     try:
-        return [
-            dict(alert.__dict__, instance=None, klass=alert.instance.config.name, args=alert.instance.args())
-            for alert in await _run_source(context, state, source_name)
-        ]
+        return [alert.dump() for alert in await _run_source(context, state, source_name, current)]
     except UnavailableException:
         raise CallError("This alert checker is unavailable", CallError.EALERTCHECKERUNAVAILABLE)
 

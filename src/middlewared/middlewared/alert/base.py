@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 import dataclasses
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import enum
 import json
 import logging
@@ -288,6 +288,15 @@ class AlertLevel(enum.Enum):
 DateTimeType: TypeAlias = datetime
 
 
+def _naive_utc(value: datetime | None) -> datetime | None:
+    """
+    Alerts keep naive UTC timestamps, and JSON turns them into timezone-aware ones.
+    """
+    if value is not None and value.tzinfo is not None:
+        return value.astimezone(timezone.utc).replace(tzinfo=None)
+    return value
+
+
 class Alert[T: AlertClass]:
     """
     Alert: a message about a single issues in the system (or a group of similar issues that can be potentially resolved
@@ -367,6 +376,30 @@ class Alert[T: AlertClass]:
         except Exception:
             return self.text
 
+    def dump(self) -> dict[str, Any]:
+        """
+        The alert as a dictionary that can be sent to the other HA controller.
+        """
+        return dict(self.__dict__, instance=None, klass=self.instance.config.name, args=self.instance.args())
+
+    @staticmethod
+    def from_dump(data: dict[str, Any]) -> Alert[Any]:
+        """
+        The alert that `dump` was called on. Its timestamps come back with whole seconds only.
+        """
+        return Alert(
+            AlertClass.by_name[data["klass"]].from_args(data["args"]),
+            datetime=_naive_utc(data["datetime"]),
+            last_occurrence=_naive_utc(data["last_occurrence"]),
+            node=data["node"],
+            dismissed=data["dismissed"],
+            mail=data["mail"],
+            _uuid=data["uuid"],
+            _source=data["source"],
+            _key=data["key"],
+            _text=data["text"],
+        )
+
 
 class AlertSource(CallMixin, ABC):
     """
@@ -416,14 +449,28 @@ class AlertSource(CallMixin, ABC):
     def name(self) -> str:
         return self.__class__.__name__.removesuffix("AlertSource")
 
-    @abstractmethod
     async def check(self) -> list[Alert[Any]] | Alert[Any] | None:
         """
-        This method will be called on the specific `schedule` to check for the alert conditions.
+        This method will be called on the specific `schedule` to check for the alert conditions. A source implements
+        it unless it overrides `reconcile`.
 
         :return: an `Alert` instance, or a list of `Alert` instances, or `None` for no alerts.
         """
-        ...
+        raise NotImplementedError
+
+    async def reconcile(self, current_alerts: list[Alert[Any]]) -> list[Alert[Any]]:
+        """
+        The alert runtime calls this instead of `check`. By default it calls `check` and returns its result as a list.
+
+        Override it when the result depends on the alerts that the source currently has, for example to keep an
+        alert while the condition stays just below the threshold that raised it.
+
+        :param current_alerts: the alerts that this source has now on the controller being checked, from its
+            previous run. If that run failed, this is the alert about the failure. Do not modify them.
+        :return: a list of `Alert` instances.
+        """
+        alerts = (await self.check()) or []
+        return alerts if isinstance(alerts, list) else [alerts]
 
 
 class ThreadedAlertSource(AlertSource):
