@@ -774,8 +774,7 @@ class FailoverEventsService(Service):
         # degraded, not a takeover blocker.
         logger.info('Synchronizing timezone to current configuration')
         try:
-            tz = self.run_call('system.general.config')['timezone']
-            self.run_call('system.general.apply_timezone_to_running_system', tz)
+            self.middleware.call_sync2(self.middleware.services.system.general.apply_timezone_to_running_system)
             logger.info('Done synchronizing timezone')
         except Exception:
             logger.exception(

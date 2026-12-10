@@ -2,7 +2,7 @@ import contextlib
 import os
 
 from middlewared.alert.source.timezone import TimezoneNotAvailableAlert
-from middlewared.utils.timezone_choices import (
+from middlewared.plugins.system_general.timezone import (
     FALLBACK_TZ,
     ZONEINFO_DIR,
     timezone_is_available,
@@ -12,8 +12,8 @@ DEFAULT_TZ = "America/Los_Angeles"
 
 
 def localtime_configuration(middleware):
-    system_config = middleware.call_sync("system.general.config")
-    configured_tz = system_config["timezone"] or DEFAULT_TZ
+    system_config = middleware.call_sync2(middleware.services.system.general.config)
+    configured_tz = system_config.timezone or DEFAULT_TZ
 
     if timezone_is_available(configured_tz):
         target_tz = configured_tz

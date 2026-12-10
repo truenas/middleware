@@ -56,7 +56,7 @@ class TNCACMEService(Service):
                 self.middleware.create_task(self.call2(self.s.tn_connect.heartbeat_start))
             # Let's restart UI now
             # TODO: Hash this out with everyone
-            await self.middleware.call('system.general.ui_restart', 2)
+            await self.call2(self.s.system.general.ui_restart, 2)
             if await self.middleware.call('failover.licensed'):
                 # We would like to make sure nginx is reloaded on the remote controller as well
                 logger.debug('Restarting UI on remote controller')

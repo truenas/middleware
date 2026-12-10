@@ -316,7 +316,7 @@ class FailoverService(ConfigService):
     )
     async def get_ips(self):
         """Get a list of IPs for which the Web UI can be accessed."""
-        return await self.middleware.call('system.general.get_ui_urls')
+        return await self.call2(self.s.system.general.get_ui_urls)
 
     @api_method(
         FailoverBecomePassiveArgs,

@@ -187,8 +187,8 @@ async def train_data_available(context: ServiceContext) -> bool:
 
 async def get_normalized_questions_context(context: ServiceContext) -> NormalizedQuestions:
     return NormalizedQuestions.model_validate({
-        'timezones': await context.middleware.call('system.general.timezone_choices'),
-        'system.general.config': await context.middleware.call('system.general.config'),
+        'timezones': await context.call2(context.s.system.general.timezone_choices),
+        'system.general.config': await context.call2(context.s.system.general.config),
         'certificates': await context.call2(context.s.app.certificate_choices),
         'ip_choices': await context.call2(context.s.app.ip_choices),
         'gpu_choices': await context.call2(context.s.app.gpu_choices_internal),

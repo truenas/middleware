@@ -19,7 +19,7 @@ def renew_certs(context: ServiceContext, job: Job) -> None:
         # So on master event, we will try to renew certs
         return
 
-    if system_cert := context.middleware.call_sync("system.general.config")["ui_certificate"]:
+    if system_cert := context.call_sync2(context.s.system.general.config).ui_certificate.get_secret_value():
         system_cert = context.call_sync2(context.s.certificate.get_instance, system_cert)
 
     system_cert_ids = []

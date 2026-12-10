@@ -47,7 +47,7 @@ async def submit_if_due(service: Service) -> None:
         ):
             break
 
-        if (await middleware.call("system.general.config"))["usage_collection"]:
+        if (await middleware.call2(middleware.services.system.general.config)).usage_collection:
             restrict_usage = []
         else:
             restrict_usage = ["gather_total_capacity", "gather_system_version"]

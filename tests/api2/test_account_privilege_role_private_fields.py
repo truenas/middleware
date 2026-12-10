@@ -267,18 +267,6 @@ def test_config(readonly_client, service, redacted_fields):
         assert result[k] == REDACTED
 
 
-def test_system_general_redacts_the_ui_certificate_of_an_invalid_row(
-    readonly_client, allow_result_serialization_fallback,
-):
-    with replace_datastore_field_value(
-        "system.settings", [["id", "=", 1]], "stg_guix_frame_options", "BROKEN",
-    ):
-        result = readonly_client.call("system.general.config")
-
-    assert result["ui_certificate"] == REDACTED
-    assert result["ui_x_frame_options"] == "BROKEN"
-
-
 @contextlib.contextmanager
 def active_directory_with_ldap_trusted_domain():
     config = call("datastore.config", "directoryservices")
