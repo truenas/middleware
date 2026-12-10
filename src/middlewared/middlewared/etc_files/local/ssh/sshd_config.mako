@@ -1,7 +1,8 @@
 <%
 	import os
-	import ipaddress
 	import stat
+	from middlewared.plugins.ssh import listen_addresses
+	from middlewared.service import CallError
 	from middlewared.utils.filter_list import filter_list
 
 	ssh_config = render_ctx['ssh.config']
@@ -22,18 +23,15 @@
 	if not ssh_config['sftp_log_facility']:
 		ssh_config['sftp_log_facility'] = 'AUTH'
 
-	ifaces = filter_list(render_ctx['interface.query'], [['name', 'in', ssh_config['bindiface']]])
-	bind_ifaces = []
-	for iface in ifaces:
-		for alias in iface.get('state', {}).get('aliases', []):
-			if alias.get('type') in ('INET', 'INET6') and alias.get('address'):
-				if ipaddress.ip_address(alias['address']).is_link_local:
-					bind_ifaces.append(f"{alias['address']}%{iface['name']}")
-				else:
-					bind_ifaces.append(alias['address'])
+	internal_ip = None
+	if render_ctx['failover.licensed']:
+		try:
+			internal_ip = middleware.call_sync('failover.local_ip')
+		except CallError:
+			# The node position is unknown, so this node has no internal interface address.
+			pass
 
-	if bind_ifaces:
-		bind_ifaces.insert(0, '127.0.0.1')
+	bind_ifaces = listen_addresses(render_ctx['interface.query'], ssh_config['bindiface'], internal_ip)
 
 	twofactor_auth = render_ctx['auth.twofactor.config']
 	twofactor_enabled = twofactor_auth['enabled'] and twofactor_auth['services']['ssh']
