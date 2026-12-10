@@ -5,6 +5,7 @@ import fcntl
 import itertools
 import os
 import struct
+from stat import S_IFSOCK
 import tempfile
 import time
 
@@ -18,6 +19,7 @@ SETATTR = "system.truenas_setattr"
 NFS4ACL = "system.nfs4_acl_xdr"
 POSIXACL = "system.posix_acl_access"
 MODE, UID, GID, ATIME, MTIME, BTIME, DOS, ACL = (1 << i for i in range(8))
+COMMIT = 1
 UTIME_NOW = (1 << 30) - 1
 UTIME_OMIT = (1 << 30) - 2
 
@@ -606,7 +608,7 @@ def test_everything_in_one_call(folder):
         pytest.param(pack(MODE, 0o644, 0o7777)[:143], errno.EINVAL, id="short"),
         pytest.param(pack(MODE, 0o644, 0o7777, version=2), errno.EINVAL, id="version-2"),
         pytest.param(pack(MODE, 0o644, 0o7777, hdrsize=152), errno.EINVAL, id="header-size"),
-        pytest.param(pack(MODE, 0o644, 0o7777, flags=1), errno.EINVAL, id="flags"),
+        pytest.param(pack(MODE, 0o644, 0o7777, flags=2), errno.EOPNOTSUPP, id="unknown-flag"),
         pytest.param(pack(MODE, 0o644, 0o7777, reserved=(0, 0, 1, 0, 0)), errno.EINVAL, id="reserved"),
         pytest.param(pack(0), errno.EINVAL, id="nothing-valid"),
         pytest.param(pack(MODE | (1 << 8), 0o644, 0o7777), errno.EOPNOTSUPP, id="unknown-valid-bit"),
@@ -789,3 +791,62 @@ def test_idmapped_write_attributes_acl(idmapped, caller, through_mount, expected
     finally:
         if fd != tree:
             os.close(fd)
+
+
+KINDS = ["file", "fifo", "socket", "symlink"]
+
+
+def mk_kind(folder, kind):
+    path = os.path.join(folder, f"k{next(names)}")
+    if kind == "file":
+        open(path, "wb").close()
+    elif kind == "fifo":
+        os.mkfifo(path, 0o644)
+    elif kind == "socket":
+        os.mknod(path, S_IFSOCK | 0o644)
+    else:
+        os.symlink("nowhere", path)
+        os.chown(path, OWNER, GROUP, follow_symlinks=False)
+        return path
+    os.chown(path, OWNER, GROUP)
+    os.chmod(path, 0o644)
+    return path
+
+
+@contextlib.contextmanager
+def held(path):
+    """The /proc link of an O_PATH descriptor of path, which is how a server sets a FIFO, a socket or a symlink."""
+    fd = os.open(path, os.O_PATH | os.O_NOFOLLOW)
+    try:
+        yield f"/proc/self/fd/{fd}"
+    finally:
+        os.close(fd)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_set_and_commit(nfs4_folder, kind):
+    path = mk_kind(nfs4_folder, kind)
+    with held(path) as link:
+        assert run_as("owner", setter(link, pack(ATIME | MTIME, atime=T1, mtime=T2, flags=COMMIT))) == 0
+        assert run_as("root", setter(link, pack(UID, uid=OTHER, flags=COMMIT))) == 0
+    st = stat(path)
+    assert (st["atime"], st["mtime"], st["uid"]) == (ns(T1), ns(T2), OTHER)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("role", ["owner", "other"])
+def test_commit_alone_changes_nothing(nfs4_folder, kind, role):
+    path = mk_kind(nfs4_folder, kind)
+    before = stat(path)
+    time.sleep(0.05)
+    with held(path) as link:
+        assert run_as(role, setter(link, pack(0, flags=COMMIT))) == 0
+    assert stat(path) == before
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_refused_set_with_commit(nfs4_folder, kind):
+    path = mk_kind(nfs4_folder, kind)
+    with held(path) as link:
+        assert run_as("other", setter(link, pack(UID, uid=OTHER, flags=COMMIT))) == errno.EPERM
+    assert stat(path)["uid"] == OWNER
