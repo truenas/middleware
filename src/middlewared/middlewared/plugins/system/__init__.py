@@ -2,7 +2,6 @@ import os
 import uuid
 
 from middlewared.utils import BOOTREADY
-from middlewared.utils.timezone_choices import effective_timezone
 
 from .utils import BOOTENV_FIRSTBOOT_SENTINEL, FIRST_INSTALL_SENTINEL, lifecycle_conf
 
@@ -41,8 +40,7 @@ async def setup(middleware):
     await middleware.run_in_thread(firstboot, middleware)
     await middleware.run_in_thread(firstboot_after_upgrade, middleware)
 
-    settings = await middleware.call('system.general.config')
-    tz = effective_timezone(settings['timezone'])
+    tz = await middleware.call2(middleware.services.system.general.effective_timezone)
     middleware.logger.debug('Setting timezone to %r', tz)
     await middleware.call('core.environ_update', {'TZ': tz})
     await middleware.call2(middleware.services.sysctl.set_zvol_volmode, 2)

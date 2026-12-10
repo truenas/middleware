@@ -11,7 +11,6 @@ from middlewared.api.current import (
 from middlewared.event import EventSource
 from middlewared.service import CallError
 from middlewared.utils.docker import DockerError, DockerStream, docker_request
-from middlewared.utils.timezone_choices import effective_timezone
 
 from .ix_apps.utils import AppState
 
@@ -45,7 +44,7 @@ class AppContainerLogsFollowTailEventSource(
         tail_lines: int | str = self.arg.tail_lines or 'all'
 
         self.validate_log_args(app_name, container_id)
-        tz = ZoneInfo(effective_timezone(self.middleware.call_sync('system.general.config')['timezone']))
+        tz = ZoneInfo(self.middleware.call_sync2(self.middleware.services.system.general.effective_timezone))
         try:
             container = docker_request('GET', f'/containers/{quote(container_id, safe="")}/json')
         except DockerError as e:

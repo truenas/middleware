@@ -3,7 +3,9 @@ async def migrate(middleware):
     # but with moving to debian, the default now is 2 which enforces security standards. It means that potentially
     # user might have configured cert for system which might not comply with security level 2 and UI becoming
     # inaccessible in this regard because of that
-    system_cert_id = (await middleware.call('system.general.config'))['ui_certificate']
+    system_cert_id = (
+        await middleware.call2(middleware.services.system.general.config)
+    ).ui_certificate.get_secret_value()
     if not system_cert_id or await middleware.call2(
         middleware.services.certificate.cert_services_validation, system_cert_id, 'certificate', False
     ):

@@ -72,7 +72,7 @@ async def cert_services_validation(
             # We have added an explicit check here to account for users who already
             # were using TNC and had it configured for UI already as nginx would fail to
             # configure SSL otherwise for them if we fail it here
-            ui_cert_id = (await context.middleware.call("system.general.config"))["ui_certificate"]
+            ui_cert_id = (await context.call2(context.s.system.general.config)).ui_certificate.get_secret_value()
             if not ui_cert_id or ui_cert_id != id_:
                 verrors.add(
                     schema_name,

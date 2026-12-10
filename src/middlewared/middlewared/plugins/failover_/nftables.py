@@ -21,7 +21,7 @@ class NftablesService(Service):
         """Generate a list of v4 and v6 firewall rules and apply them to nftables"""
         if data['drop']:
             sshport = self.middleware.call_sync2(self.middleware.services.ssh.config).tcpport
-            web = self.middleware.call_sync('system.general.config')
+            web = self.middleware.call_sync2(self.middleware.services.system.general.config)
 
         for i in ('ip', 'ip6'):
             rules = [
@@ -33,13 +33,13 @@ class NftablesService(Service):
             if data['drop']:
                 # we always allow ssh and webUI access when limiting inbound connections
                 rules.append(f'add rule {i} filter INPUT tcp dport {sshport} counter accept')
-                rules.append(f'add rule {i} filter INPUT tcp dport {web["ui_port"]} counter accept')
-                rules.append(f'add rule {i} filter INPUT tcp dport {web["ui_httpsport"]} counter accept')
+                rules.append(f'add rule {i} filter INPUT tcp dport {web.ui_port} counter accept')
+                rules.append(f'add rule {i} filter INPUT tcp dport {web.ui_httpsport} counter accept')
                 if data['replies']:
                     # allow their replies too
                     rules.append(f'add rule {i} filter OUTPUT tcp sport {sshport} counter accept')
-                    rules.append(f'add rule {i} filter OUTPUT tcp sport {web["ui_port"]} counter accept')
-                    rules.append(f'add rule {i} filter OUTPUT tcp sport {web["ui_httpsport"]} counter accept')
+                    rules.append(f'add rule {i} filter OUTPUT tcp sport {web.ui_port} counter accept')
+                    rules.append(f'add rule {i} filter OUTPUT tcp sport {web.ui_httpsport} counter accept')
                     # block SMB on all addresses, not just the VIPs
                     rules.append(f'add rule {i} filter INPUT tcp dport {{ 139, 445 }} counter drop')
                     rules.append(f'add rule {i} filter OUTPUT tcp sport {{ 139, 445 }} counter drop')

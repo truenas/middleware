@@ -68,7 +68,7 @@ class WebshareConfigPart(ConfigServicePart[WebshareEntry]):
         if not new.groups:
             return []
 
-        if not (await self.middleware.call('system.general.config'))['ds_auth']:
+        if not (await self.call2(self.s.system.general.config)).ds_auth:
             verrors.add('groups', 'Directory Service authentication is disabled.')
             return []
 

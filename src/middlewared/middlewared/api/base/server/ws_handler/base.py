@@ -75,7 +75,7 @@ class BaseWebSocketHandler:
         if origin.is_unix_family or origin.is_ha_connection:
             return True
 
-        ui_allowlist = await self.middleware.call("system.general.get_ui_allowlist")
+        ui_allowlist = await self.middleware.call2(self.middleware.services.system.general.get_ui_allowlist)
         return not ui_allowlist or addr_in_allowlist(origin.rem_addr, ui_allowlist)
 
     async def process(self, origin: ConnectionOrigin, ws: WebSocketResponse) -> None:

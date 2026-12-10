@@ -78,7 +78,7 @@ async def get_registration_uri_impl(context: ServiceContext) -> str:
         'model': (await context.call2(context.s.truenas.get_chassis_hardware)).removeprefix('TRUENAS-'),
         'system_id': await context.middleware.call('system.global.id'),
         'token': claim_token,
-        'port': (await context.middleware.call('system.general.config'))['ui_httpsport']
+        'port': (await context.call2(context.s.system.general.config)).ui_httpsport
     }
 
     info = await context.call2(context.s.truenas.license.info_private)

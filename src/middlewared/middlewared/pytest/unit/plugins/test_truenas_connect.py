@@ -63,10 +63,10 @@ class TestTNCGetEffectiveIps:
         """When ui_address is 0.0.0.0, resolve to all IPv4 addresses via ip_in_use."""
         from middlewared.plugins.truenas_connect.internal import get_effective_ips
 
+        mock_context.call2 = AsyncMock(return_value=MagicMock(ui_address=['0.0.0.0'], ui_v6address=['2001:db8::1']))
+
         async def mock_call(method, *args, **kwargs):
-            if method == 'system.general.config':
-                return {'ui_address': ['0.0.0.0'], 'ui_v6address': ['2001:db8::1']}
-            elif method == 'interface.ip_in_use':
+            if method == 'interface.ip_in_use':
                 opts = args[0]
                 assert opts['ipv4'] is True
                 assert opts['ipv6'] is False
@@ -88,10 +88,10 @@ class TestTNCGetEffectiveIps:
         """When ui_v6address is ::, resolve to all non-link-local IPv6 addresses."""
         from middlewared.plugins.truenas_connect.internal import get_effective_ips
 
+        mock_context.call2 = AsyncMock(return_value=MagicMock(ui_address=['192.168.1.10'], ui_v6address=['::']))
+
         async def mock_call(method, *args, **kwargs):
-            if method == 'system.general.config':
-                return {'ui_address': ['192.168.1.10'], 'ui_v6address': ['::']}
-            elif method == 'interface.ip_in_use':
+            if method == 'interface.ip_in_use':
                 opts = args[0]
                 assert opts['ipv4'] is False
                 assert opts['ipv6'] is True
@@ -114,10 +114,10 @@ class TestTNCGetEffectiveIps:
 
         call_count = {'ipv4': 0, 'ipv6': 0}
 
+        mock_context.call2 = AsyncMock(return_value=MagicMock(ui_address=['0.0.0.0'], ui_v6address=['::']))
+
         async def mock_call(method, *args, **kwargs):
-            if method == 'system.general.config':
-                return {'ui_address': ['0.0.0.0'], 'ui_v6address': ['::']}
-            elif method == 'interface.ip_in_use':
+            if method == 'interface.ip_in_use':
                 opts = args[0]
                 if opts['ipv4']:
                     call_count['ipv4'] += 1
@@ -138,12 +138,10 @@ class TestTNCGetEffectiveIps:
         """When specific IPs are given, return them directly without ip_in_use lookups."""
         from middlewared.plugins.truenas_connect.internal import get_effective_ips
 
-        async def mock_call(method, *args, **kwargs):
-            if method == 'system.general.config':
-                return {'ui_address': ['192.168.1.10'], 'ui_v6address': ['2001:db8::1']}
-            raise ValueError(f'Unexpected: {method}')
-
-        mock_context.middleware.call = AsyncMock(side_effect=mock_call)
+        mock_context.call2 = AsyncMock(
+            return_value=MagicMock(ui_address=['192.168.1.10'], ui_v6address=['2001:db8::1']),
+        )
+        mock_context.middleware.call = AsyncMock(side_effect=ValueError('Unexpected'))
         result = await get_effective_ips(mock_context)
         assert result == ['192.168.1.10', '2001:db8::1']
 
@@ -152,10 +150,10 @@ class TestTNCGetEffectiveIps:
         """Mixing wildcard IPv4 and specific IPv6 should still resolve correctly."""
         from middlewared.plugins.truenas_connect.internal import get_effective_ips
 
+        mock_context.call2 = AsyncMock(return_value=MagicMock(ui_address=['0.0.0.0'], ui_v6address=['2001:db8::1']))
+
         async def mock_call(method, *args, **kwargs):
-            if method == 'system.general.config':
-                return {'ui_address': ['0.0.0.0'], 'ui_v6address': ['2001:db8::1']}
-            elif method == 'interface.ip_in_use':
+            if method == 'interface.ip_in_use':
                 opts = args[0]
                 assert opts['ipv4'] is True
                 assert opts['ipv6'] is False
@@ -171,10 +169,10 @@ class TestTNCGetEffectiveIps:
         """When wildcard resolves to no IPs, the result is empty."""
         from middlewared.plugins.truenas_connect.internal import get_effective_ips
 
+        mock_context.call2 = AsyncMock(return_value=MagicMock(ui_address=['0.0.0.0'], ui_v6address=['2001:db8::1']))
+
         async def mock_call(method, *args, **kwargs):
-            if method == 'system.general.config':
-                return {'ui_address': ['0.0.0.0'], 'ui_v6address': ['2001:db8::1']}
-            elif method == 'interface.ip_in_use':
+            if method == 'interface.ip_in_use':
                 return []
             raise ValueError(f'Unexpected: {method}')
 
@@ -221,13 +219,12 @@ class TestTNCValidation:
         async def mock_call(method, *args, **kwargs):
             if method == 'system.is_ha_capable':
                 return False
-            elif method == 'system.general.config':
-                return {'ui_address': ['0.0.0.0'], 'ui_v6address': ['::']}
             elif method == 'interface.ip_in_use':
                 return []
             raise ValueError(f'Unexpected: {method}')
 
         part.middleware.call = AsyncMock(side_effect=mock_call)
+        part.middleware.call2 = AsyncMock(return_value=MagicMock(ui_address=['0.0.0.0'], ui_v6address=['::']))
 
         with pytest.raises(ValidationErrors) as exc_info:
             await part._validate(make_tnc_entry(enabled=True))
@@ -240,13 +237,12 @@ class TestTNCValidation:
         async def mock_call(method, *args, **kwargs):
             if method == 'system.is_ha_capable':
                 return False
-            elif method == 'system.general.config':
-                return {'ui_address': ['192.168.1.10'], 'ui_v6address': ['::']}
             elif method == 'interface.ip_in_use':
                 return [{'address': '2001:db8::1'}]
             raise ValueError(f'Unexpected: {method}')
 
         part.middleware.call = AsyncMock(side_effect=mock_call)
+        part.middleware.call2 = AsyncMock(return_value=MagicMock(ui_address=['192.168.1.10'], ui_v6address=['::']))
         # Should not raise
         await part._validate(make_tnc_entry(enabled=True))
 
@@ -415,13 +411,19 @@ class TestTNCHostnameService:
         """Network events are ignored when system.general has only specific IPs."""
         service = TNCHostnameService(MagicMock())
         service.config = AsyncMock()
-        service.middleware.call2 = AsyncMock(return_value=make_tnc_entry(status='CONFIGURED'))
+
+        async def mock_call2(f, *args, **kwargs):
+            if f is service.middleware.services.tn_connect.config:
+                return make_tnc_entry(status='CONFIGURED')
+            elif f is service.middleware.services.system.general.config:
+                return MagicMock(ui_address=['192.168.1.10'], ui_v6address=['2001:db8::1'])
+            raise ValueError(f'Unexpected: {f}')
+
+        service.middleware.call2 = AsyncMock(side_effect=mock_call2)
 
         async def mock_middleware_call(method, *args, **kwargs):
             if method == 'failover.is_single_master_node':
                 return True
-            elif method == 'system.general.config':
-                return {'ui_address': ['192.168.1.10'], 'ui_v6address': ['2001:db8::1']}
             raise ValueError(f'Unexpected: {method}')
 
         service.middleware.call = AsyncMock(side_effect=mock_middleware_call)
@@ -440,14 +442,20 @@ class TestTNCHostnameService:
         service = TNCHostnameService(MagicMock())
         service.config = AsyncMock(return_value={})
         service.register_update_ips = AsyncMock(return_value={'error': None})
-        service.middleware.call2 = AsyncMock(return_value=make_tnc_entry(status='CONFIGURED'))
+
+        async def mock_call2(f, *args, **kwargs):
+            if f is service.middleware.services.tn_connect.config:
+                return make_tnc_entry(status='CONFIGURED')
+            elif f is service.middleware.services.system.general.config:
+                return MagicMock(ui_address=['0.0.0.0'], ui_v6address=['::'])
+            raise ValueError(f'Unexpected: {f}')
+
+        service.middleware.call2 = AsyncMock(side_effect=mock_call2)
         service.middleware.call_hook = AsyncMock()
 
         async def mock_middleware_call(method, *args, **kwargs):
             if method == 'failover.is_single_master_node':
                 return True
-            elif method == 'system.general.config':
-                return {'ui_address': ['0.0.0.0'], 'ui_v6address': ['::']}
             elif method == 'cache.get':
                 raise KeyError('miss')
             elif method == 'cache.put':
@@ -593,16 +601,20 @@ async def test_sync_ips_proceeds_in_renewal_failure():
     service = TNCHostnameService(MagicMock())
     service.config = AsyncMock(return_value={})
     service.register_update_ips = AsyncMock(return_value={'error': None})
-    service.middleware.call2 = AsyncMock(
-        return_value=make_tnc_entry(status=Status.CERT_RENEWAL_FAILURE.name),
-    )
+
+    async def mock_call2(f, *args, **kwargs):
+        if f is service.middleware.services.tn_connect.config:
+            return make_tnc_entry(status=Status.CERT_RENEWAL_FAILURE.name)
+        elif f is service.middleware.services.system.general.config:
+            return MagicMock(ui_address=['0.0.0.0'], ui_v6address=['::'])
+        raise ValueError(f'Unexpected: {f}')
+
+    service.middleware.call2 = AsyncMock(side_effect=mock_call2)
     service.middleware.call_hook = AsyncMock()
 
     async def mock_middleware_call(method, *args, **kwargs):
         if method == 'failover.is_single_master_node':
             return True
-        elif method == 'system.general.config':
-            return {'ui_address': ['0.0.0.0'], 'ui_v6address': ['::']}
         elif method == 'cache.get':
             raise KeyError('miss')
         elif method == 'cache.put':

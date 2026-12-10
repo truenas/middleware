@@ -157,10 +157,10 @@ async def get_effective_ips(context: ServiceContext) -> list[str]:
     - If ui_v6address contains '::' (wildcard), resolve to all non-link-local IPv6 addresses.
     - Otherwise, use the specific addresses configured in system.general directly.
     """
-    config = await context.middleware.call("system.general.config")
+    config = await context.call2(context.s.system.general.config)
     ips: list[str] = []
 
-    if "0.0.0.0" in config["ui_address"]:
+    if "0.0.0.0" in config.ui_address:
         ips.extend(
             ip["address"]
             for ip in await context.middleware.call(
@@ -176,9 +176,9 @@ async def get_effective_ips(context: ServiceContext) -> list[str]:
             )
         )
     else:
-        ips.extend(config["ui_address"])
+        ips.extend(config.ui_address)
 
-    if "::" in config["ui_v6address"]:
+    if "::" in config.ui_v6address:
         ips.extend(
             ip["address"]
             for ip in await context.middleware.call(
@@ -194,6 +194,6 @@ async def get_effective_ips(context: ServiceContext) -> list[str]:
             )
         )
     else:
-        ips.extend(config["ui_v6address"])
+        ips.extend(config.ui_v6address)
 
     return ips

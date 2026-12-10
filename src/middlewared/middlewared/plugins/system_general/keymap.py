@@ -1,21 +1,15 @@
-from middlewared.api import api_method
-from middlewared.api.current import (
-    SystemGeneralKbdmapChoicesArgs,
-    SystemGeneralKbdmapChoicesResult,
-)
-from middlewared.service import Service
-from middlewared.utils.kbdmap_choices import kbdmap_choices
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from middlewared.utils import run
+from middlewared.utils.boot.models import BootUpdateInitramfsOptions
+
+if TYPE_CHECKING:
+    from middlewared.service import ServiceContext
 
 
-class SystemGeneralService(Service):
-    class Config:
-        namespace = "system.general"
-        cli_namespace = "system.general"
-
-    @api_method(
-        SystemGeneralKbdmapChoicesArgs,
-        SystemGeneralKbdmapChoicesResult,
-    )
-    async def kbdmap_choices(self):
-        """Returns keyboard map choices."""
-        return dict(sorted(kbdmap_choices(), key=lambda x: x[1]))
+async def set_kbdlayout(context: ServiceContext) -> None:
+    await context.middleware.call("etc.generate", "keyboard")
+    await run(["setupcon"], check=False)
+    await context.call2(context.s.boot.update_initramfs, BootUpdateInitramfsOptions(force=True))

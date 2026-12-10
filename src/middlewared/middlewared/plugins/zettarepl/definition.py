@@ -10,7 +10,6 @@ from middlewared.api.current import PeriodicSnapshotTaskEntry
 from middlewared.service_exception import CallError
 from middlewared.utils.string import make_sentence
 from middlewared.utils.time_utils import utc_now
-from middlewared.utils.timezone_choices import effective_timezone
 
 from .state import PERIODIC_SNAPSHOT_TASK_STATE, REPLICATION_TASK_STATE
 from .transport import define_transport
@@ -105,7 +104,7 @@ async def build_definition(
     config = await context.middleware.call("replication.config.config")
     # Sanitize against a stale DB value left over from an upgrade (e.g. a legacy alias like "Japan") -- the
     # ZoneInfo lookup downstream would otherwise raise ZoneInfoNotFoundError.
-    timezone = effective_timezone((await context.middleware.call("system.general.config"))["timezone"])
+    timezone = await context.call2(context.s.system.general.effective_timezone)
 
     pools = {pool["name"]: pool for pool in await context.middleware.call("pool.query")}
 

@@ -7,7 +7,7 @@ import textwrap
 from typing import Any
 import warnings
 
-from middlewared.api.current import SystemAdvancedEntry, SystemAdvancedUpdate
+from middlewared.api.current import SystemAdvancedEntry, SystemAdvancedUpdate, SystemGeneralUpdate
 from middlewared.plugins.initramfs import write_initramfs_flags
 from middlewared.service import ConfigServicePart, ValidationErrors
 import middlewared.sqlalchemy as sa
@@ -75,7 +75,7 @@ class SystemAdvancedConfigServicePart(ConfigServicePart[SystemAdvancedEntry]):
     _entry = SystemAdvancedEntry
 
     async def extend(self, data: dict[str, Any]) -> dict[str, Any]:
-        data['consolemsg'] = (await self.middleware.call('system.general.config'))['ui_consolemsg']
+        data['consolemsg'] = (await self.call2(self.s.system.general.config)).ui_consolemsg
 
         if data.get('sed_user'):
             data['sed_user'] = data['sed_user'].upper()
@@ -295,6 +295,8 @@ class SystemAdvancedConfigServicePart(ConfigServicePart[SystemAdvancedEntry]):
                 await self.call2(self.s.boot.update_initramfs, BootUpdateInitramfsOptions())
 
         if consolemsg is not None:
-            await self.middleware.call('system.general.update', {'ui_consolemsg': consolemsg})
+            await self.call2(
+                self.s.system.general.update, SystemGeneralUpdate(ui_consolemsg=consolemsg),  # type: ignore[call-arg]
+            )
 
         return await self.config()

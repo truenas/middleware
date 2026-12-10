@@ -14,16 +14,16 @@ def render(service, middleware, render_ctx):
 
     conf = render_ctx["system.general.config"]
     interfaces: list[str] = []
-    if conf["ui_address"][0] != "0.0.0.0":
+    if conf.ui_address[0] != "0.0.0.0":
         interfaces = ip_addresses_to_interface_names(
             render_ctx["interface.query"],
-            conf["ui_address"],
+            conf.ui_address,
         )
 
     try:
         cfg = ServiceConfig(
             service_type="_truenas-api._tcp",
-            port=int(conf["ui_httpsport"]),
+            port=conf.ui_httpsport,
             interfaces=interfaces,
             txt={
                 "txtvers": "1",

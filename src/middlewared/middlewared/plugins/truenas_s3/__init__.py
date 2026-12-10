@@ -3,7 +3,7 @@ from __future__ import annotations
 import ipaddress
 from typing import TYPE_CHECKING, Any, cast
 
-from middlewared.api.current import QueryOptions, S3Entry, SharingS3Entry
+from middlewared.api.current import QueryOptions, S3Entry, SharingS3Entry, SystemGeneralEntry
 from middlewared.common.attachment.certificate import CertificateServiceAttachmentDelegate
 from middlewared.common.license_reconcile import LicenseReconcileAction, LicenseReconcileDelegate
 from middlewared.common.listen import ConfigServiceListenDelegate, SystemServiceListenDelegateMixin
@@ -118,7 +118,7 @@ async def _user_deleted(middleware: Middleware, user_id: int) -> None:
     await _reconfigure(middleware)
 
 
-async def _ui_settings_updated(middleware: Middleware, config: dict[str, Any]) -> None:
+async def _ui_settings_updated(middleware: Middleware, config: SystemGeneralEntry) -> None:
     # a different certificate renders to other paths, which the daemon rotates to on reload
     s3: S3Entry = await middleware.call2(middleware.services.s3.config)
     if s3.certificate is None and any(listener.tls for listener in s3.listeners):

@@ -106,9 +106,9 @@ class TNCHostnameService(Service):
         # wildcards configured for the relevant address family — specific IPs
         # don't change with interface events.
         if event_details:
-            general_config = await self.middleware.call('system.general.config')
-            has_v4_wildcard = '0.0.0.0' in general_config['ui_address']
-            has_v6_wildcard = '::' in general_config['ui_v6address']
+            general_config = await self.call2(self.s.system.general.config)
+            has_v4_wildcard = '0.0.0.0' in general_config.ui_address
+            has_v6_wildcard = '::' in general_config.ui_v6address
             if not has_v4_wildcard and not has_v6_wildcard:
                 return
 
