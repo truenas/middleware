@@ -4,6 +4,8 @@ from contextlib import contextmanager
 from middlewared.test.integration.assets import directory_service
 from middlewared.test.integration.utils import call
 
+pytestmark = pytest.mark.timeout(600)
+
 
 @pytest.fixture(scope="module")
 def join_ad():
@@ -18,7 +20,7 @@ def set_ds_config(config, change_while_disabled=False):
         # Save the change in the call that disables directory services and re-enable them
         # without further changes, as happens when the change is made through a form.
         call('directoryservices.update', config | {'enable': False}, job=True)
-        return call('directoryservices.update', {'enable': True}, job=True)
+        return call('directoryservices.update', config | {'enable': True}, job=True)
 
     call('directoryservices.update', {'enable': False}, job=True)
     return call('directoryservices.update', config, job=True)
