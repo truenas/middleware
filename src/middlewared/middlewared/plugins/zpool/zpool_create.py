@@ -56,10 +56,16 @@ def _start_fenced(context: ServiceContext) -> None:
 
 
 def _format_disk(context: ServiceContext, entry: DiskEntry) -> FormattedPartition:
-    """Unlock a self-encrypting disk and write its GPT; the disk stays locked against udev."""
+    """Unlock a self-encrypting disk, write its GPT and wait for udev's link to its partition."""
     if context.middleware.call_sync("disk.sed_unlock_impl", entry.name, True) is False:
         raise CallError(f"Failed to unlock {entry.name!r}. Check /var/log/middlewared.log")
-    return entry.format()
+    formatted = entry.format()
+    try:
+        formatted.wait_for_udev()
+    except BaseException:
+        formatted.release()
+        raise
+    return formatted
 
 
 def format_disks(
@@ -73,8 +79,8 @@ def format_disks(
 
     The partition table is written from Python. The wipe job, ``sgdisk`` run and udev wait that
     ``pool.format_disks`` spends on each disk added up to tens of minutes on systems with hundreds of disks.
-    Each disk stays locked against udev afterwards, with its partition's link made by hand, until
-    :func:`release_disks` hands it back once ZFS holds the partition.
+    Each partition stays held open afterwards, which keeps its link in place, until :func:`release_disks`
+    lets go of it once ZFS holds the partition.
     """
     entries = {entry.name: entry for entry in context.middleware.call_sync("disk.get_disks", list(disks))}
     for disk in disks:
@@ -87,41 +93,38 @@ def format_disks(
     step = (upper_percentage - base_percentage) / len(disks)
     with concurrent.futures.ThreadPoolExecutor(max_workers=16) as executor:
         futures = {executor.submit(_format_disk, context, entries[disk]): disk for disk in disks}
-        for done, future in enumerate(concurrent.futures.as_completed(futures), start=1):
-            disk = futures[future]
-            try:
-                partitions[disk] = future.result()
-            except Exception as e:
-                executor.shutdown(cancel_futures=True)
-                for other in futures:
-                    if other.done() and not other.cancelled() and other.exception() is None:
-                        other.result().release()
-                if isinstance(e, CallError):
-                    raise
-                raise CallError(f"Failed formatting disk {disk!r}: {e}") from e
-            job.set_progress(base_percentage + step * done, f"Formatting disks ({done}/{len(disks)})")
+        try:
+            for done, future in enumerate(concurrent.futures.as_completed(futures), start=1):
+                disk = futures[future]
+                try:
+                    partitions[disk] = future.result()
+                except Exception as e:
+                    if isinstance(e, CallError):
+                        raise
+                    raise CallError(f"Failed formatting disk {disk!r}: {e}") from e
+                job.set_progress(base_percentage + step * done, f"Formatting disks ({done}/{len(disks)})")
+        except BaseException:
+            # The shutdown waits for the formats still running and cancels the queued ones, so every
+            # partition held by now is in a finished future.
+            executor.shutdown(cancel_futures=True)
+            for future in futures:
+                if future.done() and not future.cancelled() and future.exception() is None:
+                    future.result().release()
+            raise
 
     for disk, config in disks.items():
         config["formatted"] = partitions[disk]
         config["vdev"].append(partitions[disk].path)
 
 
-def release_disks(context: ServiceContext, disks: dict[str, DiskToFormat]) -> None:
-    """Hand the formatted disks back to udev, once ZFS holds their partitions or creating the pool failed.
+def release_disks(disks: dict[str, DiskToFormat]) -> None:
+    """Let go of the formatted partitions, once ZFS holds them or creating the pool failed.
 
-    udev then works through the queued events plus the ones the release adds, ending up with its own
-    links in place of the format step's. On a disk that had a partition, a change event for the old one
-    can run ahead of its remove, which then deletes the by-partuuid link until the add puts it back, so
-    everything that reads the links afterwards, registration first, depends on the settle below. Never
-    raises, since it runs on the failure path too.
+    Never raises, since it runs on the failure path too.
     """
     for config in disks.values():
         if (formatted := config.pop("formatted", None)) is not None:
             formatted.release()
-    try:
-        context.middleware.call_sync("device.settle_udev_events")
-    except Exception:
-        context.logger.warning("Failed waiting for udev after releasing the formatted disks", exc_info=True)
 
 
 def prepare_disks(
@@ -305,7 +308,7 @@ def create(context: ServiceContext, job: Job, data: ZpoolCreate) -> ZpoolEntry:
             )
             created = True
         finally:
-            release_disks(context, disks)
+            release_disks(disks)
         job.set_progress(95, "Setting pool options")
         pool_id = register(context, name, data.all_sed)
     except Exception as e:
