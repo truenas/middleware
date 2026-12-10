@@ -222,11 +222,6 @@ class ZpoolService(Service):
         _create.prepare_disks(self.context, job, disks, log_disks, all_sed, schema, base_percentage, upper_percentage)
 
     @private
-    def release_disks(self, disks: dict[str, DiskToFormat]) -> None:
-        """Let go of the partitions prepare_disks formatted; call right after the pool's creation."""
-        _create.release_disks(disks)
-
-    @private
     def register(self, name: str, all_sed: bool) -> int:
         """Mount a freshly created pool and add its database rows; returns the pool id."""
         return _create.register(self.context, name, all_sed)

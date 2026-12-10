@@ -1,6 +1,5 @@
 import base64
 import json
-import os
 import subprocess
 import uuid
 
@@ -101,18 +100,11 @@ def test__format_disk():
             assert False, "Failed to find an unused disk"
 
     # Format the disk with GPT partition table
-    # Note: format() wipes the disk before writing the new table and holds the partition open
-    formatted = disk.format()
-    try:
-        partition_guid = formatted.partition_uuid
-        assert isinstance(partition_guid, uuid.UUID)
-        assert formatted.devname == (f"{disk.name}p1" if disk.name[-1].isdigit() else f"{disk.name}1")
-        assert not formatted.hold.closed
-        formatted.wait_for_udev()
-        assert os.readlink(formatted.path) == f"../../{formatted.devname}"
-    finally:
-        formatted.release()
-    assert formatted.hold.closed
+    # Note: format() wipes the disk before writing the new table
+    partition_guid = disk.format()
+
+    # Verify the partition GUID is valid UUID
+    assert isinstance(partition_guid, uuid.UUID)
 
     # Verify the disk now has partitions
     assert disk.partitions() is not None

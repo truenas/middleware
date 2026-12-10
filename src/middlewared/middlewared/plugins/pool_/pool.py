@@ -627,17 +627,14 @@ class PoolService(CRUDService):
         created = False
         await self.call2(self.s.zpool.prepare_disks, job, disks, log_disks, data['all_sed'], 'pool_create')
         try:
-            try:
-                job.set_progress(90, 'Creating ZFS Pool')
-                await self.middleware.call('zfs.pool.create', {
-                    'name': data['name'],
-                    'vdevs': vdevs,
-                    'options': options,
-                    'fsoptions': fsoptions,
-                })
-                created = True
-            finally:
-                await self.call2(self.s.zpool.release_disks, disks)
+            job.set_progress(90, 'Creating ZFS Pool')
+            await self.middleware.call('zfs.pool.create', {
+                'name': data['name'],
+                'vdevs': vdevs,
+                'options': options,
+                'fsoptions': fsoptions,
+            })
+            created = True
 
             job.set_progress(95, 'Setting pool options')
             pool_id = await self.call2(self.s.zpool.register, data['name'], data['all_sed'])

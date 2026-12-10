@@ -8,7 +8,6 @@ import fcntl
 import functools
 import glob
 import hashlib
-import io
 import json
 import logging
 import os
@@ -19,7 +18,6 @@ import time
 import typing
 import uuid
 
-import pyudev
 import truenas_pylibsed as sed
 
 from .disk_io import BLKRRPART, create_gpt_partition, read_gpt, wipe_disk_quick
@@ -29,9 +27,7 @@ from .udev import udev_fallback_identity
 
 logger = logging.getLogger(__name__)
 
-__all__ = ("DiskEntry", "FormattedPartition", "iterate_disks", "VALID_WHOLE_DISK")
-
-UDEV_PARTITION_TIMEOUT = 60.0
+__all__ = ("DiskEntry", "iterate_disks", "VALID_WHOLE_DISK")
 
 
 SED_MAX_PASSWORD_LENGTH = 32
@@ -82,65 +78,6 @@ class TempEntry:
         over this temperature may cause physical damage to
         the device.
     """
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class FormattedPartition:
-    """The ZFS partition `DiskEntry.format` wrote, held open until `release`.
-
-    The kernel refuses to read a disk's partition table again while any of its partitions is open,
-    so the hold keeps udevd's attempt, made when it sees the written disk closed, from removing
-    and re-adding the partition and its by-partuuid link. Release once ZFS holds the partition,
-    which keeps the table frozen the same way for as long as the pool is imported, or once
-    creating the pool has failed. The hold is a file object, so dropping the last reference
-    releases it too."""
-
-    partition_uuid: uuid.UUID
-    devname: str
-    """The partition's kernel name (i.e. 'sda1')"""
-    disk: str
-    """The disk's kernel name (i.e. 'sda')"""
-    hold: io.FileIO
-
-    @property
-    def path(self) -> str:
-        return f"/dev/disk/by-partuuid/{self.partition_uuid}"
-
-    def wait_for_udev(self, timeout: float = UDEV_PARTITION_TIMEOUT) -> None:
-        """Wait up to `timeout` seconds for udev to record the partition and make its by-partuuid link.
-
-        Only this partition's record is read, so an event udev is stuck on for some other device
-        does not hold this up the way `udevadm settle` would. udev writes the record after it has
-        made the links, and processes a device's events in order, so once the record is there no
-        earlier event can take the link away again.
-
-        Raises:
-            TimeoutError: udev did not record the partition within `timeout` seconds
-        """
-        context = pyudev.Context()
-        deadline = time.monotonic() + timeout
-        while True:
-            try:
-                device = pyudev.Devices.from_name(context, "block", self.devname)
-            except pyudev.DeviceNotFoundError:
-                device = None
-            if (
-                device is not None
-                and device.is_initialized
-                and self.path in device.device_links
-                and os.path.realpath(self.path) == f"/dev/{self.devname}"
-            ):
-                return
-            if time.monotonic() >= deadline:
-                raise TimeoutError(f"udev did not record {self.path} for {self.devname} within {timeout:g} seconds")
-            time.sleep(0.05)
-
-    def release(self) -> None:
-        """Close the partition. Never raises."""
-        try:
-            self.hold.close()
-        except OSError:
-            logger.warning("%s: failed to close the partition", self.devname, exc_info=True)
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
@@ -578,21 +515,21 @@ class DiskEntry:
         else:
             wipe_disk_quick(dev_fd, disk_size=self.size_bytes)
 
-    def format(self) -> FormattedPartition:
+    def format(self) -> uuid.UUID:
         """Format the disk with a GPT partition table containing a single ZFS partition.
 
         Creates a complete GPT (GUID Partition Table) structure on the disk,
         including protective MBR, primary and secondary GPT headers, and partition entries.
         The partition is configured for ZFS use with proper alignment and sizing.
 
-        The disk is wiped first, the writes are flushed and the kernel reads the new table
-        before the disk is closed, so it knows the partition when this returns. The partition
-        is returned held open, which keeps the kernel from reading the table again until the
-        caller releases it; udev still has to process the partition's events before its
-        by-partuuid link exists, which `FormattedPartition.wait_for_udev` waits for.
+        This method wipes the first and last 32MiB of the disk before creating the new
+        GPT structure, so neither a previous partition table nor a whole-disk ZFS label
+        survives it. It opens the device once and reuses the file descriptor for all
+        operations to optimize performance, and the kernel knows the new partition when
+        it returns.
 
         Returns:
-            FormattedPartition: The partition's GUID, kernel name and the hold to release
+            uuid.UUID: The unique identifier (GUID) of the created partition
 
         Raises:
             ValueError: If there's insufficient space on the disk after applying
@@ -607,7 +544,8 @@ class DiskEntry:
             - Reserves space at the end of the disk for resilience (up to 2GB or 1% of disk)
             - Uses 1MB alignment for optimal performance
             - For 4K native disks, uses sector 2048 as the first usable sector
-            - Opens the disk once; the partition's open is the hold the caller releases
+            - Opens device only once for optimal performance
+            - Flushes the writes and has the kernel read the new table before closing
         """
         dev_fd = os.open(self.devpath, os.O_RDWR | os.O_EXCL)
         try:
@@ -621,9 +559,10 @@ class DiskEntry:
                 pbs=self.pbs,
             )
             os.fsync(dev_fd)
-            # udevd reads the table again when a written disk is closed, but the hold taken below
-            # refuses that, so ask from this fd, which its exclusive claim allows. EBUSY here means a
-            # partition of the old table is still open, normally by udev for a moment.
+            # udev reads the table again when the device is closed after writing, but that attempt
+            # runs while the close is still flushing and holding this exclusive claim, so it fails
+            # with EBUSY and the partition never appears. The exclusive fd itself may ask. EBUSY
+            # here means a partition of the old table is still open, normally by udev for a moment.
             for attempt in range(20):
                 try:
                     fcntl.ioctl(dev_fd, BLKRRPART)
@@ -632,16 +571,9 @@ class DiskEntry:
                     if e.errno != errno.EBUSY or attempt == 19:
                         raise
                     time.sleep(0.1)
-            devname = f"{self.name}p1" if self.name[-1].isdigit() else f"{self.name}1"
-            # The kernel made the partition's node before the ioctl returned. Holding the partition
-            # open before the disk is closed means the kernel refuses every further read of the
-            # table, so udev's attempt on seeing the close only queues change events instead of
-            # removing and re-adding the partition, which would take its by-partuuid link away
-            # for a moment. ZFS opens the partition exclusively past a plain read like this one.
-            hold = open(f"/dev/{devname}", "rb", buffering=0)
+            return part_uuid
         finally:
             os.close(dev_fd)
-        return FormattedPartition(partition_uuid=part_uuid, devname=devname, disk=self.name, hold=hold)
 
     @contextlib.contextmanager
     def _sed_fd(self, dev_fd: int | None, writable: bool, exclusive: bool = False) -> typing.Generator[int]:

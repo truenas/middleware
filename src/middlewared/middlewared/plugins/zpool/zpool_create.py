@@ -3,6 +3,7 @@ from __future__ import annotations
 import concurrent.futures
 import errno
 import os
+import time
 from typing import TYPE_CHECKING, Any, Iterable
 
 from fenced.fence import ExitCode as FencedExitCodes
@@ -33,9 +34,9 @@ from .exceptions import ZpoolCreateRejected, ZpoolException
 if TYPE_CHECKING:
     from middlewared.job import Job
     from middlewared.service import ServiceContext
-    from middlewared.utils.disks_.disk_class import DiskEntry, FormattedPartition
+    from middlewared.utils.disks_.disk_class import DiskEntry
 
-__all__ = ("create", "finish", "format_disks", "prepare_disks", "register", "release_disks", "rollback")
+__all__ = ("create", "finish", "format_disks", "prepare_disks", "register", "rollback")
 
 
 def _start_fenced(context: ServiceContext) -> None:
@@ -55,17 +56,11 @@ def _start_fenced(context: ServiceContext) -> None:
     raise CallError(err)
 
 
-def _format_disk(context: ServiceContext, entry: DiskEntry) -> FormattedPartition:
-    """Unlock a self-encrypting disk, write its GPT and wait for udev's link to its partition."""
+def _format_disk(context: ServiceContext, entry: DiskEntry) -> str:
+    """Unlock a self-encrypting disk, write its GPT and return the path of the ZFS partition."""
     if context.middleware.call_sync("disk.sed_unlock_impl", entry.name, True) is False:
         raise CallError(f"Failed to unlock {entry.name!r}. Check /var/log/middlewared.log")
-    formatted = entry.format()
-    try:
-        formatted.wait_for_udev()
-    except BaseException:
-        formatted.release()
-        raise
-    return formatted
+    return f"/dev/disk/by-partuuid/{entry.format()}"
 
 
 def format_disks(
@@ -79,8 +74,6 @@ def format_disks(
 
     The partition table is written from Python. The wipe job, ``sgdisk`` run and udev wait that
     ``pool.format_disks`` spends on each disk added up to tens of minutes on systems with hundreds of disks.
-    Each partition stays held open afterwards, which keeps its link in place, until :func:`release_disks`
-    lets go of it once ZFS holds the partition.
     """
     entries = {entry.name: entry for entry in context.middleware.call_sync("disk.get_disks", list(disks))}
     for disk in disks:
@@ -89,42 +82,36 @@ def format_disks(
         if entries[disk].dif:
             raise CallError(f"Disk: {disk!r} is incorrectly formatted with Data Integrity Feature (DIF).")
 
-    partitions: dict[str, FormattedPartition] = {}
+    partitions: dict[str, str] = {}
     step = (upper_percentage - base_percentage) / len(disks)
     with concurrent.futures.ThreadPoolExecutor(max_workers=16) as executor:
         futures = {executor.submit(_format_disk, context, entries[disk]): disk for disk in disks}
-        try:
-            for done, future in enumerate(concurrent.futures.as_completed(futures), start=1):
-                disk = futures[future]
-                try:
-                    partitions[disk] = future.result()
-                except Exception as e:
-                    if isinstance(e, CallError):
-                        raise
-                    raise CallError(f"Failed formatting disk {disk!r}: {e}") from e
-                job.set_progress(base_percentage + step * done, f"Formatting disks ({done}/{len(disks)})")
-        except BaseException:
-            # The shutdown waits for the formats still running and cancels the queued ones, so every
-            # partition held by now is in a finished future.
-            executor.shutdown(cancel_futures=True)
-            for future in futures:
-                if future.done() and not future.cancelled() and future.exception() is None:
-                    future.result().release()
-            raise
+        for done, future in enumerate(concurrent.futures.as_completed(futures), start=1):
+            disk = futures[future]
+            try:
+                partitions[disk] = future.result()
+            except Exception as e:
+                executor.shutdown(cancel_futures=True)
+                if isinstance(e, CallError):
+                    raise
+                raise CallError(f"Failed formatting disk {disk!r}: {e}") from e
+            job.set_progress(base_percentage + step * done, f"Formatting disks ({done}/{len(disks)})")
 
+    # The kernel knows every partition by now; udev still has to process its events before the
+    # by-partuuid links exist.
+    context.call_sync2(context.s.device.settle_udev_events)
+    for disk, path in partitions.items():
+        for _ in range(20):
+            if os.path.exists(path):
+                break
+            time.sleep(0.5)
+            context.call_sync2(context.s.device.settle_udev_events)
+        else:
+            raise CallError(f"Partition {path} of {disk!r} did not appear after formatting")
+
+    context.middleware.call_sync("disk.sync_all").wait_sync(raise_error=True)
     for disk, config in disks.items():
-        config["formatted"] = partitions[disk]
-        config["vdev"].append(partitions[disk].path)
-
-
-def release_disks(disks: dict[str, DiskToFormat]) -> None:
-    """Let go of the formatted partitions, once ZFS holds them or creating the pool failed.
-
-    Never raises, since it runs on the failure path too.
-    """
-    for config in disks.values():
-        if (formatted := config.pop("formatted", None)) is not None:
-            formatted.release()
+        config["vdev"].append(partitions[disk])
 
 
 def prepare_disks(
@@ -168,8 +155,6 @@ def register(context: ServiceContext, name: str, all_sed: bool) -> int:
     "local"), mounts the root, and adds the ``storage.volume`` and default
     ``storage.scrub`` rows. Shared by ``pool.create`` and ``zpool.create``.
     """
-    # The disk records learn the new partitions and the pool only now that udev has processed them.
-    context.middleware.call_sync("disk.sync_all").wait_sync(raise_error=True)
     guid = context.call_sync2(context.s.zpool.list_impl, ZpoolListOptions(pool_names=[name]))[0]["guid"]
     context.call_sync2(
         context.s.zfs.resource.set_impl,
@@ -296,19 +281,16 @@ def create(context: ServiceContext, job: Job, data: ZpoolCreate) -> ZpoolEntry:
     pool_id: int | None = None
     created = False
     try:
-        try:
-            job.set_progress(90, "Creating ZFS Pool")
-            context.call_sync2(
-                context.s.zpool.create_impl,
-                name,
-                vdevs,
-                pool_properties,
-                fs_properties,
-                data.force_topology,
-            )
-            created = True
-        finally:
-            release_disks(disks)
+        job.set_progress(90, "Creating ZFS Pool")
+        context.call_sync2(
+            context.s.zpool.create_impl,
+            name,
+            vdevs,
+            pool_properties,
+            fs_properties,
+            data.force_topology,
+        )
+        created = True
         job.set_progress(95, "Setting pool options")
         pool_id = register(context, name, data.all_sed)
     except Exception as e:
