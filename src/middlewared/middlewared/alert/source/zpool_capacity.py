@@ -6,7 +6,6 @@ from middlewared.alert.base import (
     AlertLevel,
     Alert,
     AlertSource,
-    UnavailableException,
 )
 from middlewared.alert.schedule import IntervalSchedule
 
@@ -38,7 +37,19 @@ class ZpoolCapacityCriticalAlertClass(AlertClass):
 class ZpoolCapacityAlertSource(AlertSource):
     schedule = IntervalSchedule(timedelta(minutes=5))
 
-    async def check(self):
+    async def reconcile(self, current_alerts):
+        thresholds = (
+            (95, ZpoolCapacityCriticalAlertClass),
+            (90, ZpoolCapacityWarningAlertClass),
+            (85, ZpoolCapacityNoticeAlertClass),
+        )
+        # The threshold of each pool's current alert.
+        previous = {
+            alert.args["volume"]: target_capacity
+            for alert in current_alerts
+            for target_capacity, klass in thresholds
+            if alert.klass is klass
+        }
         alerts = []
         # query_impl with pool_names=None skips boot pools, so we query
         # the boot pool explicitly to ensure capacity alerts still fire.
@@ -53,12 +64,12 @@ class ZpoolCapacityAlertSource(AlertSource):
             except (KeyError, ValueError):
                 continue
 
-            for target_capacity, klass in [
-                (95, ZpoolCapacityCriticalAlertClass),
-                (90, ZpoolCapacityWarningAlertClass),
-                (85, ZpoolCapacityNoticeAlertClass),
-            ]:
-                if capacity >= target_capacity:
+            for target_capacity, klass in thresholds:
+                # One point below a threshold, keep its alert if the pool's current alert is at that threshold or
+                # higher, so that capacity oscillating around the threshold does not flap it.
+                if capacity >= target_capacity or (
+                    capacity == target_capacity - 1 and previous.get(pool["name"], 0) >= target_capacity
+                ):
                     alerts.append(
                         Alert(
                             klass,
@@ -70,9 +81,5 @@ class ZpoolCapacityAlertSource(AlertSource):
                         )
                     )
                     break
-                elif capacity == target_capacity - 1:
-                    # If pool capacity is 89%, 79%, 69%, leave the alert in its previous state.
-                    # In other words, don't flap alert in case if pool capacity is oscilating around threshold value.
-                    raise UnavailableException()
 
         return alerts

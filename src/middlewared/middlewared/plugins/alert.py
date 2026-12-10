@@ -791,31 +791,25 @@ class AlertService(Service):
         )
 
     async def __handle_locked_alert_source(self, name, this_node, other_node):
+        """The alerts that the source has now on each controller, and its locks. A locked source keeps these alerts."""
         this_node_alerts, other_node_alerts = [], []
         locked = self.blocked_sources[name]
         if locked:
             self.logger.debug("Not running alert source %r because it is blocked", name)
-            for i in filter(lambda x: x.source == name, self.alerts):
-                if i.node == this_node:
-                    this_node_alerts.append(i)
-                elif i.node == other_node:
-                    other_node_alerts.append(i)
+        for i in filter(lambda x: x.source == name, self.alerts):
+            if i.node == this_node:
+                this_node_alerts.append(i)
+            elif i.node == other_node:
+                other_node_alerts.append(i)
         return this_node_alerts, other_node_alerts, locked
 
-    async def __run_other_node_alert_source(self, name):
-        keys = ("args", "datetime", "last_occurrence", "dismissed", "mail",)
+    async def __run_other_node_alert_source(self, name, current_alerts):
         other_node_alerts = []
         try:
             try:
-                for alert in await self.middleware.call("failover.call_remote", "alert.run_source", [name]):
-                    other_node_alerts.append(
-                        Alert(**dict(
-                            {k: v for k, v in alert.items() if k in keys},
-                            klass=AlertClass.class_by_name[alert["klass"]],
-                            _source=alert["source"],
-                            _key=alert["key"]
-                        ))
-                    )
+                current = [alert.dump() for alert in current_alerts]
+                for alert in await self.middleware.call("failover.call_remote", "alert.run_source", [name, current]):
+                    other_node_alerts.append(Alert.from_dump(alert))
             except CallError as e:
                 if e.errno not in NETWORK_ERRORS + (CallError.EALERTCHECKERUNAVAILABLE,):
                     raise
@@ -869,12 +863,14 @@ class AlertService(Service):
             if not locked:
                 self.logger.trace("Running alert source: %r", alert_source.name)
                 try:
-                    this_node_alerts = await self.__run_source(alert_source.name)
+                    this_node_alerts = await self.__run_source(alert_source.name, this_node_alerts)
                 except UnavailableException:
-                    pass
+                    this_node_alerts = []
 
                 if fi.run_on_backup_node and alert_source.run_on_backup_node:
-                    other_node_alerts = await self.__run_other_node_alert_source(alert_source.name)
+                    other_node_alerts = await self.__run_other_node_alert_source(alert_source.name, other_node_alerts)
+                else:
+                    other_node_alerts = []
 
             for talert, oalert in zip_longest(this_node_alerts, other_node_alerts, fillvalue=None):
                 if talert is not None:
@@ -946,10 +942,17 @@ class AlertService(Service):
         }
 
     @private
-    async def run_source(self, source_name):
+    async def run_source(self, source_name, current_alerts=None):
+        """
+        Run the alert source and return its alerts in the `Alert.dump` form.
+
+        :param source_name: alert source name (without `AlertSource` suffix)
+        :param current_alerts: the alerts that the source has now, in the same form. Without them the source is
+            checked as if it had none.
+        """
+        current = [Alert.from_dump(alert) for alert in current_alerts or []]
         try:
-            return [dict(alert.__dict__, klass=alert.klass.name)
-                    for alert in await self.__run_source(source_name)]
+            return [alert.dump() for alert in await self.__run_source(source_name, current)]
         except UnavailableException:
             raise CallError("This alert checker is unavailable", CallError.EALERTCHECKERUNAVAILABLE)
 
@@ -973,12 +976,12 @@ class AlertService(Service):
     async def block_failover_alerts(self):
         self.blocked_failover_alerts_until = time.monotonic() + FAILOVER_ALERTS_BACKOFF_SECS
 
-    async def __run_source(self, source_name):
+    async def __run_source(self, source_name, current_alerts):
         alert_source = ALERT_SOURCES[source_name]
 
         start = time.monotonic()
         try:
-            alerts = (await alert_source.check()) or []
+            alerts = await alert_source.reconcile(current_alerts)
         except UnavailableException:
             raise
         except Exception as e:
@@ -995,8 +998,6 @@ class AlertService(Service):
             ]
         else:
             self.alert_sources_errors.discard(source_name)
-            if not isinstance(alerts, list):
-                alerts = [alerts]
         finally:
             run_time = time.monotonic() - start
             source_stat = self.sources_run_times[source_name]
