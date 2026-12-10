@@ -605,6 +605,7 @@ class EtcService(Service):
                 CtxMethod(method='ssh.config'),
                 CtxMethod(method='auth.twofactor.config'),
                 CtxMethod(method='interface.query'),
+                CtxMethod(method='failover.licensed'),
                 CtxMethod(method='system.advanced.login_banner'),
             ),
             entries=(

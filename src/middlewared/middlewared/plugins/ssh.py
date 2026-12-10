@@ -1,4 +1,5 @@
 import base64
+import ipaddress
 import os
 import subprocess
 
@@ -10,7 +11,8 @@ from middlewared.api.current import (
 )
 from middlewared.async_validators import validate_port
 from middlewared.common.ports import ServicePortDelegate
-from middlewared.service import private, SystemServiceService, ValidationErrors
+from middlewared.plugins.ports.utils import WILDCARD_IPS
+from middlewared.service import CallError, private, SystemServiceService, ValidationErrors
 
 
 class SSHModel(sa.Model):
@@ -168,12 +170,63 @@ class SSHService(SystemServiceService):
             self.middleware.call_sync('datastore.update', 'services.ssh', old['id'], update, {'ha_sync': False})
 
 
+def listen_addresses(interfaces, bindiface, internal_ip=None):
+    """
+    Return the addresses sshd listens on for the interfaces named in `bindiface`.
+
+    `internal_ip` is this HA node's `failover.local_ip`. sshd also listens on it, because `interface.query` does
+    not report the internal interface.
+
+    An empty list means sshd listens on every address: `bindiface` is empty, or none of its interfaces has an
+    address.
+    """
+    addresses = []
+    for iface in interfaces:
+        if iface['name'] not in bindiface:
+            continue
+
+        for alias in iface.get('state', {}).get('aliases', []):
+            if alias.get('type') in ('INET', 'INET6') and alias.get('address'):
+                if ipaddress.ip_address(alias['address']).is_link_local:
+                    addresses.append(f"{alias['address']}%{iface['name']}")
+                else:
+                    addresses.append(alias['address'])
+
+    if addresses:
+        addresses.insert(0, '127.0.0.1')
+        if internal_ip:
+            addresses.append(internal_ip)
+
+    return addresses
+
+
 class SSHServicePortDelegate(ServicePortDelegate):
 
     name = 'ssh'
     namespace = 'ssh'
     port_fields = ['tcpport']
     title = 'SSH Service'
+
+    async def get_ports_internal(self):
+        config = await self.config()
+        if not config['tcpport']:
+            return []
+
+        addresses = []
+        if config['bindiface']:
+            interfaces = await self.middleware.call('interface.query', [['name', 'in', config['bindiface']]])
+            internal_ip = None
+            if await self.middleware.call('failover.licensed'):
+                try:
+                    internal_ip = await self.middleware.call('failover.local_ip')
+                except CallError:
+                    # The node position is unknown, so this node has no internal interface address.
+                    pass
+
+            addresses = listen_addresses(interfaces, config['bindiface'], internal_ip)
+
+        # Without a `ListenAddress` sshd listens on every IPv4 and IPv6 address.
+        return [(address, config['tcpport']) for address in addresses or WILDCARD_IPS]
 
 
 async def setup(middleware):
