@@ -315,7 +315,7 @@ def list_impl(lzh: libzfs_types.ZFS, data: dict[str, typing.Any]) -> list[dict[s
     return results
 
 
-def scan_impl(lzh: libzfs_types.ZFS, pool_name: str) -> dict | None:
+def scan_impl(lzh: libzfs_types.ZFS, pool_name: str) -> dict[str, typing.Any] | None:
     """Return the scan `zpool.query` would report for one pool, or None if it is not imported.
 
     Reads only the scan stats, skipping the status walk (error log, device paths) that
