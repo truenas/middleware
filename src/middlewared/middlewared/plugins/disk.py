@@ -130,9 +130,9 @@ class DiskService(CRUDService):
         if context['sed_status']:
             if disk['sed']:
                 entry = DiskEntryObj(name=disk['name'], devpath=f'/dev/{disk["name"]}')
-                disk['sed_status'] = await asyncio.to_thread(entry.sed_status)
+                disk['sed_status'], disk['sed_min_password_length'] = await asyncio.to_thread(entry.sed_status)
             else:
-                disk['sed_status'] = None
+                disk['sed_status'] = disk['sed_min_password_length'] = None
 
         return disk
 
@@ -211,6 +211,11 @@ class DiskService(CRUDService):
             entitlement = await self.call2(self.s.truenas.entitlements.check, LicenseFeature.SED)
             if not entitlement.entitled:
                 raise ValidationError('disk_update.passwd', entitlement.message)
+
+            entry = DiskEntryObj(name=new['name'], devpath=f'/dev/{new["name"]}')
+            if new['sed'] and (await asyncio.to_thread(entry.sed_status))[0] == 'UNINITIALIZED':
+                if error := await asyncio.to_thread(entry.sed_password_error, new['passwd'], False):
+                    raise ValidationError('disk_update.passwd', error)
 
         if not new['passwd'] and old['passwd'] != new['passwd']:
             # We want to make sure kmip uid is None in this case

@@ -24,6 +24,7 @@ from middlewared.plugins.system.utils import DEBUG_MAX_SIZE
 from middlewared.service import CallError
 from middlewared.utils import sw_version
 from middlewared.utils.license import LicenseOrigin
+from middlewared.utils.multipart import MultipartBody
 from middlewared.utils.network import INTERNET_TIMEOUT
 
 if TYPE_CHECKING:
@@ -218,12 +219,13 @@ def attach_ticket(context: ServiceContext, job: Job, data: SupportAttachTicket) 
     payload["ticketnum"] = payload.pop("ticket")
     filename = payload.pop("filename")
 
+    body = MultipartBody(payload, "file", filename, job.pipes.input.r)
     try:
         r = requests.post(
             f"https://{ADDRESS}/{sw_name}/api/v1.0/ticket/attachment",
-            data=payload,
+            data=body,
+            headers={"Content-Type": body.content_type},
             timeout=300,
-            files={"file": (filename, job.pipes.input.r)},
         )
     except requests.ConnectionError as e:
         raise CallError(f"Connection error {e}", errno.EBADF)

@@ -46,12 +46,12 @@ import logging
 import os
 import requests
 import subprocess
-import urllib3
+import warnings
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Any
 from truenas_api_client import Client
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+warnings.filterwarnings("ignore", message="Unverified HTTPS request", module="urllib3")
 
 
 def setup_logging(level=logging.WARNING):

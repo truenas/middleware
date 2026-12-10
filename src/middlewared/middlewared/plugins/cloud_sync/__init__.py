@@ -19,6 +19,9 @@ from middlewared.api.current import (
     CloudSyncListDirectory,
     CloudSyncListDirectoryArgs,
     CloudSyncListDirectoryResult,
+    CloudSyncOptions,
+    CloudSyncPathCompatibilityChecksArgs,
+    CloudSyncPathCompatibilityChecksResult,
     CloudSyncProvider,
     CloudSyncProvidersArgs,
     CloudSyncProvidersResult,
@@ -32,6 +35,7 @@ from middlewared.api.current import (
     CloudSyncUpdate,
     CloudSyncUpdateArgs,
     CloudSyncUpdateResult,
+    FilesystemCompatibilityPathConsumer,
     QueryOptions,
     RestoreOpts,
 )
@@ -96,18 +100,20 @@ class CloudSyncService(GenericTaskPathService[CloudSyncEntry], TaskStateMixin):
         self._svc_part = CloudSyncServicePart(self.context)
 
     @api_method(CloudSyncCreateArgs, CloudSyncCreateResult, check_annotations=True)
-    async def do_create(self, data: CloudSyncCreate) -> CloudSyncEntry:
+    async def do_create(self, data: CloudSyncCreate, options: CloudSyncOptions = CloudSyncOptions()) -> CloudSyncEntry:
         """
         Creates a new cloud_sync entry.
         """
-        return await self._svc_part.do_create(data)
+        return await self._svc_part.do_create(data, options)
 
     @api_method(CloudSyncUpdateArgs, CloudSyncUpdateResult, check_annotations=True)
-    async def do_update(self, id_: int, data: CloudSyncUpdate) -> CloudSyncEntry:
+    async def do_update(
+        self, id_: int, data: CloudSyncUpdate, options: CloudSyncOptions = CloudSyncOptions()
+    ) -> CloudSyncEntry:
         """
         Updates the cloud_sync entry ``id`` with ``data``.
         """
-        return await self._svc_part.do_update(id_, data)
+        return await self._svc_part.do_update(id_, data, options)
 
     @api_method(CloudSyncDeleteArgs, CloudSyncDeleteResult, check_annotations=True)
     async def do_delete(self, id_: int) -> Literal[True]:
@@ -116,6 +122,23 @@ class CloudSyncService(GenericTaskPathService[CloudSyncEntry], TaskStateMixin):
         """
         await self._svc_part.do_delete(id_)
         return True
+
+    @api_method(
+        CloudSyncPathCompatibilityChecksArgs,
+        CloudSyncPathCompatibilityChecksResult,
+        roles=["CLOUD_SYNC_READ"],
+        check_annotations=True,
+    )
+    async def path_compatibility_checks(
+        self, paths: list[str]
+    ) -> dict[str, list[FilesystemCompatibilityPathConsumer]]:
+        """
+        Return the consumers that conflict with a cloud sync task on each of ``paths``.
+
+        Call this before :method:`cloudsync.create` or :method:`cloudsync.update` to show the user the
+        consumers that make the call fail without ``force_path_conflicts``.
+        """
+        return await self.call2(self.s.filesystem.compatibility.checks, paths, "cloudsync")
 
     @api_method(
         CloudSyncCreateBucketArgs, CloudSyncCreateBucketResult, roles=["CLOUD_SYNC_WRITE"], check_annotations=True

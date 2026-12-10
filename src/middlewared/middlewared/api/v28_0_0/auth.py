@@ -3,12 +3,27 @@ from typing import Any, Literal, Union
 
 from pydantic import Field, Secret
 
-from middlewared.api.base import BaseModel, single_argument_args, single_argument_result
+from middlewared.api.base import BaseModel
 
-from .user import UserGetUserObjData
+from .user import UserGetUserObjData, UserTwofactorConfigEntry
 
 __all__ = [
     "AuthSessionsEntry",
+    "AuthApiKeyPlain",
+    "AuthCommonOptions",
+    "AuthOTPToken",
+    "AuthPasswordPlain",
+    "AuthSCRAM",
+    "AuthTokenPlain",
+    "AuthRespAuthErr",
+    "AuthRespAuthRedirect",
+    "AuthRespDenied",
+    "AuthRespExpired",
+    "AuthRespOTPRequired",
+    "AuthRespScram",
+    "AuthRespSuccess",
+    "AuthUserInfo",
+    "AuthGenerateOnetimePassword",
     "AuthGenerateOnetimePasswordArgs",
     "AuthGenerateOnetimePasswordResult",
     "AuthGenerateTokenArgs",
@@ -261,10 +276,19 @@ class ComposedPrivilege(BaseModel):
 
 
 class AuthUserInfo(UserGetUserObjData):
-    attributes: dict = Field(description="Custom user attributes and metadata.")
-    two_factor_config: dict = Field(description="Two-factor authentication configuration for the user.")
+    attributes: dict[str, Any] = Field(description="Custom user attributes and metadata.")
+    two_factor_config: UserTwofactorConfigEntry | None = Field(
+        description="Two-factor authentication configuration for the user or `null` if it could not be retrieved.",
+    )
     privilege: ComposedPrivilege = Field(description="User privilege and role information.")
     account_attributes: list[str] = Field(description="Array of account attribute names available for this user.")
+
+    @classmethod
+    def to_previous(cls, value: dict[str, Any]) -> dict[str, Any]:
+        if value["two_factor_config"] is None:
+            value["two_factor_config"] = {}
+
+        return value
 
 
 class AuthRespSuccess(BaseModel):
@@ -331,9 +355,14 @@ class TokenParentCredentialsData(BaseModel):
     )
 
 
-@single_argument_args("generate_single_use_password")
-class AuthGenerateOnetimePasswordArgs(BaseModel):
+class AuthGenerateOnetimePassword(BaseModel):
     username: str = Field(description="Username to generate a one-time password for.")
+
+
+class AuthGenerateOnetimePasswordArgs(BaseModel):
+    generate_single_use_password: AuthGenerateOnetimePassword = Field(
+        description="AuthGenerateOnetimePassword parameters.",
+    )
 
 
 class AuthGenerateOnetimePasswordResult(BaseModel):
@@ -345,7 +374,7 @@ class AuthGenerateTokenArgs(BaseModel):
         default=600,
         description="Time-to-live for the token in seconds or `null` for no expiration (default 600).",
     )
-    attrs: dict = Field(
+    attrs: dict[str, Any] = Field(
         default={},
         description="Additional attributes to embed in the token.",
     )  # XXX should we have some actual validation here?
@@ -427,9 +456,13 @@ class AuthMeArgs(BaseModel):
     pass
 
 
-@single_argument_result
-class AuthMeResult(AuthUserInfo):
-    pass
+class AuthMeResult(BaseModel):
+    result: AuthUserInfo = Field(description="Currently logged-in user.")
+
+    @classmethod
+    def to_previous(cls, value: dict[str, Any]) -> dict[str, Any]:
+        value["result"] = AuthUserInfo.to_previous(value["result"])
+        return value
 
 
 class AuthMechanismChoicesArgs(BaseModel):

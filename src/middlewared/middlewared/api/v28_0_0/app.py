@@ -5,6 +5,7 @@ from pydantic import ConfigDict, Field, RootModel, Secret
 from middlewared.api.base import BaseModel, FullAdmin, LongString, Multiline, NonEmptyString, single_argument_result
 
 from .catalog import CatalogAppInfo
+from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
 
 __all__ = [
     "AppCategoriesArgs",
@@ -14,6 +15,9 @@ __all__ = [
     "AppAvailableItem",
     "AppEntry",
     "AppCreate",
+    "AppOptions",
+    "AppPathCompatibilityChecksArgs",
+    "AppPathCompatibilityChecksResult",
     "AppCreateArgs",
     "AppCreateResult",
     "AppUpdateArgs",
@@ -261,8 +265,22 @@ class AppCreate(BaseModel):
     )
 
 
+class AppOptions(BaseModel):
+    force_path_conflicts: bool = Field(
+        default=True,  # FIXME: Set to False when UI part is ready
+        description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
+        "rejected and the conflicting consumers are named.",
+    )
+
+
 class AppCreateArgs(BaseModel):
     app_create: AppCreate = Field(description="AppCreate parameters.")
+    options: AppOptions = Field(default=AppOptions(), description="Options for the path the app uses.")
+
+    @classmethod
+    def from_previous(cls, value):
+        value["options"] = {"force_path_conflicts": True}
+        return value
 
 
 class AppCreateResult(BaseModel):
@@ -293,10 +311,30 @@ class AppUpdateArgs(BaseModel):
         default=AppUpdate(),
         description="Updated configuration and settings for the application.",
     )
+    options: AppOptions = Field(default=AppOptions(), description="Options for the path the app uses.")
+
+    @classmethod
+    def from_previous(cls, value):
+        value["options"] = {"force_path_conflicts": True}
+        return value
 
 
 class AppUpdateResult(BaseModel):
     result: AppEntry = Field(description="The updated application entry with new configuration details.")
+
+
+class AppPathCompatibilityChecksArgs(BaseModel):
+    data: AppCreate | AppUpdate = Field(description="The data of the `app.create` or `app.update` call to check.")
+    app_name: str | None = Field(
+        default=None,
+        description="Name of the installed application that `data` updates. `null` when `data` creates one.",
+    )
+
+
+class AppPathCompatibilityChecksResult(BaseModel):
+    result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
+        description="Every path with the consumers that conflict with an app on it. The list is empty when none does.",
+    )
 
 
 class AppDelete(BaseModel):
@@ -555,6 +593,12 @@ class AppUpgradeOptions(BaseModel):
         default=False,
         description="Whether to create snapshots of host path volumes before upgrade.",
     )
+    force_path_conflicts: bool = Field(
+        default=True,  # FIXME: Set to False when UI part is ready
+        description="Proceed even if a path the app uses has another conflicting consumer. The check runs only when "
+        "the call includes `values`. An upgrade without `values` keeps the paths the app already has. Without the "
+        "flag, the upgrade rejects such a path and names the conflicting consumers.",
+    )
 
 
 class AppUpgradeArgs(BaseModel):
@@ -563,6 +607,11 @@ class AppUpgradeArgs(BaseModel):
         default=AppUpgradeOptions(),
         description="Options controlling the upgrade process including target version and snapshot behavior.",
     )
+
+    @classmethod
+    def from_previous(cls, value):
+        value["options"]["force_path_conflicts"] = True
+        return value
 
 
 class AppUpgradeResult(BaseModel):
@@ -575,6 +624,11 @@ class AppUpgradeBulkEntry(BaseModel):
         default=AppUpgradeOptions(),
         description="Upgrade options for this specific application.",
     )
+
+    @classmethod
+    def from_previous(cls, value):
+        value["options"]["force_path_conflicts"] = True
+        return value
 
 
 class AppUpgradeBulkArgs(BaseModel):

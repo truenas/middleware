@@ -16,6 +16,7 @@ from middlewared.api.base import (
 )
 
 from .cloud import BaseCloudEntry, CloudTaskAttributes
+from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
 
 __all__ = [
     "CloudTaskAttributes",
@@ -26,6 +27,9 @@ __all__ = [
     "CloudSyncProvider",
     "CloudSyncProviderTaskSchemaItem",
     "RestoreOpts",
+    "CloudSyncOptions",
+    "CloudSyncPathCompatibilityChecksArgs",
+    "CloudSyncPathCompatibilityChecksResult",
     "CloudSyncCreateArgs",
     "CloudSyncCreateResult",
     "CloudSyncRestoreArgs",
@@ -118,8 +122,33 @@ class CloudSyncCreate(CloudSyncEntry):
     locked: Excluded = excluded_field()
 
 
+class CloudSyncOptions(BaseModel):
+    force_path_conflicts: bool = Field(
+        default=True,  # FIXME: Set to False when UI part is ready
+        description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
+        "rejected and the conflicting consumers are named.",
+    )
+
+
+class CloudSyncPathCompatibilityChecksArgs(BaseModel):
+    paths: list[NonEmptyString] = Field(description="The host paths a cloud sync task wants to use.")
+
+
+class CloudSyncPathCompatibilityChecksResult(BaseModel):
+    result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
+        description="Every path with the consumers that conflict with a cloud sync task on it. "
+        "The list is empty when none does.",
+    )
+
+
 class CloudSyncCreateArgs(BaseModel):
     cloud_sync_create: CloudSyncCreate = Field(description="Cloud sync task configuration data.")
+    options: CloudSyncOptions = Field(default=CloudSyncOptions(), description="Options for the path the task uses.")
+
+    @classmethod
+    def from_previous(cls, value):
+        value["options"] = {"force_path_conflicts": True}
+        return value
 
 
 class CloudSyncCreateResult(BaseModel):
@@ -148,6 +177,12 @@ class CloudSyncUpdate(CloudSyncCreate, metaclass=ForUpdateMetaclass):
 class CloudSyncUpdateArgs(BaseModel):
     id: int = Field(description="ID of the cloud sync task to update.")
     cloud_sync_update: CloudSyncUpdate = Field(description="Updated cloud sync task configuration data.")
+    options: CloudSyncOptions = Field(default=CloudSyncOptions(), description="Options for the path the task uses.")
+
+    @classmethod
+    def from_previous(cls, value):
+        value["options"] = {"force_path_conflicts": True}
+        return value
 
 
 class CloudSyncUpdateResult(BaseModel):

@@ -16,6 +16,7 @@ from middlewared.alert.source.applications import AppUpdateAlert
 from middlewared.api.current import (
     AppBulkUpgradeJobResult,
     AppEntry,
+    AppOptions,
     AppPullImages,
     AppUpgradeBulkEntry,
     AppUpgradeOptions,
@@ -41,6 +42,7 @@ from .migration_utils import get_migration_scripts
 from .pull_images import pull_images_internal
 from .resources import get_app_volume_ds, get_hostpaths_datasets
 from .schema_normalization import normalize_and_validate_values
+from .schema_validation import question_host_paths
 from .utils import (
     app_version,
     assert_app_usable,
@@ -202,13 +204,24 @@ def upgrade_impl(context: ServiceContext, job: Job, app_name: str, options: AppU
     # 7) Finally create ix-volumes snapshot for rollback
     with upgrade_config(app_name, upgrade_version):
         config = upgrade_values(app, upgrade_version)
+        user_values = options.values.get_secret_value()
+        config.update(user_values)
+        # Without new values the app keeps the paths that it already has. The check runs before the stop, so a
+        # rejected upgrade leaves the app running.
+        if user_values and not options.force_path_conflicts:
+            verrors = ValidationErrors()
+            context.call_sync2(
+                context.s.filesystem.compatibility.validate_paths, verrors,
+                question_host_paths(upgrade_version, config, False, app.config), 'app',
+            )
+            verrors.check()
         # Stop the app itself before we attempt to take snapshots
         context.call_sync2(context.s.app.stop, app_name).wait_sync()
         if options.snapshot_hostpaths:
             take_snapshot_of_hostpath(context, app, host_path_mapping)
-        config.update(options.values.get_secret_value())
         new_values = context.run_coroutine(normalize_and_validate_values(
-            context, upgrade_version, config, False, get_installed_app_path(app_name), app,
+            context, upgrade_version, config, False, get_installed_app_path(app_name),
+            AppOptions(force_path_conflicts=True), app,
         ))
         new_values = add_context_to_values(
             app_name, new_values, upgrade_version['app_metadata'], upgrade=True, upgrade_metadata={
@@ -239,6 +252,9 @@ def upgrade_impl(context: ServiceContext, job: Job, app_name: str, options: AppU
             ))
 
             job.set_progress(50, 'Created snapshot for upgrade')
+
+    # An upgrade is not a CRUD action, so the path consumer hooks do not see it
+    context.call_sync2(context.s.alert.alert_source_clear_run, 'PathUsedByMultipleServices')
 
     try:
         compose_action(
@@ -380,22 +396,38 @@ async def update_app_upgrade_alert(context: ServiceContext) -> None:
         return
 
     # Get all apps with updates
-    # We only raise alerts in 2 cases:
-    # 1) app version changed
-    # 2) major/minor version change of catalog app version (ignore patch)
+    # We only raise alerts in 3 cases:
+    # 1) registry digest of an image tag used by a custom app or ix-app differs from the local one
+    #    (same tag, new digest, upgrading pulls the new digest)
+    # 2) app version changed (not for ix-app, whose app version follows its catalog version)
+    # 3) major/minor version change of catalog app version (ignore patch)
     apps_with_updates = []
     for app in await context.call2(context.s.app.query, [['upgrade_available', '=', True]]):
+        is_ix_app = app.metadata.get('name') == IX_APP_NAME
+        # Case 1: Digest update for a custom app or ix-app. A custom app has no catalog version, so this is
+        # its only kind of update. An ix-app can also have a template update, which falls through to the
+        # version checks below when it has no image update.
+        if app.image_updates_available and (app.custom_app or is_ix_app):
+            apps_with_updates.append(app.id)
+            continue
+
         latest_app_version = app.latest_app_version
         current_app_version = app.metadata.get('app_version')
         latest_version = app.latest_version
         current_version = app.version
 
-        # Case 1: App version changed
-        if latest_app_version and current_app_version and latest_app_version != current_app_version:
+        # Case 2: App version changed. 
+        # Skip ix-app from checking its app_version, as this is always synced
+        # with its version due to not having an actual image to track.
+        # Leave those to case 3 like any other catalog app.
+        if (
+            not is_ix_app and latest_app_version and current_app_version
+            and latest_app_version != current_app_version
+        ):
             apps_with_updates.append(app.id)
             continue
 
-        # Case 2: Major/minor catalog version change (ignore patch)
+        # Case 3: Major/minor catalog version change (ignore patch)
         if latest_version and current_version:
             with contextlib.suppress(InvalidVersion):
                 latest_v = Version(latest_version)

@@ -145,11 +145,6 @@ def opened_tickets():
     return [json.loads(line) for line in ssh(f"cat {TICKETS_FILE} 2>/dev/null || true").splitlines() if line]
 
 
-def one_line(text):
-    """`html2text` wraps the alert text, so it can only be compared with the wrapping undone."""
-    return " ".join(text.split())
-
-
 def test_proactive_support_ticket_for_an_alert_from_the_standby_controller():
     forget_opened_tickets()
 
@@ -170,7 +165,7 @@ def test_proactive_support_ticket_for_an_alert_from_the_standby_controller():
         assert ticket["attach_debug"] is False
 
         assert ticket["body"].startswith("The following new alerts appeared:")
-        assert ALERT_TEXT in one_line(ticket["body"])
+        assert ALERT_TEXT in ticket["body"]
         # The support contact details are quoted back in every ticket.
         assert "Contact Name: Coverage Test" in ticket["body"]
         assert "Secondary Contact E-mail: coverage-secondary@ixsystems.com" in ticket["body"]
@@ -219,6 +214,6 @@ def test_failure_to_open_a_proactive_support_ticket_raises_an_alert():
         # The alert carries the ticket that could not be opened, and why it could not be opened.
         args = alerts[0]["args"]
         assert args["serial"] == call("system.dmidecode_info")["system-serial-number"]
-        assert ALERT_TEXT in one_line(args["alert"])
+        assert ALERT_TEXT in args["alert"]
         assert "Contact Name: Coverage Test" in args["alert"]
         assert "the support proxy is unreachable" in args["error"]

@@ -3,11 +3,11 @@ from __future__ import annotations
 import json
 from typing import Any
 
-import html2text
 import requests
 
 from middlewared.alert.base import Alert, ProThreadedAlertService, ellipsis
 from middlewared.api.current import PagerDutyServiceModel
+from middlewared.utils.html_text import html_to_text
 from middlewared.utils.network import INTERNET_TIMEOUT
 
 
@@ -15,7 +15,7 @@ class PagerDutyAlertService(ProThreadedAlertService[PagerDutyServiceModel]):
     title = "PagerDuty"
 
     def create_alert(self, alert: Alert[Any]) -> None:
-        self._send_event("trigger", alert, ellipsis(html2text.html2text(alert.formatted), 1024))
+        self._send_event("trigger", alert, ellipsis(html_to_text(alert.formatted), 1024))
 
     def delete_alert(self, alert: Alert[Any]) -> None:
         self._send_event("resolve", alert, "")

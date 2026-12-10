@@ -198,8 +198,17 @@ class AlertService(Service):
         await oneshot.oneshot_delete(self.context, self._state, klass, query)
 
     @private
-    async def run_source(self, source_name: str) -> builtins.list[dict[str, Any]]:
-        return await queries.run_source(self.context, self._state, source_name)
+    async def run_source(
+        self, source_name: str, current_alerts: builtins.list[dict[str, Any]] | None = None
+    ) -> builtins.list[dict[str, Any]]:
+        """
+        Run the alert source and return its alerts in the `Alert.dump` form.
+
+        :param source_name: alert source name (without `AlertSource` suffix)
+        :param current_alerts: the alerts that the source has now, in the same form. Without them the source is
+            checked as if it had none.
+        """
+        return await queries.run_source(self.context, self._state, source_name, current_alerts)
 
     @private
     async def block_source(self, source_name: str, timeout: int = 3600) -> str:

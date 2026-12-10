@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import Secret
 
-from middlewared.api import api_method
+from middlewared.api import api_method, private_method
 from middlewared.api.current import (
     ApiKeyConvertRawKeyArgs,
     ApiKeyConvertRawKeyResult,
@@ -22,7 +22,7 @@ from middlewared.api.current import (
     ApiKeyUpdateArgs,
     ApiKeyUpdateResult,
 )
-from middlewared.service import CallError, GenericCRUDService, pass_app, private
+from middlewared.service import CallError, GenericCRUDService, private
 from middlewared.utils.types import AuditCallback
 
 from .crud import ApiKeyServicePart
@@ -146,8 +146,7 @@ class ApiKeyService(GenericCRUDService[ApiKeyEntry]):
         """
         return await self._svc_part.convert_raw_key(raw_key.get_secret_value())
 
-    @private
-    @pass_app(require=True)  # type: ignore[misc]
+    @private_method(pass_app=True, pass_app_require=True, check_annotations=True)
     async def authenticate(
         self,
         app: App,

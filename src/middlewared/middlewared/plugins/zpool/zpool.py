@@ -25,6 +25,7 @@ from .create_impl import ConvertedVdev, DiskToFormat, create_impl, destroy_impl,
 from .get_zpool_disks_impl import get_zpool_disks_impl
 from .get_zpool_features_impl import get_zpool_features_impl
 from .is_upgraded_impl import is_upgraded_impl
+from .list_impl import scan_impl
 from .scrub import ZpoolScrubService
 from .status_impl import status_impl
 from .upgrade_zpool_impl import upgrade_zpool_impl
@@ -63,6 +64,11 @@ class ZpoolService(Service):
     @pass_thread_local_storage
     def list_impl(self, tls: Any, data: ZpoolListOptions) -> builtins.list[dict[str, Any]]:
         return _list.list_impl(tls, data)
+
+    @private
+    @pass_thread_local_storage
+    def scan_impl(self, tls: Any, pool_name: str) -> dict[str, Any] | None:
+        return scan_impl(tls.lzh, pool_name)
 
     @api_method(ZpoolListArgs, ZpoolListResult, roles=["POOL_READ"], check_annotations=True)
     def list(self, data: ZpoolListOptions) -> builtins.list[ZpoolEntry]:

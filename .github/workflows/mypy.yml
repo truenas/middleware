@@ -33,6 +33,7 @@ jobs:
             middlewared/plugins/app_registry/ \
             middlewared/plugins/apps/ \
             middlewared/plugins/apps_images/ \
+            middlewared/plugins/auth/ \
             middlewared/plugins/boot/ \
             middlewared/plugins/boot_environment/ \
             middlewared/plugins/catalog/ \
@@ -42,6 +43,7 @@ jobs:
             middlewared/plugins/cloud_sync/ \
             middlewared/plugins/container/ \
             middlewared/plugins/cron/ \
+            middlewared/plugins/device/ \
             middlewared/plugins/docker/ \
             middlewared/plugins/ftp/ \
             middlewared/plugins/hardware/ \
@@ -84,6 +86,7 @@ jobs:
             middlewared/plugins/zpool/ \
             middlewared/plugins/dns_client.py \
             middlewared/plugins/filesystem.py \
+            middlewared/plugins/filesystem_/compatibility.py \
             middlewared/plugins/keyvalue.py \
             middlewared/plugins/pwenc.py \
             middlewared/service/generic_sharing_service.py \
@@ -124,7 +127,6 @@ jobs:
             middlewared/etc_files/local/sudoers.mako \
             middlewared/etc_files/local/users.oath.mako \
             middlewared/etc_files/login_banner.mako \
-            middlewared/etc_files/mail \
             middlewared/etc_files/motd.mako \
             middlewared/etc_files/netdata \
             middlewared/etc_files/nfs.conf.mako \

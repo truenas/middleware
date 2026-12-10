@@ -60,7 +60,13 @@ def render_compose_templates(app_version_path: str, values_file_path: str) -> No
     logger.debug(
         'Rendering compose templates for app version path %r with values file %r', app_version_path, values_file_path
     )
-    cp = run(['/usr/bin/apps_render_app', 'render', '--path', app_version_path, '--values', values_file_path])
+    cp = run(
+        ['/usr/bin/apps_render_app', 'render', '--path', app_version_path, '--values', values_file_path],
+        # FIXME: Remove docker_sdk_shim in 29.
+        # TrueNAS no longer ships the docker SDK, but apps libraries up to 2.3.22 import it. Installed apps keep their
+        # library.
+        env={**os.environ, 'PYTHONPATH': os.path.join(os.path.dirname(__file__), 'docker_sdk_shim')},
+    )
     if cp.returncode == os.EX_CONFIG:
         # The app library refused the values and stderr holds the reason for the user
         raise CallError(cp.stderr.strip(), errno.EINVAL)

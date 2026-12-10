@@ -2,7 +2,7 @@ import pytest
 
 from middlewared.service_exception import ValidationErrors
 from middlewared.test.integration.assets.entitlements import entitled
-from middlewared.test.integration.assets.pool import dataset
+from middlewared.test.integration.assets.pool import another_pool, dataset
 from middlewared.test.integration.assets.webshare import webshare_share
 from middlewared.test.integration.utils import call
 
@@ -194,3 +194,13 @@ def test_update_requires_entitlement_unless_share_is_disabled(base):
             assert call("sharing.webshare.update", share["id"], {"enabled": False})["enabled"] is False
     finally:
         call("sharing.webshare.delete", share["id"])
+
+
+def test_share_stays_editable_after_pool_destroy(webshare_entitled):
+    with another_pool() as p:
+        call("pool.dataset.create", {"name": f"{p['name']}/leftover"})
+        with webshare_share(f"/mnt/{p['name']}/leftover", "leftover") as share:
+            call("pool.export", p["id"], {"destroy": True, "cascade": False}, job=True)
+
+            assert call("sharing.webshare.get_instance", share["id"])["enabled"] is False
+            assert call("sharing.webshare.update", share["id"], {"readonly": True})["readonly"] is True

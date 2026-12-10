@@ -43,6 +43,7 @@ async def check_update_impl(context: ServiceContext) -> None:
     # Query stored Docker Registries once per cycle; per-tag credentials lookup
     # happens in `_check_update_for_image` via `get_normalized_auth_config`.
     registries = await context.call2(context.s.app.registry.query)
+    previous = _tags_with_updates()
     for image in images:
         for tag in image.repo_tags:
             try:
@@ -53,6 +54,18 @@ async def check_update_impl(context: ServiceContext) -> None:
                 # A single misbehaving image/registry must not abort the whole sweep
                 # (and surface as an unretrieved task exception); log and move on.
                 logger.error('Failed to check for image update for %r', tag, exc_info=True)
+
+    # Catalog sync refreshes the AppUpdate alert before this check has run, so refresh it
+    # again if this check found new image updates or cleared old ones.
+    if _tags_with_updates() != previous:
+        try:
+            await context.call2(context.s.app.check_upgrade_alerts)
+        except Exception:
+            logger.error('AppUpdate: failed to refresh alert after image update check', exc_info=True)
+
+
+def _tags_with_updates() -> set[str]:
+    return {tag for tag, update_available in IMAGE_CACHE.items() if update_available}
 
 
 async def _check_update_for_image(

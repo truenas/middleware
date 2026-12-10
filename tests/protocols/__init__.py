@@ -46,10 +46,10 @@ def nfs_share(path: str, options: dict | None = None):
 @contextlib.contextmanager
 def isns_connection(host, initiator_iqn, **kwargs):
     c = iSNSPClient(host, initiator_iqn, **kwargs)
+    c.connect()
     try:
-        c.connect()
         c.register_initiator()
         yield c
-    finally:
         c.deregister_initiator()
+    finally:
         c.close()

@@ -3,7 +3,6 @@ import math
 import re
 import typing
 
-import jwt
 from truenas_connect_utils.status import Status
 
 CERT_RENEW_DAYS = 5
@@ -31,19 +30,6 @@ ALLOWED_ORIGIN_RE = re.compile(
     r'(https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*|http://(localhost|127\.0\.0\.1))'
     r'(:[0-9]{1,5})?'
 )
-
-
-def decode_and_validate_token(token: str) -> dict[str, typing.Any]:
-    """Decode a TNC JWT token and verify it contains required fields."""
-    try:
-        decoded_token: dict[str, typing.Any] = jwt.decode(token, options={'verify_signature': False})
-    except jwt.exceptions.DecodeError as e:
-        raise ValueError(f'Invalid JWT token: {e}')
-
-    if diff := {'account_id', 'system_id'} - set(decoded_token):
-        raise ValueError(f'JWT token does not contain required fields: {diff}')
-
-    return decoded_token
 
 
 def get_unset_payload() -> dict[str, typing.Any]:

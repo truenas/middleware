@@ -21,7 +21,8 @@ def test_render_compose_templates_success(mock_run):
             "/mnt/.ix-apps/app_configs/plex/versions/1.1.13",
             "--values",
             "/tmp/values.yaml",
-        ]
+        ],
+        env=unittest.mock.ANY,
     )
 
 

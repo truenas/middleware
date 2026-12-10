@@ -10,6 +10,7 @@ from middlewared.api.base import (
     excluded_field,
 )
 
+from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
 from .zfs_tier import TierInfo
 
 __all__ = [
@@ -21,6 +22,9 @@ __all__ = [
     "WebshareBindipChoicesResult",
     "SharingWebshareEntry",
     "SharingWebshareCreate",
+    "SharingWebshareOptions",
+    "SharingWebsharePathCompatibilityChecksArgs",
+    "SharingWebsharePathCompatibilityChecksResult",
     "SharingWebshareCreateArgs",
     "SharingWebshareCreateResult",
     "SharingWebshareUpdate",
@@ -143,8 +147,35 @@ class SharingWebshareCreate(SharingWebshareEntry):
     tier: Excluded = excluded_field()
 
 
+class SharingWebshareOptions(BaseModel):
+    force_path_conflicts: bool = Field(
+        default=True,  # FIXME: Set to False when UI part is ready
+        description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
+        "rejected and the conflicting consumers are named.",
+    )
+
+
+class SharingWebsharePathCompatibilityChecksArgs(BaseModel):
+    paths: list[NonEmptyString] = Field(description="The host paths a Webshare share wants to use.")
+
+
+class SharingWebsharePathCompatibilityChecksResult(BaseModel):
+    result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
+        description="Every path with the consumers that conflict with a Webshare share on it. "
+        "The list is empty when none does.",
+    )
+
+
 class SharingWebshareCreateArgs(BaseModel):
     data: SharingWebshareCreate = Field(description="Webshare share configuration data for the new share.")
+    options: SharingWebshareOptions = Field(
+        default=SharingWebshareOptions(), description="Options for the path the share uses."
+    )
+
+    @classmethod
+    def from_previous(cls, value):
+        value["options"] = {"force_path_conflicts": True}
+        return value
 
 
 class SharingWebshareCreateResult(BaseModel):
@@ -158,6 +189,14 @@ class SharingWebshareUpdate(SharingWebshareCreate, metaclass=ForUpdateMetaclass)
 class SharingWebshareUpdateArgs(BaseModel):
     id: int = Field(description="ID of the Webshare share to update.")
     data: SharingWebshareUpdate = Field(description="Updated Webshare share configuration data.")
+    options: SharingWebshareOptions = Field(
+        default=SharingWebshareOptions(), description="Options for the path the share uses."
+    )
+
+    @classmethod
+    def from_previous(cls, value):
+        value["options"] = {"force_path_conflicts": True}
+        return value
 
 
 class SharingWebshareUpdateResult(BaseModel):

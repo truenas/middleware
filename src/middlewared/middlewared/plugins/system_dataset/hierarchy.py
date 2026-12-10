@@ -19,82 +19,6 @@ class SystemDatasetZfsProperties(StrEnum):
     SNAPDIR = 'snapdir'
 
 
-SYSTEM_DATASET_JSON_SCHEMA = {
-    '$schema': 'http://json-schema.org/draft-07/schema#',
-    'description': 'Schema for the output of get_system_dataset_spec function',
-    'type': 'array',
-    'items': {
-        'type': 'object',
-        'properties': {
-            'name': {
-                'type': 'string'
-            },
-            'props': {
-                'type': 'object',
-                'properties': {
-                    'mountpoint': {
-                        'type': 'string',
-                        'const': 'legacy'
-                    },
-                    'readonly': {
-                        'type': 'string',
-                        'const': 'off'
-                    },
-                    'snapdir': {
-                        'type': 'string',
-                        'const': 'hidden'
-                    },
-                    'canmount': {'type': 'string'},
-                },
-                'required': ['mountpoint', 'readonly', 'snapdir'],
-            },
-            'chown_config': {
-                'type': 'object',
-                'properties': {
-                    'uid': {'type': 'integer'},
-                    'gid': {'type': 'integer'},
-                    'mode': {'type': 'integer'},
-                },
-                'required': ['uid', 'gid', 'mode'],
-            },
-            'mountpoint': {
-                'type': 'string'
-            },
-            'create_paths': {
-                'type': 'array',
-                'items': {
-                    'type': 'object',
-                    'properties': {
-                        'path': {'type': 'string'},
-                        'uid': {'type': 'integer'},
-                        'gid': {'type': 'integer'},
-                        'mode': {'type': 'integer'}
-                    },
-                    'required': ['path', 'uid', 'gid']
-                }
-            },
-            'post_mount_actions': {
-                'type': 'array',
-                'items': {
-                    'type': 'object',
-                    'properties': {
-                        'method': {'type': 'string'},
-                        'args': {
-                            'type': 'array',
-                            'items': {'type': 'string'},
-                        },
-                    },
-                    'required': ['method']
-                }
-            },
-            'pwenc_encrypted': {'type': 'boolean'},
-        },
-        'required': ['name', 'props', 'chown_config'],
-        'additionalProperties': False,
-    }
-}
-
-
 # These are the properties of a dataset that holds an LMDB store. The tiering dataset and the TrueSearch index dataset
 # use them. Each spec gets a copy, because setup_datasets changes the properties of a spec.
 MDBSTORE_PROPS = {
@@ -132,6 +56,12 @@ def get_system_dataset_spec(pool_name: str, uuid: str) -> list:
                     'mode': 0o700
                 },
             ],
+            'post_mount_actions': [
+                {
+                    'method': 'directoryservices.cache.check_version',
+                    'args': [],
+                }
+            ]
         },
         {
             'name': os.path.join(pool_name, '.system/cores'),
@@ -204,7 +134,7 @@ def get_system_dataset_spec(pool_name: str, uuid: str) -> list:
             },
             'post_mount_actions': [
                 {
-                    'method': 'truesearch.configure',
+                    'method': 'truesearch.post_dataset_mount_action',
                     'args': [],
                 }
             ]

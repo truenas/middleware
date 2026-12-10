@@ -109,6 +109,7 @@ from middlewared.plugins.alert.alertclasses import AlertClassesService
 from middlewared.plugins.alert.alertservice import AlertServiceService
 from middlewared.plugins.api_key import ApiKeyService
 from middlewared.plugins.apps import AppService
+from middlewared.plugins.auth import AuthService
 from middlewared.plugins.block_storage import BlockStorageService
 from middlewared.plugins.boot import BootService
 from middlewared.plugins.catalog import CatalogService
@@ -118,8 +119,10 @@ from middlewared.plugins.cloud_sync import CloudSyncService
 from middlewared.plugins.container import ContainerService
 from middlewared.plugins.container.lxc import LXCConfigService
 from middlewared.plugins.cron import CronJobService
+from middlewared.plugins.device import DeviceService
 from middlewared.plugins.dns_client import DNSClientService
 from middlewared.plugins.docker import DockerService
+from middlewared.plugins.filesystem_.compatibility import FilesystemCompatibilityService
 from middlewared.plugins.ftp import FTPService
 from middlewared.plugins.hardware import (
     HardwareMemoryService,
@@ -228,6 +231,12 @@ class AcmeServicesContainer(BaseServiceContainer):
         self.dns = AcmeDnsServicesContainer(middleware)
 
 
+class FilesystemServicesContainer(BaseServiceContainer):
+    def __init__(self, middleware: "Middleware"):
+        super().__init__(middleware)
+        self.compatibility = FilesystemCompatibilityService(middleware)
+
+
 class HardwareServicesContainer(BaseServiceContainer):
     def __init__(self, middleware: "Middleware"):
         super().__init__(middleware)
@@ -282,6 +291,7 @@ class ServiceContainer(BaseServiceContainer):
         self.alertservice = AlertServiceService(middleware)
         self.api_key = ApiKeyService(middleware)
         self.app = AppService(middleware)
+        self.auth = AuthService(middleware)
         self.blockstorage = BlockStorageService(middleware)
         self.boot = BootService(middleware)
         self.catalog = CatalogService(middleware)
@@ -290,8 +300,10 @@ class ServiceContainer(BaseServiceContainer):
         self.cloudsync = CloudSyncService(middleware)
         self.container = ContainerService(middleware)
         self.cronjob = CronJobService(middleware)
+        self.device = DeviceService(middleware)
         self.dnsclient = DNSClientService(middleware)
         self.docker = DockerService(middleware)
+        self.filesystem = FilesystemServicesContainer(middleware)
         self.ftp = FTPService(middleware)
         self.group = GroupService(middleware)
         self.hardware = HardwareServicesContainer(middleware)
@@ -827,9 +839,6 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
         while True:
             self._systemd_notifier.notify("WATCHDOG=1")
             await asyncio.sleep(60)
-
-    def plugin_route_add(self, plugin_name, route, method):
-        self.app.router.add_route('*', f'/_plugins/{plugin_name}/{route}', method)
 
     def register_wsclient(self, client: RpcWebSocketApp):
         self.__wsclients[client.session_id] = client

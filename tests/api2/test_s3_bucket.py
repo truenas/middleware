@@ -21,7 +21,8 @@ from middlewared.service_exception import CallError, ValidationError, Validation
 from middlewared.test.integration.assets.account import unprivileged_user_client, user
 from middlewared.test.integration.assets.cloud_sync import credential as cloud_credential
 from middlewared.test.integration.assets.entitlements import entitled
-from middlewared.test.integration.assets.pool import dataset, pool
+from middlewared.test.integration.assets.pool import another_pool, dataset, pool
+from middlewared.test.integration.assets.s3 import s3_bucket, user_grant
 from middlewared.test.integration.utils import call, ssh
 from middlewared.test.integration.utils.client import truenas_server
 from truenas_api_client import ClientException
@@ -1310,3 +1311,13 @@ def test_snapshot_versions_need_no_license(owner):
             call("sharing.s3.update", b["id"], {"versioning": "SUSPENDED"})
         assert ve.value.errors[0].attribute == "sharing_s3_update.versioning"
         assert "S3 object versioning" in ve.value.errors[0].errmsg
+
+
+def test_bucket_stays_editable_after_pool_destroy(owner):
+    with another_pool() as p:
+        with s3_bucket("leftover", dataset=f"{p['name']}/leftover", owner=OWNER) as bucket:
+            call("pool.export", p["id"], {"destroy": True, "cascade": False}, job=True)
+
+            assert call("sharing.s3.get_instance", bucket["id"])["enabled"] is False
+            updated = call("sharing.s3.update", bucket["id"], {"grants": [user_grant(owner["uid"])]})
+            assert updated["grants"][0]["xid"] == owner["uid"]

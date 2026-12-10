@@ -125,7 +125,9 @@ async def validate_hosts_and_networks(
     share but with potentially different permissions.
     This module does checks that encompass both hosts and networks.
     """
-    tgt_realpath = (await context.middleware.call("filesystem.stat", data.path)).realpath
+    tgt_realpath = data.path
+    if data.enabled:
+        tgt_realpath = (await context.middleware.call("filesystem.stat", data.path)).realpath
 
     used_networks: set[IPNetwork] = set()
     used_hosts: set[str] = set()  # host names without an entry in the cache

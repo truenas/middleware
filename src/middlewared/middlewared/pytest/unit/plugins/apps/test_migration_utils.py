@@ -1,12 +1,10 @@
 import textwrap
 import unittest.mock
 
-from jsonschema import ValidationError, validate
 from packaging.version import Version
 import pytest
 
 from middlewared.plugins.apps.migration_utils import (
-    APP_CONFIG_MIGRATIONS_SCHEMA,
     get_migration_scripts,
     validate_versions,
     version_in_range,
@@ -365,49 +363,15 @@ def test_version_in_range(version, min_version, max_version, expected):
             version_in_range(version, min_version, max_version)
 
 
-@pytest.mark.parametrize('valid_yaml_data', [
-    {
-        'migrations': [
-            {
-                'file': 'always.py',
-                'from': {'min_version': '1.0.0', 'max_version': '1.9.9'}
-            }
-        ]
-    },
-    {
-        'migrations': [
-            {
-                'file': 'always.py',
-                'target': {'min_version': '1.0.0', 'max_version': '1.9.9'}
-            }
-        ]
-    },
-    {
-        'migrations': [
-            {
-                'file': 'always.py'
-            }
-        ]
-    },
-    {
-        'migrations': [
-            {
-                'file': 'always.py',
-                'from': {'min_version': '1.0.0', 'max_version': '1.9.9'},
-                'target': {'min_version': '2.0.0', 'max_version': '2.5.0'}
-            }
-        ]
-    }
+@pytest.mark.parametrize('yaml_data', [
+    'invalid_key: invalid_value',
+    '',
+    'migrations:\n  - from: {}\n',
+    'migrations:\n  - file: always.py\n    from: {min_version: not-a-version}\n',
 ])
-def test_validate_yaml_schema_valid(valid_yaml_data):
-    assert validate(valid_yaml_data, APP_CONFIG_MIGRATIONS_SCHEMA) is None
+@unittest.mock.patch('middlewared.plugins.apps.migration_utils.get_installed_app_version_path', return_value='/path')
+def test_get_migration_scripts_with_invalid_structure(mock_path, yaml_data):
+    with unittest.mock.patch('builtins.open', unittest.mock.mock_open(read_data=yaml_data)):
+        result = get_migration_scripts('plex', '1.0.0', '2.0.0')
 
-
-@pytest.mark.parametrize('invalid_yaml_data', [
-    {'invalid_key': 'invalid_value'},
-    {},
-    None
-])
-def test_validate_yaml_schema_invalid_structure(invalid_yaml_data):
-    with pytest.raises(ValidationError):
-        validate(invalid_yaml_data, APP_CONFIG_MIGRATIONS_SCHEMA)
+    assert result == {'error': 'Data structure in the YAML file is not valid', 'migration_files': []}

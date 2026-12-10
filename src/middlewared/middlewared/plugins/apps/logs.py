@@ -1,10 +1,8 @@
+from datetime import datetime
 import errno
-from typing import Any, Generator
+from typing import Any
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
-
-from dateutil.parser import ParserError, parse
-from docker.api.client import APIClient
-import docker.errors
 
 from middlewared.api.current import (
     AppContainerLogsFollowTailEventSourceArgs,
@@ -12,30 +10,10 @@ from middlewared.api.current import (
 )
 from middlewared.event import EventSource
 from middlewared.service import CallError
+from middlewared.utils.docker import DockerError, DockerStream, docker_request
 from middlewared.utils.timezone_choices import effective_timezone
 
-from .ix_apps.docker.utils import get_docker_client
 from .ix_apps.utils import AppState
-
-
-def _fixed_stream_raw_result(
-    self: Any,
-    response: Any,
-    chunk_size: int | None = None,
-    decode: bool = True,
-) -> Generator[bytes, None, None]:
-    """
-    Original docker-py bug: chunk_size defaults to 1, causing character-by-character
-    streaming for TTY-enabled containers. This fix changes the default to None,
-    which allows the underlying requests library to use proper buffering.
-    """
-    self._raise_for_status(response)
-    socket = self._get_raw_response_socket(response)
-    self._disable_socket_timeout(socket)
-    yield from response.iter_content(chunk_size, decode)
-
-
-APIClient._stream_raw_result = _fixed_stream_raw_result  # type: ignore[attr-defined]
 
 
 class AppContainerLogsFollowTailEventSource(
@@ -51,7 +29,7 @@ class AppContainerLogsFollowTailEventSource(
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.logs_stream: Any = None
+        self.logs_stream: DockerStream | None = None
 
     def validate_log_args(self, app_name: str, container_id: str) -> None:
         app = self.middleware.call_sync2(self.middleware.services.app.get_instance, app_name)
@@ -68,24 +46,23 @@ class AppContainerLogsFollowTailEventSource(
 
         self.validate_log_args(app_name, container_id)
         tz = ZoneInfo(effective_timezone(self.middleware.call_sync('system.general.config')['timezone']))
-        with get_docker_client() as docker_client:
-            try:
-                container = docker_client.containers.get(container_id)
-            except docker.errors.NotFound:
+        try:
+            container = docker_request('GET', f'/containers/{quote(container_id, safe="")}/json')
+        except DockerError as e:
+            if e.status == 404:
                 raise CallError(f'Container "{container_id}" not found')
+            raise
 
-            self.logs_stream = container.logs(  # type: ignore[call-overload]
-                stream=True, follow=True, timestamps=True, tail=tail_lines,
-            )
-
-            for log_entry in map(bytes.decode, self.logs_stream):
+        query = {'stdout': 1, 'stderr': 1, 'follow': 1, 'timestamps': 1, 'tail': tail_lines}
+        with DockerStream('GET', f'/containers/{container["Id"]}/logs', query) as self.logs_stream:
+            for log_entry in map(bytes.decode, self.logs_stream.log_entries(container['Config']['Tty'])):
                 # Event should contain a timestamp in RFC3339 format, we should parse it and supply it
                 # separately so UI can highlight the timestamp giving us a cleaner view of the logs
                 ts_raw = log_entry.split(maxsplit=1)[0].strip()
                 timestamp: str | None
                 try:
-                    timestamp = str(parse(ts_raw).astimezone(tz))
-                except (TypeError, ParserError):
+                    timestamp = str(datetime.fromisoformat(ts_raw).astimezone(tz))
+                except ValueError:
                     timestamp = None
                 else:
                     log_entry = log_entry.split(maxsplit=1)[-1].lstrip()
@@ -95,7 +72,7 @@ class AppContainerLogsFollowTailEventSource(
     async def cancel(self) -> None:
         await super().cancel()
         if self.logs_stream:
-            await self.middleware.run_in_thread(self.logs_stream.close)
+            self.logs_stream.stop()
 
     async def on_finish(self) -> None:
         self.logs_stream = None

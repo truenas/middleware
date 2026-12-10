@@ -69,7 +69,8 @@ def set_interfaces():
         "failover_aliases": [{"type": "INET", "address": os.environ["controller2_ip"]}],
         "failover_virtual_aliases": [{"type": "INET", "address": os.environ["virtual_ip"]}],
     }
-    call("failover.update", {"disabled": True, "master": True})
+    # CI VMs can stall for seconds, which would trigger failover with the default timeout
+    call("failover.update", {"disabled": True, "master": True, "timeout": 10})
     call("interface.update", interface, payload)
     call("interface.commit")
     call("interface.checkin")

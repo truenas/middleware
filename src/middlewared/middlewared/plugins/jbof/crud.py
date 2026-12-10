@@ -1223,7 +1223,6 @@ async def _clear_reboot_alerts(middleware, event_type, args):
 
 
 async def setup(middleware):
-    RedfishClient.setup()
     # Deliberately do NOT handle the case where the system is already
     # ready, as we only want the following to occur after a boot, not
     # on a middlwared restart.

@@ -874,6 +874,9 @@ class SystemDatasetService(ConfigService):
         finally:
             os.close(target_fd)
 
+        # Close TDB handles opened before the mount; they are reopened lazily as needed.
+        close_sysdataset_tdb_handles()
+
     def _finalize_mount(self, datasets):
         """Post-mount steps shared by every reconcile action: per-dataset
         create_paths / post_mount_actions, then acltype + cores->coredump bind.
@@ -1091,8 +1094,8 @@ class SystemDatasetService(ConfigService):
         if self.call_sync2(self.s.service.started, 'open-vm-tools'):
             restart.append('open-vm-tools')
         # Both TrueSearch daemons map the index files on the system dataset, and one daemon alone still holds them.
-        # After a swap, the post-mount action of the index dataset runs `truesearch.configure`, which starts them
-        # again. After a failure, it runs here.
+        # After a swap, the post-mount action of the index dataset, `truesearch.post_dataset_mount_action`, starts
+        # them again. After a failure, `truesearch.configure` runs here.
         truesearch = self.call_sync2(self.s.truesearch.alive)
         finished = False
 

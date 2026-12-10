@@ -1,6 +1,6 @@
 <%
-    twofactor_auth = middleware.call_sync('auth.twofactor.config')
-    twofactor_enabled = twofactor_auth['enabled'] and twofactor_auth['services']['ssh']
+    twofactor_auth = middleware.call_sync2(middleware.services.auth.twofactor.config)
+    twofactor_enabled = twofactor_auth.enabled and twofactor_auth.services.ssh
 %>\
 # PAM configuration for the Secure Shell service
 
@@ -13,7 +13,7 @@ account    required     pam_nologin.so
 # access limits that are hard to express in sshd_config.
 # account  required     pam_access.so
 % if twofactor_enabled:
-auth    required    pam_oath.so    usersfile=/etc/users.oath    window=${twofactor_auth['window']}
+auth    required    pam_oath.so    usersfile=/etc/users.oath    window=${twofactor_auth.window}
 % endif
 
 # Standard Un*x authorization.

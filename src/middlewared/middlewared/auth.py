@@ -13,6 +13,7 @@ from middlewared.utils.account.authenticator import (
     DEFAULT_LOGOUT_FAIL,
     DEFAULT_LOGOUT_SUCCESS,
     ApiKeyPamAuthenticator,
+    ScramPamAuthenticator,
     TokenPamAuthenticator,
     TrueNASAuthenticatorResponse,
     UnixPamAuthenticator,
@@ -164,7 +165,7 @@ class ApiKeySessionManagerCredentials(UserSessionManagerCredentials):
         user: dict[str, Any],
         api_key: dict[str, Any],
         assurance: AuthenticatorAssuranceLevel,
-        authenticator: ApiKeyPamAuthenticator
+        authenticator: ApiKeyPamAuthenticator | ScramPamAuthenticator
     ):
         super().__init__(user, assurance, authenticator)
         self.api_key = api_key

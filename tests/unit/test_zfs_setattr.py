@@ -522,7 +522,7 @@ def test_set_and_clear_leave_other_bits(folder):
     assert getdos(path) & (ZFS.HIDDEN | ZFS.SYSTEM | ZFS.OFFLINE) == ZFS.SYSTEM | ZFS.OFFLINE
 
 
-@pytest.mark.parametrize("bit", [ZFS.NODUMP, ZFS.NOUNLINK], ids=["nodump", "nounlink"])
+@pytest.mark.parametrize("bit", [ZFS.NODUMP, ZFS.NOUNLINK, ZFS.REPARSE], ids=["nodump", "nounlink", "reparse"])
 def test_owner_only_bits(folder, bit):
     a, b = twins(folder)
     assert native_dos("owner", a, bit) == 0
@@ -544,9 +544,8 @@ def test_immutable_bits_need_cap_linux_immutable(folder, bit, role, expected):
         clear_dos(a, bit)
 
 
-def test_reparse(folder):
+def test_unchanged_reparse(folder):
     path = mk(folder)
-    assert run_as("owner", setter(path, pack(DOS, dos_set=ZFS.REPARSE))) == errno.EPERM
     assert run_as("owner", setter(path, pack(DOS, dos_clear=ZFS.REPARSE))) == 0
     assert run_as("root", setter(path, pack(DOS, dos_clear=VISIBLE))) == 0
 
@@ -709,7 +708,8 @@ def test_overlay_hides_nfs4_acl(nfs4_folder):
     with overlay(nfs4_folder) as (lower, upper, merged):
         path = os.path.join(merged, os.path.basename(mk(lower)))
         assert run_as("owner", lambda: os.getxattr(path, NFS4ACL)) == errno.EOPNOTSUPP
-        assert run_as("owner", lambda: os.setxattr(path, NFS4ACL, acl_bytes(mk(lower)))) == errno.EOPNOTSUPP
+        acl = acl_bytes(mk(lower))
+        assert run_as("owner", lambda: os.setxattr(path, NFS4ACL, acl)) == errno.EOPNOTSUPP
         assert NFS4ACL not in os.listxattr(path)
 
 

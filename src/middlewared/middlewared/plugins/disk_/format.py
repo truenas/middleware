@@ -142,5 +142,5 @@ class DiskService(Service):
 
         if len(self.middleware.call_sync('disk.get_partitions_quick', disk, 10)) != 1:
             # In some rare cases udev does not re-read the partition table correctly; force it
-            self.middleware.call_sync('device.trigger_udev_events', f'/dev/{disk}')
-            self.middleware.call_sync('device.settle_udev_events')
+            self.call_sync2(self.s.device.trigger_udev_events, f'/dev/{disk}')
+            self.call_sync2(self.s.device.settle_udev_events)

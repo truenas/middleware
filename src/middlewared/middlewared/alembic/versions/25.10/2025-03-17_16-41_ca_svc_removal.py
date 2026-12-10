@@ -6,11 +6,9 @@ Revises: cf1f98f4c3b1
 Create Date: 2025-03-17 16:41:53.749089+00:00
 
 """
-import datetime
-import dateutil
-import dateutil.parser
 import re
-from OpenSSL import crypto
+
+from cryptography import x509
 
 from alembic import op
 import sqlalchemy as sa
@@ -66,27 +64,18 @@ def cert_issuer(cert: dict, cas: dict[str, dict]) -> str | dict | None:
     return issuer
 
 
-def parse_cert_date_string(date_value: str) -> str:
-    t1 = dateutil.parser.parse(date_value)
-    t2 = t1.astimezone(dateutil.tz.tzlocal())
-    return t2.ctime()
-
-
 def load_certificate(certificate: str) -> bool:
     """
     Just load certificate to ensure it is valid and there is nothing amiss when we build
     cert chains
     """
     try:
-        cert = crypto.load_certificate(crypto.FILETYPE_PEM, certificate)
-        parse_cert_date_string(cert.get_notBefore())
-        parse_cert_date_string(cert.get_notAfter())
-        datetime.datetime.now() > datetime.datetime.strptime(
-            parse_cert_date_string(cert.get_notAfter()), '%a %b %d %H:%M:%S %Y'
-        )
-    except (crypto.Error, OverflowError):
+        cert = x509.load_pem_x509_certificate(certificate.encode())
+        cert.not_valid_before_utc.astimezone()
+        cert.not_valid_after_utc.astimezone()
+    except (x509.InvalidVersion, OverflowError, ValueError):
         # Overflow error is raised when the certificate has a lifetime which will never expire
-        # and we don't support such certificates
+        # and we don't support such certificates.
         return False
     else:
         return True

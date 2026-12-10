@@ -36,6 +36,14 @@ def iscsi_extent(data, remove=False, force=False):
 
 
 @contextlib.contextmanager
+def iscsi_extent_target(extent_data, target_name):
+    with iscsi_extent(extent_data) as extent:
+        with iscsi_target({"name": target_name}) as target:
+            with iscsi_targetextent({"target": target["id"], "extent": extent["id"], "lunid": 0}):
+                yield extent
+
+
+@contextlib.contextmanager
 def iscsi_initiator(data):
     initiator = call("iscsi.initiator.create", data)
 

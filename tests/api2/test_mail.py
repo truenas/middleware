@@ -245,7 +245,7 @@ def test_mail_send_html_only(server):
     assert [part.get_content_type() for part in parts] == [
         "multipart/mixed", "multipart/alternative", "text/plain", "text/html",
     ]
-    assert parts[2].get_payload(decode=True).decode().strip() == "Hello **world**"
+    assert parts[2].get_payload(decode=True).decode() == "Hello world"
     assert parts[3].get_payload(decode=True).decode() == "<p>Hello <b>world</b></p>"
 
 

@@ -243,16 +243,7 @@ def generate_pydantic_model(
     fields: dict[str, Any] = {}
     nested_models: dict[str, Any] = {}
     show_if_attrs: dict[str, Any] = {}
-    # Build a context with values and defaults for show_if evaluation
-    eval_context: dict[str, Any] = {}
-    if isinstance(new_values, dict):
-        eval_context.update(new_values)
-
-    # Add defaults for fields that aren't in new_values
-    for attr in dict_attrs:
-        var_name = attr['variable']
-        if var_name not in eval_context and 'default' in attr['schema']:
-            eval_context[var_name] = attr['schema']['default']
+    eval_context = show_if_context(dict_attrs, new_values)
 
     for attr in dict_attrs:
         var_name = attr['variable']
@@ -260,12 +251,7 @@ def generate_pydantic_model(
         attr_value = new_values.get(var_name, NOT_PROVIDED) if isinstance(new_values, dict) else NOT_PROVIDED
         old_attr_value = old_values.get(var_name, NOT_PROVIDED) if isinstance(old_values, dict) else NOT_PROVIDED
 
-        # Check if this field should be visible based on its show_if
-        field_hidden = parent_hidden
-        if not parent_hidden and schema_def.get('show_if'):
-            # Evaluate show_if condition against sibling values with defaults
-            if eval_context and not filter_list([eval_context], schema_def['show_if']):
-                field_hidden = True
+        field_hidden = parent_hidden or hidden_by_show_if(schema_def, eval_context)
 
         field_type, field_info, nested_model = process_schema_field(
             schema_def, f'{model_name}_{var_name}', attr_value, old_attr_value,
@@ -305,6 +291,26 @@ def generate_pydantic_model(
             model = create_model(model_name, __base__=BaseModel, **fields)
 
     return model
+
+
+def show_if_context(dict_attrs: list[dict[str, Any]], values: USER_VALUES) -> dict[str, Any]:
+    """Return the values that a `show_if` of a question in `dict_attrs` reads.
+    A question with no value in `values` contributes its schema default."""
+    eval_context: dict[str, Any] = {}
+    if isinstance(values, dict):
+        eval_context.update(values)
+    for attr in dict_attrs:
+        if attr['variable'] not in eval_context and 'default' in attr['schema']:
+            eval_context[attr['variable']] = attr['schema']['default']
+    return eval_context
+
+
+def hidden_by_show_if(schema_def: dict[str, Any], eval_context: dict[str, Any]) -> bool:
+    """Return whether the `show_if` of `schema_def` hides the question for `eval_context`.
+    An empty `eval_context` hides nothing.
+    A `show_if` that reads a variable that `eval_context` lacks hides the question."""
+    show_if = schema_def.get('show_if')
+    return bool(show_if and eval_context and not filter_list([eval_context], show_if))
 
 
 def get_defaults(model: type[BaseModel], new_values: dict[str, Any]) -> dict[str, Any] | None:

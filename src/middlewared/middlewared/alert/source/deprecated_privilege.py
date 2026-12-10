@@ -25,6 +25,7 @@ class DeprecatedCustomPrivilegeAlert(AlertClass):
 
 class DeprecatedCustomPrivilegeAlertSource(AlertSource):
     schedule = IntervalSchedule(timedelta(days=1))
+    run_on_backup_node = False
 
     async def check(self) -> list[Alert[Any]] | Alert[Any] | None:
         alerts: list[Alert[Any]] = []

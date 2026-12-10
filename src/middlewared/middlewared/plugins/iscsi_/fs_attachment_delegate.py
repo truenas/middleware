@@ -12,9 +12,6 @@ class ISCSIFSAttachmentDelegate(LockableFSAttachmentDelegate):
     service_class = iSCSITargetExtentService
     set_triggers = frozenset({'volsize', 'readonly', 'snapdev'})
 
-    def get_query_filters(self, enabled):
-        return [['type', '=', 'DISK']] + super().get_query_filters(enabled)
-
     async def delete(self, attachments):
         orphan_targets_ids = set()
         for attachment in attachments:
@@ -30,19 +27,28 @@ class ISCSIFSAttachmentDelegate(LockableFSAttachmentDelegate):
         for target_id in orphan_targets_ids:
             await self.middleware.call('iscsi.target.delete', target_id, True)
 
-        await self._service_change('iscsitarget', 'reload')
+        await self._reload_iscsitarget()
 
     async def restart_reload_services(self, attachments):
-        await self._service_change('iscsitarget', 'reload')
+        await self._reload_iscsitarget()
+
+    async def _reload_iscsitarget(self, options=None):
+        """
+        Reload iscsitarget after an attachment change, logging rather than raising on failure.
+
+        These reloads run from pool export, dataset delete/lock/unlock and similar storage operations, which
+        must not fail (possibly part way through, after the iSCSI rows were deleted) because the SCST
+        configuration did not apply cleanly, e.g. because an unrelated FC port is down.
+        """
+        try:
+            await self._service_change('iscsitarget', 'reload', options=options)
+        except Exception:
+            self.logger.warning('iscsitarget: failed to reload after attachment change', exc_info=True)
 
     async def stop(self, attachments):
         if attachments:
             # Reload ACTIVE
-            await self._service_change(
-                'iscsitarget',
-                'reload',
-                options={'ha_propagate': False}
-            )
+            await self._reload_iscsitarget({'ha_propagate': False})
             alua_enabled = await self.middleware.call('iscsi.global.alua_enabled')
             if alua_enabled and await self.middleware.call('failover.remote_connected'):
                 for extent in attachments:
@@ -98,11 +104,7 @@ class ISCSIFSAttachmentDelegate(LockableFSAttachmentDelegate):
             remote_connected = await self.middleware.call('failover.remote_connected')
             service_started = await self.call2(self.s.service.started, self.service)
             if alua_enabled and remote_connected and service_started:
-                await self._service_change(
-                    'iscsitarget',
-                    'reload',
-                    options={'ha_propagate': False}
-                )
+                await self._reload_iscsitarget({'ha_propagate': False})
                 for extent in attachments:
                     try:
                         assoc = await self.middleware.call(

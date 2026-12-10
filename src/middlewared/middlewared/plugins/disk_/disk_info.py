@@ -1,10 +1,10 @@
-import collections
 from collections.abc import Generator
 import contextlib
 import glob
 import os
 import pathlib
 import time
+from typing import NamedTuple
 
 import pyudev
 
@@ -20,26 +20,26 @@ from .gpt_utils import read_gpt_partitions
 # tools (fdisk, parted, sfdisk, etc) treat the partition
 # offsets in sectors.
 BYTES_512 = 512
-PART_INFO_FIELDS = (
+
+
+class PartInfo(NamedTuple):
     # queue/logical_block_size (reported as a multiple of BYTES_512)
-    'lbs',
+    lbs: int
     # starting offset of partition in sectors
-    'start_sector',
+    start_sector: int
     # ending offset of partition in sectors
-    'end_sector',
+    end_sector: int
     # total partition size in sectors
-    'total_sectors',
+    total_sectors: int
     # starting offset of partition in bytes
-    'start_byte',
+    start_byte: int
     # ending offset of partition in bytes
-    'end_byte',
+    end_byte: int
     # total size of partition in bytes
-    'total_bytes',
-)
-PART_INFO = collections.namedtuple('part_info', PART_INFO_FIELDS, defaults=(0,) * len(PART_INFO_FIELDS))
+    total_bytes: int
 
 
-def get_partition_size_info(disk_name, s_offset, s_size):
+def get_partition_size_info(disk_name: str, s_offset: int, s_size: int) -> PartInfo:
     """Kernel sysfs reports most disk files related to "size" in 512 bytes.
     To properly calculate the starting SECTOR of partitions, you must
     look at logical_block_size (again, reported in 512 bytes) and
@@ -66,10 +66,7 @@ def get_partition_size_info(disk_name, s_offset, s_size):
     end_byte = (end_sector * lbs) + lbs - 1
     total_bytes = total_sectors * lbs
 
-    return PART_INFO(*(
-        lbs, start_sector, end_sector, total_sectors,
-        start_byte, end_byte, total_bytes,
-    ))
+    return PartInfo(lbs, start_sector, end_sector, total_sectors, start_byte, end_byte, total_bytes)
 
 
 class DiskService(Service):

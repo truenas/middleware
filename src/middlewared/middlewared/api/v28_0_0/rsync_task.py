@@ -2,15 +2,19 @@ from typing import Literal
 
 from pydantic import Field
 
-from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, FullAdmin, excluded_field
+from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, FullAdmin, NonEmptyString, excluded_field
 
 from .common import CronModel
+from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
 from .keychain import KeychainCredentialEntry
 
 __all__ = [
     "RsyncTaskEntry",
     "RsyncTaskCreate",
     "RsyncTaskUpdate",
+    "RsyncTaskOptions",
+    "RsyncTaskPathCompatibilityChecksArgs",
+    "RsyncTaskPathCompatibilityChecksResult",
     "RsyncTaskCreateArgs",
     "RsyncTaskCreateResult",
     "RsyncTaskUpdateArgs",
@@ -135,8 +139,33 @@ class RsyncTaskCreate(RsyncTaskEntry):
     job: Excluded = excluded_field()
 
 
+class RsyncTaskOptions(BaseModel):
+    force_path_conflicts: bool = Field(
+        default=True,  # FIXME: Set to False when UI part is ready
+        description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
+        "rejected and the conflicting consumers are named.",
+    )
+
+
+class RsyncTaskPathCompatibilityChecksArgs(BaseModel):
+    paths: list[NonEmptyString] = Field(description="The host paths an rsync task wants to use.")
+
+
+class RsyncTaskPathCompatibilityChecksResult(BaseModel):
+    result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
+        description="Every path with the consumers that conflict with an rsync task on it. "
+        "The list is empty when none does.",
+    )
+
+
 class RsyncTaskCreateArgs(BaseModel):
     rsync_task_create: RsyncTaskCreate = Field(description="Configuration for creating a new rsync task.")
+    options: RsyncTaskOptions = Field(default=RsyncTaskOptions(), description="Options for the path the task uses.")
+
+    @classmethod
+    def from_previous(cls, value):
+        value["options"] = {"force_path_conflicts": True}
+        return value
 
 
 class RsyncTaskCreateResult(BaseModel):
@@ -150,6 +179,12 @@ class RsyncTaskUpdate(RsyncTaskCreate, metaclass=ForUpdateMetaclass):
 class RsyncTaskUpdateArgs(BaseModel):
     id: int = Field(description="ID of the rsync task to update.")
     rsync_task_update: RsyncTaskUpdate = Field(description="Updated configuration for the rsync task.")
+    options: RsyncTaskOptions = Field(default=RsyncTaskOptions(), description="Options for the path the task uses.")
+
+    @classmethod
+    def from_previous(cls, value):
+        value["options"] = {"force_path_conflicts": True}
+        return value
 
 
 class RsyncTaskUpdateResult(BaseModel):

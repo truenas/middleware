@@ -161,6 +161,33 @@ def test_create_catalog_app(docker_pool):
         assert volume_ds is not None, volume_ds
 
 
+def test_create_catalog_app_with_a_library_that_imports_the_docker_sdk(docker_pool):
+    """
+    actual-budget 1.4.29 ships apps library 2.3.22, which imports the docker SDK. TrueNAS does not ship the SDK,
+    so the app renders only through the docker SDK shim of `render_compose_templates`.
+
+    The catalog carries one version per app. The test fetches 1.4.29 from the truenas/apps commit that published it.
+    """
+    catalog = call("catalog.config")["location"]
+    commit = "320a75b19bbea728123bf710fff61ebce0943b59"
+    train_dir = "trains/community/actual-budget"
+    ssh(f"git -C {catalog} fetch --depth 1 origin {commit} && git -C {catalog} checkout {commit} -- {train_dir}")
+    try:
+        with app(
+            "actual-budget-sdk",
+            {
+                "train": "community",
+                "catalog_app": "actual-budget",
+                "version": "1.4.29",
+            },
+            {"remove_images": False},
+        ) as app_info:
+            assert app_info["version"] == "1.4.29", app_info
+            ssh("test -d /mnt/.ix-apps/app_configs/actual-budget-sdk/versions/1.4.29/templates/library/base_v2_3_22")
+    finally:
+        ssh(f"git -C {catalog} checkout HEAD -- {train_dir} && git -C {catalog} clean -fdq -- {train_dir}")
+
+
 def test_create_custom_app(docker_pool):
     with app(
         "custom-budget",

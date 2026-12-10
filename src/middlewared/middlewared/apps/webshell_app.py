@@ -411,8 +411,8 @@ class ShellApplication:
 
                     audit_target = _audit_target(shell_type, options)
 
-                    token = await self.middleware.call(
-                        "auth.get_token_for_shell_application", token_id, origin, shell_type
+                    token = await self.middleware.call2(
+                        self.middleware.services.auth.get_token_for_shell_application, token_id, origin, shell_type
                     )
                     if not token:
                         await self.middleware.log_audit_message(app, "WEBSHELL_AUTHENTICATION", {
@@ -431,12 +431,12 @@ class ShellApplication:
                             }
                         )
                         continue
-                    if token.get("error") == ShellTokenAuthError.WEB_SHELL_DENIED:
-                        app.authenticated_credentials = token["credentials"]
+                    if token.error == ShellTokenAuthError.WEB_SHELL_DENIED:
+                        app.authenticated_credentials = token.credentials
                         await self.middleware.log_audit_message(app, "WEBSHELL_AUTHENTICATION", {
                             "shell_type": shell_type.value,
                             "target": audit_target,
-                            "username": token["username"],
+                            "username": token.username,
                             "error": "web_shell privilege not granted",
                         }, False)
                         await ws.send_json(
@@ -449,13 +449,13 @@ class ShellApplication:
                             }
                         )
                         continue
-                    if token.get("error") == ShellTokenAuthError.MISSING_ROLE:
-                        app.authenticated_credentials = token["credentials"]
+                    if token.error == ShellTokenAuthError.MISSING_ROLE:
+                        app.authenticated_credentials = token.credentials
                         await self.middleware.log_audit_message(app, "WEBSHELL_AUTHENTICATION", {
                             "shell_type": shell_type.value,
                             "target": audit_target,
-                            "username": token["username"],
-                            "error": f"missing required role: {token['required_role']}",
+                            "username": token.username,
+                            "error": f"missing required role: {token.required_role}",
                         }, False)
                         await ws.send_json(
                             {
@@ -464,14 +464,14 @@ class ShellApplication:
                                     "error": errno.EACCES,
                                     "reason": (
                                         f"Missing required role for {shell_type.value} shell: "
-                                        f"{token['required_role']}"
+                                        f"{token.required_role}"
                                     ),
                                 },
                             }
                         )
                         continue
 
-                    app.authenticated_credentials = token["credentials"]
+                    app.authenticated_credentials = token.credentials
 
                     if shell_type is ShellAppType.CONTAINER:
                         # Enrich audit target with the friendly container name
@@ -491,7 +491,7 @@ class ShellApplication:
                     session_audit_info = {
                         "shell_type": shell_type.value,
                         "target": audit_target,
-                        "username": token["username"],
+                        "username": token.username,
                     }
                     await self.middleware.log_audit_message(app, "WEBSHELL_AUTHENTICATION", {
                         **session_audit_info,
@@ -520,17 +520,17 @@ class ShellApplication:
                     try:
                         user_obj = await self.middleware.call2(
                             self.middleware.services.user.get_user_obj,
-                            UserGetUserObj(username=token["username"]),
+                            UserGetUserObj(username=token.username),
                         )
                     except KeyError:
-                        raise CallError(f'{token["username"]}: user does not exist')
+                        raise CallError(f'{token.username}: user does not exist')
 
                     conndata.t_worker = ShellWorkerThread(
                         middleware=self.middleware,
                         ws=ws,
                         input_queue=input_queue,
                         loop=asyncio.get_event_loop(),
-                        username=token["username"],
+                        username=token.username,
                         homedir=user_obj.pw_dir,
                         options=options,
                         shell_type=shell_type,

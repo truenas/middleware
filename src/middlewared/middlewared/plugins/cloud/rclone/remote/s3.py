@@ -2,11 +2,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-import boto3
-from botocore.client import Config
-
 from middlewared.api.current import S3CredentialsModel
 from middlewared.plugins.cloud.rclone.base import BaseRcloneRemote
+from middlewared.utils.aws import AWSClient
 from middlewared.utils.lang import undefined
 
 if TYPE_CHECKING:
@@ -28,15 +26,10 @@ class S3RcloneRemote(BaseRcloneRemote[S3CredentialsModel]):
 
     task_attributes = ["region", "encryption", "storage_class"]
 
-    def _get_client(self, credentials: S3CredentialsModel) -> Any:
-        config = None
-
-        if credentials.signatures_v2.get_secret_value():
-            config = Config(signature_version="s3")
-
-        client = boto3.client(
+    def _get_client(self, credentials: S3CredentialsModel) -> AWSClient:
+        client = AWSClient(
             "s3",
-            config=config,
+            signature_version="s3" if credentials.signatures_v2.get_secret_value() else "v4",
             endpoint_url=credentials.endpoint.strip() or None,
             region_name=credentials.region.get_secret_value().strip() or None,
             aws_access_key_id=credentials.access_key_id.get_secret_value(),

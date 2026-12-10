@@ -1,4 +1,5 @@
 import asyncio
+from collections import defaultdict
 import itertools
 
 from middlewared.api.current import ServiceOptions
@@ -19,6 +20,12 @@ RELOAD_REMOTE_QUICK_RETRIES = 10
 STANDBY_ENABLE_DEVICES_RETRIES = 10
 REMOTE_RELOAD_LONG_DELAY_SECS = 300
 SCST_MISSING_LOG_INTERVAL = 30
+# Delays before retrying the final STANDBY reload if the SCST configuration failed to apply.
+# E.g. FC NPIV targets cannot be created until their parent port has logged into the fabric,
+# which has been seen to take up to ~5s after the port's target mode enable returns.
+# After the initial backoff, keep retrying every STANDBY_RELOAD_SLOW_RETRY_SECONDS.
+STANDBY_RELOAD_RETRY_DELAYS = (5, 10, 20, 30)
+STANDBY_RELOAD_SLOW_RETRY_SECONDS = 60
 
 
 class iSCSITargetAluaService(Service):
@@ -132,9 +139,12 @@ class iSCSITargetAluaService(Service):
                                                                   [],
                                                                   {'select': ['id', 'name', 'mode']})}
 
-        # fcports: dict[id]: wwpn
+        # fcports: dict[id]: [wwpn, ...] (a target may be mapped to several FC ports)
         key = 'wwpn_b' if thisnode == 'B' else 'wwpn'
-        fcports = {t['target']['id']: t[key] for t in await self.middleware.call('fcport.query')}
+        fcports = defaultdict(list)
+        for t in await self.middleware.call('fcport.query'):
+            if t['target'] is not None:
+                fcports[t['target']['id']].append(t[key])
 
         assocs = await self.middleware.call('iscsi.targetextent.query')
 
@@ -182,13 +192,21 @@ class iSCSITargetAluaService(Service):
                                                    extent_name,
                                                    assoc['lunid'],
                                                    scst_prstate_save)
-                    if target_mode in ['FC', 'BOTH'] and target_id in fcports:
-                        if wwpn := wwn_as_colon_hex(fcports[target_id]):
-                            await self.middleware.call('iscsi.scst.replace_fc_lun',
-                                                       wwpn,
-                                                       extent_name,
-                                                       assoc['lunid'],
-                                                       scst_prstate_save)
+                    if target_mode in ['FC', 'BOTH']:
+                        # Repeating the pr_state copy for each port (and after iSCSI for BOTH) is safe: every
+                        # port's LUN still points at the same old device, and PR OUT is rejected while transitioning.
+                        for fcport_wwpn in fcports.get(target_id, []):
+                            if wwpn := wwn_as_colon_hex(fcport_wwpn):
+                                try:
+                                    await self.middleware.call('iscsi.scst.replace_fc_lun',
+                                                               wwpn,
+                                                               extent_name,
+                                                               assoc['lunid'],
+                                                               scst_prstate_save)
+                                except Exception:
+                                    self.logger.error('become_active: failed to replace LUN %r on FC port %r '
+                                                      'for extent %r', assoc['lunid'], wwpn, extent_name,
+                                                      exc_info=True)
         self.logger.debug('Updated LUNs')
         await self.middleware.call('iscsi.scst.set_node_optimized', thisnode)
         self.logger.debug('Switched optimized node')
@@ -548,19 +566,63 @@ class iSCSITargetAluaService(Service):
             except Exception as e:
                 self.logger.warning('Failed to reload iscsitarget: %r', e, exc_info=True)
         if local_requires_reload:
-            rjob = await self.call2(
-                self.s.service.control,
-                'RELOAD',
-                'iscsitarget',
-                ServiceOptions(**self.HA_PROPAGATE)
-            )
-            await rjob.wait(raise_error=True)
+            if not await self._standby_reload_local(job):
+                job.set_progress(100, 'Abandoned job.')
+                return
             self.logger.debug('Reloaded iscsitarget service (local)')
 
         job.set_progress(100, 'All targets in cluster_mode')
         self.standby_starting = False
         self.standby_alua_ready = True
         self.logger.debug('ALUA started on STANDBY')
+
+    async def _standby_reload_local(self, job):
+        """
+        Reload the local iscsitarget service, retrying until the SCST configuration applies.
+
+        A failed apply leaves SCST running with a partial configuration, e.g. FC NPIV targets (and everything
+        after them) missing because the parent port has not yet logged into the fabric.  Like the other phases
+        of standby_after_start this retries for as long as the job is active, so that the node is not marked
+        ALUA ready (which lets become_active skip restarting iscsitarget) while partially configured.
+
+        Stopping or restarting iscsitarget through middleware ends the retries, as before_stop clears
+        standby_starting.
+
+        Returns True once a reload succeeds, or False if the job was abandoned.
+        """
+        failures = 0
+        while self.standby_starting:
+            try:
+                rjob = await self.call2(
+                    self.s.service.control,
+                    'RELOAD',
+                    'iscsitarget',
+                    ServiceOptions(**self.HA_PROPAGATE)
+                )
+                reloaded = await rjob.wait(raise_error=True)
+            except Exception:
+                # Fail-safe: service.control logs and returns False for reload errors.
+                self.logger.warning('iscsitarget: unexpected error reloading on STANDBY', exc_info=True)
+                reloaded = False
+
+            if reloaded:
+                if failures:
+                    self.logger.info('iscsitarget: applied configuration on STANDBY after %d failed attempts', failures)
+                return True
+
+            failures += 1
+            if failures <= len(STANDBY_RELOAD_RETRY_DELAYS):
+                delay = STANDBY_RELOAD_RETRY_DELAYS[failures - 1]
+            else:
+                delay = STANDBY_RELOAD_SLOW_RETRY_SECONDS
+            if failures == 1:
+                self.logger.warning(
+                    'iscsitarget: failed to apply configuration on STANDBY, some paths through this controller '
+                    'may be unavailable.  Retrying until it applies'
+                )
+            job.set_progress(None, f'Failed to apply configuration (attempt {failures}), retrying in {delay} seconds')
+            await asyncio.sleep(delay)
+        return False
 
     @job(lock='standby_delayed_reload', transient=True)
     async def standby_delayed_reload(self, job):
@@ -743,24 +805,17 @@ class iSCSITargetAluaService(Service):
                     if attrs['mode'] in ['FC', 'BOTH']:
                         filters = [['target.id', '=', attrs['id']]]
                         options = {'select': ['wwpn', 'wwpn_b']}
-                        fcport = await self.middleware.call('fcport.query', filters, options)
-                        if fcport:
-                            this_node = await self.middleware.call('failover.node')
-                            if this_node == 'A':
-                                wwpn = fcport[0].get('wwpn')
-                            elif this_node == 'B':
-                                wwpn = fcport[0].get('wwpn_b')
-                            else:
-                                wwpn = None
-                        if wwpn:
-                            wwpn = wwn_as_colon_hex(wwpn)
-                            if wwpn:
+                        this_node = await self.middleware.call('failover.node')
+                        key = {'A': 'wwpn', 'B': 'wwpn_b'}.get(this_node)
+                        for fcport in await self.middleware.call('fcport.query', filters, options):
+                            if key and (wwpn := wwn_as_colon_hex(fcport.get(key))):
                                 try:
                                     await self.middleware.call('iscsi.scst.delete_fc_lun', wwpn, lun)
-                                    self.logger.debug('Deleted Fibre Channel LUN %r for target: %r', lun, target_name)
+                                    self.logger.debug('Deleted Fibre Channel LUN %r on port %r for target: %r',
+                                                      lun, wwpn, target_name)
                                 except Exception:
-                                    self.logger.warning('Failed to delete Fibre Channel LUN %r for target: %r',
-                                                        lun, target_name)
+                                    self.logger.warning('Failed to delete Fibre Channel LUN %r on port %r '
+                                                        'for target: %r', lun, wwpn, target_name, exc_info=True)
                 except MatchNotFound:
                     self.logger.warning('Could not retrieve mode for target: %r', target_name)
 

@@ -4,11 +4,9 @@ import errno
 import time
 from typing import TYPE_CHECKING, Any
 
-import boto3
-from botocore import exceptions as boto_exceptions
-
 from middlewared.api.current import Route53SchemaArgs
 from middlewared.service import CallError
+from middlewared.utils.aws import AWSClient, AWSError
 
 from .base import Authenticator
 
@@ -24,10 +22,11 @@ class Route53Authenticator(Authenticator):
     def initialize_credentials(self) -> None:
         self.access_key_id: str = self.attributes['access_key_id']
         self.secret_access_key: str = self.attributes['secret_access_key']
-        self.client: Any = boto3.Session(
+        self.client = AWSClient(
+            'route53',
             aws_access_key_id=self.access_key_id,
             aws_secret_access_key=self.secret_access_key,
-        ).client('route53')
+        )
 
     @staticmethod
     async def validate_credentials(middleware: Middleware, data: dict[str, Any]) -> dict[str, Any]:
@@ -52,21 +51,19 @@ class Route53Authenticator(Authenticator):
 
     def _find_zone_id_for_domain(self, domain: str) -> Any:
         # Finding zone id for the given domain
-        paginator = self.client.get_paginator('list_hosted_zones')
         target_labels = domain.rstrip('.').split('.')
         zones: list[tuple[str, Any]] = []
         try:
-            for page in paginator.paginate():
-                for zone in page['HostedZones']:
-                    if zone['Config']['PrivateZone']:
-                        continue
+            for zone in self.client.list_hosted_zones()['HostedZones']:
+                if zone['Config']['PrivateZone']:
+                    continue
 
-                    candidate_labels = zone['Name'].rstrip('.').split('.')
-                    if candidate_labels == target_labels[-len(candidate_labels):]:
-                        zones.append((zone['Name'], zone['Id']))
+                candidate_labels = zone['Name'].rstrip('.').split('.')
+                if candidate_labels == target_labels[-len(candidate_labels):]:
+                    zones.append((zone['Name'], zone['Id']))
             if not zones:
                 raise CallError(f'Unable to find a Route53 hosted zone for {domain}', errno=errno.ENOENT)
-        except boto_exceptions.ClientError as e:
+        except AWSError as e:
             raise CallError(f'Failed to get Hosted zones with provided credentials :{e}')
 
         # Order the zones that are suffixes for our desired to domain by

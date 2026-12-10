@@ -2,9 +2,7 @@ from collections import defaultdict
 from itertools import chain, repeat
 from typing import Any
 
-import docker.errors
-
-from .utils import PROJECT_KEY, get_docker_client
+from middlewared.utils.docker import PROJECT_KEY, DockerError, docker_connection, docker_request
 
 
 def list_resources_by_project(project_name: str | None = None) -> dict[str, dict[str, list[Any]]]:
@@ -12,29 +10,33 @@ def list_resources_by_project(project_name: str | None = None) -> dict[str, dict
     while retries > 0:
         try:
             return list_resources_by_project_internal(project_name)
-        except docker.errors.NotFound:
+        except DockerError as e:
+            # A container can go away after it is listed and before it is inspected
             retries -= 1
-            if retries == 0:
+            if e.status != 404 or retries == 0:
                 raise
 
     raise ValueError(f'Could not list resources for project {project_name}')
 
 
 def list_resources_by_project_internal(project_name: str | None = None) -> dict[str, dict[str, list[Any]]]:
-    with get_docker_client() as client:
-        label_filter = {'label': f'{PROJECT_KEY}={project_name}' if project_name else PROJECT_KEY}
-        containers = client.containers.list(all=True, filters=label_filter, sparse=False)
-        networks = client.networks.list(filters=label_filter)
-        volumes = client.volumes.list(filters=label_filter)
-        projects: defaultdict[str, dict[str, list[Any]]] = defaultdict(
-            lambda: {'containers': [], 'networks': [], 'volumes': []}
-        )
+    label_filter = {'label': [f'{PROJECT_KEY}={project_name}' if project_name else PROJECT_KEY]}
+    with docker_connection() as conn:
+        containers = [
+            docker_request('GET', f'/containers/{container["Id"]}/json', conn=conn)
+            for container in docker_request('GET', '/containers/json', {'all': 1, 'filters': label_filter}, conn=conn)
+        ]
+        networks = docker_request('GET', '/networks', {'filters': label_filter}, conn=conn)
+        volumes = docker_request('GET', '/volumes', {'filters': label_filter}, conn=conn)['Volumes'] or []
 
-        for resource_type, resource in chain(
-            zip(repeat('containers'), containers), zip(repeat('networks'), networks), zip(repeat('volumes'), volumes)
-        ):
-            projects[
-                resource.labels[PROJECT_KEY] if resource_type == 'containers' else resource.attrs['Labels'][PROJECT_KEY]
-            ][resource_type].append(resource.attrs)
+    projects: defaultdict[str, dict[str, list[Any]]] = defaultdict(
+        lambda: {'containers': [], 'networks': [], 'volumes': []}
+    )
+
+    for resource_type, resource in chain(
+        zip(repeat('containers'), containers), zip(repeat('networks'), networks), zip(repeat('volumes'), volumes)
+    ):
+        labels = resource['Config']['Labels'] if resource_type == 'containers' else resource['Labels']
+        projects[labels[PROJECT_KEY]][resource_type].append(resource)
 
     return projects

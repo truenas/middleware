@@ -92,6 +92,13 @@ class DiskEntry(BaseModel):
         default=NotRequired,
         description="SED Status of the disk. `null` if not yet determined.",
     )
+    sed_min_password_length: int | None = Field(
+        default=NotRequired,
+        description=(
+            "Minimum length of a SED password that the disk accepts. `0` if the disk has no minimum. `null` if "
+            "the disk is not SED or its status could not be read."
+        ),
+    )
 
 
 class DiskDetails(BaseModel):
@@ -128,6 +135,7 @@ class DiskUpdate(DiskEntry, metaclass=ForUpdateMetaclass):
     zfs_guid: Excluded = excluded_field()
     devname: Excluded = excluded_field()
     sed: Excluded = excluded_field()
+    sed_min_password_length: Excluded = excluded_field()
 
 
 class DiskDetailsArgs(BaseModel):

@@ -3,15 +3,12 @@ from __future__ import annotations
 import binascii
 from collections.abc import Generator
 import errno
-import functools
 from itertools import product
 import os
 import pathlib
 import stat as statlib
-import time
 from typing import IO, TYPE_CHECKING, Any, Literal, Sequence
 
-import pyinotify
 import truenas_os
 from truenas_os_pyutils.io import safe_open, safe_open_raw
 from truenas_os_pyutils.mount import StatmountResultDict, iter_mountinfo, statmount
@@ -153,39 +150,16 @@ class FileFollowTailEventSource(EventSource[FileFollowTailEventSourceArgs]):
             self.send_lines(data[-lines:])
             f.seek(fsize)
 
-            for chunk in self._follow_path(path, f):
+            for chunk in self._follow_path(f):
                 self.send_lines(chunk)
 
-    def _follow_path(self, path: str, f: IO[str]) -> Generator[list[str], None, None]:
-        queue: list[str] = []
-        watch_manager = pyinotify.WatchManager()
-        notifier = pyinotify.Notifier(watch_manager)
-        watch_manager.add_watch(path, pyinotify.IN_MODIFY, functools.partial(self._follow_callback, queue, f))
-
-        data = f.read()
-        if data:
-            yield splitlines_maxlen(data, MAX_LINE_LENGTH)
-
-        last_sent_at = time.monotonic()
-        interval = 0.5  # For performance reasons do not send websocket events more than twice a second
+    def _follow_path(self, f: IO[str]) -> Generator[list[str], None, None]:
+        # Poll for new data. For performance reasons do not send websocket events more than twice a second.
         while not self._cancel_sync.is_set():
-            notifier.process_events()
+            if data := f.read():
+                yield splitlines_maxlen(data, MAX_LINE_LENGTH)
 
-            if time.monotonic() - last_sent_at >= interval:
-                if queue:
-                    yield queue[:]
-                queue[:] = []
-                last_sent_at = time.monotonic()
-
-            if notifier.check_events(timeout=int(interval * 1000)):
-                notifier.read_events()
-
-        notifier.stop()
-
-    def _follow_callback(self, queue: list[str], f: IO[str], event: Any) -> None:
-        data = f.read()
-        if data:
-            queue.extend(splitlines_maxlen(data, MAX_LINE_LENGTH))
+            self._cancel_sync.wait(0.5)
 
 
 def _require_service_write_allowed(middleware: Middleware, schema_name: str, path: str) -> None:

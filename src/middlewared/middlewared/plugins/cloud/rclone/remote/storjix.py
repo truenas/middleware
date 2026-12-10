@@ -1,22 +1,14 @@
 from __future__ import annotations
 
 import errno
-import io
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 import xml.etree.ElementTree as ET
 
-import boto3
-import botocore
-from botocore.auth import SigV4Auth
-from botocore.awsrequest import AWSRequest
-from botocore.credentials import Credentials
-import requests
-
 from middlewared.api.current import StorjIxCredentialsModel
 from middlewared.plugins.cloud.rclone.base import BaseRcloneRemote
 from middlewared.service_exception import CallError
-from middlewared.utils.network import INTERNET_TIMEOUT
+from middlewared.utils.aws import AWSClient, AWSError
 
 if TYPE_CHECKING:
     from middlewared.api.current import CloudTaskAttributes
@@ -41,9 +33,9 @@ class StorjIxRcloneRemote(BaseRcloneRemote[StorjIxCredentialsModel]):
     rclone_type = "s3"
 
     def create_bucket(self, credentials: StorjIxCredentialsModel, name: str) -> None:
-        s3_client = boto3.client(
+        s3_client = AWSClient(
             "s3",
-            config=botocore.config.Config(user_agent="ix-storj-1"),
+            user_agent="ix-storj-1",
             endpoint_url=str(credentials.endpoint),
             aws_access_key_id=credentials.access_key_id.get_secret_value(),
             aws_secret_access_key=credentials.secret_access_key.get_secret_value(),
@@ -51,14 +43,14 @@ class StorjIxRcloneRemote(BaseRcloneRemote[StorjIxCredentialsModel]):
         # s3 bucket naming rules: https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucketnamingrules.html
         try:
             s3_client.create_bucket(Bucket=name)
-        except s3_client.exceptions.BucketAlreadyExists as e:
-            raise CallError(str(e), errno=errno.EEXIST)
-        except botocore.exceptions.ParamValidationError as e:
-            raise StorjIxError(
-                "The bucket name can only contain lowercase letters, numbers, and hyphens.", errno.EINVAL, str(e)
-            )
-        except botocore.exceptions.ClientError as e:
-            if "InvalidBucketName" in e.args[0]:
+        except AWSError as e:
+            if e.code == "BucketAlreadyExists":
+                raise CallError(str(e), errno=errno.EEXIST)
+            if e.code == "ParamValidationError":
+                raise StorjIxError(
+                    "The bucket name can only contain lowercase letters, numbers, and hyphens.", errno.EINVAL, str(e)
+                )
+            if e.code == "InvalidBucketName":
                 raise StorjIxError(
                     "The bucket name must be between 3-63 characters in length and cannot contain uppercase.",
                     errno.EINVAL,
@@ -67,33 +59,20 @@ class StorjIxRcloneRemote(BaseRcloneRemote[StorjIxCredentialsModel]):
             raise
 
     def list_buckets(self, credentials: StorjIxCredentialsModel) -> list[Any]:
-        endpoint = credentials.endpoint
-        url = f"{endpoint}?attribution"
-
-        creds = Credentials(
-            credentials.access_key_id.get_secret_value(),
-            credentials.secret_access_key.get_secret_value(),
-        )
-        request = AWSRequest(method="GET", url=url)
-        SigV4Auth(creds, "s3", "").add_auth(request)
-
-        r = requests.get(url, headers=dict(request.headers), timeout=INTERNET_TIMEOUT)
-        r.raise_for_status()
-
-        ns = "{http://s3.amazonaws.com/doc/2006-03-01/}"
-
-        def text(bucket: ET.Element, tag: str) -> str | None:
-            if (element := bucket.find(f"{ns}{tag}")) is not None:
-                return element.text
-            return None
+        r = AWSClient(
+            "s3",
+            endpoint_url=str(credentials.endpoint),
+            aws_access_key_id=credentials.access_key_id.get_secret_value(),
+            aws_secret_access_key=credentials.secret_access_key.get_secret_value(),
+        ).request("GET", "/?attribution")
 
         return [
             {
-                "name": text(bucket, "Name"),
-                "time": text(bucket, "CreationDate"),
-                "enabled": "ix-storj-1" in (text(bucket, "Attribution") or ""),
+                "name": bucket.findtext("{*}Name"),
+                "time": bucket.findtext("{*}CreationDate"),
+                "enabled": "ix-storj-1" in (bucket.findtext("{*}Attribution") or ""),
             }
-            for bucket in ET.parse(io.StringIO(r.text)).iter(f"{ns}Bucket")
+            for bucket in ET.fromstring(r.content).iterfind(".//{*}Bucket")
         ]
 
     def get_credentials_extra(self, credentials: StorjIxCredentialsModel) -> dict[str, Any]:

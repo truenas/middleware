@@ -11,12 +11,12 @@ async def configure_stig(context: ServiceContext, data: SystemSecurityEntry | No
         data = await context.call2(context.s.system.security.config)
 
     if not data.enable_gpos_stig:
-        await context.middleware.call("auth.set_authenticator_assurance_level", "LEVEL_1")
+        await context.call2(context.s.auth.set_authenticator_assurance_level, "LEVEL_1")
         return
 
     # Per security team STIG compatibility requires that authentication methods
     # use two factors.
-    await context.middleware.call("auth.set_authenticator_assurance_level", "LEVEL_2")
+    await context.call2(context.s.auth.set_authenticator_assurance_level, "LEVEL_2")
 
     # io_uring significantly complicates ability to use auditd to monitor file
     # access and changes, and so we globally disable it when doing STIG

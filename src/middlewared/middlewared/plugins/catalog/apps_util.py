@@ -5,10 +5,8 @@ import re
 from typing import Any
 
 from apps_ci.names import CACHED_VERSION_FILE_NAME
-from apps_validation.json_schema_utils import VERSION_VALIDATION_SCHEMA
 from catalog_reader.app import get_app_version_details as get_catalog_app_version_details
 from catalog_reader.questions import normalize_questions
-import jsonschema
 
 from middlewared.plugins.apps.schema_construction_utils import construct_schema
 from middlewared.plugins.update_.utils import can_update
@@ -94,19 +92,24 @@ def get_app_version_details(version_path: str, questions_context: dict[str, Any]
 
 def get_app_details(app_location: str, app_data: dict[str, Any], questions_context: dict[str, Any]) -> dict[str, Any]:
     app_name = os.path.basename(app_location)
-    app_data['versions'] = retrieve_cached_versions_data(os.path.join(app_location, CACHED_VERSION_FILE_NAME), app_name)
+    version_path = os.path.join(app_location, CACHED_VERSION_FILE_NAME)
+    app_data['versions'] = retrieve_cached_versions_data(version_path, app_name)
 
     # At this point, we have cached versions and apps data - now we want to do the following:
     # 1) Update location in each version entry
     # 2) Make sure default values have been normalised
     # 3) Normalise questions
-    for version_name, version_data in app_data['versions'].items():
-        minimum_scale_version_check_update(version_data)
-        version_data.update({
-            'location': os.path.join(app_location, version_name),
-            'values': get_app_default_values(version_data),
-        })
-        normalize_questions(version_data, questions_context)
+    try:
+        for version_name, version_data in app_data['versions'].items():
+            minimum_scale_version_check_update(version_data)
+            version_data.update({
+                'location': os.path.join(app_location, version_name),
+                'values': get_app_default_values(version_data),
+            })
+            normalize_questions(version_data, questions_context)
+    except (AttributeError, KeyError, TypeError, ValueError) as e:
+        # A versions file that does not have the structure we read fails here
+        raise CallError(f'Unable to validate {version_path!r} file: {e!r}')
 
     return app_data
 
@@ -115,14 +118,11 @@ def retrieve_cached_versions_data(version_path: str, app_name: str) -> dict[str,
     try:
         with open(version_path, 'r') as f:
             data: dict[str, Any] = json.loads(f.read())
-            jsonschema.validate(data, VERSION_VALIDATION_SCHEMA)
     except FileNotFoundError:
         raise CallError(f'Unable to locate {app_name!r} versions', errno=errno.ENOENT)
     except IsADirectoryError:
         raise CallError(f'{version_path!r} must be a file')
     except json.JSONDecodeError:
         raise CallError(f'Unable to parse {version_path!r} file')
-    except jsonschema.ValidationError as e:
-        raise CallError(f'Unable to validate {version_path!r} file: {e}')
     else:
         return data

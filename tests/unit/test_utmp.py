@@ -1,10 +1,10 @@
 import ipaddress
-import pyotp
 import pytest
 import socket
 import truenas_pam_session
 
 from contextlib import contextmanager
+from middlewared.test.integration.assets.two_factor_auth import totp_token
 from middlewared.utils.account import authenticator, faillock
 from middlewared.utils.auth import AUID_UNSET, OTPW_MANAGER
 from middlewared.utils.origin import ConnectionOrigin
@@ -149,10 +149,6 @@ def oath_admin_user(admin_user):
             }
         finally:
             c.call('user.unset_2fa_secret', admin_user['username'])
-
-
-def get_totp_token(secret, interval, digits):
-    return pyotp.TOTP(secret, interval=interval, digits=digits).now()
 
 
 # test__utmp_conversion and test__login_logout removed - utmp functionality
@@ -375,7 +371,7 @@ def test__pam_oath_2fa(oath_admin_user, enable_2fa):
     assert resp.reason is not None
     assert 'One-time password (OATH)' in resp.reason
 
-    otp_token = get_totp_token(
+    otp_token = totp_token(
         secret=oath_admin_user['twofactor_secret'],
         interval=oath_admin_user['interval'],
         digits=oath_admin_user['digits']

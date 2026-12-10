@@ -541,11 +541,16 @@ class ServiceService(CRUDService[ServiceEntry]):
 
                 if service_object.reloadable:
                     await service_object.before_reload()
+                    result: bool | None = None
                     try:
-                        await service_object.reload()
+                        result = await service_object.reload()
                     except ServiceActionError as e:
                         self.logger.warning('%s: %s', service, e)
                     await service_object.after_reload()
+
+                    if result is False:
+                        # The reload failed but the units are still running, which the health check cannot see.
+                        return False
 
                     ok, failed_units = await self._check_service_health(
                         service, service_object, "reload",

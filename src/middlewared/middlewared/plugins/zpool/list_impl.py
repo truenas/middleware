@@ -8,7 +8,10 @@ from middlewared.utils.boot.pool import BOOT_POOL_NAME_VALID
 from .get_zpool_features_impl import get_zpool_features_impl
 from .is_upgraded_impl import is_upgraded_impl
 
-__all__ = ("list_impl",)
+__all__ = ("list_impl", "scan_impl")
+
+SCAN_ETA_MIN_ISSUE_RATE = 10 * 1024 * 1024
+EXPAND_ETA_MAX_SECS = 30 * 24 * 3600
 
 
 def _convert_vdev_state(vdev: dict[str, typing.Any]) -> None:
@@ -94,12 +97,16 @@ def _format_scan(s: libzfs_types.struct_zpool_scrub | None) -> dict[str, typing.
         percentage = (s.issued / total) * 100 if total > 0 else 0.0
 
     # total_secs_left — only meaningful while actively scanning.
+    # Like zpool status, give no estimate while paused, before a scrub has issued, before a resilver
+    # has repaired anything, or while this pass's average speed is below 10 MiB/s.
     total_secs_left = None
-    if is_scanning:
+    if is_scanning and s.pass_scrub_pause == 0:
         total = s.to_examine - s.skipped
         elapsed = (int(time.time()) - s.pass_start - s.pass_scrub_spent_paused) or 1
-        issue_rate = (s.pass_issued or 1) / elapsed
-        total_secs_left = int((total - s.issued) / issue_rate)
+        issue_rate = s.pass_issued // elapsed
+        started = s.processed > 0 if s.func.name == "RESILVER" else s.issued > 0
+        if started and total >= s.issued and issue_rate >= SCAN_ETA_MIN_ISSUE_RATE:
+            total_secs_left = (total - s.issued) // issue_rate
 
     # pause — unix timestamp when the scan was paused (0 = not paused).
     # Only meaningful while actively scanning and paused.
@@ -141,10 +148,13 @@ def _format_expand(e: libzfs_types.struct_zpool_expand | None) -> dict[str, typi
     percentage = (e.reflowed / total) * 100
 
     total_secs_left = None
-    if is_scanning:
+    if is_scanning and not e.waiting_for_resilver:
         elapsed = (time.time() - e.start_time) or 1
         rate = (e.reflowed or 1) / elapsed
-        total_secs_left = int((total - e.reflowed) / rate)
+        secs_left = int((total - e.reflowed) / rate)
+        # zpool status stops estimating past 30 days ("copy is slow").
+        if 0 <= secs_left < EXPAND_ETA_MAX_SECS:
+            total_secs_left = secs_left
 
     return {
         "state": e.state.name,
@@ -303,3 +313,18 @@ def list_impl(lzh: libzfs_types.ZFS, data: dict[str, typing.Any]) -> list[dict[s
             raise
         results.append(_build_pool_dict(pool, lzh, data))
     return results
+
+
+def scan_impl(lzh: libzfs_types.ZFS, pool_name: str) -> dict | None:
+    """Return the scan `zpool.query` would report for one pool, or None if it is not imported.
+
+    Reads only the scan stats, skipping the status walk (error log, device paths) that
+    `query_impl` does, because callers poll it every few seconds during a scrub or resilver.
+    """
+    try:
+        pool = lzh.open_pool(name=pool_name)
+    except ZFSException as e:
+        if e.code == ZFSError.EZFS_NOENT:
+            return None
+        raise
+    return _format_scan(pool.scrub_info())

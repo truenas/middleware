@@ -1,14 +1,22 @@
 from __future__ import annotations
 
+from collections.abc import Generator
 from pathlib import Path
 from typing import Any
 
-from middlewared.api.current import AppEntry
+from middlewared.api.current import AppEntry, AppOptions
 from middlewared.service import ServiceContext, ValidationErrors
 
 from .ix_apps.path import is_app_mounts_path
 from .resources import certificate_choices, used_ports
-from .schema_construction_utils import NOT_PROVIDED, RESERVED_NAMES, USER_VALUES, construct_schema
+from .schema_construction_utils import (
+    NOT_PROVIDED,
+    RESERVED_NAMES,
+    USER_VALUES,
+    construct_schema,
+    hidden_by_show_if,
+    show_if_context,
+)
 
 VALIDATION_REF_MAPPING = {
     'definitions/certificate',
@@ -22,7 +30,7 @@ VALIDATION_REF_MAPPING = {
 
 async def validate_values(
     context: ServiceContext, app_version_details: dict[str, Any], new_values: dict[str, Any], update: bool,
-    app_data: AppEntry | None = None,
+    app_data: AppEntry | None, options: AppOptions,
 ) -> dict[str, Any]:
     for k in RESERVED_NAMES:
         new_values.pop(k[0], None)
@@ -50,9 +58,44 @@ async def validate_values(
             app_data=app_data,
         )
 
+    host_paths = list(host_paths_in_answers(app_version_details['schema']['questions'], new_values))
+    if host_paths and not options.force_path_conflicts:
+        await context.call2(context.s.filesystem.compatibility.validate_paths, verrors, host_paths, 'app')
+
     verrors.check()
 
     return new_values
+
+
+def question_host_paths(
+    app_version_details: dict[str, Any], values: dict[str, Any], update: bool, old_values: USER_VALUES | None = None,
+) -> list[str]:
+    """Return the `hostpath` answers that `validate_values` with the same arguments checks.
+    `construct_schema` fills the defaults of `values` first.
+    An answer to a question that `show_if` hides is not returned."""
+    if old_values is None:
+        old_values = NOT_PROVIDED
+    new_values = construct_schema(app_version_details, values, update, old_values)['new_values']
+    return list(host_paths_in_answers(app_version_details['schema']['questions'], new_values))
+
+
+def host_paths_in_answers(questions: list[dict[str, Any]], values: dict[str, Any]) -> Generator[str]:
+    eval_context = show_if_context(questions, values)
+    for question in questions:
+        if question['variable'] not in values or hidden_by_show_if(question['schema'], eval_context):
+            continue
+        yield from host_paths_in_answer(question, values[question['variable']])
+
+
+def host_paths_in_answer(question: dict[str, Any], value: Any) -> Generator[str]:
+    schema = question['schema']
+    if schema['type'] == 'dict' and schema.get('attrs') and isinstance(value, dict):
+        yield from host_paths_in_answers(schema['attrs'], value)
+    elif schema['type'] == 'list' and schema.get('items') and isinstance(value, list):
+        for item in value:
+            yield from host_paths_in_answer(schema['items'][0], item)
+    elif schema['type'] == 'hostpath' and value:
+        yield value
 
 
 async def validate_question(
@@ -74,11 +117,7 @@ async def validate_question(
                     f'{schema_name}.{index}', app_data,
                 )
 
-    # FIXME: See if this is valid or not and port appropriately
-    """
-    if schema['type'] == 'hostpath':
-        await self.validate_host_path_field(value, verrors, schema_name)
-    """
+
     for validator_def in filter(lambda k: k in VALIDATION_REF_MAPPING, schema.get('$ref', [])):
         match validator_def:
             case 'definitions/certificate':

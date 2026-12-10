@@ -12,6 +12,7 @@ from middlewared.alert.source.smb_audit import SMBAuditShareDisabledAlert
 from middlewared.alert.source.smb_recordsize import SMBVeeamFastCloneAlert
 from middlewared.api import api_method
 from middlewared.api.current import (
+    FilesystemCompatibilityPathConsumer,
     GroupGetGroupObj,
     QueryOptions,
     ServiceOptions,
@@ -22,6 +23,8 @@ from middlewared.api.current import (
     SharingSMBEntry,
     SharingSMBGetaclArgs,
     SharingSMBGetaclResult,
+    SharingSMBPathCompatibilityChecksArgs,
+    SharingSMBPathCompatibilityChecksResult,
     SharingSMBPresetsArgs,
     SharingSMBPresetsResult,
     SharingSMBSetaclArgs,
@@ -396,7 +399,8 @@ class SMBService(ConfigService):
         await self.netif_wait()
 
         config_job.set_progress(30, 'Setting up server SID.')
-        await self.middleware.call('smb.set_system_sid')
+        # IdmapService.restart is a no-op until smb.set_configured, so winbindd is restarted below.
+        winbindd_stale = await self.middleware.call('smb.set_system_sid', False)
 
         config_job.set_progress(40, 'Synchronizing passdb and groupmap.')
         await self.middleware.call('etc.generate', 'user')
@@ -412,6 +416,17 @@ class SMBService(ConfigService):
         # other circumstances are causing our share ACL to get mismatchy.
         await self.middleware.call('smb.sharesec.flush_share_info')
         await self.middleware.call('smb.set_configured')
+
+        if winbindd_stale:
+            # Not fatal: directoryservices.setup waits on this job and would otherwise abort before
+            # its health recovery and the restart of dependent services such as cifs.
+            try:
+                await (await self.call2(
+                    self.s.service.control, 'RESTART', 'idmap', ServiceOptions(silent=False, ha_propagate=False)
+                )).wait(raise_error=True)
+            except Exception:
+                self.logger.error('Failed to restart winbindd after changing the local server SID', exc_info=True)
+
         config_job.set_progress(100, 'Finished configuring SMB.')
 
     @private
@@ -781,10 +796,10 @@ class SharingSMBService(SharingService):
     @api_method(
         SharingSMBCreateArgs, SharingSMBCreateResult,
         audit='SMB share create',
-        audit_extended=lambda data: data['name'],
+        audit_extended=lambda data, options=None: data['name'],
         pass_app=True,
     )
-    async def do_create(self, app, data):
+    async def do_create(self, app, data, options=None):
         """
         Create an SMB share.
 
@@ -813,7 +828,7 @@ class SharingSMBService(SharingService):
                     'to users with full administrative privileges.'
                 )
 
-        await self.validate(data, 'sharingsmb_create', verrors)
+        await self.validate(data, 'sharingsmb_create', verrors, options)
         await self.legacy_afp_check(data, 'sharingsmb_create', verrors)
 
         verrors.check()
@@ -908,7 +923,7 @@ class SharingSMBService(SharingService):
         audit_callback=True,
         pass_app=True,
     )
-    async def do_update(self, app, audit_callback, id_, data):
+    async def do_update(self, app, audit_callback, id_, data, options=None):
         """
         Update the SMB share identified by ``id``.
 
@@ -936,7 +951,7 @@ class SharingSMBService(SharingService):
         old_aux = old[share_field.OPTS].get(share_field.AUX)
         new_aux = new[share_field.OPTS].get(share_field.AUX)
 
-        await self.validate(new, 'sharingsmb_update', verrors)
+        await self.validate(new, 'sharingsmb_update', verrors, options)
         await self.legacy_afp_check(new, 'sharingsmb_update', verrors)
         check_mdns = False
 
@@ -1319,7 +1334,9 @@ class SharingSMBService(SharingService):
             await self.validate_aux_params(data[share_field.OPTS][share_field.AUX], schema)
 
     @private
-    async def validate(self, data: dict, schema_name: str, verrors: ValidationErrors, old: dict | None = None) -> None:
+    async def validate(
+        self, data: dict, schema_name: str, verrors: ValidationErrors, options: dict | None, old: dict | None = None,
+    ) -> None:
         if await self.query([[share_field.NAME, 'C=', data[share_field.NAME]], ['id', '!=', data.get('id', 0)]]):
             verrors.add(f'{schema_name}.name', 'Share names are case-insensitive and must be unique')
 
@@ -1332,13 +1349,17 @@ class SharingSMBService(SharingService):
                     f'{schema_name}.path',
                     'External paths may only be set for shares with an EXTERNAL_SHARE purpose'
                 )
-            else:
+            elif data[share_field.ENABLED]:
                 stat_info = await self.middleware.call('filesystem.stat', data[share_field.PATH])
                 if not data[share_field.OPTS].get(share_field.ACL, True) and stat_info.acl:
                     verrors.add(
                         f'{schema_name}.acl',
                         f'ACL detected on {data["path"]}. ACLs must be stripped prior to creation '
                         'of SMB share.'
+                    )
+                if data[share_field.ENABLED] and not (options or {}).get('force_path_conflicts'):
+                    await self.call2(
+                        self.s.filesystem.compatibility.validate_path, verrors, data[share_field.PATH], 'sharing.smb',
                     )
 
             if data[share_field.PURPOSE] == SMBSharePurpose.VEEAM_REPOSITORY_SHARE:
@@ -1437,6 +1458,23 @@ class SharingSMBService(SharingService):
             await self.validate_share_name(data[share_field.NAME], 'sharing.smb.share_precheck', verrors)
 
         verrors.check()
+
+    @api_method(
+        SharingSMBPathCompatibilityChecksArgs,
+        SharingSMBPathCompatibilityChecksResult,
+        roles=['SHARING_SMB_READ'],
+        check_annotations=True,
+    )
+    async def path_compatibility_checks(
+        self, paths: list[str]
+    ) -> dict[str, list[FilesystemCompatibilityPathConsumer]]:
+        """
+        Return the consumers that conflict with an SMB share on each of ``paths``.
+
+        Call this before :method:`sharing.smb.create` or :method:`sharing.smb.update` to show the user the
+        consumers that make the call fail without ``force_path_conflicts``.
+        """
+        return await self.call2(self.s.filesystem.compatibility.checks, paths, 'sharing.smb')
 
     @private
     async def home_exists(self, home, old=None):

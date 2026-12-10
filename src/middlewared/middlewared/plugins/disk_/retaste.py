@@ -50,7 +50,7 @@ class DiskService(Service):
         retaste_disks_impl(disks_serials)
 
         job.set_progress(95, 'Waiting for disk events to settle')
-        self.middleware.call_sync('device.settle_udev_events')
+        self.call_sync2(self.s.device.settle_udev_events)
 
         job.set_progress(100, 'Retasting disks done')
         return 'SUCCESS'

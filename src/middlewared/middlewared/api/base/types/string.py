@@ -4,9 +4,9 @@ import re
 from typing import TYPE_CHECKING, Annotated
 import uuid
 
-from annotated_types import MaxLen, MinLen
 from pydantic import (
     AfterValidator,
+    Field,
 )
 from pydantic import (
     HttpUrl as _HttpUrl,
@@ -51,9 +51,9 @@ else:
     HttpUrl = Annotated[_HttpUrl, AfterValidator(str)]
 
 # By default, our strings are no more than 1024 characters long. This string is 2**31-1 characters long (SQLite limit).
-LongString = Annotated[str, MaxLen(2 ** 31 - 1)]
-NonEmptyString = Annotated[str, MinLen(1)]
-LongNonEmptyString = Annotated[LongString, MinLen(1)]
+LongString = Annotated[str, Field(max_length=2 ** 31 - 1)]
+NonEmptyString = Annotated[str, Field(min_length=1)]
+LongNonEmptyString = Annotated[LongString, Field(min_length=1)]
 TimeString = Annotated[
     str, AfterValidator(time_validator), JsonSchemaExtra(examples=["00:00", "06:30", "18:00", "23:00"])
 ]

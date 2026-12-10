@@ -596,8 +596,8 @@ class CoreService(Service):
         else:
             match_origin = True
 
-        token = await self.middleware.call(
-            'auth.generate_token',
+        token = await self.middleware.call2(
+            self.middleware.services.auth.generate_token,
             300,  # ttl
             {'filename': filename, 'job': job.id},  # attrs
             match_origin,

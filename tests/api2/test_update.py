@@ -1,6 +1,6 @@
 import pytest
 
-from auto_config import ha
+from auto_config import enterprise_tests, ha
 from middlewared.service_exception import ValidationErrors
 from middlewared.test.integration.utils import call, mock
 
@@ -25,9 +25,9 @@ def test_update():
     original_config = call("update.config")
     assert original_config["profile"] == profile_setting
 
-    if ha:
+    if ha or enterprise_tests:
         with mock("update.profile_choices", return_value={profile_setting: {"available": True}}):
-            # "DEVELOPER" profile not normally available on HA
+            # "DEVELOPER" profile not normally available on licensed systems
             updated_config = call("update.update", {})
     else:
         updated_config = call("update.update", {})

@@ -8,7 +8,7 @@ import errno
 import pickle
 import sys
 import traceback
-from typing import TYPE_CHECKING, Any, Callable, Concatenate, cast
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Concatenate, cast
 
 from aiohttp.http_websocket import WSCloseCode, WSMessage
 from aiohttp.web import WebSocketResponse, WSMsgType
@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from middlewared.main import Middleware
 
 
-RpcWebSocketAppCallback = Callable[Concatenate["RpcWebSocketApp", ...], None]
+RpcWebSocketAppCallback = Callable[Concatenate["RpcWebSocketApp", ...], Awaitable[None] | None]
 
 
 class RpcWebSocketAppEvent(enum.Enum):

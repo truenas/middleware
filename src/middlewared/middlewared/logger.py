@@ -9,8 +9,6 @@ import socket
 import typing
 import warnings
 
-from cryptography.utils import CryptographyDeprecationWarning
-
 from .utils.time_utils import utc_now
 
 # Set logging levels
@@ -25,15 +23,10 @@ for level, names in {
                         # logs with that much information and raise the log level in this case
         'aiohttp.internal',  # We dont need internal aiohttp debug logging
         'asyncio',  # asyncio runs in debug mode but we do not need INFO/DEBUG
-        'botocore',  # We dont need internal botocore debug logging
-        'certbot_dns_cloudflare._internal.dns_cloudflare',
         'urllib3',
         'websocket',  # we dont need websocket debug messages
     ),
     logging.ERROR: (
-        'docker.auth',
-        'docker.utils.config',  # Prevent debug docker logs
-        'googleapiclient',  # issues garbage warnings
         'httpx._client',  # Prevent httpx debug spam
         'kmip.services.kmip_client',  # Prevent kmip client spam
     ),
@@ -50,13 +43,15 @@ for level, names in {
 # Excluding this default from the generated JSON schema is the correct behavior, so there is no real issue here.
 warnings.filterwarnings("ignore", module="pydantic.json_schema")
 
-# asyncssh imports various weak crypto algorithms generating log spam on every middleware start
-warnings.filterwarnings("ignore", category=CryptographyDeprecationWarning)
-
 # Pydantic serializer warnings:
 # Expected `bool` but got `Undefined`- serialized value may not be as expected
 # This is expected for our update models.
 warnings.filterwarnings("ignore", category=UserWarning, module="middlewared.api.base.model")
+
+# urllib3 InsecureRequestWarning:
+# Unverified HTTPS request is being made to host
+# The JBOF redfish clients connect with verify=False by design.
+warnings.filterwarnings("ignore", message="Unverified HTTPS request", module="urllib3")
 
 logging.TRACE = 6
 

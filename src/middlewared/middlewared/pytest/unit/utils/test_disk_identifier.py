@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, Mock, patch
 import pytest
 import pyudev
 
-from middlewared.plugins.device_.device_info import DeviceService
+from middlewared.plugins.device.disks import get_disk_details
 from middlewared.utils.disks import dev_to_ident, get_disk_lunid_from_block_device
 from middlewared.utils.disks_.disk_class import DiskEntry
 from middlewared.utils.disks_.gpt_parts import PART_TYPES
@@ -271,7 +271,7 @@ def test_sync_path_and_disk_entry_agree(mock_sysfs, name, udev, sysfs, expected)
     device = udev_device(name, udev)
     with mock_sysfs(sysfs):
         with real_udev_fallback(udev):
-            sys_disks = {name: DeviceService(Mock()).get_disk_details(None, device)}
+            sys_disks = {name: get_disk_details(Mock(), Mock(), device, False)}
             via_sync_path = dev_to_ident(name, sys_disks)
             via_disk_entry = DiskEntry(name=name, devpath=f"/dev/{name}").identifier
 

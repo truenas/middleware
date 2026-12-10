@@ -2,7 +2,7 @@ import contextlib
 import time
 
 from middlewared.service_exception import InstanceNotFound
-from middlewared.test.integration.assets.pool import dataset
+from middlewared.test.integration.assets.pool import another_pool, dataset
 from middlewared.test.integration.utils import call
 
 
@@ -91,3 +91,13 @@ def test_task_locked_alert_on_dataset_lock_unlock():
 
             assert wait_for_alert_cleared(task_id), \
                 'TaskLocked alert was not cleared after unlocking dataset'
+
+
+def test_task_stays_editable_after_pool_destroy():
+    with another_pool() as p:
+        call('pool.dataset.create', {'name': f'{p["name"]}/leftover'})
+        with rsync_task(f'/mnt/{p["name"]}/leftover') as task_id:
+            call('pool.export', p['id'], {'destroy': True, 'cascade': False}, job=True)
+
+            assert call('rsynctask.get_instance', task_id)['enabled'] is False
+            assert call('rsynctask.update', task_id, {'desc': 'leftover'})['desc'] == 'leftover'
