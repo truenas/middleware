@@ -81,8 +81,8 @@ class ConvertedVdev(TypedDict):
 class DiskToFormat(TypedDict):
     """What the format step takes per disk: the device list of the vdev the formatted partition joins.
 
-    The format step adds ``formatted``, the partition it made with the disk still locked against
-    udev, for the release step that follows the pool's creation."""
+    The format step adds ``formatted``, the partition it made and holds open, for the release step
+    that follows the pool's creation."""
 
     vdev: list[str]
     formatted: NotRequired[FormattedPartition]

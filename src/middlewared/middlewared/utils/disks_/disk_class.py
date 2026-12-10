@@ -19,6 +19,7 @@ import time
 import typing
 import uuid
 
+import pyudev
 import truenas_pylibsed as sed
 
 from .disk_io import BLKRRPART, create_gpt_partition, read_gpt, wipe_disk_quick
@@ -29,6 +30,8 @@ from .udev import udev_fallback_identity
 logger = logging.getLogger(__name__)
 
 __all__ = ("DiskEntry", "FormattedPartition", "iterate_disks", "VALID_WHOLE_DISK")
+
+UDEV_PARTITION_TIMEOUT = 60.0
 
 
 RE_SERIAL_STRIP = re.compile(r'[\x00-\x1f\x7f\x22\x5c]')
@@ -82,44 +85,61 @@ class TempEntry:
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class FormattedPartition:
-    """The ZFS partition `DiskEntry.format` wrote, on a disk udev is still locked out of.
+    """The ZFS partition `DiskEntry.format` wrote, held open until `release`.
 
-    The disk stays under the exclusive flock taken before the write until `release`, so udev
-    neither reads the new table nor processes the partition's events, and the by-partuuid link
-    is the one `format` made. Release once ZFS holds the partition, or once creating the pool
-    has failed; udev then works through the events and ends up with its own link on the path.
-    The lock is a file object, so dropping the last reference releases it too, but only
-    `release` makes sure udev looks at the devices again."""
+    The kernel refuses to read a disk's partition table again while any of its partitions is open,
+    so the hold keeps udevd's attempt, made when it sees the written disk closed, from removing
+    and re-adding the partition and its by-partuuid link. Release once ZFS holds the partition,
+    which keeps the table frozen the same way for as long as the pool is imported, or once
+    creating the pool has failed. The hold is a file object, so dropping the last reference
+    releases it too."""
 
     partition_uuid: uuid.UUID
     devname: str
     """The partition's kernel name (i.e. 'sda1')"""
     disk: str
     """The disk's kernel name (i.e. 'sda')"""
-    lock: io.FileIO
+    hold: io.FileIO
 
     @property
     def path(self) -> str:
         return f"/dev/disk/by-partuuid/{self.partition_uuid}"
 
-    def release(self) -> None:
-        """Drop the lock, then have udev look at the disk and the partition again.
+    def wait_for_udev(self, timeout: float = UDEV_PARTITION_TIMEOUT) -> None:
+        """Wait up to `timeout` seconds for udev to record the partition and make its by-partuuid link.
 
-        udevd skips an event once its disk has been locked for three minutes, and the partition's
-        add waits behind the disk's change, so a creation that holds the disks long enough loses
-        both and udev never records the partition or owns its link. A synthetic change for each
-        device, queued after the release, replaces whatever was dropped. Never raises.
+        Only this partition's record is read, so an event udev is stuck on for some other device
+        does not hold this up the way `udevadm settle` would. udev writes the record after it has
+        made the links, and processes a device's events in order, so once the record is there no
+        earlier event can take the link away again.
+
+        Raises:
+            TimeoutError: udev did not record the partition within `timeout` seconds
         """
-        try:
-            self.lock.close()
-        except OSError:
-            logger.warning("%s: failed to close the lock", self.disk, exc_info=True)
-        for devname in (self.disk, self.devname):
+        context = pyudev.Context()
+        deadline = time.monotonic() + timeout
+        while True:
             try:
-                with open(f"/sys/class/block/{devname}/uevent", "w") as f:
-                    f.write("change")
-            except OSError:
-                logger.warning("%s: failed to queue a udev change event", devname, exc_info=True)
+                device = pyudev.Devices.from_name(context, "block", self.devname)
+            except pyudev.DeviceNotFoundError:
+                device = None
+            if (
+                device is not None
+                and device.is_initialized
+                and self.path in device.device_links
+                and os.path.realpath(self.path) == f"/dev/{self.devname}"
+            ):
+                return
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"udev did not record {self.path} for {self.devname} within {timeout:g} seconds")
+            time.sleep(0.05)
+
+    def release(self) -> None:
+        """Close the partition. Never raises."""
+        try:
+            self.hold.close()
+        except OSError:
+            logger.warning("%s: failed to close the partition", self.devname, exc_info=True)
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
@@ -564,14 +584,14 @@ class DiskEntry:
         including protective MBR, primary and secondary GPT headers, and partition entries.
         The partition is configured for ZFS use with proper alignment and sizing.
 
-        The disk is wiped first and the whole operation runs under an exclusive flock on the
-        disk, which the returned `FormattedPartition` keeps until the caller releases it. udev
-        takes that lock before it touches a disk, so until the release it neither reads the new
-        table nor processes the partition, and the by-partuuid link is made here. The kernel
-        knows the partition when this returns.
+        The disk is wiped first, the writes are flushed and the kernel reads the new table
+        before the disk is closed, so it knows the partition when this returns. The partition
+        is returned held open, which keeps the kernel from reading the table again until the
+        caller releases it; udev still has to process the partition's events before its
+        by-partuuid link exists, which `FormattedPartition.wait_for_udev` waits for.
 
         Returns:
-            FormattedPartition: The partition's GUID, kernel name and the lock to release
+            FormattedPartition: The partition's GUID, kernel name and the hold to release
 
         Raises:
             ValueError: If there's insufficient space on the disk after applying
@@ -586,60 +606,41 @@ class DiskEntry:
             - Reserves space at the end of the disk for resilience (up to 2GB or 1% of disk)
             - Uses 1MB alignment for optimal performance
             - For 4K native disks, uses sector 2048 as the first usable sector
-            - Holds the disk locked against udev until the caller releases the result
-            - Waits up to 30 seconds for another holder of the disk's lock
+            - Opens the disk once; the partition's open is the hold the caller releases
         """
-        lock = open(self.devpath, "rb", buffering=0)
+        dev_fd = os.open(self.devpath, os.O_RDWR | os.O_EXCL)
         try:
-            # udev's workers take a shared flock on a disk before running rules for it, and udevd's
-            # re-read of the table on the close of a written disk takes an exclusive one, so this
-            # keeps udev off the disk until the caller releases the partition. Another holder is
-            # normally a udev worker or a disk tool, gone within seconds.
-            for attempt in range(300):
-                try:
-                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
-                except BlockingIOError:
-                    if attempt == 299:
-                        raise OSError(errno.EWOULDBLOCK, f"{self.devpath} is locked by another process")
-                    time.sleep(0.1)
-            dev_fd = os.open(self.devpath, os.O_RDWR | os.O_EXCL)
-            try:
-                # Wipe regardless of a table: a filesystem at 1 MiB of an MBR layout would otherwise
-                # survive inside the new partition and blkid would keep reporting it.
-                self.wipe_quick(dev_fd)
-                part_uuid = create_gpt_partition(
-                    dev_fd,
-                    ts_512=self.size_sectors,
-                    lbs=self.lbs,
-                    pbs=self.pbs,
-                )
-                os.fsync(dev_fd)
-            finally:
-                os.close(dev_fd)
-            # udev cannot have the kernel read the table while the disk is locked, so ask here.
-            # EBUSY means a partition of the old table is still open, normally by udev for a moment.
+            # A whole-disk ZFS label or another signature outside a previous partition
+            # table would otherwise survive and show up as a phantom pool.
+            self.wipe_quick(dev_fd)
+            part_uuid = create_gpt_partition(
+                dev_fd,
+                ts_512=self.size_sectors,
+                lbs=self.lbs,
+                pbs=self.pbs,
+            )
+            os.fsync(dev_fd)
+            # udevd reads the table again when a written disk is closed, but the hold taken below
+            # refuses that, so ask from this fd, which its exclusive claim allows. EBUSY here means a
+            # partition of the old table is still open, normally by udev for a moment.
             for attempt in range(20):
                 try:
-                    fcntl.ioctl(lock, BLKRRPART)
+                    fcntl.ioctl(dev_fd, BLKRRPART)
                     break
                 except OSError as e:
                     if e.errno != errno.EBUSY or attempt == 19:
                         raise
                     time.sleep(0.1)
             devname = f"{self.name}p1" if self.name[-1].isdigit() else f"{self.name}1"
-            # udev makes no link while the disk is locked. Once the caller releases the lock, udev works
-            # through the queued events and ends up with its own link on this path. On a disk that had
-            # a partition, a change event for the old one can run ahead of its remove, which then deletes
-            # the link until the add puts it back, so the caller waits for udev to settle before it
-            # reads the path again.
-            os.makedirs("/dev/disk/by-partuuid", exist_ok=True)
-            os.symlink(f"../../{devname}", f"/dev/disk/by-partuuid/{part_uuid}")
-        except Exception:
-            # No finally: on success the lock lives on in the result until the caller releases it.
-            lock.close()
-            raise
-        return FormattedPartition(partition_uuid=part_uuid, devname=devname, disk=self.name, lock=lock)
+            # The kernel made the partition's node before the ioctl returned. Holding the partition
+            # open before the disk is closed means the kernel refuses every further read of the
+            # table, so udev's attempt on seeing the close only queues change events instead of
+            # removing and re-adding the partition, which would take its by-partuuid link away
+            # for a moment. ZFS opens the partition exclusively past a plain read like this one.
+            hold = open(f"/dev/{devname}", "rb", buffering=0)
+        finally:
+            os.close(dev_fd)
+        return FormattedPartition(partition_uuid=part_uuid, devname=devname, disk=self.name, hold=hold)
 
     @contextlib.contextmanager
     def _sed_fd(self, dev_fd: int | None, writable: bool, exclusive: bool = False) -> typing.Generator[int]:

@@ -217,8 +217,8 @@ class ZpoolService(Service):
 
     @private
     def release_disks(self, disks: dict[str, DiskToFormat]) -> None:
-        """Hand the disks prepare_disks formatted back to udev; call right after the pool's creation."""
-        _create.release_disks(self.context, disks)
+        """Let go of the partitions prepare_disks formatted; call right after the pool's creation."""
+        _create.release_disks(disks)
 
     @private
     def register(self, name: str, all_sed: bool) -> int:
