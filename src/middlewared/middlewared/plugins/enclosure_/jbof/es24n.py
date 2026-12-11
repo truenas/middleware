@@ -14,7 +14,7 @@ ES24N_EXPECTED_URI = '/redfish/v1/Chassis/2U24'
 LOGGER = getLogger(__name__)
 
 
-async def map_es24n(model, rclient, uri):
+async def map_es24n(model, uuid, rclient, uri):
     data = {}
     urls = {'Drives': f'{uri}/Drives?$expand=*',
             'PowerSubsystem': f'{uri}/PowerSubsystem?$expand=*($levels=2)',
@@ -36,7 +36,7 @@ async def map_es24n(model, rclient, uri):
     except Exception:
         LOGGER.error('Unexpected failure enumerating all enclosure info', exc_info=True)
         return
-    return do_map_es24n(model, rclient.uuid, data)
+    return do_map_es24n(model, uuid, data)
 
 
 def do_map_es24n(model, uuid, data):
