@@ -39,6 +39,7 @@ module = [
     "apps_schema.*",
     "apps_validation.*",
     "catalog_reader.*",
+    "fenced.*",
     "jeepney.*",
     "josepy.*",
     "kmip.*",
