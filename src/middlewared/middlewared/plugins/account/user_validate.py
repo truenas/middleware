@@ -566,7 +566,7 @@ async def common_validation(
 
     # Builtin accounts are allowed to preserve their invalid shell: they ship with shells such as /bin/false or
     # /bin/sync that are not offered as choices. Any other shell is checked when it is sent or when the groups
-    # change, because the TrueNAS CLI shells are offered to privileged accounts only.
+    # change, because the TrueNAS Console shell is offered to privileged accounts only.
     if "shell" in operation.model_fields_set or membership_changed:
         if new.shell not in await context.call2(context.s.user.shell_choices, group_ids):
             if old is None or not old.builtin or new.shell != old.shell:

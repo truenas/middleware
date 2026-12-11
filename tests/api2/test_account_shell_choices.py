@@ -9,7 +9,7 @@ def test_shell_choices_has_no_privileges():
     with group({
         "name": "test_no_privileges",
     }) as g:
-        assert "/usr/bin/cli" not in call("user.shell_choices", [g["id"]])
+        assert "/usr/bin/cli_console" not in call("user.shell_choices", [g["id"]])
 
 
 def test_shell_choices_has_privileges():
@@ -24,7 +24,10 @@ def test_shell_choices_has_privileges():
             "web_shell": False,
         })
         try:
-            assert "/usr/bin/cli" in call("user.shell_choices", [g["id"]])
+            choices = call("user.shell_choices", [g["id"]])
+            assert "/usr/bin/cli_console" in choices
+            # The TrueNAS CLI is removed.
+            assert "/usr/bin/cli" not in choices
         finally:
             call("privilege.delete", privilege["id"])
 
@@ -42,7 +45,7 @@ def test_cant_create_user_with_cli_shell_without_privileges(group_payload):
                 "username": "test",
                 "full_name": "Test",
                 "password": "test1234",
-                "shell": "/usr/bin/cli",
+                "shell": "/usr/bin/cli_console",
                 **group_payload(g),
             }):
                 pass
@@ -70,7 +73,7 @@ def test_can_create_user_with_cli_shell_with_privileges(group_payload):
                 "username": "test",
                 "full_name": "Test",
                 "password": "test1234",
-                "shell": "/usr/bin/cli",
+                "shell": "/usr/bin/cli_console",
                 **group_payload(g),
             }):
                 pass
@@ -94,7 +97,7 @@ def test_cant_update_user_with_cli_shell_without_privileges(group_payload):
         }) as u:
             with pytest.raises(ValidationErrors) as ve:
                 call("user.update", u["id"], {
-                    "shell": "/usr/bin/cli",
+                    "shell": "/usr/bin/cli_console",
                     **group_payload(g),
                 })
 
@@ -124,7 +127,7 @@ def test_can_update_user_with_cli_shell_with_privileges(group_payload):
                 "group_create": True,
             }) as u:
                 call("user.update", u["id"], {
-                    "shell": "/usr/bin/cli",
+                    "shell": "/usr/bin/cli_console",
                     **group_payload(g),
                 })
         finally:
@@ -132,7 +135,7 @@ def test_can_update_user_with_cli_shell_with_privileges(group_payload):
 
 
 @pytest.mark.parametrize("payload", [
-    {"shell": "/usr/bin/cli", "groups": []},
+    {"shell": "/usr/bin/cli_console", "groups": []},
     {"groups": []},
 ])
 def test_cant_keep_cli_shell_after_leaving_privileged_group(payload):
@@ -153,7 +156,7 @@ def test_cant_keep_cli_shell_after_leaving_privileged_group(payload):
                 "password": "test1234",
                 "group_create": True,
                 "groups": [g["id"]],
-                "shell": "/usr/bin/cli",
+                "shell": "/usr/bin/cli_console",
             }) as u:
                 with pytest.raises(ValidationErrors) as ve:
                     call("user.update", u["id"], payload)
