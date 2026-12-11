@@ -99,6 +99,10 @@
         'default_server': True,
     })
     current_api_version = middleware.api_versions[-1].version
+
+    https_redirect_host = general_settings['ui_httpsredirect_host'] or '$host'
+    if ':' in https_redirect_host:
+        https_redirect_host = f'[{https_redirect_host}]'
 %>
 #
 #    TrueNAS nginx configuration file
@@ -143,6 +147,9 @@ http {
 
     # Disable tokens for security (#23684)
     server_tokens off;
+
+    # Redirects keep the scheme, host and port that the client used.
+    absolute_redirect off;
 
 % if fips_enabled:
     # Hide server information in error pages
@@ -254,7 +261,7 @@ ${spaces}gzip off;
         ${security_headers()}
         location / {
             allow all;
-            rewrite ^.* $scheme://$http_host/ui/ redirect;
+            rewrite ^.* /ui/ redirect;
         }
 
 % for device in display_devices:
@@ -510,7 +517,7 @@ ${spaces}gzip off;
         listen    ${ip}:${general_settings['ui_port']};
     % endfor
         server_name localhost;
-        return 307 https://$host:${general_settings['ui_httpsport']}$request_uri;
+        return 307 https://${https_redirect_host}:${general_settings['ui_httpsport']}$request_uri;
     }
 
 % endif

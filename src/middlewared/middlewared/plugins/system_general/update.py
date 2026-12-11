@@ -30,6 +30,7 @@ class SystemGeneralModel(sa.Model):
     stg_guiport = sa.Column(sa.Integer())
     stg_guihttpsport = sa.Column(sa.Integer())
     stg_guihttpsredirect = sa.Column(sa.Boolean())
+    stg_guihttpsredirect_host = sa.Column(sa.String(253), nullable=True)
     stg_guihttpsprotocols = sa.Column(sa.JSON(list))
     stg_guix_frame_options = sa.Column(sa.String(120))
     stg_guiconsolemsg = sa.Column(sa.Boolean())
