@@ -18,7 +18,6 @@ from middlewared.test.integration.fake_servers.es24n.server import FakeES24N
 
 @pytest.fixture
 def fake():
-    RedfishClient.setup()
     with FakeES24N(Shelf(drives=3)) as fake:
         yield fake
 

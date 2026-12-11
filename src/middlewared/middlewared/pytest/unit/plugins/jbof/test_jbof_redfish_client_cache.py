@@ -29,7 +29,6 @@ NEW_PASSWORD = "changed-on-the-shelf"
 
 @pytest.fixture
 def fake(monkeypatch):
-    RedfishClient.setup()
     # Start from empty caches and leave them that way.
     monkeypatch.setattr(RedfishClient, "client_cache", {})
     monkeypatch.setattr(AsyncRedfishClient, "client_cache", {})
