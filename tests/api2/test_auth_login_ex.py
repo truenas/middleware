@@ -1,4 +1,5 @@
 import errno
+import time
 
 import pytest
 
@@ -82,6 +83,22 @@ def test_password_plain_no_api_access_denied():
                 },
             )
             assert resp["response_type"] == "DENIED"
+
+
+def test_password_plain_unknown_user_delayed():
+    """A nonexistent user gets the same PAM failure delay as a bad password."""
+    with client(auth=None) as c:
+        start = time.monotonic()
+        resp = c.call(
+            "auth.login_ex",
+            {
+                "mechanism": "PASSWORD_PLAIN",
+                "username": "nonexistent_user",
+                "password": "test1234",
+            },
+        )
+        assert resp["response_type"] == "AUTH_ERR"
+        assert time.monotonic() - start >= 1
 
 
 def test_twofactor_login_no_api_access_denied(clear_ratelimit):
