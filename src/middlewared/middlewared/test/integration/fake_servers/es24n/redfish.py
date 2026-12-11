@@ -3,7 +3,7 @@
 ``RedfishService.handle()`` takes a request and returns a ``Response``; it does no networking, so
 tests can call it directly. ``server.py`` puts it behind HTTPS.
 
-What the recording of a real shelf (es24n-101) showed, and this reproduces:
+What the recording of a real shelf showed, and this reproduces:
 
 - ``GET /redfish/v1`` needs no authentication; everything else takes HTTP Basic or a session token
   (``X-Auth-Token``) and otherwise answers 401 with ``WWW-Authenticate: Basic`` and an HTML body;
@@ -145,6 +145,9 @@ class RedfishService:
                     self.shelf.unhandled.append((iom, method, target, e.message))
                 response = self._error(e.status, e.message)
             self.shelf.requests.append((iom, method, target, response.status))
+        if method in ("POST", "PATCH", "DELETE") and response.status < 400:
+            # A real shelf would have answered; a listener's failure is the fake's problem (logged).
+            self.shelf.notify()
         return response
 
     def _dispatch(self, iom, method, target, path, query, headers, body):

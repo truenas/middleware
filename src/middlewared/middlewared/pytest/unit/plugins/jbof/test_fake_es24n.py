@@ -1,7 +1,8 @@
-"""Middleware's Redfish clients and ES24N enclosure mapping against the fake ES24N (tier 1).
+"""Middleware's Redfish clients and ES24N enclosure mapping against the fake ES24N, in-process.
 
 The fake serves real HTTPS on 127.0.0.1, so ``RedfishClient`` (requests) and ``AsyncRedfishClient``
-(aiohttp) run unmodified. The tests change the shelf through its model.
+(aiohttp) run unmodified. The tests change the shelf through its model. See
+``test/integration/fake_servers/es24n/README.md``.
 """
 
 import contextlib
