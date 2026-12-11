@@ -17,7 +17,7 @@ Run as root in the guest (standard library only)::
 
     python3 -m es24n.guest --iom1 192.0.2.11:443 --iom2 192.0.2.12:443 \\
         --attach IOM1:1=fabric0 --drives 4 \\
-        [--number N] [--serial S] [--uuid U] [--state-dir /var/lib/fake-es24n]
+        [--number N] [--serial S] [--uuid U] [--control 127.0.0.1:8080] [--state-dir /var/lib/fake-es24n]
 """
 
 import argparse
@@ -30,6 +30,7 @@ import signal
 import subprocess
 import threading
 
+from .control import ControlServer
 from .model import Shelf
 from .server import FakeES24N, _address
 
@@ -224,6 +225,13 @@ def main():
     parser.add_argument("--uuid", help="service root UUID (default: derived from the number)")
     parser.add_argument("--password", help="Admin password (default: the model default)")
     parser.add_argument("--drives", type=int, default=0, help="populate slots 1..N")
+    parser.add_argument(
+        "--control",
+        type=_address,
+        default=("127.0.0.1", 8080),
+        metavar="HOST:PORT",
+        help="test control endpoint (see control.py; default: 127.0.0.1:8080)",
+    )
     parser.add_argument("--state-dir", default="/var/lib/fake-es24n", help="namespace backing files")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -241,8 +249,8 @@ def main():
     stopped = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stopped.set())
     try:
-        with FakeES24N(shelf, (args.iom1, args.iom2)) as fake:
-            print(f"fake ES24N {shelf.uuid} serving {', '.join(fake.urls)}", flush=True)
+        with FakeES24N(shelf, (args.iom1, args.iom2)) as fake, ControlServer(shelf, args.control) as control:
+            print(f"fake ES24N {shelf.uuid} serving {', '.join(fake.urls)}, control {control.url}", flush=True)
             with contextlib.suppress(KeyboardInterrupt):
                 stopped.wait()
     finally:

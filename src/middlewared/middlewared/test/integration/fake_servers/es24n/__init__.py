@@ -4,6 +4,7 @@
 - ``redfish.RedfishService``: renders the Redfish resources middleware uses from the model.
 - ``server.FakeES24N``: serves it over HTTPS, one listener per IOM.
 - ``guest``: runs it inside a VM, backed by the guest's network and NVMe-oF target.
+- ``control.ControlServer``: lets tests change the shelf over HTTP, for when the model is in another process.
 
 See README.md for how the pieces fit together.
 """

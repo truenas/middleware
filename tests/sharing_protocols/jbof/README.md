@@ -49,4 +49,5 @@ Everything is removed at the end. If a run is interrupted, the next one removes 
 ## Debugging
 
 From the system under test, `ssh -i /root/.ssh/rdma_peer_vm root@192.0.2.11` reaches the shelf's
-guest. The fake runs there as `fake-es24n.service`; `journalctl -u fake-es24n` shows its log.
+guest. The fake runs there as `fake-es24n.service`; `journalctl -u fake-es24n` shows its log, and
+`curl http://127.0.0.1:8080/state` shows the shelf as the fake sees it.

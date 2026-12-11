@@ -13,6 +13,7 @@ import dataclasses
 import json
 import os
 import secrets
+import shlex
 import uuid
 
 from middlewared.test.integration.assets.rdma_peer_vm import (
@@ -34,6 +35,8 @@ FIRST_DATA_BRIDGE = 241
 MTU = 5000
 USERNAME = "Admin"
 NVMET = "/sys/kernel/config/nvmet"
+# guest.py's control endpoint (fake_servers/es24n/control.py), on the guest's loopback.
+CONTROL_URL = "http://127.0.0.1:8080"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -59,6 +62,36 @@ class ES24NShelf:
     def credentials(self):
         """The ``jbof.create`` fields that reach this shelf."""
         return {"mgmt_ip1": self.mgmt_ip1, "mgmt_username": self.username, "mgmt_password": self.password}
+
+    def control(self, method, path, data=None):
+        """Call the shelf's control endpoint (see ``fake_servers/es24n/control.py``).
+
+        POSTs return the new shelf state; this object's identity and password follow it.
+        """
+        command = f"curl -sS -X {method} -w '\\n%{{http_code}}' {CONTROL_URL}{path}"
+        if data is not None:
+            command += f" -H 'Content-Type: application/json' -d {shlex.quote(json.dumps(data))}"
+        body, status = self.vm.ssh(command).strip().rsplit("\n", 1)
+        result = json.loads(body)
+        assert status == "200", f"{method} {path}: {status} {result}"
+        if method == "POST":
+            self.serial, self.uuid, self.password = result["serial"], result["uuid"], result["password"]
+        return result
+
+    def state(self):
+        return self.control("GET", "/state")
+
+    def requests(self):
+        """The Redfish requests the shelf served: {"requests": [...], "unhandled": [...]}."""
+        return self.control("GET", "/requests")
+
+    def reset(self):
+        """A configuration reset: new UUID, default password, fabric ports unconfigured."""
+        return self.control("POST", "/reset")
+
+    def replace(self, **fields):
+        """Another shelf in this one's place: new serial (so new NQNs) and UUID, same drives."""
+        return self.control("POST", "/replace", fields)
 
     def nqn(self, slot):
         """The NVMe-oF subsystem NQN of ``slot`` (``Shelf.nqn``)."""

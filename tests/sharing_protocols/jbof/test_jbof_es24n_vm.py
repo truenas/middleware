@@ -109,3 +109,23 @@ def test_delete_unwires_shelf(jbof, shelf):
     # The shelf's fabric port is back to DHCP, so the guest exports nothing.
     assert shelf.fabric_addresses() == {link["guest_netdev"]: [] for link in shelf.links}
     assert shelf.exported()[1] == []
+
+
+def test_shelf_control_reaches_guest(shelf):
+    """The control endpoint's changes reach the guest's NVMe-oF target and Redfish service."""
+    old_uuid = shelf.uuid
+    state = shelf.replace(serial="FAKE000000999A0A")
+    assert shelf.serial == "FAKE000000999A0A"
+    assert shelf.uuid == state["uuid"] != old_uuid
+    assert set(shelf.exported()[0]) == {shelf.nqn(slot) for slot in range(1, 5)}
+    root = json.loads(ssh(f"curl -ksf https://{shelf.mgmt_ip1}/redfish/v1"))
+    assert root["UUID"] == shelf.uuid
+
+
+def test_shelf_recovers_from_failed_apply(shelf):
+    """A change the guest can't apply is reported, and a later change rebuilds the target."""
+    # nvmet rejects serials over 20 characters.
+    with pytest.raises(AssertionError, match="500"):
+        shelf.control("POST", "/drives/insert", {"slot": 7, "serial": "X" * 30})
+    shelf.control("POST", "/drives/remove", {"slot": 7})
+    assert set(shelf.exported()[0]) == {shelf.nqn(slot) for slot in range(1, 5)}

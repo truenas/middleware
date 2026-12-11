@@ -12,6 +12,7 @@ library only: the same code runs in unit tests, from a shell and inside a VM.
 | `redfish.py` | `RedfishService`: renders the Redfish resources from the model and handles requests. No networking, so it can be called directly. |
 | `server.py` | `FakeES24N`: serves `RedfishService` over HTTPS, one listener per IOM. Also runs from a shell. |
 | `guest.py` | Runs the fake inside a VM and keeps the guest in step with the model: fabric port addresses on the guest's NICs, one kernel NVMe-oF subsystem per drive. |
+| `control.py` | A test control endpoint: change the shelf (reset, replace, drives, password) and read what middleware sent, when the model is in another process. |
 
 ## Two ways to run it
 
@@ -44,6 +45,13 @@ one shelf per guest. See `tests/sharing_protocols/jbof/README.md`.
 python3 -m middlewared.test.integration.fake_servers.es24n.server \
     --iom1 10.0.0.1:443 --iom2 10.0.0.2:443 --drives 4
 ```
+
+## Changing the shelf during a test
+
+In-process, call the model (`fake.shelf.reset()`, `fake.shelf.insert_drive(5)`). In a VM the model is
+in the guest, so tests use the control endpoint, which `guest.py` serves on the guest's loopback.
+`assets/es24n.py` wraps it: `shelf.reset()`, `shelf.replace()`, `shelf.state()`, `shelf.requests()`,
+`shelf.control(method, path, data)`. A change the guest can't apply returns an error.
 
 ## Changing the fake
 
