@@ -252,12 +252,6 @@ class JBOFService(CRUDService):
         verrors, data = await self.validate(new, 'jbof_update', old)
         verrors.check()
 
-        if old['uuid'] != new['uuid']:
-            self.logger.debug('Changed UUID of JBOF from %s to %s', old['uuid'], new['uuid'])
-            await self.middleware.call('jbof.unwire_dataplane', old['mgmt_ip1'], old['index'])
-            await self.middleware.call('jbof.hardwire_dataplane', new['mgmt_ip1'], new['index'],
-                                       'jbof_update.mgmt_ip1', verrors)
-
         await self.middleware.call(
             'datastore.update', self._config.datastore, id_, new,
             {'prefix': self._config.datastore_prefix})
