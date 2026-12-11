@@ -299,24 +299,86 @@ class JBOFService(CRUDService):
         response = await self.middleware.call('datastore.delete', self._config.datastore, id_)
         return response
 
-    # Used by support team in the event that an IOM is replaced
-    # in the field and the JBOF needs to be reconfigured.
+    # Used by support team in the event that an IOM is replaced in the field,
+    # or a JBOF is reset or replaced, and the JBOF needs to be reconfigured.
     @api_method(JBOFReapplyConfigArgs, JBOFReapplyConfigResult, roles=['JBOF_WRITE'])
     async def reapply_config(self):
         """
         Reapply the JBOF configuration to attached JBOFs.
 
-        If an IOM is replaced in a JBOF, then it is expected to be configured to have
-        the same redfish IP, user & password as was previously the case.
+        If an IOM is replaced in a JBOF, the JBOF's configuration is reset, or the
+        JBOF itself is replaced, then it is expected to be configured to have the
+        same redfish IP, user & password as was previously the case.
 
         This API can then be called to configure each JBOF with the expected data-plane
-        IP configuration, and then attach NVMe drives.
+        IP configuration, and then attach NVMe drives. If a JBOF now reports a different
+        UUID, the stored UUID is updated to match.
 
         """
+        errors = await self.refresh_uuids()
+        errors += await self.middleware.call('jbof.hardwire_shelves')
         verrors = ValidationErrors()
-        await self.middleware.call('jbof.hardwire_shelves')
         await self.middleware.call('jbof.attach_drives', 'jbof.reapply_config', verrors)
+        if errors:
+            raise CallError('\n'.join(errors + [error.errmsg for error in verrors]))
         verrors.check()
+
+    @private
+    def reported_uuid(self, jbof):
+        """
+        Return the UUID reported by the shelf at a JBOF's mgmt IPs.
+
+        Logs in to mgmt_ip1 with the stored credentials, and checks that mgmt_ip2 (if any)
+        reports the same product and UUID.
+        """
+        redfish1 = RedfishClient(f'https://{jbof["mgmt_ip1"]}', jbof['mgmt_username'], jbof['mgmt_password'])
+        if mgmt_ip2 := jbof['mgmt_ip2']:
+            redfish2 = RedfishClient(f'https://{mgmt_ip2}')
+            if redfish1.product != redfish2.product:
+                raise CallError(f'{mgmt_ip2} reports a different product than {jbof["mgmt_ip1"]}')
+            if redfish1.uuid != redfish2.uuid:
+                raise CallError(f'{mgmt_ip2} reports a different UUID than {jbof["mgmt_ip1"]}')
+        return redfish1.uuid
+
+    @private
+    async def refresh_uuids(self):
+        """
+        Store the UUID each JBOF now reports, if it has changed.
+
+        The shelf at a JBOF's mgmt IPs, reached with its stored credentials, is that JBOF,
+        whether its configuration was reset or the shelf was replaced. A UUID that another
+        JBOF has, or also reports, is refused. Return an error message for each JBOF that
+        can't be checked or updated; those are left unchanged.
+        """
+        jbofs = await self.middleware.call('jbof.query')
+        reported = await asyncio.gather(
+            *[self.middleware.run_in_thread(self.reported_uuid, jbof) for jbof in jbofs],
+            return_exceptions=True,
+        )
+        errors = []
+        stored = {jbof['uuid'] for jbof in jbofs}
+        changed = [uuid for jbof, uuid in zip(jbofs, reported) if isinstance(uuid, str) and uuid != jbof['uuid']]
+        for jbof, uuid in zip(jbofs, reported):
+            name = f'JBOF {jbof["description"]!r} ({jbof["mgmt_ip1"]})'
+            if isinstance(uuid, Exception):
+                errors.append(f'{name}: unable to read its UUID: {uuid}')
+                continue
+            if uuid == jbof['uuid']:
+                continue
+            if uuid in stored or changed.count(uuid) > 1:
+                errors.append(f'{name}: reports UUID {uuid}, which another JBOF has or also reports')
+                continue
+
+            new = jbof | {'uuid': uuid}
+            await self.middleware.call(
+                'datastore.update', self._config.datastore, jbof['id'], new,
+                {'prefix': self._config.datastore_prefix})
+            self.logger.info('%s: UUID changed from %s to %s', name, jbof['uuid'], uuid)
+            await self.invalidate_redfish_clients(jbof, new)
+
+            # The JBOF's enclosure id is its UUID, so a user's label for the enclosure moves with it.
+            await self.middleware.call('enclosure.label.move', jbof['uuid'], uuid)
+        return errors
 
     @private
     def get_mgmt_ips(self, mgmt_ip):
@@ -614,22 +676,23 @@ class JBOFService(CRUDService):
 
     @private
     async def hardwire_shelves(self):
-        """Apply the expected datapath IPs to all configured shelves."""
+        """Apply the expected datapath IPs to all configured shelves, and return the failures."""
+        failures = []
         jbofs = await self.middleware.call('jbof.query')
         if jbofs:
             exceptions = await asyncio.gather(
                 *[self.middleware.call('jbof.hardwire_shelf', jbof['mgmt_ip1'], jbof['index']) for jbof in jbofs],
                 return_exceptions=True
             )
-            failures = []
             for jbof, exc in zip(jbofs, exceptions):
                 if isinstance(exc, Exception):
-                    failures.append(str(exc))
+                    failures.append(f'JBOF {jbof["description"]!r} ({jbof["mgmt_ip1"]}): failed to hardwire: {exc}')
                 else:
                     self.logger.info('Successfully hardwired JBOF %r (index %r)', jbof['description'], jbof['index'])
 
             if failures:
                 self.logger.error(f'Failure hardwiring JBOFs: {", ".join(failures)}')
+        return failures
 
     @private
     def unwire_shelf(self, mgmt_ip):
