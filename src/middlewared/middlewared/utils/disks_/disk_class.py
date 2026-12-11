@@ -584,7 +584,7 @@ class DiskEntry:
 
         Returns:
             dict with device_type, ssc_type, locking, tper, geometry, etc.
-            None if the device does not support TCG, is missing, or on any error.
+            None if the device is missing or cannot be read.
         """
         try:
             with self._sed_fd(dev_fd, writable=False) as fd:
@@ -608,11 +608,11 @@ class DiskEntry:
             )
         return None
 
-    def is_sed(self, dev_fd: int | None = None) -> bool:
-        """Check if the disk supports SED (TCG Opal/Enterprise)."""
+    def is_sed(self, dev_fd: int | None = None) -> bool | None:
+        """Check if the disk supports SED (TCG Opal/Enterprise). None when the disk cannot be read."""
         info = self.sed_device_info(dev_fd)
         if info is None:
-            return False
+            return None
         return info["locking"]["supported"]  # type: ignore[no-any-return]
 
     def sed_status(self, dev_fd: int | None = None) -> tuple[str, int | None]:
