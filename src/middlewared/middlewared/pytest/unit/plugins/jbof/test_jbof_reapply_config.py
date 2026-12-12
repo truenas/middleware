@@ -144,7 +144,9 @@ async def test_unchanged_uuid_keeps_row_and_clients(fake, monkeypatch):
         jbof.move_label.assert_not_awaited()
         assert AsyncRedfishClient.client_cache[fake.shelf.uuid] is redfish
         jbof.hardwire.assert_awaited_once()
-        jbof.attach.assert_awaited_once()
+        # Drives are attached with retries, since the JBOF has usually been unreachable.
+        [(schema, _verrors, retries)] = [c.args for c in jbof.attach.await_args_list]
+        assert (schema, retries) == ("jbof.reapply_config", 2)
     finally:
         await close_async_clients()
 

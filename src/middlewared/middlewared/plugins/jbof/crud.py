@@ -118,6 +118,11 @@ class JBOFService(CRUDService):
     # a newly configured IP
     JBOF_CONFIG_DELAY_SECS = 20
 
+    # Seconds between attempts to connect a JBOF's drives, when retrying. After a JBOF has been
+    # unreachable, the host's persistent controllers to it reconnect every 10 seconds, and nvme
+    # connect-all fails while the discovery controller is between attempts.
+    NVME_CONNECT_RETRY_SECS = 5
+
     @private
     async def add_index(self, data):
         """Add a private unique index (0-255) to the entry if not already present."""
@@ -312,7 +317,8 @@ class JBOFService(CRUDService):
         errors = await self.refresh_uuids()
         errors += await self.middleware.call('jbof.hardwire_shelves')
         verrors = ValidationErrors()
-        await self.middleware.call('jbof.attach_drives', 'jbof.reapply_config', verrors)
+        # The JBOFs have usually been unreachable for a while (see NVME_CONNECT_RETRY_SECS).
+        await self.middleware.call('jbof.attach_drives', 'jbof.reapply_config', verrors, 2)
         if errors:
             raise CallError('\n'.join(errors + [error.errmsg for error in verrors]))
         verrors.check()
@@ -1071,8 +1077,12 @@ class JBOFService(CRUDService):
         return list(connected_shelf_ips)
 
     @private
-    async def attach_drives(self, schema, verrors):
-        """Attach drives from all configured JBOF expansion shelves."""
+    async def attach_drives(self, schema, verrors, retries=0):
+        """
+        Attach drives from all configured JBOF expansion shelves.
+
+        A failed connect is tried again up to `retries` times, NVME_CONNECT_RETRY_SECS apart.
+        """
         if await self.middleware.call('failover.licensed'):
             # HA system
             if not await self.middleware.call('failover.remote_connected'):
@@ -1084,30 +1094,40 @@ class JBOFService(CRUDService):
                 verrors.add(schema, 'Unable to determine this controllers position in chassis')
                 return
 
-            await asyncio.gather(*[self.attach_drives_to_node(node) for node in ('A', 'B')])
+            await asyncio.gather(*[self.attach_drives_to_node(node, retries) for node in ('A', 'B')])
         else:
-            await self.attach_drives_to_node('')
+            await self.attach_drives_to_node('', retries)
 
     @private
-    async def attach_drives_to_node(self, node):
+    async def attach_drives_to_node(self, node, retries=0):
         localnode = not node or node == await self.middleware.call('failover.node')
         configured_interfaces = await self.middleware.call('rdma.interface.query')
-        if localnode:
-            for interface in configured_interfaces:
-                if interface['node'] != node:
-                    continue
-                jbof_ip = jbof_static_ip_from_initiator_ip(interface['address'])
-                await self.middleware.call('jbof.nvme_connect', jbof_ip)
-        else:
-            for interface in configured_interfaces:
-                if interface['node'] != node:
-                    continue
-                jbof_ip = jbof_static_ip_from_initiator_ip(interface['address'])
+        for interface in configured_interfaces:
+            if interface['node'] != node:
+                continue
+            jbof_ip = jbof_static_ip_from_initiator_ip(interface['address'])
+            for attempt in range(retries + 1):
                 try:
-                    await self.middleware.call('failover.call_remote', 'jbof.nvme_connect', [jbof_ip])
-                except CallError as e:
-                    if e.errno != CallError.ENOMETHOD:
+                    await self._nvme_connect_on_node(jbof_ip, localnode)
+                    break
+                except CallError:
+                    if attempt == retries:
                         raise
+                    self.logger.info(
+                        '%s: failed to connect NVMe drives, retrying in %d seconds',
+                        jbof_ip, self.NVME_CONNECT_RETRY_SECS,
+                    )
+                    await asyncio.sleep(self.NVME_CONNECT_RETRY_SECS)
+
+    async def _nvme_connect_on_node(self, jbof_ip, localnode):
+        if localnode:
+            await self.middleware.call('jbof.nvme_connect', jbof_ip)
+        else:
+            try:
+                await self.middleware.call('failover.call_remote', 'jbof.nvme_connect', [jbof_ip])
+            except CallError as e:
+                if e.errno != CallError.ENOMETHOD:
+                    raise
 
     @private
     def nvme_connect(self, ip, nr_io_queues=16):
