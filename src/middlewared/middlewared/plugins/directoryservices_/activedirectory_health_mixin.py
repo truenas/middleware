@@ -15,7 +15,7 @@ from middlewared.utils.directoryservices.health import (
     ADHealthCheckFailReason,
     ADHealthError,
 )
-from middlewared.utils.directoryservices.krb5 import kdc_saf_cache_get, krb5ccache
+from middlewared.utils.directoryservices.krb5 import clear_samba_keytabs, kdc_saf_cache_get, krb5ccache
 from middlewared.utils.directoryservices.krb5_conf import KRB5Conf
 from middlewared.utils.directoryservices.krb5_constants import (
     KRB_LibDefaults,
@@ -119,6 +119,7 @@ class ADHealthMixin:
         secrets.tdb file.
         """
         self.logger.warning('Attempting to recover from missing machine account keytab')
+        clear_samba_keytabs()
         # Use net command to build a kerberos keytab from our stored secrets
         results = subprocess.run(['net', 'ads', 'keytab', 'create'], check=False, capture_output=True)
         if results.returncode != 0:

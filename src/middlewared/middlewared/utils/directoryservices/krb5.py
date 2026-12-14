@@ -17,7 +17,7 @@ import time
 from contextlib import contextmanager
 from datetime import timedelta
 from functools import wraps
-from .krb5_constants import krb_tkt_flag, krb5ccache, KRB_ETYPE, KRB_Keytab
+from .krb5_constants import krb_tkt_flag, krb5ccache, KRB_ETYPE, KRB_Keytab, SAMBA_KEYTAB_DIR
 from middlewared.service_exception import CallError
 from middlewared.utils.filter_list import filter_list
 from middlewared.utils.io import write_if_changed
@@ -509,6 +509,12 @@ def concatenate_keytab_data(keytab_data: list[bytes]) -> bytes:
         # to delete it
         with open(unified, 'rb') as f:
             return f.read()
+
+
+def clear_samba_keytabs() -> None:
+    with os.scandir(SAMBA_KEYTAB_DIR) as entries:
+        for entry in entries:
+            os.unlink(entry.path)
 
 
 def middleware_ccache_uid(data: dict) -> int:
