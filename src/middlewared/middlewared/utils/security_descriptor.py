@@ -48,9 +48,10 @@ def security_descriptor_to_bytes(sd: security.descriptor) -> bytes:
 
 
 def share_acl_to_sd_bytes(share_acl: list[dict[str, Any]]) -> bytes:
-    """ Convert share_acl list to SDDL string and then to security descriptor bytes """
+    """ Convert share_acl list to SDDL string and then to security descriptor bytes.
+    DENIED entries are placed ahead of ALLOWED entries (Windows canonical order). """
     sddl_str = 'D:'
-    for ace in share_acl:
+    for ace in sorted(share_acl, key=lambda ace: ace['ae_type'] != 'DENIED'):
         if ace['ae_perm'] == CUSTOM_ACCESS_MASK_STRING:
             raise ValueError(
                 'CUSTOM perm is not supported for writing an ACL. The '

@@ -1576,6 +1576,9 @@ class SharingSMBService(SharingService):
         """
         Set an ACL on `share_name`. This only impacts access through the SMB protocol.
 
+        `DENIED` entries are stored ahead of `ALLOWED` entries so that they take precedence. Entries of the
+        same type keep the order given.
+
         `share_name` the name of the share
 
         `share_acl` a list of ACL entries (dictionaries) with the following keys:
