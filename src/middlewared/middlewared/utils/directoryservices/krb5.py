@@ -26,7 +26,7 @@ from middlewared.utils.filter_list import filter_list
 from middlewared.utils.io import write_if_changed
 from middlewared.utils.time_utils import utc_now
 
-from .krb5_constants import KRB_ETYPE, KRB_Keytab, krb5ccache, krb_tkt_flag
+from .krb5_constants import KRB_ETYPE, SAMBA_KEYTAB_DIR, KRB_Keytab, krb5ccache, krb_tkt_flag
 
 # See lib/krb5/keytab/kt_file.c in MIT kerberos source
 KRB5_KT_VNO = b'\x05\x02'  # KRB v5 keytab version 2, (last changed in 2009)
@@ -507,6 +507,12 @@ def concatenate_keytab_data(keytab_data: list[bytes]) -> bytes:
         # to delete it
         with open(unified, 'rb') as f:
             return f.read()
+
+
+def clear_samba_keytabs() -> None:
+    with os.scandir(SAMBA_KEYTAB_DIR) as entries:
+        for entry in entries:
+            os.unlink(entry.path)
 
 
 def middleware_ccache_uid(data: dict) -> int:
