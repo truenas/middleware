@@ -31,7 +31,7 @@ def state():
 
 def test_exact_lookup(callback, state):
     lzh = Mock()
-    query._query_datasets(lzh, FILTERS, state)
+    query.query_datasets(lzh, FILTERS, state)
 
     lzh.open_resource.assert_called_once_with(name="tank/data")
     callback.assert_called_once_with(lzh.open_resource.return_value, state)
@@ -43,7 +43,7 @@ def test_exact_lookup(callback, state):
 def test_missing_or_invalid_dataset(callback, state, code):
     lzh = Mock()
     lzh.open_resource.side_effect = FakeZFSException(code)
-    query._query_datasets(lzh, FILTERS, state)
+    query.query_datasets(lzh, FILTERS, state)
 
     callback.assert_not_called()
     lzh.iter_root_filesystems.assert_not_called()
@@ -52,7 +52,7 @@ def test_missing_or_invalid_dataset(callback, state, code):
 def test_open_error_falls_back_to_iteration(callback, state):
     lzh = Mock()
     lzh.open_resource.side_effect = FakeZFSException(ZFSError.EZFS_IO)
-    query._query_datasets(lzh, FILTERS, state)
+    query.query_datasets(lzh, FILTERS, state)
 
     assert state.search_descendants
     lzh.iter_root_filesystems.assert_called_once_with(callback=callback, state=state)
@@ -63,7 +63,7 @@ def test_callback_error_propagates(callback, state, error):
     lzh = Mock()
     callback.side_effect = error
     with pytest.raises(type(error)) as exc:
-        query._query_datasets(lzh, FILTERS, state)
+        query.query_datasets(lzh, FILTERS, state)
 
     assert exc.value is error
     lzh.iter_root_filesystems.assert_not_called()
