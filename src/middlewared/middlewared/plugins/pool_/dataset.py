@@ -137,7 +137,7 @@ class PoolDatasetService(CRUDService):
         tier_enabled = self.call_sync2(self.s.zfs.tier.config).enabled
 
         return generic_query(
-            tls.lzh.iter_root_filesystems,
+            tls.lzh,
             filters,
             options,
             extra,
