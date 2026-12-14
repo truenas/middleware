@@ -306,6 +306,12 @@ class iSCSITargetAluaService(Service):
 
     @job(lock='standby_after_start', transient=True, lock_queue_size=1)
     async def standby_after_start(self, job):
+        # This job may have been queued while we were BACKUP, but only start running
+        # after a failover made us MASTER.  If so, there is nothing to do.
+        if await self.middleware.call('failover.status') != 'BACKUP':
+            job.set_progress(100, 'Not STANDBY, skipping')
+            self.logger.debug('ALUA standby start skipped: not BACKUP')
+            return
         job.set_progress(0, 'ALUA starting on STANDBY')
         self.logger.debug('ALUA starting on STANDBY')
         self.standby_starting = True
