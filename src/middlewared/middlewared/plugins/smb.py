@@ -1646,6 +1646,9 @@ class SharingSMBService(SharingService):
     async def setacl(self, data):
         """
         Set an ACL on ``share_name``. This only impacts access through the SMB protocol.
+
+        ``DENIED`` entries are stored ahead of ``ALLOWED`` entries so that they take precedence. Entries of the
+        same type keep the order given.
         """
         verrors = ValidationErrors()
 
