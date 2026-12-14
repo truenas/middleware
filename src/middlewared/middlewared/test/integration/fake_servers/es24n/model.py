@@ -5,7 +5,7 @@ test changes the shelf by changing the model (for example ``shelf.insert_drive(3
 ``shelf.reset()``), never by editing JSON.
 
 Only what middleware reads or writes is modelled. Field names, ``@odata`` ids and fixed strings
-follow a recording of a real shelf (es24n-101). Identity values (serial numbers, MAC and IP
+follow a recording of a real shelf. Identity values (serial numbers, MAC and IP
 addresses, the service UUID) are made up unless a test passes its own.
 
 Behaviour the recording could not show (it was taken with every slot empty, and only with GETs) is
@@ -16,6 +16,7 @@ Standard library only: the same code runs in unit tests, on a TrueNAS host and i
 
 import dataclasses
 import itertools
+import logging
 import threading
 
 SLOT_COUNT = 24
@@ -31,7 +32,18 @@ PRODUCT = "ves-vds2249r-RFlex"
 CHASSIS_MODEL = "VDS2249R2-CH-01"
 MANUFACTURER = "Viking Enterprise Solutions"
 
+logger = logging.getLogger(__name__)
+
 _shelf_numbers = itertools.count(1)
+_numbers_in_use = set()
+
+
+def _shelf_number(number=None):
+    """``number``, or the lowest number this process has not used yet."""
+    if number is None:
+        number = next(n for n in _shelf_numbers if n not in _numbers_in_use)
+    _numbers_in_use.add(number)
+    return number
 
 
 def _mac(prefix, *parts):
@@ -153,6 +165,7 @@ class Shelf:
     def __init__(
         self,
         *,
+        number=None,
         serial=None,
         uuid=None,
         username=DEFAULT_USERNAME,
@@ -161,7 +174,11 @@ class Shelf:
         drives=0,
     ):
         self.lock = threading.RLock()
-        self.number = next(_shelf_numbers)
+        # Distinguishes the shelf's drive serials and MACs. Shelves in separate processes (one per
+        # VM) must be given different numbers.
+        self.number = _shelf_number(number)
+        # Counts identity changes (reset, replace), so each new identity is unique to this shelf.
+        self.generation = 0
         self.serial = serial or self._new_serial()
         self.uuid = uuid or self._new_uuid()
         self.username = username
@@ -184,18 +201,23 @@ class Shelf:
         # as (iom, method, target, reason). A non-empty list usually means middleware started using
         # a resource the fake lacks.
         self.unhandled: list[tuple[str, str, str, str]] = []
+        # Called with the shelf after a request changed it. In a VM, `guest.py` uses this to apply
+        # the change to the guest's network and NVMe-oF target. See `notify` for errors.
+        self.listeners: list = []
         for number in range(1, drives + 1):
             self.insert_drive(number)
 
     # Identity
 
+    # Made from the shelf number and generation, so shelves in separate processes (one per VM) differ
+    # as long as their numbers do.
+
     def _new_serial(self):
         # Same length and shape as a real chassis serial (16 characters).
-        return f"FAKE{next(_shelf_numbers):09d}A0A"
+        return f"FAKE{self.number:05d}{self.generation:04d}A0A"
 
-    @staticmethod
-    def _new_uuid():
-        return f"00000000-0000-4000-8000-{next(_shelf_numbers):012x}"
+    def _new_uuid(self):
+        return f"00000000-0000-4000-8000-{self.number:06x}{self.generation:06x}"
 
     def _new_iom(self, index, address):
         name = IOM_NAMES[index]
@@ -244,6 +266,17 @@ class Shelf:
         with self.lock:
             self.password = password
 
+    def notify(self):
+        """Tell the listeners that the shelf changed. Returns the errors they raised, after logging them."""
+        errors = []
+        for listener in list(self.listeners):
+            try:
+                listener(self)
+            except Exception as e:
+                logger.error("fake ES24N %s: applying a change failed", self.serial, exc_info=True)
+                errors.append(f"{type(e).__name__}: {e}")
+        return errors
+
     def expire_sessions(self):
         """Forget every session, as a reboot of both IOMs would."""
         with self.lock:
@@ -257,6 +290,7 @@ class Shelf:
         Sessions end. The serial number, and so the drive NQNs, stay the same.
         """
         with self.lock:
+            self.generation += 1
             self.uuid = self._new_uuid()
             self.password = DEFAULT_PASSWORD
             self.sessions.clear()
@@ -271,6 +305,7 @@ class Shelf:
         ports. The drives stay in their slots, as if they had been moved across.
         """
         with self.lock:
+            self.generation += 1
             self.serial = serial or self._new_serial()
             self.uuid = uuid or self._new_uuid()
             if password is not None:
