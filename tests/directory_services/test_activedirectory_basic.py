@@ -45,6 +45,7 @@ def domain_controllers_blocked():
         yield
     finally:
         ssh(f'nft delete table {table}')
+        ssh('nscd -i hosts')
 
 
 @pytest.fixture(scope="function")

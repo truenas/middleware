@@ -129,4 +129,12 @@ class NftablesService(Service):
         if not self.flush_chains():
             self.logger.error('Failed flushing INPUT and OUTPUT chains')
 
-        return self.generate_rules({'drop': False, 'replies': False, 'vips': []})
+        self.generate_rules({'drop': False, 'replies': False, 'vips': []})
+
+        # Host lookups can fail while the VIPs are blocked. nscd keeps those failures for up to 30 seconds,
+        # so directory services would fail to find the domain controllers after the traffic is allowed.
+        cp = run(['nscd', '-i', 'hosts'], stdout=PIPE, stderr=STDOUT)
+        if cp.returncode:
+            self.logger.warning('Failed to invalidate the nscd hosts cache: %s', cp.stdout.decode().strip())
+
+        return True
