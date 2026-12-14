@@ -503,9 +503,28 @@ class FCHostService(CRUDService):
 
         if complete_rewire:
             await self.middleware.call('fc.fc_host.reset_wired', True)
+            # fcport mappings refer to ports by alias (fc0, fc1, ...), and to NPIV
+            # ports as alias/channel (fc0/1, fc0/2, ...).  They survive the rewire, so
+            # restore each alias's NPIV count to keep its NPIV port mappings valid.
+            old_npiv = {}
             for fc_host in await self.middleware.call('fc.fc_host.query'):
+                if fc_host['npiv']:
+                    old_npiv[fc_host['alias']] = fc_host['npiv']
                 await self.middleware.call('fc.fc_host.delete', fc_host['id'])
             await self.middleware.call('fc.fc_host.wire')
+            if old_npiv:
+                found = set()
+                for fc_host in await self.middleware.call('fc.fc_host.query', [['alias', 'in', list(old_npiv)]]):
+                    npiv = old_npiv[fc_host['alias']]
+                    found.add(fc_host['alias'])
+                    try:
+                        await self.middleware.call('fc.fc_host.update', fc_host['id'], {'npiv': npiv})
+                    except Exception:
+                        self.logger.warning('Failed to restore NPIV %d on %r after rewire',
+                                            npiv, fc_host['alias'], exc_info=True)
+                for alias in sorted(old_npiv.keys() - found):
+                    self.logger.warning('Cannot restore NPIV %d on %r after rewire: no such port',
+                                        old_npiv[alias], alias)
             self.logger.warning('Fibre Channel ports rewired')
             await self.call2(self.s.alert.oneshot_create, FCHardwareReplacedAlert())
         elif addition_only:
