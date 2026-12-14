@@ -1030,7 +1030,7 @@ def _flatten_hierarchy(hierarchy):
     return flat_list
 
 
-def _query_datasets(
+def query_datasets(
     lzh: "truenas_pylibzfs.libzfs_types.ZFS", filters: Sequence[object], state: QueryFiltersCallbackState
 ) -> None:
     match filters:
@@ -1121,7 +1121,7 @@ def generic_query(
         pool_special_cache={},
     )
 
-    _query_datasets(lzh, filters_in, state)
+    query_datasets(lzh, filters_in, state)
 
     if options["count"]:
         return state.count
