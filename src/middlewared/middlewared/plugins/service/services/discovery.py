@@ -11,8 +11,8 @@ class DiscoveryService(SimpleService):
     systemd_unit = "truenas-discoveryd"
 
     async def reload(self) -> None:
-        announce = (await self.middleware.call("network.configuration.config"))["service_announcement"]
-        if not any(announce.get(k) for k in ("mdns", "netbios", "wsd")):
+        announce = (await self.call2(self.s.network.configuration.config)).service_announcement
+        if not any((announce.mdns, announce.netbios, announce.wsd)):
             return
 
         state = await self.get_state()

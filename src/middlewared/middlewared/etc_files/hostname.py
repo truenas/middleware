@@ -6,7 +6,7 @@ from middlewared.service import CallError
 
 
 def render(service, middleware):
-    hostname = middleware.call_sync("network.configuration.config")['hostname_local']
+    hostname = middleware.call_sync2(middleware.services.network.configuration.config).hostname_local
 
     with atomic_write("/etc/hostname", "w") as f:
         f.write(hostname)

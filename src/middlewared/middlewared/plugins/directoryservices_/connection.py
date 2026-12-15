@@ -3,7 +3,7 @@ import ipaddress
 from os import curdir as dot
 import socket
 
-from middlewared.api.current import QueryOptions
+from middlewared.api.current import NetworkConfigurationUpdate, QueryOptions
 from middlewared.auth import TruenasNodeSessionManagerCredentials
 from middlewared.job import Job
 from middlewared.plugins.dns_client import DNSClientForwardLookupData, DNSClientOptions
@@ -357,7 +357,10 @@ class DomainConnection(
 
             # Update the domain setting in the network configuration
             domain = ds_config['configuration']['domain']
-            self.middleware.call_sync('network.configuration.update', {'domain': domain.lower()})
+            self.middleware.call_sync2(
+                self.middleware.services.network.configuration.update,
+                NetworkConfigurationUpdate(domain=domain.lower()),
+            )
 
     def renew_dns(self):
         """
@@ -429,7 +432,10 @@ class DomainConnection(
 
         # Remove domain setting in network.Configuration.
         # This can be done only after we've left a domain
-        self.middleware.call_sync('network.configuration.update', {'domain': DEFAULT_NETWORK_DOMAIN})
+        self.middleware.call_sync2(
+            self.middleware.services.network.configuration.update,
+            NetworkConfigurationUpdate(domain=DEFAULT_NETWORK_DOMAIN),
+        )
 
     @kerberos_ticket
     def _test_is_joined(self, ds_type: DSType, domain: str) -> bool:

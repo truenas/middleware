@@ -4,7 +4,7 @@ from time import sleep, time
 
 import wbclient
 
-from middlewared.api.current import PrivilegeCreate, ServiceOptions
+from middlewared.api.current import NetworkConfigurationUpdate, PrivilegeCreate, ServiceOptions
 from middlewared.job import Job
 from middlewared.plugins.dns_client import DNSClientReverseLookupData
 from middlewared.plugins.smb_.constants import SMBCmd, SMBPath
@@ -471,19 +471,20 @@ class ADJoinMixin:
                 'through the active storage controller and if high availability is healthy.'
             )
 
-        ngc = self.middleware.call_sync('network.configuration.config')
+        ngc = self.middleware.call_sync2(self.middleware.services.network.configuration.config)
         smb = self.middleware.call_sync('smb.config')
 
         # Make some reasonable hostname guesses if user hasn't done override
         if not hostname:
-            hostname = ngc.get('hostname_virtual') or ngc['hostname_local']
+            hostname = ngc.hostname_virtual or ngc.hostname_local
 
         # If user has specified a hostname to use for join, then overwrite other parts of config if needed
-        elif hostname != (ngc.get('hostname_virtual') or ngc['hostname_local']):
-            if ngc.get('hostname_virtual'):
-                self.middleware.call_sync('network.configuration.update', {'hostname_virtual': hostname})
+        elif hostname != (ngc.hostname_virtual or ngc.hostname_local):
+            if ngc.hostname_virtual:
+                update = NetworkConfigurationUpdate(hostname_virtual=hostname)
             else:
-                self.middleware.call_sync('network.configuration.update', {'hostname': hostname})
+                update = NetworkConfigurationUpdate(hostname=hostname)
+            self.middleware.call_sync2(self.middleware.services.network.configuration.update, update)
 
         # Update the netbiosname to something reasonably related to our hostname
         # There are probably some legacy users who have "truenas" as the name of their server

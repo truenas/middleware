@@ -143,18 +143,18 @@ class SystemService(Service):
             except FileNotFoundError:
                 raise CallError("Debug file was not found, try again.")
 
-            network = self.middleware.call_sync("network.configuration.config")
+            network = self.middleware.call_sync2(self.middleware.services.network.configuration.config)
             node = self.middleware.call_sync("failover.node")
 
             tario = io.BytesIO()
             host_status = self.middleware.call_sync("failover.status")
             with tarfile.open(fileobj=tario, mode="w") as tar:
                 if node == "A":
-                    my_hostname = network["hostname"]
-                    remote_hostname = network["hostname_b"]
+                    my_hostname = network.hostname
+                    remote_hostname = network.hostname_b
                 else:
-                    my_hostname = network["hostname_b"]
-                    remote_hostname = network["hostname"]
+                    my_hostname = network.hostname_b
+                    remote_hostname = network.hostname
 
                 tar.add(
                     debug_job.result,
