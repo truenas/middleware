@@ -1,12 +1,13 @@
 import asyncio
 import logging
 
-from truenas_connect_utils.exceptions import CallError as TNCCallError
-from truenas_connect_utils.hostname import hostname_config, register_update_ips, register_system_config
+from truenas_connect_utils.hostname import (
+    hostname_config, hostname_config_error, register_update_ips, register_system_config,
+)
 
 from middlewared.service import CallError, Service
 
-from .utils import CONFIGURED_TNC_STATES, TNC_HOSTNAME_DETAILS_KEY, TNC_IPS_CACHE_KEY
+from .utils import call_tnc, CONFIGURED_TNC_STATES, TNC_HOSTNAME_DETAILS_KEY, TNC_IPS_CACHE_KEY
 
 
 logger = logging.getLogger('truenas_connect')
@@ -27,7 +28,11 @@ class TNCHostnameService(Service):
             return san[0].strip('DNS:') if san else None
 
     async def config(self):
-        return await hostname_config(await self.middleware.call('tn_connect.config_internal'))
+        tnc_config = await self.middleware.call('tn_connect.config_internal')
+        try:
+            return await call_tnc(self.middleware, hostname_config, tnc_config)
+        except CallError as e:
+            return hostname_config_error(e.errmsg)
 
     async def details(self):
         """Return the cached mapping of TNC hostnames against their ips."""
@@ -57,10 +62,9 @@ class TNCHostnameService(Service):
             # For HA based systems, we want to ensure that VIP(s) always get added
             ips = (await self.middleware.call('tn_connect.ha_vips')) + ips
 
-        try:
-            resp = await register_update_ips(tnc_config, ips, create_wildcard)
-        except TNCCallError as e:
-            raise CallError(str(e))
+        resp = await call_tnc(self.middleware, register_update_ips, tnc_config, ips, create_wildcard)
+        if resp['error']:
+            raise CallError(f'Failed to update TNC hostname configuration: {resp["error"]}')
 
         if resp['response']:
             await self.store_details(resp['response'])
@@ -71,10 +75,7 @@ class TNCHostnameService(Service):
         """Register system configuration with TrueNAS Connect, including websocket port."""
         tnc_config = await self.middleware.call('tn_connect.config_internal')
 
-        try:
-            return await register_system_config(tnc_config, websocket_port)
-        except TNCCallError as e:
-            raise CallError(str(e))
+        return await call_tnc(self.middleware, register_system_config, tnc_config, websocket_port)
 
     async def sync_ips(self, event_details=None):
         if not await self.middleware.call('failover.is_single_master_node'):

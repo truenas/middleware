@@ -4,8 +4,7 @@ import uuid
 from datetime import datetime, timezone
 
 from truenas_acme_utils.ari import fetch_renewal_info
-from truenas_connect_utils.acme import acme_config, create_cert
-from truenas_connect_utils.exceptions import CallError as TNCCallError
+from truenas_connect_utils.acme import acme_config as acme_config_from_tnc, create_cert
 from truenas_connect_utils.status import Status
 from truenas_crypto_utils.read import get_cert_id
 
@@ -13,7 +12,7 @@ from middlewared.plugins.crypto_.utils import CERT_TYPE_EXISTING
 from middlewared.service import CallError, job, Service
 from middlewared.utils.time_utils import utc_now
 
-from .utils import CERT_RENEW_DAYS, TNC_CERT_PREFIX
+from .utils import call_tnc, CERT_RENEW_DAYS, TNC_CERT_PREFIX
 
 
 logger = logging.getLogger('truenas_connect')
@@ -28,7 +27,8 @@ class TNCACMEService(Service):
         namespace = 'tn_connect.acme'
 
     async def config(self):
-        return await acme_config(await self.middleware.call('tn_connect.config_internal'))
+        tnc_config = await self.middleware.call('tn_connect.config_internal')
+        return await call_tnc(self.middleware, acme_config_from_tnc, tnc_config)
 
     async def update_ui(self, start_heartbeat=True):
         logger.debug('Updating UI with TNC cert')
@@ -65,7 +65,8 @@ class TNCACMEService(Service):
             cert_details = await self.initiate_cert_generation_impl()
         except Exception:
             logger.error('Failed to complete certificate generation for TNC', exc_info=True)
-            await self.middleware.call('tn_connect.set_status', Status.CERT_GENERATION_FAILED.name)
+            if (await self.middleware.call('tn_connect.config'))['enabled']:
+                await self.middleware.call('tn_connect.set_status', Status.CERT_GENERATION_FAILED.name)
         else:
             cert_id = await self.middleware.call(
                 'datastore.insert',
@@ -104,7 +105,8 @@ class TNCACMEService(Service):
                 await renewal_job.wait(raise_error=True)
             except Exception:
                 logger.error('Failed to renew certificate for TNC', exc_info=True)
-                await self.middleware.call('tn_connect.set_status', Status.CERT_RENEWAL_FAILURE.name)
+                if (await self.middleware.call('tn_connect.config'))['enabled']:
+                    await self.middleware.call('tn_connect.set_status', Status.CERT_RENEWAL_FAILURE.name)
             else:
                 logger.debug('TNC certificate renewed successfully, updating database')
                 cert_details = renewal_job.result
@@ -138,17 +140,10 @@ class TNCACMEService(Service):
             logger.error('Failed to parse TNC certificate to get its ID', exc_info=True)
             return expiring, None
 
-        acme_config = self.middleware.call_sync('tn_connect.acme.config')
-        # A 401 here means TNC no longer recognises us (the node was deregistered cloud-side), not
-        # that renewal is unneeded. Route it into the same unset path the heartbeat uses instead of
-        # silently swallowing it as "renewal not needed". Must be checked before the generic error
-        # branch below since a 401 also populates 'error'. .get() guards acme_config's early-return
-        # (disabled/no creds) which omits 'status_code'.
-        if acme_config.get('status_code') == 401:
-            logger.warning(
-                'TNC ACME config returned 401 during renewal check; node appears deregistered, unsetting TNC'
-            )
-            self.middleware.call_sync('tn_connect.handle_tnc_deregistration')
+        try:
+            acme_config = self.middleware.call_sync('tn_connect.acme.config')
+        except CallError as e:
+            logger.error('Failed to fetch TNC ACME configuration when checking renewal: %r', str(e))
             return False, None
         if acme_config['error']:
             logger.error(
@@ -221,13 +216,10 @@ class TNCACMEService(Service):
             }
 
         resp = await self.middleware.call('tn_connect.hostname.register_update_ips', None, True)
-        try:
-            return await create_cert(
-                await self.middleware.call('tn_connect.config_internal'), resp['response'] or {},
-                csr_details, cert_renewal_id
-            )
-        except TNCCallError as e:
-            raise CallError(str(e))
+        return await call_tnc(
+            self.middleware, create_cert, await self.middleware.call('tn_connect.config_internal'),
+            resp['response'] or {}, csr_details, cert_renewal_id,
+        )
 
     async def revoke_cert(self):
         tnc_config = await self.middleware.call('tn_connect.config_internal')
@@ -237,7 +229,17 @@ class TNCACMEService(Service):
             return
 
         certificate = await self.middleware.call('certificate.get_instance', tnc_config['certificate'])
-        acme_config = await self.middleware.call('tn_connect.acme.config')
+        # The user may be disabling TNC after removing the system in the TNC UI. A 401 here must not
+        # trigger the auto-unset path and its alert, so this bypasses tn_connect.acme.config.
+        try:
+            acme_config = await call_tnc(
+                self.middleware, acme_config_from_tnc, tnc_config, handle_tnc_deregistration=False,
+            )
+        except CallError as e:
+            self.logger.error(
+                'Failed to fetch TNC ACME configuration when trying to revoke TNC certificate: %r', str(e)
+            )
+            return
         if acme_config['error']:
             self.logger.error(
                 'Failed to fetch TNC ACME configuration when trying to revoke TNC certificate: %r', acme_config['error']

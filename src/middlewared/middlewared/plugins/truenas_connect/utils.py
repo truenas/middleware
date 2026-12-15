@@ -1,7 +1,16 @@
 import datetime
+import errno
+import logging
 import math
 
+from truenas_connect_utils.exceptions import CallError as TNCCallError, UnauthorizedError
 from truenas_connect_utils.status import Status
+from urllib3.util.retry import Retry
+
+from middlewared.service import CallError
+
+
+logger = logging.getLogger('truenas_connect')
 
 
 CERT_RENEW_DAYS = 5
@@ -22,6 +31,28 @@ HEARTBEAT_MAX_ELAPSED_DAYS = 7
 TNC_CERT_PREFIX = 'truenas_connect_'
 TNC_HOSTNAME_DETAILS_KEY = 'truenas_connect_hostname_details'
 TNC_IPS_CACHE_KEY = 'truenas_connect_sync_ips'
+# A 401 means TNC no longer knows this system, so it is handled once and never retried.
+# Three attempts of at most 15 s each plus 1 s of backoff fit inside the 55 s call timeout.
+TNC_RETRIES = Retry(
+    total=2, backoff_factor=0.5, status_forcelist=[code for code in range(400, 600) if code != 401],
+    raise_on_status=False,
+)
+
+
+async def call_tnc(middleware, func, *args, handle_tnc_deregistration=True):
+    """Return the result of the TNC client call `func(*args, retries=TNC_RETRIES)`.
+    A 401 unsets TNC before the error is raised, unless `handle_tnc_deregistration` is False.
+    Library errors are raised as middleware CallError.
+    """
+    try:
+        return await func(*args, retries=TNC_RETRIES)
+    except UnauthorizedError as e:
+        if handle_tnc_deregistration:
+            logger.info('TNC request returned 401, unsetting TNC')
+            await middleware.call('tn_connect.handle_tnc_deregistration')
+        raise CallError(e.errmsg, errno.EACCES)
+    except TNCCallError as e:
+        raise CallError(e.errmsg)
 
 
 def get_unset_payload() -> dict:

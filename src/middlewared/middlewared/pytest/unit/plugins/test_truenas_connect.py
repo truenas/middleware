@@ -5,6 +5,7 @@ import pytest
 from datetime import date, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from truenas_connect_utils.exceptions import UnauthorizedError
 from truenas_connect_utils.status import Status
 from truenas_pylicensed import LicenseType
 
@@ -234,7 +235,7 @@ class TestTNCHostnameService:
 
         with patch('middlewared.plugins.truenas_connect.hostname.register_update_ips',
                    new_callable=AsyncMock) as mock_register:
-            mock_register.return_value = {'response': {}}
+            mock_register.return_value = {'error': None, 'response': {}, 'status_code': 200}
             await service.register_update_ips()
 
             mock_register.assert_called_once()
@@ -257,7 +258,7 @@ class TestTNCHostnameService:
 
         with patch('middlewared.plugins.truenas_connect.hostname.register_update_ips',
                    new_callable=AsyncMock) as mock_register:
-            mock_register.return_value = {'response': {}}
+            mock_register.return_value = {'error': None, 'response': {}, 'status_code': 200}
             explicit_ips = ['1.2.3.4', '5.6.7.8']
             await service.register_update_ips(explicit_ips)
 
@@ -285,7 +286,7 @@ class TestTNCHostnameService:
 
         with patch('middlewared.plugins.truenas_connect.hostname.register_update_ips',
                    new_callable=AsyncMock) as mock_register:
-            mock_register.return_value = {'response': {}}
+            mock_register.return_value = {'error': None, 'response': {}, 'status_code': 200}
             await service.register_update_ips()
 
             called_ips = mock_register.call_args[0][1]
@@ -327,12 +328,49 @@ class TestTNCHostnameService:
 
         with patch(
             'middlewared.plugins.truenas_connect.hostname.register_update_ips',
-            new_callable=AsyncMock, return_value={'response': {'nas.acc.truenas.direct': '1.2.3.4'}},
+            new_callable=AsyncMock,
+            return_value={'error': None, 'response': {'nas.acc.truenas.direct': '1.2.3.4'}, 'status_code': 200},
         ):
             await service.register_update_ips()
 
         assert store == {'nas.acc.truenas.direct': '1.2.3.4'}
         service.middleware.call_hook.assert_called_once_with('tn_connect.hostname.updated')
+
+    @pytest.mark.asyncio
+    async def test_register_update_ips_401_deregisters(self):
+        service = TNCHostnameService(MagicMock())
+        service.middleware.call = AsyncMock(side_effect=lambda method, *args: {
+            'tn_connect.config_internal': {'jwt_token': 'test_token'},
+            'system.is_ha_capable': False,
+            'tn_connect.handle_tnc_deregistration': None,
+        }[method])
+
+        with patch(
+            'middlewared.plugins.truenas_connect.hostname.register_update_ips', new_callable=AsyncMock,
+            side_effect=UnauthorizedError('TrueNAS Connect rejected the system token while updating the hostname ips'),
+        ):
+            with pytest.raises(CallError, match='rejected the system token'):
+                await service.register_update_ips(['1.2.3.4'])
+
+        service.middleware.call.assert_any_await('tn_connect.handle_tnc_deregistration')
+
+    @pytest.mark.asyncio
+    async def test_config_401_deregisters(self):
+        service = TNCHostnameService(MagicMock())
+        service.middleware.call = AsyncMock(side_effect=lambda method, *args: {
+            'tn_connect.config_internal': {'jwt_token': 'test_token'},
+            'tn_connect.handle_tnc_deregistration': None,
+        }[method])
+
+        with patch(
+            'middlewared.plugins.truenas_connect.hostname.hostname_config', new_callable=AsyncMock,
+            side_effect=UnauthorizedError('TrueNAS Connect rejected the system token while fetching the hostname'),
+        ):
+            config = await service.config()
+
+        assert config['error'] == 'TrueNAS Connect rejected the system token while fetching the hostname'
+        assert config['hostname_configured'] is False
+        service.middleware.call.assert_awaited_with('tn_connect.handle_tnc_deregistration')
 
     @pytest.mark.asyncio
     async def test_store_details_skips_unchanged_details(self):
@@ -462,6 +500,52 @@ class TestTNCHostnameService:
         service.middleware.call_hook.assert_not_called()
 
 
+@pytest.mark.asyncio
+async def test_create_cert_401_deregisters_and_fails():
+    service = TNCACMEService(MagicMock())
+    calls = []
+
+    async def mock_call(method, *args, **kwargs):
+        calls.append(method)
+        return {
+            'certificate.query': [],
+            'tn_connect.hostname.register_update_ips': {'response': {'nas.acc.truenas.direct': '1.2.3.4'}},
+            'tn_connect.config_internal': {'jwt_token': 'test_token'},
+            'tn_connect.handle_tnc_deregistration': None,
+        }[method]
+
+    service.middleware.call = AsyncMock(side_effect=mock_call)
+    error = UnauthorizedError('TrueNAS Connect rejected the system token while fetching the ACME config')
+    with patch('middlewared.plugins.truenas_connect.acme.create_cert', new_callable=AsyncMock, side_effect=error):
+        with pytest.raises(CallError, match='rejected the system token'):
+            await service.create_cert(MagicMock())
+
+    assert 'tn_connect.handle_tnc_deregistration' in calls
+
+
+@pytest.mark.asyncio
+async def test_renew_cert_failure_after_deregistration_leaves_status_alone():
+    service = TNCACMEService(MagicMock())
+    statuses = []
+
+    async def mock_call(method, *args, **kwargs):
+        if method == 'tn_connect.acme.check_renewal_needed':
+            return True, 'cid'
+        if method == 'tn_connect.set_status':
+            statuses.append(args[0])
+            return None
+        if method == 'tn_connect.config':
+            return {'certificate': 15, 'enabled': False}
+        if method == 'tn_connect.acme.create_cert':
+            raise CallError('TrueNAS Connect rejected the system token')
+        raise AssertionError(f'unexpected call: {method}')
+
+    service.middleware.call = AsyncMock(side_effect=mock_call)
+    await service.renew_cert()
+
+    assert statuses == [Status.CERT_RENEWAL_IN_PROGRESS.name]
+
+
 def test_cert_renewal_failure_is_configured_state():
     assert Status.CERT_RENEWAL_FAILURE.name in CONFIGURED_TNC_STATES
 
@@ -548,16 +632,6 @@ def _make_acme_service(acme_cfg, issued_days_ago=30, expires_in_days=60):
 
     service.middleware.call_sync = MagicMock(side_effect=call_sync)
     return service, dereg_calls
-
-
-def test_check_renewal_401_routes_to_deregistration():
-    service, dereg_calls = _make_acme_service(
-        {'status_code': 401, 'error': "HTTP 401: 'Unauthorized'", 'acme_details': {}},
-    )
-    with patch('middlewared.plugins.truenas_connect.acme.get_cert_id', return_value='cid'):
-        result = service.check_renewal_needed()
-    assert result == (False, None)
-    assert dereg_calls == [True]
 
 
 def test_check_renewal_non_401_error_does_not_deregister():
