@@ -6,6 +6,9 @@ import tempfile
 from typing import TYPE_CHECKING, Literal
 
 from truenas_os_pyutils.mount import umount
+from truenas_pydisk.block import open_disk, read_geometry, reread_partitions, wipe_partitions
+from truenas_pydisk.constants import BIOS_BOOT_PARTITION_GUID, EFI_SYSTEM_PARTITION_GUID, ZFS_LINUX_PARTITION_GUID
+from truenas_pydisk.gpt import boot_disk_table, stacked_table, write_gpt
 
 from middlewared.service import CallError
 from middlewared.utils import run
@@ -42,7 +45,6 @@ async def format_disk(context: ServiceContext, dev: str, options: BootFormatOpti
     if disk_details is None or disk_details.sectorsize is None or disk_details.size is None:
         raise CallError(f"Details for {dev} not found.")
 
-    commands: list[list[str]] = []
     partitions: list[tuple[str, int]] = []
     if options.legacy_schema == "BIOS_ONLY":
         partitions.extend(
@@ -81,44 +83,33 @@ async def format_disk(context: ServiceContext, dev: str, options: BootFormatOpti
             "booting procedure."
         )
 
-    zfs_part_size = f"+{options.size // 1024}K" if options.size else 0
-    if options.legacy_schema:
-        if options.legacy_schema == "BIOS_ONLY":
-            commands.extend(
-                (["sgdisk", f"-a{4096 // disk_details.sectorsize}", "-n1:0:+512K", "-t1:EF02", f"/dev/{dev}"],)
-            )
-        elif options.legacy_schema == "EFI_ONLY":
-            commands.extend(
-                (["sgdisk", f"-a{4096 // disk_details.sectorsize}", "-n1:0:+260M", "-t1:EF00", f"/dev/{dev}"],)
-            )
-
-        # Creating standard-size partitions first leads to better alignment and more compact disk usage
-        # and can help to fit larger data partition.
-        commands.extend(
-            [
-                ["sgdisk", f"-n2:0:{zfs_part_size}", "-t2:BF01", f"/dev/{dev}"],
-            ]
-        )
-    else:
-        commands.extend(
-            (
-                ["sgdisk", f"-a{4096 // disk_details.sectorsize}", "-n1:0:+1024K", "-t1:EF02", f"/dev/{dev}"],
-                ["sgdisk", "-n2:0:+524288K", "-t2:EF00", f"/dev/{dev}"],
-            )
-        )
-
-        # Creating standard-size partitions first leads to better alignment and more compact disk usage
-        # and can help to fit larger data partition.
-        commands.extend([["sgdisk", f"-n3:0:{zfs_part_size}", "-t3:BF01", f"/dev/{dev}"]])
-
-    for command in commands:
-        p = await run(*command, check=False)
-        if p.returncode != 0:
-            raise CallError(
-                "{} failed:\n{}{}".format(" ".join(command), p.stdout.decode("utf-8"), p.stderr.decode("utf-8"))
-            )
+    try:
+        await context.to_thread(write_boot_partitions, dev, options.legacy_schema, options.size or None)
+    except ValueError as e:
+        raise CallError(f"Unable to partition {dev}: {e}")
 
     await context.call2(context.s.device.settle_udev_events)
+
+
+def write_boot_partitions(dev: str, legacy_schema: str | None, size: int | None) -> None:
+    with open_disk(f"/dev/{dev}") as fd:
+        geometry = read_geometry(fd)
+        if size is not None:
+            # The size comes from the partition on another boot disk, which can have a smaller logical block size.
+            size = -(-size // geometry.logical_block_size) * geometry.logical_block_size
+        if legacy_schema == "BIOS_ONLY":
+            table = stacked_table(
+                geometry, ((BIOS_BOOT_PARTITION_GUID, 524288, 0), (ZFS_LINUX_PARTITION_GUID, size, 0))
+            )
+        elif legacy_schema == "EFI_ONLY":
+            table = stacked_table(
+                geometry, ((EFI_SYSTEM_PARTITION_GUID, 272629760, 0), (ZFS_LINUX_PARTITION_GUID, size, 0))
+            )
+        else:
+            table = boot_disk_table(geometry, size)
+        write_gpt(fd, geometry, table)
+        wipe_partitions(fd, geometry.logical_block_size, table.partitions)
+        reread_partitions(fd)
 
 
 async def install_loader(context: ServiceContext, dev: str) -> None:
