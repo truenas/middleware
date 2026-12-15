@@ -136,8 +136,9 @@ def resized_partitions_pool(topology, partition_size_delta):
         ssh(f"zpool export {pool['name']}")
         devices = []
         for vdev in vdevs:
-            ssh(f"sgdisk -d 1 /dev/{vdev['disk']}")
-            ssh(f"sgdisk -n 1:0:+{size_k}k -t 1:BF01 /dev/{vdev['disk']}")
+            ssh(f"sfdisk --delete /dev/{vdev['disk']} 1")
+            zfs_type = "6A898CC3-1DD2-11B2-99A6-080020736631"
+            ssh(f"echo 'size={size_k}KiB, type={zfs_type}' | sfdisk --append /dev/{vdev['disk']}")
             partition = retry_get_parts_on_disk(vdev["disk"])[-1]
             assert partition["size"] == size_k * 1024
             devices.append("disk/by-partuuid/" + partition["partition_uuid"])
