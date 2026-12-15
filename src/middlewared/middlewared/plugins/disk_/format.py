@@ -1,3 +1,5 @@
+import errno
+import os
 import pathlib
 
 from truenas_pydisk.block import open_disk, read_geometry, reread_partitions, wipe_partitions, wipe_quick
@@ -10,16 +12,9 @@ class DiskService(Service):
 
     @private
     def get_data_partition_size(self, disk, partition_start=0):
-        size = self.middleware.call_sync('disk.get_dev_size', disk)
-        # Reserve 2 GiB or disk space (but no more than 1%) to allow this disk to be replaced with a slightly
-        # smaller one in the future.
-        size = size - int(min(2 * 1024 ** 3, size * 0.01))
-        # Subtract any preceding partition sizes
-        size -= partition_start
-        # Align the partition size to the even number of MiB
-        align = 1024 ** 2
-        size = size // align * align
-        return size
+        # The size that disk.format gives a new data partition, less any preceding partitions
+        with open_disk(f'/dev/{disk}', os.O_RDONLY) as fd:
+            return data_partition_size(read_geometry(fd)) - partition_start
 
     @private
     def format(self, disk, size=None):
@@ -60,7 +55,12 @@ class DiskService(Service):
                 wipe_quick(fd, block_size)
                 write_gpt(fd, geometry, table)
                 wipe_partitions(fd, block_size, table.partitions)
-                reread_partitions(fd)
+                try:
+                    reread_partitions(fd)
+                except OSError as e:
+                    # Something else has a partition open. The check below makes udev read the table again.
+                    if e.errno != errno.EBUSY:
+                        raise
         except OSError as e:
             raise CallError(f"Failed formatting disk {disk!r}: {e}")
 

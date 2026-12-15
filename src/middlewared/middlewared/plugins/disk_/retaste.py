@@ -13,7 +13,8 @@ logger = logging.getLogger(__name__)
 
 def taste_it(disk):
     try:
-        with open_disk(disk, os.O_WRONLY) as fd:
+        # Do not wait for the lock of a disk that another process changes, for example a wipe.
+        with open_disk(disk, os.O_WRONLY, lock=False) as fd:
             reread_partitions(fd)
     except OSError as e:
         # EBUSY means the disk is in use, so the kernel will not

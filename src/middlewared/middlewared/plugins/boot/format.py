@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import os
 import shutil
 import tempfile
@@ -85,7 +86,7 @@ async def format_disk(context: ServiceContext, dev: str, options: BootFormatOpti
 
     try:
         await context.to_thread(write_boot_partitions, dev, options.legacy_schema, options.size or None)
-    except ValueError as e:
+    except (OSError, ValueError) as e:
         raise CallError(f"Unable to partition {dev}: {e}")
 
     await context.call2(context.s.device.settle_udev_events)
@@ -109,7 +110,12 @@ def write_boot_partitions(dev: str, legacy_schema: str | None, size: int | None)
             table = boot_disk_table(geometry, size)
         write_gpt(fd, geometry, table)
         wipe_partitions(fd, geometry.logical_block_size, table.partitions)
-        reread_partitions(fd)
+        try:
+            reread_partitions(fd)
+        except OSError as e:
+            # Something else has a partition open. udev reads the table again when this file descriptor closes.
+            if e.errno != errno.EBUSY:
+                raise
 
 
 async def install_loader(context: ServiceContext, dev: str) -> None:
