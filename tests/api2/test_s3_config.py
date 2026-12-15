@@ -50,9 +50,17 @@ def config(**changes):
         call("s3.update", {k: old[k] for k in changes})
 
 
+@pytest.fixture
+def plaintext():
+    with config(require_tls=False):
+        yield
+
+
 def test_defaults():
     cfg = call("s3.config")
     assert cfg["listeners"] == []
+    assert cfg["require_tls"] is True
+    assert cfg["tls_min_version"] == "TLSv1.2"
     assert cfg["servers"] == 1
     assert cfg["certificate"] is None
     assert cfg["region"] == ""
@@ -111,7 +119,7 @@ def test_region_is_a_region_shaped_name():
         assert call("s3.config")["region"] == "eu-west-1"
 
 
-def test_rendered_files_on_start():
+def test_rendered_files_on_start(plaintext):
     """Starting the service renders every file the daemon reads, with the
     identities generated once and the credentials file root-only."""
     with running_service():
@@ -149,7 +157,7 @@ def test_rendered_files_on_start():
         call("s3.update", {"log_level": "NOTICE"})
 
 
-def test_reload_keeps_the_process_and_restart_replaces_it():
+def test_reload_keeps_the_process_and_restart_replaces_it(plaintext):
     with running_service():
         pid = service()["pids"]
         assert pid
@@ -320,7 +328,7 @@ def served_subject():
     return ssh("echo | openssl s_client -connect 127.0.0.1:9443 2>/dev/null | openssl x509 -noout -subject").strip()
 
 
-def test_a_tls_listener_serves_beside_a_plaintext_one():
+def test_a_tls_listener_serves_beside_a_plaintext_one(plaintext):
     """The two doors of a multi-homed system: one address in the clear, one
     over TLS. With no certificate chosen the TLS door serves the UI's; a
     chosen one replaces it on a reload; the pair renders only beside a TLS
@@ -337,7 +345,7 @@ def test_a_tls_listener_serves_beside_a_plaintext_one():
             assert service()["pids"] != pid, "a new listener is a restart"
             assert "<HostId>" in ssh("curl -sk https://127.0.0.1:9443/")
             assert "<HostId>" in ssh("curl -s http://127.0.0.1:9000/")
-            assert "<HostId>" not in ssh("curl -s --max-time 3 http://127.0.0.1:9443/ || true")
+            assert "<Code>InvalidRequest</Code>" in ssh("curl -s --max-time 3 http://127.0.0.1:9443/ || true")
             assert ui_cert["common"] in served_subject()
 
             # a chosen certificate replaces the UI's in place
@@ -379,3 +387,38 @@ def test_a_tls_listener_serves_beside_a_plaintext_one():
                 assert "listen_tls" not in server and "tls_cert" not in server
                 with pytest.raises(Exception, match="in use|attach|S3"):
                     call("certificate.delete", own["id"], job=True)
+
+
+def test_require_tls_serves_every_listener_over_tls():
+    ui_cert = call("certificate.get_instance", call("system.general.config")["ui_certificate"])
+    with config(require_tls=True, listeners=[]), running_service():
+        server = parse(BUCKETS_CONF)["server"]
+        assert "listen" not in server
+        assert server["listen_tls"] == "0.0.0.0:9000"
+        assert server["tls_cert"] == ui_cert["certificate_path"]
+        assert server["tls_min_version"] == "TLSv1.2"
+        assert "<HostId>" in ssh("curl -sk https://127.0.0.1:9000/")
+        assert "<Code>InvalidRequest</Code>" in ssh("curl -s --max-time 3 http://127.0.0.1:9000/ || true")
+
+        with pytest.raises(ValidationErrors) as ve:
+            call("s3.update", {"listeners": [listener(tls=False)]})
+        assert "require_tls" in ve.value.errors[0].errmsg, ve.value.errors
+
+        pid = service()["pids"]
+        with config(require_tls=False):
+            server = parse(BUCKETS_CONF)["server"]
+            assert server["listen"] == "0.0.0.0:9000"
+            assert "listen_tls" not in server and "tls_min_version" not in server
+            assert service()["pids"] != pid, "turning require_tls off should restart the service"
+
+
+def test_tls_min_version_refuses_tls12_on_a_reload():
+    probe = "openssl s_client -connect 127.0.0.1:9000 {} </dev/null >/dev/null 2>&1 && echo served || echo refused"
+    with config(require_tls=True, listeners=[]), running_service():
+        pid = service()["pids"]
+        with config(tls_min_version="TLSv1.3"):
+            assert parse(BUCKETS_CONF)["server"]["tls_min_version"] == "TLSv1.3"
+            assert service()["pids"] == pid, "changing tls_min_version should not restart the service"
+            assert ssh(probe.format("-tls1_2")).strip() == "refused"
+            assert ssh(probe.format("-tls1_3")).strip() == "served"
+        assert ssh(probe.format("-tls1_2")).strip() == "served"

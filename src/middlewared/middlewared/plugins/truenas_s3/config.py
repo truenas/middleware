@@ -65,6 +65,8 @@ class S3Model(sa.Model):
     listeners = sa.Column(sa.JSON(list), default=[])
     servers = sa.Column(sa.Integer(), default=1)
     certificate_id = sa.Column(sa.ForeignKey("system_certificate.id"), index=True, nullable=True)
+    require_tls = sa.Column(sa.Boolean(), default=True)
+    tls_min_version = sa.Column(sa.String(16), default="TLSv1.2")
     region = sa.Column(sa.String(120), default="")
     log_level = sa.Column(sa.String(16), default="NOTICE")
     default_audit = sa.Column(sa.JSON(list), default=[])
@@ -114,16 +116,16 @@ class RenderData:
     audit_supported: bool
 
 
-def _listen_text(listeners: Sequence[S3Listener]) -> tuple[str, str]:
+def _listen_text(listeners: Sequence[S3Listener], require_tls: bool) -> tuple[str, str]:
     """[server] listen and listen_tls, comma separated, IPv6 in brackets."""
     if not listeners:
-        listeners = [S3Listener(address="0.0.0.0")]
+        listeners = [S3Listener(address="0.0.0.0", tls=require_tls)]
     plain: list[str] = []
     secure: list[str] = []
     for listener in listeners:
         ip, port = listener.address, listener.port
         text = f"[{ip}]:{port}" if isinstance(ipaddress.ip_address(ip), ipaddress.IPv6Address) else f"{ip}:{port}"
-        (secure if listener.tls else plain).append(text)
+        (secure if listener.tls or require_tls else plain).append(text)
     return ", ".join(plain), ", ".join(secure)
 
 
@@ -253,7 +255,16 @@ class S3ConfigPart(SystemServicePart[S3Entry]):
             verrors.extend(
                 await self.middleware.call("port.validate_port", "s3_update.listeners", 9000, "0.0.0.0", "s3")
             )
-        if any(listener.tls for listener in listeners) and await self.effective_certificate(new.certificate) is None:
+        if new.require_tls:
+            for i, listener in enumerate(listeners):
+                if not listener.tls:
+                    verrors.add(
+                        f"s3_update.listeners.{i}.tls",
+                        "This address cannot be served in plaintext while `require_tls` is enabled.",
+                    )
+        if (new.require_tls or any(listener.tls for listener in listeners)) and await self.effective_certificate(
+            new.certificate
+        ) is None:
             verrors.add(
                 "s3_update.certificate",
                 "A listener served over TLS needs a certificate, and no UI certificate is set to fall back on.",
@@ -330,7 +341,7 @@ class S3ConfigPart(SystemServicePart[S3Entry]):
         config = await self.config()
         identity = await self._identity()
         tls_cert, tls_key = await self.certificate_paths(await self.effective_certificate(config.certificate))
-        listen, listen_tls = _listen_text(config.listeners)
+        listen, listen_tls = _listen_text(config.listeners, config.require_tls)
         if not listen_tls:
             tls_cert = tls_key = None
 
@@ -430,7 +441,8 @@ class S3Service(SystemServiceService[S3Entry]):
         Update the S3 service configuration.
 
         Changing the listeners, the reactor thread count or the region restarts
-        the S3 service. Every other change applies with a reload, the certificate
+        the S3 service. Changing `require_tls` restarts it too if `listeners`
+        is empty. Every other change applies with a reload, the certificate
         included.
         """
         return await self._svc_part.do_update(data)
