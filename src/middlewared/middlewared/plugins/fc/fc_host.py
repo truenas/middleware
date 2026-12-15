@@ -1,3 +1,4 @@
+import asyncio
 from collections import defaultdict
 from typing import Literal
 
@@ -18,6 +19,11 @@ import middlewared.sqlalchemy as sa
 from middlewared.utils.filter_list import filter_list
 
 from .utils import filter_by_wwpns_hex_string, str_to_naa
+
+# Serializes ensure_wired, so that concurrent callers cannot wire or rewire at the
+# same time.  Nothing called while holding it may reach ensure_wired again (e.g.
+# fcport.query, or an fc_host.update that reduces npiv): that would deadlock.
+WIRE_LOCK = asyncio.Lock()
 
 
 class FCHostModel(sa.Model):
@@ -414,14 +420,20 @@ class FCHostService(CRUDService):
         """
         # First check for hardware changes
         if self.check_hardware:
-            if await self.middleware.call('failover.status') in ('MASTER', 'SINGLE'):
-                if await self.middleware.call('fc.fc_host.handle_hardware_changes'):
-                    self.check_hardware = False
+            async with WIRE_LOCK:
+                # Re-check: another caller may have done it while we waited
+                if self.check_hardware:
+                    if await self.middleware.call('failover.status') in ('MASTER', 'SINGLE'):
+                        if await self.middleware.call('fc.fc_host.handle_hardware_changes'):
+                            self.check_hardware = False
         # Basic check
         if not self.wired:
-            if await self.middleware.call('fc.fc_host.wire'):
-                self.wired = True
-                return True
+            async with WIRE_LOCK:
+                # Re-check: another caller may have done it while we waited
+                if not self.wired:
+                    if await self.middleware.call('fc.fc_host.wire'):
+                        self.wired = True
+                        return True
         return False
 
     @private
