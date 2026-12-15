@@ -58,7 +58,6 @@ class DiskService(Service):
                 try:
                     reread_partitions(fd)
                 except OSError as e:
-                    # Something else has a partition open. The check below makes udev read the table again.
                     if e.errno != errno.EBUSY:
                         raise
         except OSError as e:
