@@ -5,7 +5,7 @@ import time
 from middlewared.test.integration.utils import call, ssh
 
 """
-We now use 'sgdisk' to partition disks.
+Middleware partitions disks with truenas_pydisk.
 Verification is based on 'parted' documentation (https://people.redhat.com/msnitzer/docs/io-limits.txt):
     The heuristic parted uses is:
     1)  Always use the reported 'alignment_offset' as the offset for the
@@ -83,8 +83,7 @@ def test_disk_format_and_wipe():
     partition = partitions[0]
     assert partition['partition_type'] == DATA_TYPE_UUID
 
-    # We now use sgdisk to format a drive so let's
-    # validate our API matches sfdisk output (NOTE:
+    # Validate that our API matches the sfdisk output (NOTE:
     # we check both bytes and sectors)
     sfdisk_bytes, sfdisk_sectors = get_partition_info(f'/dev/{unused[0]["name"]}')
 

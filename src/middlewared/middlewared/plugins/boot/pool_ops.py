@@ -7,7 +7,7 @@ from middlewared.service import CallError
 from middlewared.utils import run
 from middlewared.utils.boot.models import BootFormatOptions, BootUpdateInitramfsOptions
 from middlewared.utils.boot.pool import boot_pool
-from middlewared.utils.disks import valid_zfs_partition_uuids
+from middlewared.utils.disks import grow_disk_partition, valid_zfs_partition_uuids
 
 from .format import format_disk, install_loader, legacy_schema
 
@@ -154,7 +154,5 @@ async def expand_device(context: ServiceContext, device: str) -> None:
     context.logger.info(
         "Resizing boot pool partition %r from %r (disk_size = %r)", device, partitions[-1]["end"], disk_size
     )
-    await run("sgdisk", "-d", "3", f"/dev/{disk}", encoding="utf-8", errors="ignore")
-    await run("sgdisk", "-N", "3", f"/dev/{disk}", encoding="utf-8", errors="ignore")
-    await run("partprobe", encoding="utf-8", errors="ignore")
+    await context.to_thread(grow_disk_partition, disk, 3)
     await run("zpool", "online", "-e", "boot-pool", device, encoding="utf-8", errors="ignore")

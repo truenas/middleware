@@ -4,20 +4,19 @@
 sysfs has no serial for (NAS-136915)."""
 
 from contextlib import contextmanager
-from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 import pyudev
+from truenas_pydisk.constants import EFI_SYSTEM_PARTITION_GUID as EFI_GUID
+from truenas_pydisk.constants import ZFS_LINUX_PARTITION_GUID as ZFS_GUID
+from truenas_pydisk.gpt import GptPartition
 
 from middlewared.plugins.device.disks import get_disk_details
 from middlewared.utils.disks import dev_to_ident, get_disk_lunid_from_block_device
 from middlewared.utils.disks_.disk_class import DiskEntry
-from middlewared.utils.disks_.gpt_parts import PART_TYPES
 from middlewared.utils.disks_.udev import serial_from_udev, udev_fallback_identity
 
-ZFS_GUID = next(guid for guid, name in PART_TYPES.items() if name == "ZFS")
-EFI_GUID = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
 PART_UUID = "b9253137-a0a4-11ec-b194-3cecef615fde"
 
 # udev properties and sysfs contents as measured on the named systems
@@ -128,8 +127,10 @@ def test_disk_entry_does_not_read_partitions_when_serial_known(mock_sysfs, files
 
 def test_disk_entry_reads_partitions_when_no_serial(mock_sysfs):
     """Only a ZFS partition identifies the disk, whatever sits ahead of it."""
-    efi = SimpleNamespace(partition_type_guid=EFI_GUID, unique_partition_guid="0f3b7a52-1c2d-4e6f-8a9b-0c1d2e3f4a5b")
-    zfs = SimpleNamespace(partition_type_guid=ZFS_GUID, unique_partition_guid=PART_UUID)
+    efi = GptPartition(
+        number=1, type_guid=EFI_GUID, unique_guid="0f3b7a52-1c2d-4e6f-8a9b-0c1d2e3f4a5b", first_lba=2048, last_lba=4095
+    )
+    zfs = GptPartition(number=2, type_guid=ZFS_GUID, unique_guid=PART_UUID, first_lba=4096, last_lba=8191)
     with mock_sysfs({}):
         with patch.object(DiskEntry, "partitions", return_value=(efi, zfs)) as partitions:
             assert DiskEntry(name="sda", devpath="/dev/sda").identifier == f"{{uuid}}{PART_UUID}"

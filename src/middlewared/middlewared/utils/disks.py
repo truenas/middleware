@@ -5,6 +5,8 @@ import re
 from typing import Protocol
 
 import pyudev
+from truenas_pydisk.block import open_disk, read_geometry, resize_partition
+from truenas_pydisk.gpt import grow_partition, read_gpt, write_gpt
 
 from .disks_.disk_class import VALID_WHOLE_DISK, DiskEntry
 from .disks_.identifier import build_identifier, join_serial_lunid
@@ -27,6 +29,25 @@ def get_disk_lunid_from_block_device(block_device: pyudev.Device) -> str | None:
     # Uses DiskEntry._sysfs_lunid which handles sysfs wwid retrieval and normalization, not DiskEntry.lunid,
     # whose own udev fallback would repeat the lookup just done
     return DiskEntry(name=block_device.sys_name, devpath=f'/dev/{block_device.sys_name}')._sysfs_lunid()
+
+
+def grow_disk_partition(disk: str, number: int, size: int | None = None) -> None:
+    """Make partition `number` of `disk` `size` bytes large, or make it end at the end of the disk.
+
+    The partition can be in use by an imported pool.
+    """
+    # O_EXCL fails while a pool has a partition of the disk open.
+    with open_disk(f'/dev/{disk}', os.O_RDWR) as fd:
+        geometry = read_geometry(fd)
+        if (table := read_gpt(fd, geometry.logical_block_size)) is None:
+            raise ValueError(f'{disk} has no valid GPT')
+        table = grow_partition(geometry, table, number, size)
+        write_gpt(fd, geometry, table)
+        partition = next(p for p in table.partitions if p.number == number)
+        block_size = geometry.logical_block_size
+        resize_partition(
+            fd, number, partition.first_lba * block_size, (partition.last_lba - partition.first_lba + 1) * block_size
+        )
 
 
 def valid_zfs_partition_uuids() -> tuple[str, str]:

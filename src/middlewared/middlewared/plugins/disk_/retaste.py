@@ -1,8 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
 import errno
-import fcntl
 import logging
 import os
+
+from truenas_pydisk.block import open_disk, reread_partitions
 
 from middlewared.service import Service, job, private
 from middlewared.utils.disks_.disk_class import iterate_disks
@@ -11,14 +12,10 @@ logger = logging.getLogger(__name__)
 
 
 def taste_it(disk):
-    BLKRRPART = 0x125f  # force reread partition table
-
     try:
-        fd = os.open(disk, os.O_WRONLY)
-        try:
-            fcntl.ioctl(fd, BLKRRPART)
-        finally:
-            os.close(fd)
+        # Do not wait for the lock of a disk that another process changes, for example a wipe.
+        with open_disk(disk, os.O_WRONLY, lock=False) as fd:
+            reread_partitions(fd)
     except OSError as e:
         # EBUSY means the disk is in use, so the kernel will not
         # reread its partition table. That is expected, not a failure.
