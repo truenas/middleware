@@ -552,6 +552,8 @@ class FailoverEventsService(Service):
                 logger.error('10% or more of the disks failed to be reserved, exiting!')
             elif fenced_error == 5:
                 logger.error('Fenced encountered an unexpected fatal error, exiting!')
+            elif fenced_error == 8:
+                logger.error('Another host holds the reservation on one or more disks, exiting!')
             else:
                 logger.error(f'Fenced exited with code "{fenced_error}" which should never happen, exiting!')
 
