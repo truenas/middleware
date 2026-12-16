@@ -32,10 +32,11 @@ TNC_CERT_PREFIX = 'truenas_connect_'
 TNC_HOSTNAME_DETAILS_KEY = 'truenas_connect_hostname_details'
 TNC_IPS_CACHE_KEY = 'truenas_connect_sync_ips'
 # A 401 means TNC no longer knows this system, so it is handled once and never retried.
-# Three attempts of at most 15 s each plus 1 s of backoff fit inside the 55 s call timeout.
+# Only failures that come back quickly are retried. A read timeout or a 504 has already used up the call timeout.
+# POST is allowed because the DNS challenge is the only POST sent with these retries and it is safe to repeat.
 TNC_RETRIES = Retry(
-    total=2, backoff_factor=0.5, status_forcelist=[code for code in range(400, 600) if code != 401],
-    raise_on_status=False,
+    total=2, read=False, allowed_methods=None, backoff_factor=0.5,
+    status_forcelist=[code for code in range(400, 600) if code not in (401, 504)], raise_on_status=False,
 )
 
 
