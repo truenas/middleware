@@ -7,6 +7,7 @@ from typing import Any
 
 from pydantic import Secret
 from truenas_connect_utils.config import decode_and_validate_token, get_account_id_and_system_id
+from truenas_connect_utils.exceptions import UnauthorizedError
 from truenas_connect_utils.urls import get_heartbeat_url
 
 from middlewared.alert.source.truenas_connect import TNCHeartbeatConnectionFailureAlert
@@ -158,9 +159,18 @@ async def heartbeat_start_impl(context: ServiceContext) -> None:
     disk_mapping = {i.name: i.identifier for i in iterate_disks()}
     while tnc_config['status'] in CONFIGURED_TNC_STATES:
         sleep_error = False
-        resp = await _heartbeat_request(
-            context, heartbeat_url, 'post', await _build_payload(context, disk_mapping),
-        )
+        try:
+            resp = await _heartbeat_request(
+                context, heartbeat_url, 'post', await _build_payload(context, disk_mapping),
+            )
+        except UnauthorizedError as e:
+            # An error response is an ErrorResponse ({"error": ..., "data": {...}}), not the
+            # heartbeat body, so the token_status reason lives under "data" when present.
+            reason = e.response.get('data') or {}
+            logger.info('TNC Heartbeat: Received 401 (token_status=%s), unsetting TNC', reason.get('token_status'))
+            await handle_tnc_deregistration(context)
+            return
+
         if resp['error'] is not None and resp['status_code'] is None:
             logger.debug('TNC Heartbeat: Failed to connect to heart beat service (%s)', resp['error'])
             sleep_error = True
@@ -170,16 +180,6 @@ async def heartbeat_start_impl(context: ServiceContext) -> None:
                     await _handle_heartbeat_response(
                         context, tnc_config, resp['status_code'], resp['response'] or {},
                     )
-                case 401:
-                    # An error response is an ErrorResponse ({"error": ..., "data": {...}}), not the
-                    # heartbeat body, so the token_status reason lives under "data" when present.
-                    reason = (resp['response'] or {}).get('data') or {}
-                    logger.info(
-                        'TNC Heartbeat: Received 401 (token_status=%s), unsetting TNC',
-                        reason.get('token_status'),
-                    )
-                    await handle_tnc_deregistration(context)
-                    return
                 case 400 | 500:
                     logger.debug('TNC Heartbeat: Received %r', resp['status_code'])
                     sleep_error = True

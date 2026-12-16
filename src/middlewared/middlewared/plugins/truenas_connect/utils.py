@@ -1,9 +1,26 @@
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
 import datetime
+import errno
+import logging
 import math
 import re
 import typing
 
+from truenas_connect_utils.exceptions import CallError as TNCCallError
+from truenas_connect_utils.exceptions import UnauthorizedError
 from truenas_connect_utils.status import Status
+from urllib3.util.retry import Retry
+
+from middlewared.service_exception import CallError
+
+if typing.TYPE_CHECKING:
+    from middlewared.service import ServiceContext
+
+
+logger = logging.getLogger('truenas_connect')
+
 
 CERT_RENEW_DAYS = 5
 CLAIM_TOKEN_CACHE_KEY = 'truenas_connect_claim_token'
@@ -30,6 +47,32 @@ ALLOWED_ORIGIN_RE = re.compile(
     r'(https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*|http://(localhost|127\.0\.0\.1))'
     r'(:[0-9]{1,5})?'
 )
+# A 401 means TNC no longer knows this system, so it is handled once and never retried.
+# Only failures that come back quickly are retried. A read timeout or a 504 has already used up the call timeout.
+# POST is allowed because the DNS challenge is the only POST sent with these retries and it is safe to repeat.
+TNC_RETRIES = Retry(
+    total=2, read=False, allowed_methods=None, backoff_factor=0.5,
+    status_forcelist=[code for code in range(400, 600) if code not in (401, 504)], raise_on_status=False,
+)
+
+
+async def call_tnc(
+    context: ServiceContext, func: Callable[..., Awaitable[dict[str, typing.Any]]], *args: typing.Any,
+    handle_tnc_deregistration: bool = True,
+) -> dict[str, typing.Any]:
+    """Return the result of the TNC client call `func(*args, retries=TNC_RETRIES)`.
+    A 401 unsets TNC before the error is raised, unless `handle_tnc_deregistration` is False.
+    Library errors are raised as middleware CallError.
+    """
+    try:
+        return await func(*args, retries=TNC_RETRIES)
+    except UnauthorizedError as e:
+        if handle_tnc_deregistration:
+            logger.info('TNC request returned 401, unsetting TNC')
+            await context.call2(context.s.tn_connect.handle_deregistration)
+        raise CallError(e.errmsg, errno.EACCES)
+    except TNCCallError as e:
+        raise CallError(e.errmsg)
 
 
 def get_unset_payload() -> dict[str, typing.Any]:

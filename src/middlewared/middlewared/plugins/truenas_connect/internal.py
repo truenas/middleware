@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 from typing import Any
 
 from truenas_connect_utils.config import get_account_id_and_system_id
+from truenas_connect_utils.exceptions import UnauthorizedError
 from truenas_connect_utils.status import Status
 from truenas_connect_utils.urls import get_account_service_url
 
@@ -13,9 +15,10 @@ from middlewared.api.current import TrueNASConnectEntry
 from middlewared.service import CallError, ServiceContext
 
 from .request import auth_headers, tnc_request
-from .utils import CLAIM_TOKEN_CACHE_KEY, TNC_IPS_CACHE_KEY, get_unset_payload
+from .utils import CLAIM_TOKEN_CACHE_KEY, TNC_IPS_CACHE_KEY, TNC_RETRIES, get_unset_payload
 
 logger = logging.getLogger("truenas_connect")
+deregistration_lock = asyncio.Lock()
 
 DATASTORE = "truenas_connect"
 
@@ -78,18 +81,21 @@ async def unset_registration_details(
 
     logger.debug("Revoking TNC user account")
     # We need to revoke the user account now
-    response = await tnc_request(
-        get_account_service_url(config).format(**creds),
-        "delete",
-        headers=auth_headers(config),
-        get_response=False,
-    )
+    try:
+        response = await tnc_request(
+            get_account_service_url(config).format(**creds),
+            "delete",
+            headers=auth_headers(config),
+            get_response=False,
+            retries=TNC_RETRIES,
+        )
+    except UnauthorizedError as e:
+        # This can happen when user removed NAS from TNC UI, so we still want unset to proceed
+        logger.error("Failed to revoke account with 401 status code: %s", e)
+        return
+
     if response["error"]:
-        if response["status_code"] == 401:
-            # This can happen when user removed NAS from TNC UI, so we still want unset to proceed
-            logger.error("Failed to revoke account with 401 status code: %s", response["error"])
-        else:
-            raise CallError(f"Failed to revoke account: {response['error']}")
+        raise CallError(f"Failed to revoke account: {response['error']}")
 
 
 async def delete_cert(context: ServiceContext, cert_id: int) -> None:
@@ -114,31 +120,33 @@ async def handle_tnc_deregistration(context: ServiceContext) -> None:
     # Canonical handler for "TNC told us we are deregistered" (HTTP 401). This is the only path
     # that auto-unsets TNC and removes its certificate, so both the heartbeat (on a 401 response)
     # and the renewal check (on a 401 from the ACME config fetch) route through it.
-    # Idempotent: a no-op once TNC is already unset, so concurrent callers are safe.
-    tnc_config = await config_internal(context)
-    if tnc_config["status"] == Status.DISABLED.name and tnc_config["certificate"] is None:
-        logger.debug("TNC already deregistered/unset, nothing to do")
-        return
+    # Idempotent: a no-op once TNC is already unset. The lock serializes concurrent callers
+    # (heartbeat, renewal, hostname refresh) so only the first one unsets TNC.
+    async with deregistration_lock:
+        tnc_config = await config_internal(context)
+        if tnc_config["status"] == Status.DISABLED.name and tnc_config["certificate"] is None:
+            logger.debug("TNC already deregistered/unset, nothing to do")
+            return
 
-    logger.debug("Handling TNC deregistration (401), unsetting TNC")
-    with contextlib.suppress(Exception):
-        # Make sure we set up a self-signed certificate and clear any alerts as we are going to
-        # unset TNC. revoke_cert_and_account is False because TNC has already catered to these
-        # cases on its end (the 401 means it no longer knows about us).
-        await unset_registration_details(context, False)
+        logger.debug("Handling TNC deregistration (401), unsetting TNC")
+        with contextlib.suppress(Exception):
+            # Make sure we set up a self-signed certificate and clear any alerts as we are going to
+            # unset TNC. revoke_cert_and_account is False because TNC has already catered to these
+            # cases on its end (the 401 means it no longer knows about us).
+            await unset_registration_details(context, False)
 
-    await context.middleware.call("datastore.update", DATASTORE, tnc_config["id"], {
-        "enabled": False,
-    } | get_unset_payload())
-    await remove_tnc_license(context)
-    new_entry = await context.call2(context.s.tn_connect.config)
-    context.middleware.send_event("tn_connect.config", "CHANGED", fields=new_entry.model_dump())
-    await context.call2(context.s.alert.oneshot_create, TNCDisabledAutoUnconfiguredAlert())
+        await context.middleware.call("datastore.update", DATASTORE, tnc_config["id"], {
+            "enabled": False,
+        } | get_unset_payload())
+        await remove_tnc_license(context)
+        new_entry = await context.call2(context.s.tn_connect.config)
+        context.middleware.send_event("tn_connect.config", "CHANGED", fields=new_entry.model_dump())
+        await context.call2(context.s.alert.oneshot_create, TNCDisabledAutoUnconfiguredAlert())
 
-    if tnc_config["certificate"] is not None:
-        await delete_cert(context, tnc_config["certificate"])
+        if tnc_config["certificate"] is not None:
+            await delete_cert(context, tnc_config["certificate"])
 
-    await context.middleware.call_hook("tn_connect.certificate.changed")
+        await context.middleware.call_hook("tn_connect.certificate.changed")
 
 
 async def ha_vips(context: ServiceContext) -> list[str]:
