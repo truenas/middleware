@@ -87,11 +87,22 @@ def set_interfaces():
     call("interface.commit")
     call("interface.checkin")
 
-    time.sleep(3)
     truenas_server.ip = os.environ["virtual_ip"]
     truenas_server.nodea_ip = os.environ["controller1_ip"]
     truenas_server.nodeb_ip = os.environ["controller2_ip"]
     truenas_server.server_type = os.environ["SERVER_TYPE"]
+
+    deadline = time.monotonic() + 60
+    while True:
+        try:
+            last = call("failover.status")
+            if last == "MASTER":
+                break
+        except Exception as exc:
+            last = repr(exc)
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"No MASTER controller on the VIP after 60s: {last}")
+        time.sleep(2)
 
     # Make extra sure the configuration is synced to VM and we reboot
     try:
