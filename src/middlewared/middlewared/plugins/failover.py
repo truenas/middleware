@@ -33,7 +33,6 @@ from middlewared.api.current import (
     FailoverUpgradeResult,
 )
 from middlewared.auth import TruenasNodeSessionManagerCredentials
-from middlewared.schema import NOT_PROVIDED
 from middlewared.service import (
     job,
     private,
@@ -97,17 +96,16 @@ class FailoverService(ConfigService):
     )
     async def do_update(self, data):
         """Update failover configuration."""
-        master = data.pop('master', NOT_PROVIDED)
+        # `master` is ignored. It is only in the API for backwards compatibility.
+        data.pop('master', None)
         old = await self.middleware.call('datastore.config', 'system.failover')
         new = old.copy()
         new.update(data)
-        if master is NOT_PROVIDED:
-            # The node making the call is the one we want to make MASTER by default
-            new['master_node'] = await self.middleware.call('failover.node')
-        else:
-            new['master_node'] = await self._master_node(master)
+        new['master_node'] = await self.middleware.call('failover.node')
 
         verrors = ValidationErrors()
+        if not await self.middleware.call('failover.is_single_master_node'):
+            verrors.add('failover_update', 'Failover settings can only be changed on the active controller.')
         if new['disabled'] is False:
             if not await self.middleware.call('interface.query', [('failover_critical', '=', True)]):
                 verrors.add(
@@ -118,28 +116,7 @@ class FailoverService(ConfigService):
 
         await self.middleware.call('datastore.update', 'system.failover', new['id'], new)
 
-        if new['disabled']:
-            if new['master_node'] == await self.middleware.call('failover.node'):
-                await self.middleware.call('failover.force_master')
-            else:
-                await self.middleware.call('failover.call_remote', 'failover.force_master')
-
         return await self.config()
-
-    async def _master_node(self, master):
-        node = await self.middleware.call('failover.node')
-        if node == 'A':
-            if master:
-                return 'A'
-            else:
-                return 'B'
-        elif node == 'B':
-            if master:
-                return 'B'
-            else:
-                return 'A'
-        else:
-            raise CallError('Unable to change node state in MANUAL mode')
 
     @api_method(
         FailoverLicensedArgs,
@@ -320,27 +297,6 @@ class FailoverService(ConfigService):
             raise ValidationError('failover.become_passive', 'Failover must be enabled.')
         else:
             stcnith_reboot()
-
-    @private
-    async def force_master(self):
-        """
-        Force this controller to become MASTER, if it's not already.
-        """
-        if not await self.middleware.call('system.is_enterprise'):
-            return False
-
-        if await self.middleware.call('failover.status') == 'MASTER':
-            return False
-
-        crit_ints = [i for i in await self.middleware.call('interface.query') if i.get('failover_critical', False)]
-        if crit_ints:
-            await self.middleware.call('failover.events.event', crit_ints[0]['name'], 'forcetakeover')
-            return True
-        else:
-            # if there are no interfaces marked critical for failover and this method was
-            # still called, then we can at least start fenced to reserve the disks
-            rc = await self.middleware.call('failover.fenced.start', True)
-            return not rc if rc != 6 else bool(rc)  # 6 means already running
 
     @api_method(
         FailoverSyncToPeerArgs,

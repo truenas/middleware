@@ -22,8 +22,9 @@ class FailoverEntry(BaseModel):
     disabled: bool
     """When true, HA will be administratively disabled."""
     master: bool
-    """Marks the particular node in the chassis as the master node. \
-    The standby node will have the opposite value."""
+    """True on the controller that last updated this configuration. This value \
+    has no effect on which controller is active. It is only kept for backwards \
+    compatibility."""
     timeout: int
     """The time to WAIT (in seconds) until a failover occurs when a network \
     event occurs on an interface that is marked critical for failover AND \
@@ -41,6 +42,10 @@ class FailoverSyncToPeer(BaseModel):
 
 class FailoverUpdate(FailoverEntry, metaclass=ForUpdateMetaclass):
     id: Excluded = excluded_field()
+    master: bool
+    """This value is ignored. It is only kept for backwards compatibility. To \
+    make the other controller active, use `failover.become_passive` while \
+    failover is enabled."""
 
 
 class FailoverUpgrade(BaseModel):
