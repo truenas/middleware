@@ -104,13 +104,13 @@ def set_interfaces():
     deadline = time.monotonic() + 60
     while True:
         try:
-            last = call('failover.status')
-            if last == 'MASTER':
+            last = [i['address'] for i in call('interface.ip_in_use', {'ipv4': True})]
+            if truenas_server.ip in last:
                 break
         except Exception as exc:
             last = repr(exc)
         if time.monotonic() > deadline:
-            raise TimeoutError(f"No MASTER controller on the VIP after 60s: {last}")
+            raise TimeoutError(f"VIP {truenas_server.ip} not up after 60s: {last}")
         time.sleep(2)
 
     # Make extra sure the configuration is synced to VM and we reboot
