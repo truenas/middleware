@@ -13,6 +13,8 @@ from middlewared.alert.base import (
 )
 from middlewared.alert.schedule import CrontabSchedule
 from middlewared.service_exception import ValidationErrors
+from middlewared.utils.path import is_child_realpath
+from middlewared.utils.smb import SMBSharePurpose
 
 AUDIT_MAX_QUERY_ENTRIES = 1000
 
@@ -83,6 +85,36 @@ class SMBPathAlert(AlertClass):
     @classmethod
     def key_from_args(cls, args: Any) -> None:
         return None
+
+
+@dataclass(kw_only=True)
+class SMBPrivateDatasetsHomeAlert(AlertClass):
+    config = AlertClassConfig(
+        category=AlertCategory.SHARING,
+        level=AlertLevel.WARNING,
+        title="Local user home directories are in a private datasets SMB share",
+        text=(
+            "SMB creates a dataset for each user of a private datasets share, and refuses a user whose directory in "
+            "the share is not a dataset. These local user home directories are in such a share: %(homes)s. Change "
+            "them to a path outside the share."
+        ),
+    )
+
+    homes: str
+
+    @classmethod
+    def key_from_args(cls, args: Any) -> None:
+        return None
+
+
+def homes_in_shares(users: list[tuple[str, str]], shares: list[dict[str, Any]]) -> list[str]:
+    """Describe each of `users`, given as (username, home), whose home is the path of one of `shares` or below it."""
+    found = []
+    for username, home in users:
+        if share := next((share for share in shares if is_child_realpath(home, share['path'])), None):
+            found.append(f'{username} ({home}, share "{share["name"]}")')
+
+    return found
 
 
 class SMBLegacyProtocolAlertSource(AlertSource):
@@ -197,6 +229,27 @@ class SMBPathAlertSource(AlertSource):
             return None
 
         return Alert(SMBPathAlert(err=msg))
+
+
+class SMBPrivateDatasetsHomeAlertSource(AlertSource):
+    schedule = CrontabSchedule(hour=1)  # every 24 hours
+    run_on_backup_node = False
+
+    async def check(self) -> Alert[Any] | None:
+        shares = await self.middleware.call(
+            'sharing.smb.query', [['purpose', '=', SMBSharePurpose.PRIVATE_DATASETS_SHARE]]
+        )
+        if not shares:
+            return None
+
+        users = await self.middleware.call2(self.middleware.services.user.query, [['local', '=', True]])
+        homes = await self.middleware.run_in_thread(
+            homes_in_shares, [(user.username, user.home) for user in users], shares,
+        )
+        if not homes:
+            return None
+
+        return Alert(SMBPrivateDatasetsHomeAlert(homes=', '.join(homes)))
 
 
 @dataclass(kw_only=True)

@@ -292,6 +292,9 @@ SMBLegacyProtocol                           source  Y   Y   Y   Y   Y   Y   Y
 SMBPath                                     class   Y   Y   Y   Y   Y   Y   Y
 SMBPath                                     listed  Y   Y   Y   Y   Y   Y   Y
 SMBPath                                     source  Y   Y   Y   Y   Y   Y   Y
+SMBPrivateDatasetsHome                      class   Y   Y   Y   Y   Y   Y   Y
+SMBPrivateDatasetsHome                      listed  Y   Y   Y   Y   Y   Y   Y
+SMBPrivateDatasetsHome                      source  Y   Y   Y   Y   Y   Y   Y
 SMBUserMissingHash                          class   Y   Y   Y   Y   Y   Y   Y
 SMBUserMissingHash                          listed  Y   Y   Y   Y   Y   Y   Y
 SMBVeeamFastClone                           class   Y   Y   Y   Y   Y   Y   Y

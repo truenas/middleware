@@ -5,6 +5,7 @@ import pytest
 from middlewared.service_exception import CallError, ValidationErrors
 from middlewared.test.integration.assets.account import user
 from middlewared.test.integration.assets.pool import dataset
+from middlewared.test.integration.assets.smb import smb_share
 from middlewared.test.integration.utils import call, pool, ssh
 
 
@@ -104,6 +105,36 @@ def test_home_already_in_use():
                 call("user.create", _home_user(home, username="covhomeB", home_create=False))
 
             assert "homedir already used by" in str(ve.value), ve.value
+
+
+def test_home_create_in_private_datasets_share():
+    """A home directory created there would be a plain directory, which the share refuses to its user."""
+    with dataset("cov_private_home", {"share_type": "SMB"}) as ds:
+        with smb_share(f"/mnt/{ds}", "covprivate", {"purpose": "PRIVATE_DATASETS_SHARE"}):
+            with dataset("cov_private_home/covuser") as child:
+                for parent in (f"/mnt/{ds}", f"/mnt/{child}"):
+                    with pytest.raises(ValidationErrors) as ve:
+                        call("user.create", _home_user(parent, home_create=True))
+
+                    assert 'in the path of SMB share "covprivate"' in str(ve.value), ve.value
+
+
+def private_datasets_home_alerts():
+    return [alert["text"] for alert in call("alert.run_source", "SMBPrivateDatasetsHome")]
+
+
+def test_home_in_private_datasets_share_alert():
+    """A home directory that is already in the share, which the validation above does not refuse, is alerted."""
+    with dataset("cov_private_alert", {"share_type": "SMB"}) as ds:
+        with smb_share(f"/mnt/{ds}", "covprivalert", {"purpose": "PRIVATE_DATASETS_SHARE"}):
+            home = f"/mnt/{ds}/covalert"
+            ssh(f"mkdir {home}")
+            entry = f'covalert ({home}, share "covprivalert")'
+
+            with user(_home_user(home, username="covalert", home_create=False)):
+                assert any(entry in text for text in private_datasets_home_alerts())
+
+            assert not any(entry in text for text in private_datasets_home_alerts())
 
 
 # ---------------------------------------------------------------------------

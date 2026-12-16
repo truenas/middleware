@@ -13,8 +13,10 @@ from middlewared.async_validators import check_path_resides_within_volume
 from middlewared.plugins.idmap_.idmap_constants import BASE_SYNTHETIC_DATASTORE_ID
 from middlewared.service import ValidationErrors
 from middlewared.utils.crypto import generate_string
+from middlewared.utils.path import is_child_realpath
 from middlewared.utils.security import MAX_PASSWORD_HISTORY
 from middlewared.utils.service.path import check_path_service_write_allowed
+from middlewared.utils.smb import SMBSharePurpose
 from middlewared.utils.time_utils import utc_now
 
 from .constants import ALLOWED_BUILTIN_GIDS, DEFAULT_HOME_PATH, NO_LOGIN_SHELL
@@ -128,6 +130,20 @@ def validate_homedir_mountinfo(
     return True
 
 
+def private_datasets_share(context: ServiceContext, path: str) -> dict[str, Any] | None:
+    """The SMB share at `path` or above it that creates a dataset for each user, if there is one.
+
+    SMB refuses a user of such a share whose directory in it is not a dataset, such as a home directory
+    created there.
+    """
+    shares = context.middleware.call_sync(
+        "sharing.smb.query",
+        [["purpose", "=", SMBSharePurpose.PRIVATE_DATASETS_SHARE]],
+        {"select": ["name", "path"]},
+    )
+    return next((share for share in shares if is_child_realpath(path, share["path"])), None)
+
+
 def validate_homedir_path(
     context: ServiceContext,
     verrors: ValidationErrors,
@@ -215,6 +231,12 @@ def validate_homedir_path(
         verrors.add(
             f"{schema}.home",
             f'The specified path is a ZFS pool mountpoint "({home})".',
+        )
+    elif home_create and (share := private_datasets_share(context, home)):
+        verrors.add(
+            f"{schema}.home",
+            f'{home}: home directories cannot be created in the path of SMB share "{share["name"]}". The share '
+            "creates a dataset for each user, and refuses a user whose directory in it is not a dataset.",
         )
 
     return p.exists() and not verrors
