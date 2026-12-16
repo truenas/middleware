@@ -641,7 +641,12 @@ class SMBService(ConfigService):
                     'to users with full administrative privileges.'
                 )
 
-        if SearchProtocol.SPOTLIGHT in new['search_protocols']:
+        # A save of other settings must not fail when TrueSearch becomes unavailable after Spotlight is on. The
+        # TruesearchUnavailable alert reports that.
+        if (
+            SearchProtocol.SPOTLIGHT in new['search_protocols']
+            and SearchProtocol.SPOTLIGHT not in old['search_protocols']
+        ):
             if reasons := await self.call2(self.s.truesearch.unavailable_reasons):
                 verrors.add(
                     'smb_update.search_protocols',

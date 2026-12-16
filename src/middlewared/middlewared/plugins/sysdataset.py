@@ -424,6 +424,9 @@ class SystemDatasetService(ConfigService):
 
         Set ``pool`` to choose which pool hosts the system dataset. Changing the
         pool moves the system dataset and its contents to the new pool.
+
+        The system dataset cannot move to the boot pool while SMB Spotlight
+        search or Webshare search is on.
         """
         job.set_progress(0, 'Validating system dataset configuration')
         data.setdefault('pool_exclude', None)
@@ -455,6 +458,14 @@ class SystemDatasetService(ConfigService):
         if new_pool and new_pool != config['pool']:
             if error := await self.destination_pool_error(new_pool):
                 verrors.add('sysdataset_update.pool', error)
+
+            # A pool export passes no pool and can still move the system dataset to the boot pool.
+            if new_pool in BOOT_POOL_NAME_VALID and (settings := await self.call2(self.s.truesearch.search_settings)):
+                verrors.add(
+                    'sysdataset_update.pool',
+                    'TrueSearch cannot run with the system dataset on the boot pool. '
+                    f'Turn off {" and ".join(settings)} first.',
+                )
 
         if new_pool:
             if new_pool not in await self.pool_choices(False):

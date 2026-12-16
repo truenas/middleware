@@ -36,7 +36,7 @@ class WebshareConfigPart(ConfigServicePart[WebshareEntry]):
         verrors = ValidationErrors()
 
         await self._validate_bindip(new, verrors)
-        await self._validate_search(new, verrors)
+        await self._validate_search(old, new, verrors)
         login_groups = await self._resolve_login_groups(new, verrors)
         mcp_groups = await self._resolve_mcp_groups(new, login_groups, verrors)
 
@@ -55,8 +55,10 @@ class WebshareConfigPart(ConfigServicePart[WebshareEntry]):
             if bindip not in bindip_choices:
                 verrors.add(f'bindip.{i}', f'Cannot use {bindip}. Please provide a valid ip address.')
 
-    async def _validate_search(self, new: WebshareEntry, verrors: ValidationErrors) -> None:
-        if not new.search:
+    async def _validate_search(self, old: WebshareEntry, new: WebshareEntry, verrors: ValidationErrors) -> None:
+        # A save of other settings must not fail when TrueSearch becomes unavailable after search is on. The
+        # TruesearchUnavailable alert reports that.
+        if not new.search or old.search:
             return
 
         if reasons := await self.call2(self.s.truesearch.unavailable_reasons):

@@ -60,6 +60,7 @@ from middlewared.alert.source import (  # noqa: F401
     truenas_connect,
     truenas_s3,
     truenas_verify,
+    truesearch,
     update,
     ups,
     usb_storage,
