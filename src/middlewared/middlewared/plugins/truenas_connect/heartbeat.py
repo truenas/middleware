@@ -3,6 +3,7 @@ import datetime
 import logging
 
 from truenas_connect_utils.config import decode_and_validate_token, get_account_id_and_system_id
+from truenas_connect_utils.exceptions import UnauthorizedError
 from truenas_connect_utils.urls import get_heartbeat_url
 
 from middlewared.service import CallError, Service
@@ -101,7 +102,18 @@ class TNCHeartbeatService(Service, TNCAPIMixin):
         disk_mapping = {i.name: i.identifier for i in iterate_disks()}
         while tnc_config['status'] in CONFIGURED_TNC_STATES:
             sleep_error = False
-            resp = await self.call(heartbeat_url, 'post', await self.payload(disk_mapping))
+            try:
+                resp = await self.call(heartbeat_url, 'post', await self.payload(disk_mapping))
+            except UnauthorizedError as e:
+                # An error response is an ErrorResponse ({"error": ..., "data": {...}}), not the
+                # heartbeat body, so the token_status reason lives under "data" when present.
+                reason = e.response.get('data') or {}
+                logger.info(
+                    'TNC Heartbeat: Received 401 (token_status=%s), unsetting TNC', reason.get('token_status'),
+                )
+                await self.middleware.call('tn_connect.handle_tnc_deregistration')
+                return
+
             if resp['error'] is not None and resp['status_code'] is None:
                 logger.debug('TNC Heartbeat: Failed to connect to heart beat service (%s)', resp['error'])
                 sleep_error = True
@@ -109,16 +121,6 @@ class TNCHeartbeatService(Service, TNCAPIMixin):
                 match resp['status_code']:
                     case 202 | 205:
                         await self.handle_response(tnc_config, resp['status_code'], resp['response'] or {})
-                    case 401:
-                        # An error response is an ErrorResponse ({"error": ..., "data": {...}}), not the
-                        # heartbeat body, so the token_status reason lives under "data" when present.
-                        reason = (resp['response'] or {}).get('data') or {}
-                        logger.info(
-                            'TNC Heartbeat: Received 401 (token_status=%s), unsetting TNC',
-                            reason.get('token_status'),
-                        )
-                        await self.middleware.call('tn_connect.handle_tnc_deregistration')
-                        return
                     case 400 | 500:
                         logger.debug('TNC Heartbeat: Received %r', resp['status_code'])
                         sleep_error = True
