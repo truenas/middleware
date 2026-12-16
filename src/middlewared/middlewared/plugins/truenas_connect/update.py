@@ -20,7 +20,7 @@ from middlewared.service import CallError, ConfigService, private, ValidationErr
 
 from .mixin import TNCAPIMixin
 from .private_models import TrueNASConnectUpdateEnvironmentArgs, TrueNASConnectUpdateEnvironmentResult
-from .utils import CLAIM_TOKEN_CACHE_KEY, get_unset_payload, TNC_IPS_CACHE_KEY
+from .utils import CLAIM_TOKEN_CACHE_KEY, get_unset_payload, TNC_IPS_CACHE_KEY, TNC_RETRIES
 
 logger = logging.getLogger('truenas_connect')
 deregistration_lock = asyncio.Lock()
@@ -252,7 +252,7 @@ class TrueNASConnectService(ConfigService, TNCAPIMixin):
         try:
             response = await self._call(
                 get_account_service_url(config).format(**creds), 'delete', headers=await self.auth_headers(config),
-                get_response=False,
+                get_response=False, retries=TNC_RETRIES,
             )
         except UnauthorizedError as e:
             # This can happen when user removed NAS from TNC UI, so we still want unset to proceed
