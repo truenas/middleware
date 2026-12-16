@@ -13,8 +13,12 @@ from middlewared.alert.base import (
 )
 from middlewared.alert.schedule import CrontabSchedule
 from middlewared.service_exception import ValidationErrors
+from middlewared.utils.filesystem.constants import FileType
+from middlewared.utils.filesystem.directory import DirectoryRequestMask, directory_is_empty, iter_listdir
+from middlewared.utils.smb import SMBSharePurpose
 
 AUDIT_MAX_QUERY_ENTRIES = 1000
+MAX_DIRECTORIES_LISTED = 10
 
 
 def generate_alert_text(auth_log: list[dict[str, Any]]) -> list[str]:
@@ -83,6 +87,57 @@ class SMBPathAlert(AlertClass):
     @classmethod
     def key_from_args(cls, args: Any) -> None:
         return None
+
+
+@dataclass(kw_only=True)
+class SMBPrivateDatasetsDirectoryAlert(AlertClass):
+    config = AlertClassConfig(
+        category=AlertCategory.SHARING,
+        level=AlertLevel.WARNING,
+        title="Private datasets SMB share has directories where user datasets belong",
+        text=(
+            "These directories in private datasets SMB shares are not datasets: %(dirs)s. SMB serves a directory "
+            "with files at a user's path read-only, instead of creating the user's dataset. Move the files elsewhere "
+            "and remove each directory. If one is the home directory of a local user, change the home directory to a "
+            "path outside the share instead. TrueNAS then copies the contents to the new path. Once you are satisfied "
+            "that the contents were copied correctly, you can remove the original directory manually."
+        ),
+    )
+
+    dirs: str
+
+    @classmethod
+    def key_from_args(cls, args: Any) -> None:
+        return None
+
+
+def plain_directories(shares: list[dict[str, Any]]) -> list[str]:
+    """Describe each directory with files directly in the path of one of `shares` that is not a mountpoint.
+
+    Home directory validation did not cover private datasets shares. The documentation also led users to create home
+    directories in them. Such a directory can take the place of the dataset that SMB creates for a user. SMB then
+    serves it read-only. The alert puts admins on notice that they have to move this data to get to a supported
+    configuration.
+
+    The order matters. A home directory created after SMB created the user's dataset is that dataset or is inside it.
+    That is safe. The dataset is a mountpoint, so it is not reported.
+
+    The mountpoint of a dataset that is not mounted is an empty directory, so empty directories are left out.
+    """
+    found = []
+    for share in shares:
+        try:
+            for entry in iter_listdir(share['path'], FileType.DIRECTORY, DirectoryRequestMask(0)):
+                # .zfs is the snapshot directory, listed with snapdir=visible.
+                if entry.name == '.zfs' or entry.is_mountpoint or directory_is_empty(entry.path):
+                    continue
+
+                found.append(f'{entry.path} (share "{share["name"]}")')
+        except (OSError, RuntimeError):
+            # The path of a disabled or locked share can be missing or not mounted.
+            continue
+
+    return sorted(found)
 
 
 class SMBLegacyProtocolAlertSource(AlertSource):
@@ -197,6 +252,28 @@ class SMBPathAlertSource(AlertSource):
             return None
 
         return Alert(SMBPathAlert(err=msg))
+
+
+class SMBPrivateDatasetsDirectoryAlertSource(AlertSource):
+    schedule = CrontabSchedule(hour=1)  # every 24 hours
+    run_on_backup_node = False
+
+    async def check(self) -> Alert[Any] | None:
+        shares = await self.middleware.call(
+            'sharing.smb.query', [['purpose', '=', SMBSharePurpose.PRIVATE_DATASETS_SHARE]]
+        )
+        if not shares:
+            return None
+
+        dirs = await self.middleware.run_in_thread(plain_directories, shares)
+        if not dirs:
+            return None
+
+        listed = ', '.join(dirs[:MAX_DIRECTORIES_LISTED])
+        if len(dirs) > MAX_DIRECTORIES_LISTED:
+            listed += f', and {len(dirs) - MAX_DIRECTORIES_LISTED} more'
+
+        return Alert(SMBPrivateDatasetsDirectoryAlert(dirs=listed))
 
 
 @dataclass(kw_only=True)
