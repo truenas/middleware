@@ -55,7 +55,7 @@ async def resolve_hostname(
 async def validate_country(
     middleware: Middleware, country_name: str, verrors: ValidationErrors, v_field_name: str
 ) -> None:
-    if country_name not in (await middleware.call('system.general.country_choices')):
+    if country_name not in (await middleware.call2(middleware.services.system.general.country_choices)):
         verrors.add(
             v_field_name,
             f'{country_name} not in countries recognized by the system'

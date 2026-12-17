@@ -23,7 +23,7 @@ from middlewared.api.current import (
     JBOFUpdateArgs,
     JBOFUpdateResult,
 )
-from middlewared.plugins.jbof.redfish import InvalidCredentialsError, RedfishClient
+from middlewared.plugins.jbof.redfish import AsyncRedfishClient, InvalidCredentialsError, RedfishClient
 from middlewared.service import CallError, CRUDService, ValidationErrors, job, private
 import middlewared.sqlalchemy as sa
 
@@ -262,6 +262,10 @@ class JBOFService(CRUDService):
             'datastore.update', self._config.datastore, id_, new,
             {'prefix': self._config.datastore_prefix})
 
+        # validate() has just cached a client for the new mgmt_ip1 that logged in
+        # with the new credentials, so keep that one.
+        await self.invalidate_redfish_clients(old, new, keep_mgmt_ip=new['mgmt_ip1'])
+
         return await self.get_instance(id_)
 
     @api_method(JBOFDeleteArgs, JBOFDeleteResult)
@@ -328,6 +332,45 @@ class JBOFService(CRUDService):
         # If unable to talk to one, pick the first one.  Maybe connectivity will be restored later.
         if len(other_mgmt_ips):
             self.logger.info('Unable to validate connectivity to alternate JBOF mgmt IP %r', other_mgmt_ips[0])
+
+    @private
+    async def drop_redfish_clients(self, uuids, mgmt_ips):
+        """Drop the cached redfish clients for these JBOF UUIDs and mgmt IPs on this controller."""
+        for mgmt_ip in mgmt_ips:
+            RedfishClient.cache_unset(mgmt_ip)
+        for uuid in uuids:
+            if rclient := AsyncRedfishClient.cache_unset(uuid):
+                try:
+                    await rclient.close()
+                except Exception:
+                    self.logger.debug('Failed to close redfish client for JBOF %r', uuid, exc_info=True)
+
+    @private
+    async def invalidate_redfish_clients(self, old, new, keep_mgmt_ip=None):
+        """
+        Drop the cached redfish clients for a JBOF on both controllers if its mgmt IPs,
+        credentials or UUID have changed, so that they are recreated from the new config.
+
+        The client cached for `keep_mgmt_ip` on this controller is kept.
+        """
+        if all(old[k] == new[k] for k in ('mgmt_ip1', 'mgmt_ip2', 'mgmt_username', 'mgmt_password', 'uuid')):
+            return
+
+        uuids = list({old['uuid'], new['uuid']})
+        mgmt_ips = list({ip for ip in (old['mgmt_ip1'], old['mgmt_ip2'], new['mgmt_ip1'], new['mgmt_ip2']) if ip})
+        await self.drop_redfish_clients(uuids, [ip for ip in mgmt_ips if ip != keep_mgmt_ip])
+
+        if await self.middleware.call('failover.licensed'):
+            try:
+                await self.middleware.call(
+                    'failover.call_remote', 'jbof.drop_redfish_clients', [uuids, mgmt_ips],
+                    {'raise_connect_error': False},
+                )
+            except CallError as e:
+                if e.errno != CallError.ENOMETHOD:
+                    self.logger.warning('Failed to drop redfish clients on remote node', exc_info=True)
+            except Exception:
+                self.logger.warning('Failed to drop redfish clients on remote node', exc_info=True)
 
     @private
     def ensure_redfish_client_cached(self, data):
@@ -479,6 +522,7 @@ class JBOFService(CRUDService):
                     'datastore.update', self._config.datastore, config['id'], new,
                     {'prefix': self._config.datastore_prefix}
                 )
+                self.middleware.call_sync('jbof.invalidate_redfish_clients', config, new)
         except Exception as e:
             self.logger.error(f'Unable to modify mgmt ip for {iom}/{ethindex}', exc_info=True)
             try:

@@ -9,7 +9,7 @@ def test__unlocked_zvols_fast__volmode():
         with dataset(
             "container/zvol", {"type": "VOLUME", "volsize": 100 * 1024 * 1024}
         ) as zvol:
-            ssh(f"sgdisk -n 1:1MiB:2MiB /dev/zvol/{zvol}")
+            ssh(f"printf 'label: gpt\\nstart=1MiB, size=1MiB\\n' | sfdisk /dev/zvol/{zvol}")
 
             call(
                 "zfs.resource.unlocked_zvols_fast",

@@ -319,7 +319,6 @@ class FailoverEventsService(Service):
 
         data = {
             'disabled': failovercfg['disabled'],
-            'master': failovercfg['master'],
             'timeout': failovercfg['timeout'],
             'groups': defaultdict(list),
             'volumes': volumes,
@@ -384,43 +383,37 @@ class FailoverEventsService(Service):
         # generate data to be used during the failover event
         fobj = self.generate_failover_data()
 
-        if event != 'forcetakeover':
-            if fobj['disabled'] and not fobj['master']:
-                # if forcetakeover is false, and failover is disabled
-                # and we're not set as the master controller, then
-                # there is nothing we need to do.
-                logger.warning('Failover is disabled but this node is marked as the BACKUP node. Assuming BACKUP.')
-                raise IgnoreFailoverEvent()
-            elif fobj['disabled']:
+        if fobj['disabled']:
+            logger.warning('Failover is disabled, ignoring %r event for %r.', event, ifname)
+            raise IgnoreFailoverEvent()
+
+        # If there is a state change on a non-critical interface then
+        # ignore the event and return
+        for i in fobj['non_crit_interfaces']:
+            if i == ifname:
+                logger.warning('Ignoring state change on non-critical interface "%s".', ifname)
                 raise IgnoreFailoverEvent()
 
-            # If there is a state change on a non-critical interface then
-            # ignore the event and return
-            for i in fobj['non_crit_interfaces']:
-                if i == ifname:
-                    logger.warning('Ignoring state change on non-critical interface "%s".', ifname)
-                    raise IgnoreFailoverEvent()
+        needs_imported = False
+        for pool in self.run_call('pool.query', [('name', 'in', [i['name'] for i in fobj['volumes']])]):
+            if pool['status'] == 'OFFLINE':
+                needs_imported = True
+                break
 
-            needs_imported = False
-            for pool in self.run_call('pool.query', [('name', 'in', [i['name'] for i in fobj['volumes']])]):
-                if pool['status'] == 'OFFLINE':
-                    needs_imported = True
-                    break
-
-            # means all zpools are already imported
-            if fobj['volumes'] and event == 'MASTER' and not needs_imported:
-                logger.warning(
-                    'Received a MASTER event on %r but zpools are already imported, ignoring.',
-                    ifname
-                )
-                raise IgnoreFailoverEvent()
+        # means all zpools are already imported
+        if fobj['volumes'] and event == 'MASTER' and not needs_imported:
+            logger.warning(
+                'Received a MASTER event on %r but zpools are already imported, ignoring.',
+                ifname
+            )
+            raise IgnoreFailoverEvent()
 
         # if we get here then the last verification step that
         # we need to do is ensure there aren't any current ongoing failover events
         self.run_call('failover.events.validate', ifname, event)
 
         # start the MASTER failover event
-        if event in ('MASTER', 'forcetakeover'):
+        if event == 'MASTER':
             return self.run_call('failover.events.vrrp_master', fobj, ifname, event)
 
         # start the BACKUP failover event
@@ -488,66 +481,52 @@ class FailoverEventsService(Service):
             logger.info('Done bring up of NVMe/RoCE')
 
         job.set_progress(None, extra='Taking ownership of disks')
-        fenced_error = None
-        if event == 'forcetakeover':
-            # reserve the disks forcefully ignoring if the other node has the disks
-            logger.warning('Forcefully taking over as the MASTER node.')
+        # if we're here then we need to check a couple things before we start fenced
+        # and start the process of becoming master
+        #
+        #   1. if the interface that we've received a MASTER event for is
+        #       in a failover group with other interfaces and ANY of the
+        #       other members in the failover group are still BACKUP,
+        #       then we need to ignore the event.
+        #
+        #   TODO: Not sure how keepalived and laggs operate so need to test this
+        #           (maybe the event only gets triggered if the lagg goes down)
+        #
+        logger.info('Checking VIP failover groups')
+        _, backups, offline = self.run_call(
+            'failover.vip.check_failover_group', ifname, fobj['groups']
+        )
+        logger.info('Done checking VIP failover groups')
 
-            # need to stop fenced just in case it's running already
-            logger.warning('Forcefully stopping fenced')
-            self.run_call('failover.fenced.stop')
-            logger.warning('Done forcefully stopping fenced')
+        if offline:
+            # this isn't common but we're very verbose in this file so let's
+            # log the offline interfaces while we're here
+            logger.warning('Offline interfaces detected: %r', ', '.join(offline))
 
-            logger.warning('Forcefully starting fenced')
-            fenced_error = self.run_call('failover.fenced.start', True)
-            logger.warning('Done forcefully starting fenced')
-        else:
-            # if we're here then we need to check a couple things before we start fenced
-            # and start the process of becoming master
-            #
-            #   1. if the interface that we've received a MASTER event for is
-            #       in a failover group with other interfaces and ANY of the
-            #       other members in the failover group are still BACKUP,
-            #       then we need to ignore the event.
-            #
-            #   TODO: Not sure how keepalived and laggs operate so need to test this
-            #           (maybe the event only gets triggered if the lagg goes down)
-            #
-            logger.info('Checking VIP failover groups')
-            _, backups, offline = self.run_call(
-                'failover.vip.check_failover_group', ifname, fobj['groups']
+        # this means that we received a master event and the interface was
+        # in a failover group. And in that failover group, there were other
+        # interfaces that were still in the BACKUP state which means the
+        # other node has them as MASTER so ignore the event.
+        if backups:
+            logger.warning(
+                'Received MASTER event for %r, but other '
+                'interfaces (%s) are still working on the '
+                'MASTER node. Ignoring event.', ifname, ', '.join(backups),
             )
-            logger.info('Done checking VIP failover groups')
 
-            if offline:
-                # this isn't common but we're very verbose in this file so let's
-                # log the offline interfaces while we're here
-                logger.warning('Offline interfaces detected: %r', ', '.join(offline))
+            job.set_progress(None, description='IGNORED')
+            raise IgnoreFailoverEvent()
 
-            # this means that we received a master event and the interface was
-            # in a failover group. And in that failover group, there were other
-            # interfaces that were still in the BACKUP state which means the
-            # other node has them as MASTER so ignore the event.
-            if backups:
-                logger.warning(
-                    'Received MASTER event for %r, but other '
-                    'interfaces (%s) are still working on the '
-                    'MASTER node. Ignoring event.', ifname, ', '.join(backups),
-                )
+        logger.warning('Entering MASTER on "%s".', ifname)
 
-                job.set_progress(None, description='IGNORED')
-                raise IgnoreFailoverEvent()
+        # need to stop fenced just in case it's running already
+        logger.warning('Stopping fenced')
+        self.run_call('failover.fenced.stop')
+        logger.warning('Done stopping fenced')
 
-            logger.warning('Entering MASTER on "%s".', ifname)
-
-            # need to stop fenced just in case it's running already
-            logger.warning('Stopping fenced')
-            self.run_call('failover.fenced.stop')
-            logger.warning('Done stopping fenced')
-
-            logger.warning('Restarting fenced')
-            fenced_error = self.fenced_start_loop()
-            logger.warning('Done restarting fenced')
+        logger.warning('Restarting fenced')
+        fenced_error = self.fenced_start_loop()
+        logger.warning('Done restarting fenced')
 
         # starting fenced daemon failed....which is bad
         # emit an error and exit
@@ -560,6 +539,8 @@ class FailoverEventsService(Service):
                 logger.error('10% or more of the disks failed to be reserved, exiting!')
             elif fenced_error == 5:
                 logger.error('Fenced encountered an unexpected fatal error, exiting!')
+            elif fenced_error == 8:
+                logger.error('Another host holds the reservation on one or more disks, exiting!')
             else:
                 logger.error(f'Fenced exited with code "{fenced_error}" which should never happen, exiting!')
 
@@ -774,8 +755,7 @@ class FailoverEventsService(Service):
         # degraded, not a takeover blocker.
         logger.info('Synchronizing timezone to current configuration')
         try:
-            tz = self.run_call('system.general.config')['timezone']
-            self.run_call('system.general.apply_timezone_to_running_system', tz)
+            self.middleware.call_sync2(self.middleware.services.system.general.apply_timezone_to_running_system)
             logger.info('Done synchronizing timezone')
         except Exception:
             logger.exception(

@@ -71,15 +71,15 @@ async def validate_stig(context: ServiceContext, current_cred: Any) -> None:
             "enabling General Purpose OS STIG compatibility mode.",
         )
 
-    general_config = await context.middleware.call('system.general.config')
-    if not general_config['ui_httpsredirect']:
+    general_config = await context.call2(context.s.system.general.config)
+    if not general_config.ui_httpsredirect:
         raise ValidationError(
             'system_security_update.enable_gpos_stig',
             'Redirection of HTTP requests to HTTPS must be enabled before enabling General '
             'Purpose OS STIG compatibility mode. Please enable it in the HTTP server settings.'
         )
 
-    if deprecated := GPOS_STIG_DEPRECATED_TLS_PROTOCOLS & set(general_config['ui_httpsprotocols']):
+    if deprecated := GPOS_STIG_DEPRECATED_TLS_PROTOCOLS & set(general_config.ui_httpsprotocols):
         raise ValidationError(
             'system_security_update.enable_gpos_stig',
             'The following HTTPS protocols are deprecated and must be disabled before enabling '
@@ -87,7 +87,7 @@ async def validate_stig(context: ServiceContext, current_cred: Any) -> None:
             'Please disable them in the HTTP server settings.'
         )
 
-    if not general_config['ui_httpsprotocols']:
+    if not general_config.ui_httpsprotocols:
         raise ValidationError(
             'system_security_update.enable_gpos_stig',
             'At least one HTTPS protocol must be enabled before enabling General Purpose OS '

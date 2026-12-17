@@ -26,12 +26,7 @@ def shell_choices(context: ServiceContext, group_ids: list[int]) -> dict[str, st
         NO_LOGIN_SHELL: "nologin",
     }
     if context.call_sync2(context.s.privilege.privileges_for_groups, "local_groups", gids):
-        shells.update(
-            {
-                "/usr/bin/cli": "TrueNAS CLI",  # installed via midcli
-                "/usr/bin/cli_console": "TrueNAS Console",  # installed via midcli
-            }
-        )
+        shells["/usr/bin/cli_console"] = "TrueNAS Console"  # the console menu
 
     with open("/etc/shells") as f:
         for shell in filter(lambda x: x.startswith("/usr/bin"), f):

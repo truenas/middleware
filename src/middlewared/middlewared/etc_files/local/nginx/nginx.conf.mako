@@ -35,29 +35,31 @@
         os.chmod(nginx_error_log, 0o640)
 
 
-    general_settings = middleware.call_sync('system.general.config')
+    general_settings = middleware.call_sync2(middleware.services.system.general.config)
     cert = None
-    if general_settings['ui_certificate']:
+    if general_settings.ui_certificate.get_secret_value():
         # Use query instead of get_instance to avoid raising exceptions that could break nginx rendering
         cert_list = middleware.call_sync2(
             middleware.services.certificate.query,
-            [["id", "=", general_settings['ui_certificate']]],
+            [["id", "=", general_settings.ui_certificate.get_secret_value()]],
         )
         if cert_list:
             cert = cert_list[0].model_dump(expose_secrets=True)
 
-    x_frame_options = '' if general_settings['ui_x_frame_options'] == 'ALLOW_ALL' else general_settings['ui_x_frame_options']
+    x_frame_options: str = general_settings.ui_x_frame_options
+    if x_frame_options == 'ALLOW_ALL':
+        x_frame_options = ''
 
-    ip_list = []
-    for ip in general_settings['ui_address']:
+    ip_list: list[str] = []
+    for ip in general_settings.ui_address:
         ip_list.append(ip)
 
-    for ip in general_settings['ui_v6address']:
+    for ip in general_settings.ui_v6address:
         ip_list.append(f'[{ip}]')
 
     wg_config = middleware.call_sync('datastore.config', 'system.truecommand')
     if wg_config['wg_address']:
-        ip_list.append(ipaddress.ip_network(wg_config['wg_address'], False).network_address)
+        ip_list.append(str(ipaddress.ip_network(wg_config['wg_address'], False).network_address))
 
     # Let's verify that required SSL support in the backend is complete by middlewared
     if not cert or middleware.call_sync2(
@@ -75,9 +77,11 @@
     # Check if FIPS mode is enabled
     fips_enabled = middleware.call_sync2(middleware.services.system.security.info.fips_enabled)
 
-    sts_max_age = 31536000 if general_settings['ui_httpsredirect'] else 0
+    sts_max_age = 0
+    if general_settings.ui_httpsredirect:
+        sts_max_age = 31536000
 
-    if not any(i in general_settings['ui_httpsprotocols'] for i in ('TLSv1', 'TLSv1.1')):
+    if not any(i in general_settings.ui_httpsprotocols for i in ('TLSv1', 'TLSv1.1')):
         disabled_ciphers = ':!SHA1:!SHA256:!SHA384'
     else:
         disabled_ciphers = ''
@@ -221,7 +225,7 @@ http {
         server_name  ${server['name']};
 % if server['cert']:
     % for ip in ip_list:
-        listen                 ${ip}:${general_settings['ui_httpsport']} ${'default_server' if server['default_server'] else ''} ssl;
+        listen                 ${ip}:${general_settings.ui_httpsport} ${'default_server' if server['default_server'] else ''} ssl;
     % endfor
 
         http2 on;
@@ -230,7 +234,7 @@ http {
         ssl_dhparam "${DHPARAM_PEM_PATH}";
         ssl_session_timeout    120m;
         ssl_session_cache      shared:ssl:16m;
-        ssl_protocols ${' '.join(general_settings['ui_httpsprotocols'])};
+        ssl_protocols ${' '.join(general_settings.ui_httpsprotocols)};
         ssl_prefer_server_ciphers on;
         ssl_ciphers EECDH+ECDSA+AESGCM:EECDH+aRSA+AESGCM:EECDH+ECDSA${"" if disabled_ciphers else "+SHA256"}:EDH+aRSA:EECDH:!RC4:!aNULL:!eNULL:!LOW:!3DES:!MD5:!EXP:!PSK:!SRP:!DSS${disabled_ciphers};
 
@@ -243,13 +247,13 @@ http {
         #resolver ;
         #ssl_trusted_certificate ;
 % endif
-% if not general_settings['ui_httpsredirect'] or not server['cert']:
+% if not general_settings.ui_httpsredirect or not server['cert']:
     % for ip in ip_list:
-        listen       ${ip}:${general_settings['ui_port']};
+        listen       ${ip}:${general_settings.ui_port};
     % endfor
 % endif
-% if general_settings['ui_allowlist']:
-    % for ip in general_settings['ui_allowlist']:
+% if general_settings.ui_allowlist:
+    % for ip in general_settings.ui_allowlist:
         allow ${ip};
     % endfor
         deny all;
@@ -516,13 +520,13 @@ ${spaces}gzip off;
     }
 % endfor
 
-% if general_settings['ui_httpsredirect'] and ssl_configuration:
+% if general_settings.ui_httpsredirect and ssl_configuration:
     server {
     % for ip in ip_list:
-        listen    ${ip}:${general_settings['ui_port']};
+        listen    ${ip}:${general_settings.ui_port};
     % endfor
         server_name localhost;
-        return 307 https://$host:${general_settings['ui_httpsport']}$request_uri;
+        return 307 https://$host:${general_settings.ui_httpsport}$request_uri;
     }
 
 % endif

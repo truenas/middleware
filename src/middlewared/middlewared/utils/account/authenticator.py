@@ -357,6 +357,7 @@ class UserPamAuthenticator(TrueNASUserPamAuthenticator[UserPamAuthenticatorPassw
         try:
             pw = self._get_user_obj(username)
         except KeyError:
+            self.pam_authenticate_simple(username, password)
             return TrueNASAuthenticatorResponse(stage, PAMCode.PAM_AUTH_ERR, f'{username}: user does not exist')
 
         # Compare normalized username from NSS with usernames in the /etc/users.oath file
@@ -503,6 +504,7 @@ class ScramPamAuthenticator(UserPamAuthenticator):
         try:
             self._get_user_obj(self.username)
         except KeyError:
+            self.auth_init()
             return TrueNASAuthenticatorResponse(
                 stage, PAMCode.PAM_AUTH_ERR, f'{self.username}: user does not exist'
             )

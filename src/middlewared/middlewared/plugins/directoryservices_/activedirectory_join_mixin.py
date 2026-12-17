@@ -15,13 +15,13 @@ from middlewared.utils.directoryservices.common import ds_config_to_fqdn
 from middlewared.utils.directoryservices.constants import DEF_SVC_OPTS, DSCredType, DSType
 from middlewared.utils.directoryservices.credential import kinit_with_cred
 from middlewared.utils.directoryservices.krb5 import (
+    clear_samba_keytabs,
     gss_dump_cred,
     gss_get_current_cred,
     kdc_saf_cache_get,
     kerberos_ticket,
 )
 from middlewared.utils.directoryservices.krb5_constants import (
-    SAMBA_KEYTAB_DIR,
     KRB_Keytab,
     krb5ccache,
 )
@@ -245,10 +245,7 @@ class ADJoinMixin:
     def _ad_leave(self, job: Job, ds_config: dict):
         """ Delete our computer object from active directory """
 
-        # remove all samba keytabs
-        with os.scandir(SAMBA_KEYTAB_DIR) as entries:
-            for entry in entries:
-                os.unlink(entry.path)
+        clear_samba_keytabs()
 
         job.set_progress(description='Removing machine account from Active Directory')
         netads = subprocess.run([
@@ -434,6 +431,7 @@ class ADJoinMixin:
         # we perform DNS updates as-needed in post_join_actions
         cmd.extend(['--no-dns-updates', domain])
 
+        clear_samba_keytabs()
         netads = subprocess.run(cmd, check=False, capture_output=True)
         if netads.returncode != 0:
             err_msg = netads.stderr.decode().split(':', 1)[1]
@@ -605,9 +603,7 @@ class ADJoinMixin:
     def _ad_sync_keytab(self, ds_config):
         # remove all samba keytabs to prevent accidentally incorporating some stale
         # info into our new AD_MACHINE_ACCOUNT keytab
-        with os.scandir(SAMBA_KEYTAB_DIR) as entries:
-            for entry in entries:
-                os.unlink(entry.path)
+        clear_samba_keytabs()
 
         # Now have samba create relevant keytabs in SAMBA_KEYTAB_DIR
         netads = subprocess.run([

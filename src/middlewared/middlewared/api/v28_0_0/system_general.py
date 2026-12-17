@@ -13,11 +13,11 @@ from middlewared.api.base import (
     TcpPort,
     UniqueList,
     excluded_field,
-    single_argument_args,
 )
 
 __all__ = [
     "SystemGeneralEntry",
+    "SystemGeneralUpdate",
     "SystemGeneralUpdateArgs",
     "SystemGeneralUpdateResult",
     "SystemGeneralCheckinWaitingArgs",
@@ -83,8 +83,7 @@ class SystemGeneralEntry(BaseModel):
     )
 
 
-@single_argument_args("general_settings")
-class SystemGeneralUpdateArgs(SystemGeneralEntry, metaclass=ForUpdateMetaclass):
+class SystemGeneralUpdate(SystemGeneralEntry, metaclass=ForUpdateMetaclass):
     id: Excluded = excluded_field()
     ui_certificate: Secret[int | None] = Field(
         description=(
@@ -100,6 +99,13 @@ class SystemGeneralUpdateArgs(SystemGeneralEntry, metaclass=ForUpdateMetaclass):
     )
     rollback_timeout: int | None = Field(
         description="Timeout in seconds for automatic rollback of UI changes. `null` for no timeout.",
+    )
+
+
+class SystemGeneralUpdateArgs(BaseModel):
+    general_settings: SystemGeneralUpdate = Field(
+        default_factory=SystemGeneralUpdate,
+        description="Updated system general configuration data.",
     )
 
 

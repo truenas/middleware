@@ -2,11 +2,11 @@
     layout = None
     variant = None
     config = render_ctx['system.general.config']
-    if config["kbdmap"] in middleware.call_sync("system.general.kbdmap_choices"):
-        if "." in config["kbdmap"]:
-            layout, variant = config["kbdmap"].split(".", 1)
+    if config.kbdmap in middleware.call_sync2(middleware.services.system.general.kbdmap_choices):
+        if "." in config.kbdmap:
+            layout, variant = config.kbdmap.split(".", 1)
         else:
-            layout = config["kbdmap"]
+            layout = config.kbdmap
             variant = ""
 %>
 # KEYBOARD CONFIGURATION FILE

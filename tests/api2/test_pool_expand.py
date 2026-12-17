@@ -14,8 +14,8 @@ def test_expand_pool():
 
         # Transform this pool into a pool on a vdev with a partition that is only 2 GiB
         ssh(f"zpool export {pool['name']}")
-        ssh(f"sgdisk -d 1 /dev/{disk}")
-        ssh(f"sgdisk -n 1:0:+2GiB -t 1:BF01 /dev/{disk}")
+        ssh(f"sfdisk --delete /dev/{disk} 1")
+        ssh(f"echo 'size=2GiB, type=6A898CC3-1DD2-11B2-99A6-080020736631' | sfdisk --append /dev/{disk}")
         small_partition = retry_get_parts_on_disk(disk)[-1]
         assert small_partition["size"] < 2147483648 * 1.01
         device = "disk/by-partuuid/" + small_partition["partition_uuid"]
@@ -39,7 +39,7 @@ def test_expand_partition():
     size = disk["size"]
     disk = disk["name"]
     call("disk.wipe", disk, "QUICK", job=True)
-    ssh(f"sgdisk -n 0:8192:1GiB /dev/{disk}")
+    ssh(f"printf 'label: gpt\\nstart=8192, size=1020MiB\\n' | sfdisk /dev/{disk}")
     partition = retry_get_parts_on_disk(disk)[0]
     call("pool.expand_partition", partition)
     expanded_partition = retry_get_parts_on_disk(disk)[0]
@@ -51,7 +51,7 @@ def test_expand_partition():
 def test_expand_partition_does_not_shrink_partition():
     disk = call("disk.get_unused")[0]["name"]
     call("disk.wipe", disk, "QUICK", job=True)
-    ssh(f"sgdisk -n 0:0:0 /dev/{disk}")
+    ssh(f"printf 'label: gpt\\n,\\n' | sfdisk /dev/{disk}")
     partition = retry_get_parts_on_disk(disk)[0]
     call("pool.expand_partition", partition)
     expanded_partition = retry_get_parts_on_disk(disk)[0]
@@ -63,7 +63,7 @@ def test_expand_partition_legacy_swap():
     size = disk["size"]
     disk = disk["name"]
     call("disk.wipe", disk, "QUICK", job=True)
-    ssh(f"sgdisk -n 0:8192:1GiB -n 0:0:+1GiB /dev/{disk}")
+    ssh(f"printf 'label: gpt\\nstart=8192, size=1020MiB\\nsize=1GiB\\n' | sfdisk /dev/{disk}")
     partition = retry_get_parts_on_disk(disk, min_parts=2)[1]
     call("pool.expand_partition", partition)
     expanded_partition = retry_get_parts_on_disk(disk, min_parts=2)[1]

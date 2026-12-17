@@ -6,6 +6,7 @@ import logging
 from typing import Any
 
 from truenas_connect_utils.config import decode_and_validate_token
+from truenas_connect_utils.exceptions import UnauthorizedError
 from truenas_connect_utils.finalize import FinalizeResult, classify_finalize_response
 from truenas_connect_utils.status import Status
 from truenas_connect_utils.urls import get_registration_finalization_uri
@@ -58,6 +59,8 @@ async def finalize_registration_impl(context: ServiceContext) -> None:
                 'TNC registration finalization polling has been cancelled',
             )
             raise
+        except UnauthorizedError as e:
+            result, description = FinalizeResult.TERMINAL, str(e)
         except Exception:
             logger.error('Unexpected error during TNC finalize poll', exc_info=True)
             result, description = FinalizeResult.RETRY, 'unexpected exception'

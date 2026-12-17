@@ -32,7 +32,7 @@ async def setup_self_signed_cert_for_ui(context: ServiceContext, cert_name: str 
     await context.middleware.call(
         "datastore.update",
         "system.settings",
-        (await context.middleware.call("system.general.config"))["id"],
+        (await context.call2(context.s.system.general.config)).id,
         {"stg_guicertificate": cert_id},
     )
 

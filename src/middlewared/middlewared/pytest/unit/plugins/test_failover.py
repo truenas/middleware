@@ -1,11 +1,13 @@
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from truenas_pylicensed import LicenseType
 from truenas_pylicensed.features import LicenseFeature
 
-from middlewared.plugins.failover import mismatch_nics
+from middlewared.plugins.failover import FailoverService, mismatch_nics
 from middlewared.plugins.failover_.ha_hardware import is_licensed_for_ha
+from middlewared.pytest.unit.middleware import Middleware
+from middlewared.service_exception import ValidationErrors
 from middlewared.utils.hardware import HardwareClass
 from middlewared.utils.license import FeatureInfo, LicenseInfo, LicenseOrigin
 
@@ -71,3 +73,36 @@ def test_is_licensed_for_ha(license, expected):
         ),
     ):
         assert is_licensed_for_ha() is expected
+
+
+def _failover_service(is_single_master_node):
+    # `Middleware` raises KeyError for a method that is not mocked here. So the tests also
+    # fail if the update starts fenced, raises a failover event or calls the other node.
+    m = Middleware()
+    m["failover.node"] = lambda: "B"
+    m["failover.is_single_master_node"] = lambda: is_single_master_node
+    m["datastore.config"] = lambda *args: {"id": 1, "disabled": False, "master_node": "A", "timeout": 0}
+    m["datastore.update"] = AsyncMock()
+    return m, FailoverService(m)
+
+
+@pytest.mark.asyncio
+async def test_disabling_failover_only_saves_the_config():
+    m, service = _failover_service(True)
+
+    with patch.object(FailoverService, "config", AsyncMock(return_value={})):
+        await service.do_update({"disabled": True})
+
+    m["datastore.update"].assert_awaited_once_with(
+        "system.failover", 1, {"id": 1, "disabled": True, "master_node": "B", "timeout": 0},
+    )
+
+
+@pytest.mark.asyncio
+async def test_update_is_refused_on_the_standby():
+    m, service = _failover_service(False)
+
+    with pytest.raises(ValidationErrors, match="only be changed on the active controller"):
+        await service.do_update({"disabled": True})
+
+    m["datastore.update"].assert_not_awaited()

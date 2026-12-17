@@ -7,11 +7,11 @@ import time
 from typing import NamedTuple
 
 import pyudev
+from truenas_pydisk.block import open_disk, read_geometry
+from truenas_pydisk.gpt import read_gpt
 
 from middlewared.service import CallError, Service, private
 from middlewared.utils.disks_.disk_class import DiskEntry, iterate_disks
-
-from .gpt_utils import read_gpt_partitions
 
 # The basic unit of a block I/O is a sector. A sector is
 # 512 (2 ** 9) bytes. In sysfs, the files (sector_t type)
@@ -159,10 +159,14 @@ class DiskService(Service):
         retries = max(min(retries, 10), 2)
         sleep_time = max(min(sleep_time, 6.0), 0.2)
         part_entry_guid_on_disk = None
-        for i in filter(lambda x: x.part_type_guid == part_type, read_gpt_partitions(disk)):
+        # Open the disk read-only. When a disk that was opened for writing is closed,
+        # udev removes and adds again the by-partuuid links of the disk.
+        with open_disk(f'/dev/{disk.removeprefix("/dev/")}', os.O_RDONLY) as fd:
+            table = read_gpt(fd, read_geometry(fd).logical_block_size)
+        for i in filter(lambda x: x.type_guid == part_type, table.partitions if table else ()):
             # Let's read directly from the disk to see if there is a
             # partition on it.
-            part_entry_guid_on_disk = i.part_entry_guid
+            part_entry_guid_on_disk = i.unique_guid
             break
 
         do_retry = False

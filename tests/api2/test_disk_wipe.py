@@ -127,7 +127,7 @@ def test_disk_format():
     a disk is added to a zpool using our public API."""
     disk = call("disk.get_unused")[0]["name"]
     # create a GPT label and an EXT4 partition (100MiB total)
-    ssh(f"sgdisk -o -n 1:16384:+92M -c 1:ext4 /dev/{disk}; mkfs.ext4 /dev/{disk}1")
+    ssh(f"printf 'label: gpt\\nstart=16384, size=92MiB, name=ext4\\n' | sfdisk /dev/{disk}; mkfs.ext4 /dev/{disk}1")
     for i in range(20):
         # Depending on the load of the CI infrastructure
         # this can take a bit of time for the partition

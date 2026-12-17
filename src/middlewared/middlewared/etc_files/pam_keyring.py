@@ -44,14 +44,14 @@ def convert_keys(username: str, keys: list[ApiKeyEntry]) -> UserKeyringEntry:
 
 
 def _resolve_ui_cert_pem(middleware) -> str | None:
-    general = middleware.call_sync('system.general.config')
-    if not general['ui_certificate']:
+    ui_certificate = middleware.call_sync2(middleware.services.system.general.config).ui_certificate.get_secret_value()
+    if not ui_certificate:
         return None
 
     # Use query instead of get_instance so a missing/odd cert can't raise and break
     # pam rendering (mirrors the nginx template).
     cert_list = middleware.call_sync2(
-        middleware.services.certificate.query, [['id', '=', general['ui_certificate']]]
+        middleware.services.certificate.query, [['id', '=', ui_certificate]]
     )
     if not cert_list:
         return None

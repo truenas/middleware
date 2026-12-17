@@ -37,8 +37,8 @@ def test_unlocked_zvols_fast_skips_partition_links():
     with dataset("test_uzf_parts") as container:
         ssh(f"zfs set volmode=full {container}")
         with dataset("test_uzf_parts/zvol", {"type": "VOLUME", "volsize": 100 * MiB}) as zvol:
-            ssh(f"sgdisk -n 1:1MiB:2MiB /dev/zvol/{zvol}")
-            ssh(f"partprobe /dev/zvol/{zvol} || true")
+            ssh(f"printf 'label: gpt\\nstart=1MiB, size=1MiB\\n' | sfdisk /dev/zvol/{zvol}")
+            ssh(f"partx -u /dev/zvol/{zvol} || true")
             wait_for_device(f"/dev/zvol/{zvol}-part1")
 
             result = call("zfs.resource.unlocked_zvols_fast", [["name", "^", zvol]])

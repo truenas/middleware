@@ -22,6 +22,7 @@ src/middlewared/middlewared/plugins/rate_limit
 src/middlewared/middlewared/plugins/snmp
 src/middlewared/middlewared/plugins/ssh
 src/middlewared/middlewared/plugins/support
+src/middlewared/middlewared/plugins/system_general
 src/middlewared/middlewared/plugins/system_vendor
 src/middlewared/middlewared/plugins/test
 src/middlewared/middlewared/plugins/usage

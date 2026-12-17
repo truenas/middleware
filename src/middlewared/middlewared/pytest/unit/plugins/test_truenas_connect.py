@@ -5,6 +5,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from truenas_connect_utils.exceptions import UnauthorizedError
 from truenas_connect_utils.status import Status
 from truenas_pylicensed import LicenseType
 
@@ -12,6 +13,7 @@ import middlewared.api
 from middlewared.api.base import BaseModel
 from middlewared.api.base.handler.result import serialize_result
 from middlewared.api.current import TrueNASConnectEntry
+from middlewared.plugins.truenas_connect.acme import TNCACMEService
 from middlewared.plugins.truenas_connect.config import TrueNASConnectConfigServicePart
 from middlewared.plugins.truenas_connect.hostname import TNCHostnameService
 from middlewared.plugins.truenas_connect.post_install import post_install_process_impl
@@ -63,10 +65,10 @@ class TestTNCGetEffectiveIps:
         """When ui_address is 0.0.0.0, resolve to all IPv4 addresses via ip_in_use."""
         from middlewared.plugins.truenas_connect.internal import get_effective_ips
 
+        mock_context.call2 = AsyncMock(return_value=MagicMock(ui_address=['0.0.0.0'], ui_v6address=['2001:db8::1']))
+
         async def mock_call(method, *args, **kwargs):
-            if method == 'system.general.config':
-                return {'ui_address': ['0.0.0.0'], 'ui_v6address': ['2001:db8::1']}
-            elif method == 'interface.ip_in_use':
+            if method == 'interface.ip_in_use':
                 opts = args[0]
                 assert opts['ipv4'] is True
                 assert opts['ipv6'] is False
@@ -88,10 +90,10 @@ class TestTNCGetEffectiveIps:
         """When ui_v6address is ::, resolve to all non-link-local IPv6 addresses."""
         from middlewared.plugins.truenas_connect.internal import get_effective_ips
 
+        mock_context.call2 = AsyncMock(return_value=MagicMock(ui_address=['192.168.1.10'], ui_v6address=['::']))
+
         async def mock_call(method, *args, **kwargs):
-            if method == 'system.general.config':
-                return {'ui_address': ['192.168.1.10'], 'ui_v6address': ['::']}
-            elif method == 'interface.ip_in_use':
+            if method == 'interface.ip_in_use':
                 opts = args[0]
                 assert opts['ipv4'] is False
                 assert opts['ipv6'] is True
@@ -114,10 +116,10 @@ class TestTNCGetEffectiveIps:
 
         call_count = {'ipv4': 0, 'ipv6': 0}
 
+        mock_context.call2 = AsyncMock(return_value=MagicMock(ui_address=['0.0.0.0'], ui_v6address=['::']))
+
         async def mock_call(method, *args, **kwargs):
-            if method == 'system.general.config':
-                return {'ui_address': ['0.0.0.0'], 'ui_v6address': ['::']}
-            elif method == 'interface.ip_in_use':
+            if method == 'interface.ip_in_use':
                 opts = args[0]
                 if opts['ipv4']:
                     call_count['ipv4'] += 1
@@ -138,12 +140,10 @@ class TestTNCGetEffectiveIps:
         """When specific IPs are given, return them directly without ip_in_use lookups."""
         from middlewared.plugins.truenas_connect.internal import get_effective_ips
 
-        async def mock_call(method, *args, **kwargs):
-            if method == 'system.general.config':
-                return {'ui_address': ['192.168.1.10'], 'ui_v6address': ['2001:db8::1']}
-            raise ValueError(f'Unexpected: {method}')
-
-        mock_context.middleware.call = AsyncMock(side_effect=mock_call)
+        mock_context.call2 = AsyncMock(
+            return_value=MagicMock(ui_address=['192.168.1.10'], ui_v6address=['2001:db8::1']),
+        )
+        mock_context.middleware.call = AsyncMock(side_effect=ValueError('Unexpected'))
         result = await get_effective_ips(mock_context)
         assert result == ['192.168.1.10', '2001:db8::1']
 
@@ -152,10 +152,10 @@ class TestTNCGetEffectiveIps:
         """Mixing wildcard IPv4 and specific IPv6 should still resolve correctly."""
         from middlewared.plugins.truenas_connect.internal import get_effective_ips
 
+        mock_context.call2 = AsyncMock(return_value=MagicMock(ui_address=['0.0.0.0'], ui_v6address=['2001:db8::1']))
+
         async def mock_call(method, *args, **kwargs):
-            if method == 'system.general.config':
-                return {'ui_address': ['0.0.0.0'], 'ui_v6address': ['2001:db8::1']}
-            elif method == 'interface.ip_in_use':
+            if method == 'interface.ip_in_use':
                 opts = args[0]
                 assert opts['ipv4'] is True
                 assert opts['ipv6'] is False
@@ -171,10 +171,10 @@ class TestTNCGetEffectiveIps:
         """When wildcard resolves to no IPs, the result is empty."""
         from middlewared.plugins.truenas_connect.internal import get_effective_ips
 
+        mock_context.call2 = AsyncMock(return_value=MagicMock(ui_address=['0.0.0.0'], ui_v6address=['2001:db8::1']))
+
         async def mock_call(method, *args, **kwargs):
-            if method == 'system.general.config':
-                return {'ui_address': ['0.0.0.0'], 'ui_v6address': ['2001:db8::1']}
-            elif method == 'interface.ip_in_use':
+            if method == 'interface.ip_in_use':
                 return []
             raise ValueError(f'Unexpected: {method}')
 
@@ -221,13 +221,12 @@ class TestTNCValidation:
         async def mock_call(method, *args, **kwargs):
             if method == 'system.is_ha_capable':
                 return False
-            elif method == 'system.general.config':
-                return {'ui_address': ['0.0.0.0'], 'ui_v6address': ['::']}
             elif method == 'interface.ip_in_use':
                 return []
             raise ValueError(f'Unexpected: {method}')
 
         part.middleware.call = AsyncMock(side_effect=mock_call)
+        part.middleware.call2 = AsyncMock(return_value=MagicMock(ui_address=['0.0.0.0'], ui_v6address=['::']))
 
         with pytest.raises(ValidationErrors) as exc_info:
             await part._validate(make_tnc_entry(enabled=True))
@@ -240,13 +239,12 @@ class TestTNCValidation:
         async def mock_call(method, *args, **kwargs):
             if method == 'system.is_ha_capable':
                 return False
-            elif method == 'system.general.config':
-                return {'ui_address': ['192.168.1.10'], 'ui_v6address': ['::']}
             elif method == 'interface.ip_in_use':
                 return [{'address': '2001:db8::1'}]
             raise ValueError(f'Unexpected: {method}')
 
         part.middleware.call = AsyncMock(side_effect=mock_call)
+        part.middleware.call2 = AsyncMock(return_value=MagicMock(ui_address=['192.168.1.10'], ui_v6address=['::']))
         # Should not raise
         await part._validate(make_tnc_entry(enabled=True))
 
@@ -289,7 +287,7 @@ class TestTNCHostnameService:
             'middlewared.plugins.truenas_connect.hostname.register_update_ips',
             new_callable=AsyncMock,
         ) as mock_register:
-            mock_register.return_value = {'response': {}}
+            mock_register.return_value = {'error': None, 'response': {}, 'status_code': 200}
             await service.register_update_ips()
 
             mock_register.assert_called_once()
@@ -315,7 +313,7 @@ class TestTNCHostnameService:
             'middlewared.plugins.truenas_connect.hostname.register_update_ips',
             new_callable=AsyncMock,
         ) as mock_register:
-            mock_register.return_value = {'response': {}}
+            mock_register.return_value = {'error': None, 'response': {}, 'status_code': 200}
             explicit_ips = ['1.2.3.4', '5.6.7.8']
             await service.register_update_ips(explicit_ips)
 
@@ -348,7 +346,7 @@ class TestTNCHostnameService:
             'middlewared.plugins.truenas_connect.hostname.register_update_ips',
             new_callable=AsyncMock,
         ) as mock_register:
-            mock_register.return_value = {'response': {}}
+            mock_register.return_value = {'error': None, 'response': {}, 'status_code': 200}
             await service.register_update_ips()
 
             called_ips = mock_register.call_args[0][1]
@@ -392,12 +390,53 @@ class TestTNCHostnameService:
             new_callable=AsyncMock, return_value=['1.2.3.4'],
         ), patch(
             'middlewared.plugins.truenas_connect.hostname.register_update_ips',
-            new_callable=AsyncMock, return_value={'response': {'nas.acc.truenas.direct': '1.2.3.4'}},
+            new_callable=AsyncMock,
+            return_value={'error': None, 'response': {'nas.acc.truenas.direct': '1.2.3.4'}, 'status_code': 200},
         ):
             await service.register_update_ips()
 
         assert store == {'nas.acc.truenas.direct': '1.2.3.4'}
         service.middleware.call_hook.assert_called_once_with('tn_connect.hostname.updated')
+
+    @pytest.mark.asyncio
+    async def test_register_update_ips_401_deregisters(self):
+        service = TNCHostnameService(MagicMock())
+        service.middleware.call = AsyncMock(return_value=False)
+        service.middleware.call2 = AsyncMock(return_value=None)
+
+        with patch(
+            'middlewared.plugins.truenas_connect.hostname.config_internal',
+            new_callable=AsyncMock, return_value={'jwt_token': 'test_token'},
+        ), patch(
+            'middlewared.plugins.truenas_connect.hostname.register_update_ips', new_callable=AsyncMock,
+            side_effect=UnauthorizedError('TrueNAS Connect rejected the system token while updating the hostname ips'),
+        ):
+            with pytest.raises(CallError, match='rejected the system token'):
+                await service.register_update_ips(['1.2.3.4'])
+
+        assert [c.args[0] for c in service.middleware.call2.await_args_list] == [
+            service.s.tn_connect.handle_deregistration,
+        ]
+
+    @pytest.mark.asyncio
+    async def test_config_401_deregisters(self):
+        service = TNCHostnameService(MagicMock())
+        service.middleware.call2 = AsyncMock(return_value=None)
+
+        with patch(
+            'middlewared.plugins.truenas_connect.hostname.config_internal',
+            new_callable=AsyncMock, return_value={'jwt_token': 'test_token'},
+        ), patch(
+            'middlewared.plugins.truenas_connect.hostname.hostname_config', new_callable=AsyncMock,
+            side_effect=UnauthorizedError('TrueNAS Connect rejected the system token while fetching the hostname'),
+        ):
+            config = await service.config()
+
+        assert config['error'] == 'TrueNAS Connect rejected the system token while fetching the hostname'
+        assert config['hostname_configured'] is False
+        assert [c.args[0] for c in service.middleware.call2.await_args_list] == [
+            service.s.tn_connect.handle_deregistration,
+        ]
 
     @pytest.mark.asyncio
     async def test_store_details_skips_unchanged_details(self):
@@ -415,13 +454,19 @@ class TestTNCHostnameService:
         """Network events are ignored when system.general has only specific IPs."""
         service = TNCHostnameService(MagicMock())
         service.config = AsyncMock()
-        service.middleware.call2 = AsyncMock(return_value=make_tnc_entry(status='CONFIGURED'))
+
+        async def mock_call2(f, *args, **kwargs):
+            if f is service.middleware.services.tn_connect.config:
+                return make_tnc_entry(status='CONFIGURED')
+            elif f is service.middleware.services.system.general.config:
+                return MagicMock(ui_address=['192.168.1.10'], ui_v6address=['2001:db8::1'])
+            raise ValueError(f'Unexpected: {f}')
+
+        service.middleware.call2 = AsyncMock(side_effect=mock_call2)
 
         async def mock_middleware_call(method, *args, **kwargs):
             if method == 'failover.is_single_master_node':
                 return True
-            elif method == 'system.general.config':
-                return {'ui_address': ['192.168.1.10'], 'ui_v6address': ['2001:db8::1']}
             raise ValueError(f'Unexpected: {method}')
 
         service.middleware.call = AsyncMock(side_effect=mock_middleware_call)
@@ -440,14 +485,20 @@ class TestTNCHostnameService:
         service = TNCHostnameService(MagicMock())
         service.config = AsyncMock(return_value={})
         service.register_update_ips = AsyncMock(return_value={'error': None})
-        service.middleware.call2 = AsyncMock(return_value=make_tnc_entry(status='CONFIGURED'))
+
+        async def mock_call2(f, *args, **kwargs):
+            if f is service.middleware.services.tn_connect.config:
+                return make_tnc_entry(status='CONFIGURED')
+            elif f is service.middleware.services.system.general.config:
+                return MagicMock(ui_address=['0.0.0.0'], ui_v6address=['::'])
+            raise ValueError(f'Unexpected: {f}')
+
+        service.middleware.call2 = AsyncMock(side_effect=mock_call2)
         service.middleware.call_hook = AsyncMock()
 
         async def mock_middleware_call(method, *args, **kwargs):
             if method == 'failover.is_single_master_node':
                 return True
-            elif method == 'system.general.config':
-                return {'ui_address': ['0.0.0.0'], 'ui_v6address': ['::']}
             elif method == 'cache.get':
                 raise KeyError('miss')
             elif method == 'cache.put':
@@ -583,6 +634,49 @@ async def test_heartbeat_guard_rejects_when_no_creds():
         await _run_heartbeat(Status.CONFIGURED.name, None)
 
 
+@pytest.mark.asyncio
+async def test_create_cert_401_deregisters_and_fails():
+    service = TNCACMEService(MagicMock())
+    targets = []
+
+    async def mock_call2(target, *args, **kwargs):
+        targets.append(target)
+        if target is service.s.tn_connect.hostname.register_update_ips:
+            return {'response': {'nas.acc.truenas.direct': '1.2.3.4'}}
+        return None
+
+    service.middleware.call2 = AsyncMock(side_effect=mock_call2)
+    error = UnauthorizedError('TrueNAS Connect rejected the system token while fetching the ACME config')
+    with patch(
+        'middlewared.plugins.truenas_connect.acme.config_internal',
+        new_callable=AsyncMock, return_value={'jwt_token': 'test_token'},
+    ), patch('middlewared.plugins.truenas_connect.acme.create_cert', new_callable=AsyncMock, side_effect=error):
+        with pytest.raises(CallError, match='rejected the system token'):
+            await service.create_cert(MagicMock())
+
+    assert service.s.tn_connect.handle_deregistration in targets
+
+
+@pytest.mark.asyncio
+async def test_renew_cert_failure_after_deregistration_leaves_status_alone():
+    service = TNCACMEService(MagicMock())
+
+    async def mock_call2(target, *args, **kwargs):
+        if target is service.s.tn_connect.acme.check_renewal_needed:
+            return True, 'cid'
+        if target is service.s.tn_connect.config:
+            return MagicMock(certificate=15, enabled=False)
+        if target is service.s.tn_connect.acme.create_cert:
+            raise CallError('TrueNAS Connect rejected the system token')
+        raise AssertionError(f'unexpected call2 target: {target}')
+
+    service.middleware.call2 = AsyncMock(side_effect=mock_call2)
+    with patch('middlewared.plugins.truenas_connect.acme.set_status', new_callable=AsyncMock) as set_status:
+        await service.renew_cert()
+
+    assert [c.args[1] for c in set_status.await_args_list] == ['CERT_RENEWAL_IN_PROGRESS']
+
+
 def test_cert_renewal_failure_is_configured_state():
     assert Status.CERT_RENEWAL_FAILURE.name in CONFIGURED_TNC_STATES
 
@@ -593,16 +687,20 @@ async def test_sync_ips_proceeds_in_renewal_failure():
     service = TNCHostnameService(MagicMock())
     service.config = AsyncMock(return_value={})
     service.register_update_ips = AsyncMock(return_value={'error': None})
-    service.middleware.call2 = AsyncMock(
-        return_value=make_tnc_entry(status=Status.CERT_RENEWAL_FAILURE.name),
-    )
+
+    async def mock_call2(f, *args, **kwargs):
+        if f is service.middleware.services.tn_connect.config:
+            return make_tnc_entry(status=Status.CERT_RENEWAL_FAILURE.name)
+        elif f is service.middleware.services.system.general.config:
+            return MagicMock(ui_address=['0.0.0.0'], ui_v6address=['::'])
+        raise ValueError(f'Unexpected: {f}')
+
+    service.middleware.call2 = AsyncMock(side_effect=mock_call2)
     service.middleware.call_hook = AsyncMock()
 
     async def mock_middleware_call(method, *args, **kwargs):
         if method == 'failover.is_single_master_node':
             return True
-        elif method == 'system.general.config':
-            return {'ui_address': ['0.0.0.0'], 'ui_v6address': ['::']}
         elif method == 'cache.get':
             raise KeyError('miss')
         elif method == 'cache.put':
@@ -684,7 +782,6 @@ def _make_acme_service(acme_cfg, issued_days_ago=30, expires_in_days=60):
 
     Returns (service, dereg_calls); dereg_calls records when handle_deregistration is invoked.
     """
-    from middlewared.plugins.truenas_connect.acme import TNCACMEService
 
     service = TNCACMEService(MagicMock())
     service.middleware.call_sync2 = MagicMock(return_value=MagicMock(
@@ -705,16 +802,6 @@ def _make_acme_service(acme_cfg, issued_days_ago=30, expires_in_days=60):
 
     service.call_sync2 = MagicMock(side_effect=dispatch)
     return service, dereg_calls
-
-
-def test_check_renewal_401_routes_to_deregistration():
-    service, dereg_calls = _make_acme_service(
-        {'status_code': 401, 'error': "HTTP 401: 'Unauthorized'", 'acme_details': {}},
-    )
-    with patch('middlewared.plugins.truenas_connect.acme.get_cert_id', return_value='cid'):
-        result = service.check_renewal_needed()
-    assert result == (False, None)
-    assert dereg_calls == [True]
 
 
 def test_check_renewal_non_401_error_does_not_deregister():

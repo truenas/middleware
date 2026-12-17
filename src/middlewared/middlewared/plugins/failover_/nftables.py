@@ -21,7 +21,7 @@ class NftablesService(Service):
         """Generate a list of v4 and v6 firewall rules and apply them to nftables"""
         if data['drop']:
             sshport = self.middleware.call_sync2(self.middleware.services.ssh.config).tcpport
-            web = self.middleware.call_sync('system.general.config')
+            web = self.middleware.call_sync2(self.middleware.services.system.general.config)
 
         for i in ('ip', 'ip6'):
             rules = [
@@ -33,13 +33,13 @@ class NftablesService(Service):
             if data['drop']:
                 # we always allow ssh and webUI access when limiting inbound connections
                 rules.append(f'add rule {i} filter INPUT tcp dport {sshport} counter accept')
-                rules.append(f'add rule {i} filter INPUT tcp dport {web["ui_port"]} counter accept')
-                rules.append(f'add rule {i} filter INPUT tcp dport {web["ui_httpsport"]} counter accept')
+                rules.append(f'add rule {i} filter INPUT tcp dport {web.ui_port} counter accept')
+                rules.append(f'add rule {i} filter INPUT tcp dport {web.ui_httpsport} counter accept')
                 if data['replies']:
                     # allow their replies too
                     rules.append(f'add rule {i} filter OUTPUT tcp sport {sshport} counter accept')
-                    rules.append(f'add rule {i} filter OUTPUT tcp sport {web["ui_port"]} counter accept')
-                    rules.append(f'add rule {i} filter OUTPUT tcp sport {web["ui_httpsport"]} counter accept')
+                    rules.append(f'add rule {i} filter OUTPUT tcp sport {web.ui_port} counter accept')
+                    rules.append(f'add rule {i} filter OUTPUT tcp sport {web.ui_httpsport} counter accept')
                     # block SMB on all addresses, not just the VIPs
                     rules.append(f'add rule {i} filter INPUT tcp dport {{ 139, 445 }} counter drop')
                     rules.append(f'add rule {i} filter OUTPUT tcp sport {{ 139, 445 }} counter drop')
@@ -128,4 +128,12 @@ class NftablesService(Service):
         if not self.flush_chains():
             self.logger.error('Failed flushing INPUT and OUTPUT chains')
 
-        return self.generate_rules({'drop': False, 'replies': False, 'vips': []})
+        self.generate_rules({'drop': False, 'replies': False, 'vips': []})
+
+        # Host lookups can fail while the VIPs are blocked. nscd keeps those failures for up to 30 seconds,
+        # so directory services would fail to find the domain controllers after the traffic is allowed.
+        cp = run(['nscd', '-i', 'hosts'], stdout=PIPE, stderr=STDOUT)
+        if cp.returncode:
+            self.logger.warning('Failed to invalidate the nscd hosts cache: %s', cp.stdout.decode().strip())
+
+        return True

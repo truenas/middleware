@@ -103,7 +103,7 @@ class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
             await remove_tnc_license(self)
             # If TNC is disabled and was enabled earlier, we will like to restart UI and delete TNC cert
             logger.debug("Restarting nginx to not use TNC certificate anymore")
-            await self.middleware.call("system.general.ui_restart", 4)
+            await self.call2(self.s.system.general.ui_restart, 4)
 
             if old.certificate is not None:
                 await delete_cert(self, old.certificate)

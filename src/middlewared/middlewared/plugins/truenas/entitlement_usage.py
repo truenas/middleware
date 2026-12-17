@@ -37,7 +37,7 @@ async def _dedup(context: ServiceContext) -> bool:
 
 
 async def _directory_services_auth(context: ServiceContext) -> bool:
-    return bool((await context.middleware.call("system.general.config"))["ds_auth"])
+    return (await context.call2(context.s.system.general.config)).ds_auth
 
 
 async def _fibrechannel(context: ServiceContext) -> bool:

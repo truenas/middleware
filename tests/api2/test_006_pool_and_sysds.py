@@ -202,7 +202,7 @@ def test_004_verify_pool_property_unused_disk_functionality(request, ws_client, 
 
         if ha:
             # every test after this one expects this to be enabled
-            ws_client.call('failover.update', {'disabled': False, 'master': True})
+            ws_client.call('failover.update', {'disabled': False})
             assert ws_client.call('failover.config')['disabled'] is False
 
 

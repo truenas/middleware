@@ -4,9 +4,7 @@ import collections
 import contextlib
 import dataclasses
 import errno
-import fcntl
 import functools
-import glob
 import hashlib
 import json
 import logging
@@ -14,14 +12,13 @@ import os
 import re
 import string
 import subprocess
-import time
 import typing
-import uuid
 
+from truenas_pydisk.block import open_disk
+from truenas_pydisk.block import wipe_quick as wipe_disk_quick
+from truenas_pydisk.gpt import GptPartition, read_gpt
 import truenas_pylibsed as sed
 
-from .disk_io import BLKRRPART, create_gpt_partition, read_gpt, wipe_disk_quick
-from .gpt_parts import PART_TYPES, GptPartEntry
 from .identifier import build_identifier, join_serial_lunid
 from .udev import udev_fallback_identity
 
@@ -144,13 +141,6 @@ class DiskEntry:
         except Exception:
             # fallback to 512 always
             return 512
-
-    @property
-    def dif(self) -> bool:
-        """Whether a SCSI disk is formatted with T10 Protection Information (DIF), which ZFS cannot use"""
-        for path in glob.glob(f"/sys/block/{self.name}/device/scsi_disk/*/protection_type"):
-            return self.__opener(absolute_path=path) not in (None, "0")
-        return False
 
     @functools.cached_property
     def size_sectors(self) -> int:
@@ -340,11 +330,8 @@ class DiskEntry:
     def __zfs_partition_uuid(self) -> str | None:
         with contextlib.suppress(Exception):
             # We don't want to crash if we can't read partitions
-            for part in filter(
-                lambda p: PART_TYPES.get(p.partition_type_guid, "UNKNOWN") == "ZFS",
-                self.partitions() or (),
-            ):
-                return part.unique_partition_guid
+            for part in filter(lambda p: p.type_name == "ZFS", self.partitions() or ()):
+                return part.unique_guid
 
         return None
 
@@ -481,11 +468,18 @@ class DiskEntry:
 
         return TempEntry(temp_c=temp_c, crit=crit)
 
-    def partitions(self, dev_fd: int | None = None) -> tuple[GptPartEntry, ...] | None:
-        """Return a tuple of `GptPartEntry` objects for any
+    def partitions(self, dev_fd: int | None = None) -> tuple[GptPartition, ...] | None:
+        """Return a tuple of `GptPartition` objects for any
         GPT partitions written to the disk."""
         try:
-            return read_gpt(dev_fd or self.devpath, self.lbs)
+            if dev_fd is None:
+                # Open the disk read-only. When a disk that was opened for writing is closed,
+                # udev removes and adds again the by-partuuid links of the disk.
+                with open_disk(self.devpath, os.O_RDONLY) as fd:
+                    table = read_gpt(fd, self.lbs)
+            else:
+                table = read_gpt(dev_fd, self.lbs)
+            return () if table is None else table.partitions
         except Exception as e:
             if isinstance(e, OSError) and e.errno in (errno.ENOMEDIUM, errno.EACCES, errno.EPERM):
                 # when we access the "identifier" attribute of the disk object
@@ -506,77 +500,17 @@ class DiskEntry:
             return None
 
     def wipe_quick(self, dev_fd: int | None = None) -> None:
-        """Write 0's to the first and last 32MiB of the disk.
-        This should remove all filesystem metadata and partition
-        info."""
+        """Write 0's to the first and last 32MiB of the disk and to the first and
+        last 8MiB of each GPT partition. This should remove all filesystem metadata
+        and partition info."""
         if dev_fd is None:
-            with open(os.open(self.devpath, os.O_RDWR | os.O_EXCL), "r+b") as f:
-                wipe_disk_quick(f.fileno(), disk_size=self.size_bytes)
+            with open_disk(self.devpath) as fd:
+                wipe_disk_quick(fd, self.lbs)
         else:
-            wipe_disk_quick(dev_fd, disk_size=self.size_bytes)
-
-    def format(self) -> uuid.UUID:
-        """Format the disk with a GPT partition table containing a single ZFS partition.
-
-        Creates a complete GPT (GUID Partition Table) structure on the disk,
-        including protective MBR, primary and secondary GPT headers, and partition entries.
-        The partition is configured for ZFS use with proper alignment and sizing.
-
-        This method wipes the first and last 32MiB of the disk before creating the new
-        GPT structure, so neither a previous partition table nor a whole-disk ZFS label
-        survives it. It opens the device once and reuses the file descriptor for all
-        operations to optimize performance, and the kernel knows the new partition when
-        it returns.
-
-        Returns:
-            uuid.UUID: The unique identifier (GUID) of the created partition
-
-        Raises:
-            ValueError: If there's insufficient space on the disk after applying
-                       alignment constraints
-            OSError: If the device cannot be opened or accessed
-
-        Note:
-            - The device must not be mounted or in use
-            - Requires root privileges to access block devices
-            - Wipes the first and last 32MiB of the disk, partitioned or not
-            - Creates a single partition spanning most of the disk with proper alignment
-            - Reserves space at the end of the disk for resilience (up to 2GB or 1% of disk)
-            - Uses 1MB alignment for optimal performance
-            - For 4K native disks, uses sector 2048 as the first usable sector
-            - Opens device only once for optimal performance
-            - Flushes the writes and has the kernel read the new table before closing
-        """
-        dev_fd = os.open(self.devpath, os.O_RDWR | os.O_EXCL)
-        try:
-            # A whole-disk ZFS label or another signature outside a previous partition
-            # table would otherwise survive and show up as a phantom pool.
-            self.wipe_quick(dev_fd)
-            part_uuid = create_gpt_partition(
-                dev_fd,
-                ts_512=self.size_sectors,
-                lbs=self.lbs,
-                pbs=self.pbs,
-            )
-            os.fsync(dev_fd)
-            # udev reads the table again when the device is closed after writing, but that attempt
-            # runs while the close is still flushing and holding this exclusive claim, so it fails
-            # with EBUSY and the partition never appears. The exclusive fd itself may ask. EBUSY
-            # here means a partition of the old table is still open, normally by udev for a moment.
-            for attempt in range(20):
-                try:
-                    fcntl.ioctl(dev_fd, BLKRRPART)
-                    break
-                except OSError as e:
-                    if e.errno != errno.EBUSY or attempt == 19:
-                        raise
-                    time.sleep(0.1)
-            return part_uuid
-        finally:
-            os.close(dev_fd)
+            wipe_disk_quick(dev_fd, self.lbs)
 
     @contextlib.contextmanager
-    def _sed_fd(self, dev_fd: int | None, writable: bool, exclusive: bool = False) -> typing.Generator[int]:
+    def _sed_fd(self, dev_fd: int | None, writable: bool, exclusive: bool = False) -> typing.Iterator[int]:
         """Yield an fd for SED operations.
 
         When ``dev_fd`` is provided it is used as-is and left open for the
@@ -609,7 +543,7 @@ class DiskEntry:
 
         Returns:
             dict with device_type, ssc_type, locking, tper, geometry, etc.
-            None if the device does not support TCG, is missing, or on any error.
+            None if the device is missing or cannot be read.
         """
         try:
             with self._sed_fd(dev_fd, writable=False) as fd:
@@ -633,11 +567,11 @@ class DiskEntry:
             )
         return None
 
-    def is_sed(self, dev_fd: int | None = None) -> bool:
-        """Check if the disk supports SED (TCG Opal/Enterprise)."""
+    def is_sed(self, dev_fd: int | None = None) -> bool | None:
+        """Check if the disk supports SED (TCG Opal/Enterprise). None when the disk cannot be read."""
         info = self.sed_device_info(dev_fd)
         if info is None:
-            return False
+            return None
         return info["locking"]["supported"]  # type: ignore[no-any-return]
 
     def sed_status(self, dev_fd: int | None = None) -> tuple[str, int | None]:

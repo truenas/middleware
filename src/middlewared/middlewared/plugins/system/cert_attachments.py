@@ -8,6 +8,10 @@ class SystemGeneralCertificateAttachmentDelegate(CertificateServiceAttachmentDel
     NAMESPACE = 'system.general'
     SERVICE = 'http'
 
+    async def state(self, cert_id):
+        config = await self.middleware.call2(self.middleware.services.system.general.config)
+        return config.ui_certificate.get_secret_value() == cert_id
+
     async def redeploy(self, cert_id):
         await super().redeploy(cert_id)
         # The served UI cert just changed (e.g. ACME renewal), so refresh the SCRAM-PLUS

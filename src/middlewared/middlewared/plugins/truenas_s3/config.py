@@ -314,8 +314,7 @@ class S3ConfigPart(SystemServicePart[S3Entry]):
         """The chosen certificate, or the UI's when none is chosen."""
         if cert_id is not None:
             return cert_id
-        ui_certificate: int | None = (await self.middleware.call("system.general.config"))["ui_certificate"]
-        return ui_certificate
+        return (await self.call2(self.s.system.general.config)).ui_certificate.get_secret_value()
 
     async def certificate_paths(self, cert_id: int | None) -> tuple[str | None, str | None]:
         """Paths of the certificate pair, or nothing when none is chosen."""

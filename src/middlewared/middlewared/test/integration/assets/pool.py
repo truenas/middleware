@@ -143,14 +143,17 @@ def resized_partitions_pool(topology, partition_size_delta):
         assert len(default_partitions_sizes) == 1
         default_partition_size = default_partitions_sizes.pop()
 
-        size_k = int((default_partition_size + partition_size_delta) / 1024.0)
+        size = default_partition_size + partition_size_delta
         ssh(f"zpool export {pool['name']}")
         devices = []
         for vdev in vdevs:
-            ssh(f"sgdisk -d 1 /dev/{vdev['disk']}")
-            ssh(f"sgdisk -n 1:0:+{size_k}k -t 1:BF01 /dev/{vdev['disk']}")
+            sector_size = int(ssh(f"blockdev --getss /dev/{vdev['disk']}"))
+            ssh(f"sfdisk --delete /dev/{vdev['disk']} 1")
+            zfs_type = "6A898CC3-1DD2-11B2-99A6-080020736631"
+            # sfdisk aligns a size in bytes to the I/O limits of the disk, but uses a size in sectors as it is
+            ssh(f"echo 'size={size // sector_size}, type={zfs_type}' | sfdisk --append /dev/{vdev['disk']}")
             partition = retry_get_parts_on_disk(vdev["disk"])[-1]
-            assert partition["size"] == size_k * 1024
+            assert partition["size"] == size // sector_size * sector_size
             devices.append("disk/by-partuuid/" + partition["partition_uuid"])
 
         vdev_type = pool["topology"]["data"][0]["type"].lower()

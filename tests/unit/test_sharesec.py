@@ -70,8 +70,8 @@ def stored_version_key(path):
         (
             f"{SAMPLE_BUILTIN_SID}:ALLOWED/0x0/FULL {SAMPLE_DOM_SID}:DENIED/0x0/CHANGE",
             [
-                {"ae_who_sid": SAMPLE_BUILTIN_SID, "ae_perm": "FULL", "ae_type": "ALLOWED"},
                 {"ae_who_sid": SAMPLE_DOM_SID, "ae_perm": "CHANGE", "ae_type": "DENIED"},
+                {"ae_who_sid": SAMPLE_BUILTIN_SID, "ae_perm": "FULL", "ae_type": "ALLOWED"},
             ],
         ),
     ],

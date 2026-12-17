@@ -4,7 +4,7 @@ import os
 from middlewared.api import api_method
 from middlewared.api.current import PoolExpandArgs, PoolExpandResult
 from middlewared.service import Service, job, private
-from middlewared.utils import run
+from middlewared.utils.disks import grow_disk_partition
 
 logger = logging.getLogger(__name__)
 
@@ -88,11 +88,9 @@ class PoolService(Service):
 
         await self.middleware.run_in_thread(wipe_label)
 
-        partition_number = part_data['partition_number']
-        start = part_data['start_sector']
-        await run(
-            'sgdisk', '-d', str(partition_number), '-n', f'{partition_number}:{start}:+{int(size / 1024)}KiB', '-t',
-            f'{partition_number}:BF01', '-u', f'{partition_number}:{part_data["partition_uuid"]}',
-            os.path.join('/dev', part_data['disk'])
+        await self.middleware.run_in_thread(
+            grow_disk_partition, part_data['disk'], part_data['partition_number'], size
         )
-        await run('partprobe', os.path.join('/dev', part_data['disk']))
+        # The kernel sends no uevent when a partition is resized, so udev keeps the old size until it probes again
+        await self.call2(self.s.device.trigger_udev_events, part_data['path'])
+        await self.call2(self.s.device.settle_udev_events)

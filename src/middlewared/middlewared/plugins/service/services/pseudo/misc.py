@@ -7,7 +7,6 @@ from middlewared.plugins.service.services.base import SimpleService
 from middlewared.plugins.service.services.base_interface import ServiceInterface
 from middlewared.plugins.service.services.base_state import ServiceState
 from middlewared.plugins.service.services.dbus_router import system_dbus
-from middlewared.utils.timezone_choices import effective_timezone
 
 
 class PseudoServiceBase(ServiceInterface):
@@ -67,7 +66,7 @@ class HttpService(PseudoServiceBase):
 
     async def _register_new_port(self) -> None:
         """Create a task that sends the new HTTPS port to TNC if configured."""
-        port_changed, new_port = await self.middleware.call("system.general.https_port_changed")
+        port_changed, new_port = await self.call2(self.s.system.general.https_port_changed)
         if port_changed and (await self.call2(self.s.tn_connect.config)).status == Status.CONFIGURED.name:
             self.middleware.create_task(self._register_port_with_retry(new_port))
 
@@ -84,7 +83,7 @@ class HttpService(PseudoServiceBase):
                     await asyncio.sleep(5)
 
     async def restart(self) -> None:
-        await self.middleware.call("system.general.update_ui_allowlist")
+        await self.call2(self.s.system.general.update_ui_allowlist)
         await system_dbus.systemd_unit("nginx", "restart")
 
     async def _readvertise(self) -> None:
@@ -98,7 +97,7 @@ class HttpService(PseudoServiceBase):
         await self._readvertise()
 
     async def reload(self) -> None:
-        await self.middleware.call("system.general.update_ui_allowlist")
+        await self.call2(self.s.system.general.update_ui_allowlist)
         await system_dbus.systemd_unit("nginx", "reload")
 
     async def after_reload(self) -> None:
@@ -218,9 +217,8 @@ class TimeservicesService(PseudoServiceBase):
     async def reload(self) -> None:
         await (await self.call2(self.s.service.control, "RESTART", "ntpd")).wait(raise_error=True)
 
-        settings = await self.middleware.call("datastore.config", "system.settings")
         await self.middleware.call(
-            "core.environ_update", {"TZ": effective_timezone(settings["stg_timezone"])}
+            "core.environ_update", {"TZ": await self.call2(self.s.system.general.effective_timezone)}
         )
 
 

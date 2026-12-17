@@ -201,8 +201,8 @@ async def setup(middleware: Middleware) -> None:
     system_cert_id = None
     certs = []
     try:
-        system_general_config = await middleware.call("system.general.config")
-        system_cert_id = system_general_config["ui_certificate"]
+        system_general_config = await middleware.call2(middleware.services.system.general.config)
+        system_cert_id = system_general_config.ui_certificate.get_secret_value()
         certs = await middleware.call("datastore.query", "system.certificate", [], {"prefix": "cert_"})
     except Exception as e:
         failure = True
