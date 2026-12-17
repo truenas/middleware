@@ -25,7 +25,7 @@ class FencedService(Service):
         private = True
         namespace = 'failover.fenced'
 
-    def start(self, force=False, use_zpools=False):
+    def start(self, use_zpools=False):
         # get the boot disks so fenced doesn't try to
         # place reservations on the boot drives
         try:
@@ -41,8 +41,6 @@ class FencedService(Service):
         cmd = ['fenced']
         if boot_disks:
             cmd.extend(['-ed', boot_disks])
-        if force:
-            cmd.append('-f')
         if use_zpools:
             cmd.append('-uz')
 
@@ -131,9 +129,8 @@ async def hook_pool_event(middleware, *args, **kwargs):
         except CallError as e:
             middleware.logger.error('Failed to reload fenced: %r', e)
     else:
-        force = False
         use_zpools = True
-        rc = await middleware.call('failover.fenced.start', force, use_zpools)
+        rc = await middleware.call('failover.fenced.start', use_zpools)
         if rc:
             for i in FencedExitCodes:
                 if rc == i.value:
