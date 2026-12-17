@@ -5,7 +5,7 @@ import shlex
 import pytest
 
 from middlewared.service_exception import ValidationError, ValidationErrors
-from middlewared.test.integration.assets.pool import dataset
+from middlewared.test.integration.assets.pool import dataset, snapshot
 from middlewared.test.integration.utils import call, pool, ssh
 
 
@@ -60,7 +60,7 @@ def test_pool_dataset_query():
     ops = ("=", "in")
     flats = (True, False)
 
-    with dataset("query_test") as ds:
+    with dataset("query_test") as ds, dataset("child", pool=ds) as child:
         # Try all combinations
         results = (call(
             "pool.dataset.query",
@@ -70,5 +70,17 @@ def test_pool_dataset_query():
 
         # Check all the returns are the same
         first = next(results)
+        assert [entry["id"] for entry in first[0]["children"]] == [child]
         for next_ds in results:
             assert next_ds == first
+
+        for name in (ds, child):
+            assert call("pool.dataset.query", [["id", "=", name]], {"count": True}) == 1
+
+        assert call(
+            "pool.dataset.query", [["id", "=", ds]], {"select": ["children"], "extra": {"retrieve_children": False}}
+        ) == [{"children": []}]
+
+        with snapshot(ds, "test") as snap:
+            for name in (snap, f"{ds}/missing", f"{ds}/", f"{ds}\0", f"{ds}\ud800"):
+                assert call("pool.dataset.query", [["id", "=", name]]) == []
