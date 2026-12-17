@@ -46,3 +46,6 @@ async def state_check_impl(context: ServiceContext, restart_ui: bool = False) ->
         if restart_ui:
             logger.debug('Restarting UI')
             await context.call2(context.s.system.general.ui_restart, 2)
+
+    # truenas-connectd follows TrueNAS Connect: this starts it at boot and on failover, or stops it.
+    context.middleware.create_task(context.call2(context.s.tn_connect.connectd_sync))
