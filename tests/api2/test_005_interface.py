@@ -103,7 +103,7 @@ def test_002_configure_interface(request, ws_client, get_payload):
         # can not make network changes on an HA system unless failover has
         # been explicitly disabled
         # CI VMs can stall for seconds, which would trigger failover with the default timeout
-        ws_client.call("failover.update", {"disabled": True, "master": True, "timeout": 10})
+        ws_client.call("failover.update", {"disabled": True, "timeout": 10})
         assert ws_client.call("failover.config")["disabled"] is True
 
     # send the request to configure the interface

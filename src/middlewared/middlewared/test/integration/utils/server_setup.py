@@ -70,7 +70,7 @@ def set_interfaces():
         "failover_virtual_aliases": [{"type": "INET", "address": os.environ["virtual_ip"]}],
     }
     # CI VMs can stall for seconds, which would trigger failover with the default timeout
-    call("failover.update", {"disabled": True, "master": True, "timeout": 10})
+    call("failover.update", {"disabled": True, "timeout": 10})
     call("interface.update", interface, payload)
     call("interface.commit")
     call("interface.checkin")
@@ -129,7 +129,7 @@ def create_permanent_pool():
         )
 
     if ha:
-        call("failover.update", {"disabled": False, "master": True})
+        call("failover.update", {"disabled": False})
 
 
 def setup_server_ha():

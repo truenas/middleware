@@ -108,7 +108,7 @@ class FailoverService(ConfigService):
 
     @private
     async def failover_extend(self, data):
-        data['master'] = await self.middleware.call('failover.node') == data.pop('master_node')
+        data.pop('master_node')
         return data
 
     @api_method(
@@ -118,8 +118,6 @@ class FailoverService(ConfigService):
     )
     async def do_update(self, data):
         """Update failover configuration."""
-        # `master` is ignored. It is only in the API for backwards compatibility.
-        data.pop('master', None)
         old = await self.middleware.call('datastore.config', 'system.failover')
         new = old.copy()
         new.update(data)
@@ -1164,11 +1162,12 @@ async def hook_setup_ha(middleware, *args, **kwargs):
         # To work around this we check 2 things:
         #    1. if failover.status == 'MASTER' then we continue
         #    or
-        #    2. the node in the chassis is marked as the master_node in the webUI
+        #    2. the node in the chassis is the one that last saved the failover settings (master_node)
         #      (because failover has been disabled in the webUI)
         cur_status = await middleware.call('failover.status')
-        config = await middleware.call('failover.config')
-        if cur_status == 'MASTER' or (config['master'] and config['disabled']):
+        config = await middleware.call('datastore.config', 'system.failover')
+        is_master_node = config['master_node'] == await middleware.call('failover.node')
+        if cur_status == 'MASTER' or (is_master_node and config['disabled']):
             if remote_status == 'MASTER':
                 # The other controller thinks it is MASTER too (VIPs on both controllers, or failover disabled with
                 # the VIP on the controller not marked as master). Syncing to it would make it sync straight back

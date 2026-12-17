@@ -86,13 +86,12 @@ def _failover_service(is_single_master_node):
     return m, FailoverService(m)
 
 
-@pytest.mark.parametrize("master", [{"master": True}, {"master": False}, {}])
 @pytest.mark.asyncio
-async def test_disabling_failover_only_saves_the_config(master):
+async def test_disabling_failover_only_saves_the_config():
     m, service = _failover_service(True)
 
     with patch.object(FailoverService, "config", AsyncMock(return_value={})):
-        await service.do_update({"disabled": True, **master})
+        await service.do_update({"disabled": True})
 
     m["datastore.update"].assert_awaited_once_with(
         "system.failover", 1, {"id": 1, "disabled": True, "master_node": "B", "timeout": 0},
