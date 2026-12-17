@@ -108,7 +108,7 @@ class FailoverService(ConfigService):
 
     @private
     async def failover_extend(self, data):
-        data['master'] = await self.middleware.call('failover.node') == data.pop('master_node')
+        data.pop('master_node')
         return data
 
     @api_method(
@@ -118,17 +118,14 @@ class FailoverService(ConfigService):
     )
     async def do_update(self, data):
         """Update failover configuration."""
-        master = data.pop('master', None)
         old = await self.middleware.call('datastore.config', 'system.failover')
         new = old.copy()
         new.update(data)
-        if master is None:
-            # The node making the call is the one we want to make MASTER by default
-            new['master_node'] = await self.middleware.call('failover.node')
-        else:
-            new['master_node'] = await self._master_node(master)
+        new['master_node'] = await self.middleware.call('failover.node')
 
         verrors = ValidationErrors()
+        if not await self.middleware.call('failover.is_single_master_node'):
+            verrors.add('failover_update', 'Failover settings can only be changed on the active controller.')
         if new['disabled'] is False:
             if not await self.middleware.call('interface.query', [('failover_critical', '=', True)]):
                 verrors.add(
@@ -139,28 +136,7 @@ class FailoverService(ConfigService):
 
         await self.middleware.call('datastore.update', 'system.failover', new['id'], new)
 
-        if new['disabled']:
-            if new['master_node'] == await self.middleware.call('failover.node'):
-                await self.middleware.call('failover.force_master')
-            else:
-                await self.middleware.call('failover.call_remote', 'failover.force_master')
-
         return await self.config()
-
-    async def _master_node(self, master):
-        node = await self.middleware.call('failover.node')
-        if node == 'A':
-            if master:
-                return 'A'
-            else:
-                return 'B'
-        elif node == 'B':
-            if master:
-                return 'B'
-            else:
-                return 'A'
-        else:
-            raise CallError('Unable to change node state in MANUAL mode')
 
     @api_method(
         FailoverLicensedArgs,
@@ -429,27 +405,6 @@ class FailoverService(ConfigService):
             self.logger.warning('Failover preparation: syncing %s failed', ', '.join(pools), exc_info=True)
             return False
         return True
-
-    @private
-    async def force_master(self):
-        """
-        Force this controller to become MASTER, if it's not already.
-        """
-        if not await self.middleware.call('system.is_ha_capable'):
-            return False
-
-        if await self.middleware.call('failover.status') == 'MASTER':
-            return False
-
-        crit_ints = [i for i in await self.middleware.call('interface.query') if i.get('failover_critical', False)]
-        if crit_ints:
-            await self.middleware.call('failover.events.event', crit_ints[0]['name'], 'forcetakeover')
-            return True
-        else:
-            # if there are no interfaces marked critical for failover and this method was
-            # still called, then we can at least start fenced to reserve the disks
-            rc = await self.middleware.call('failover.fenced.start', True)
-            return not rc if rc != 6 else bool(rc)  # 6 means already running
 
     @api_method(
         FailoverSyncToPeerArgs,
@@ -1207,11 +1162,12 @@ async def hook_setup_ha(middleware, *args, **kwargs):
         # To work around this we check 2 things:
         #    1. if failover.status == 'MASTER' then we continue
         #    or
-        #    2. the node in the chassis is marked as the master_node in the webUI
+        #    2. the node in the chassis is the one that last saved the failover settings (master_node)
         #      (because failover has been disabled in the webUI)
         cur_status = await middleware.call('failover.status')
-        config = await middleware.call('failover.config')
-        if cur_status == 'MASTER' or (config['master'] and config['disabled']):
+        config = await middleware.call('datastore.config', 'system.failover')
+        is_master_node = config['master_node'] == await middleware.call('failover.node')
+        if cur_status == 'MASTER' or (is_master_node and config['disabled']):
             if remote_status == 'MASTER':
                 # The other controller thinks it is MASTER too (VIPs on both controllers, or failover disabled with
                 # the VIP on the controller not marked as master). Syncing to it would make it sync straight back

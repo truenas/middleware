@@ -20,13 +20,13 @@ __all__ = ["disable_failover", "do_failover"]
 @contextlib.contextmanager
 def disable_failover():
     if ha_enabled:
-        call("failover.update", {"disabled": True, "master": True})
+        call("failover.update", {"disabled": True})
 
     try:
         yield
     finally:
         if ha_enabled:
-            call("failover.update", {"disabled": False, "master": True})
+            call("failover.update", {"disabled": False})
 
 
 def wait_for_standby(delay=5, retries=60):
