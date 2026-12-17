@@ -862,8 +862,9 @@ async def test_state_check_failure_triggers_renew_and_heartbeat():
     await state_mod.state_check_impl(ctx, restart_ui=False)
 
     # One task for renew_cert (recovery branch) + heartbeat_start and refresh_details
-    # (CONFIGURED_TNC_STATES).
-    assert ctx.middleware.create_task.call_count == 3
+    # (CONFIGURED_TNC_STATES) + truenas-connectd's sync, which state_check always schedules.
+    assert ctx.middleware.create_task.call_count == 4
+    assert any(c.args[0] is ctx.s.tn_connect.connectd_sync for c in ctx.call2.call_args_list)
 
 
 # --- Heartbeat request payload --------------------------------------------------------------------
