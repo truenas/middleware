@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import concurrent.futures
 import errno
 import os
-import time
 from typing import TYPE_CHECKING, Any, Iterable
 
 from fenced.fence import ExitCode as FencedExitCodes
@@ -34,9 +32,8 @@ from .exceptions import ZpoolCreateRejected, ZpoolException
 if TYPE_CHECKING:
     from middlewared.job import Job
     from middlewared.service import ServiceContext
-    from middlewared.utils.disks_.disk_class import DiskEntry
 
-__all__ = ("create", "finish", "format_disks", "prepare_disks", "register", "rollback")
+__all__ = ("create", "finish", "prepare_disks", "register", "rollback")
 
 
 def _start_fenced(context: ServiceContext) -> None:
@@ -54,64 +51,6 @@ def _start_fenced(context: ServiceContext) -> None:
     for i in filter(lambda x: x.value[0] == rc, FencedExitCodes):
         err = i.value[1]
     raise CallError(err)
-
-
-def _format_disk(context: ServiceContext, entry: DiskEntry) -> str:
-    """Unlock a self-encrypting disk, write its GPT and return the path of the ZFS partition."""
-    if context.middleware.call_sync("disk.sed_unlock_impl", entry.name, True) is False:
-        raise CallError(f"Failed to unlock {entry.name!r}. Check /var/log/middlewared.log")
-    return f"/dev/disk/by-partuuid/{entry.format()}"
-
-
-def format_disks(
-    context: ServiceContext,
-    job: Job,
-    disks: dict[str, DiskToFormat],
-    base_percentage: int,
-    upper_percentage: int,
-) -> None:
-    """Partition every disk for ZFS and add each partition's path to the device list of the vdev it joins.
-
-    The partition table is written from Python. The wipe job, ``sgdisk`` run and udev wait that
-    ``pool.format_disks`` spends on each disk added up to tens of minutes on systems with hundreds of disks.
-    """
-    entries = {entry.name: entry for entry in context.middleware.call_sync("disk.get_disks", list(disks))}
-    for disk in disks:
-        if disk not in entries:
-            raise CallError(f"Unable to retrieve disk details for {disk!r}")
-        if entries[disk].dif:
-            raise CallError(f"Disk: {disk!r} is incorrectly formatted with Data Integrity Feature (DIF).")
-
-    partitions: dict[str, str] = {}
-    step = (upper_percentage - base_percentage) / len(disks)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as executor:
-        futures = {executor.submit(_format_disk, context, entries[disk]): disk for disk in disks}
-        for done, future in enumerate(concurrent.futures.as_completed(futures), start=1):
-            disk = futures[future]
-            try:
-                partitions[disk] = future.result()
-            except Exception as e:
-                executor.shutdown(cancel_futures=True)
-                if isinstance(e, CallError):
-                    raise
-                raise CallError(f"Failed formatting disk {disk!r}: {e}") from e
-            job.set_progress(base_percentage + step * done, f"Formatting disks ({done}/{len(disks)})")
-
-    # The kernel knows every partition by now; udev still has to process its events before the
-    # by-partuuid links exist.
-    context.call_sync2(context.s.device.settle_udev_events)
-    for disk, path in partitions.items():
-        for _ in range(20):
-            if os.path.exists(path):
-                break
-            time.sleep(0.5)
-            context.call_sync2(context.s.device.settle_udev_events)
-        else:
-            raise CallError(f"Partition {path} of {disk!r} did not appear after formatting")
-
-    context.middleware.call_sync("disk.sync_all").wait_sync(raise_error=True)
-    for disk, config in disks.items():
-        config["vdev"].append(partitions[disk])
 
 
 def prepare_disks(
@@ -145,7 +84,7 @@ def prepare_disks(
         context.middleware.call_sync("disk.resize", {disk: osize for disk in log_disks}, True).wait_sync()
 
     os.makedirs(os.path.dirname(ZPOOL_CACHE_FILE), exist_ok=True)
-    format_disks(context, job, disks, base_percentage, upper_percentage)
+    context.middleware.call_sync("pool.format_disks", job, disks, base_percentage, upper_percentage)
 
 
 def register(context: ServiceContext, name: str, all_sed: bool) -> int:
