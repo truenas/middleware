@@ -103,6 +103,9 @@ class iSCSITargetAluaService(Service):
         extents = await self.middleware.call('iscsi.extent.logged_in_extents')
         asked = set(devices)
         if extents and devices and asked.issubset(set(extents)):
+            if not self.standby_starting:
+                # standby_after_start was abandoned while we were logging in
+                return False
             tochange = [extents[name] for name in devices]
             await self.middleware.call('iscsi.scst.set_devices_cluster_mode', tochange, 1)
             # We could expose the targets as we go along, but will just wait until the end.
@@ -527,11 +530,13 @@ class iSCSITargetAluaService(Service):
                     # Enable on STANDBY.  If we fail here, we'll still go back around the main loop.
                     ok = False
                     enable_retries = STANDBY_ENABLE_DEVICES_RETRIES
-                    while not ok and enable_retries:
+                    while not ok and enable_retries and self.standby_starting:
                         ok = await self.middleware.call('iscsi.alua.standby_enable_devices', list(to_enable))
                         if not ok:
                             await asyncio.sleep(1)
                         enable_retries -= 1
+                    if not self.standby_starting:
+                        break
                     if not ok:
                         # This shouldn't ever occur.
                         self.logger.error('Failed to enable cluster mode on devices: %r', to_enable)
