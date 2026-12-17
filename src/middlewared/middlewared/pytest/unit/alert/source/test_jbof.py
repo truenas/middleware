@@ -10,6 +10,7 @@ from middlewared.alert.source.jbof import (
     JBOFElementWarningAlert,
     JBOFInvalidDataAlert,
     JBOFRedfishCommAlert,
+    JBOFUUIDMismatchAlert,
 )
 from middlewared.pytest.unit.middleware import Middleware
 
@@ -471,6 +472,28 @@ async def test__jbof_no_alert():
     jas = JBOFAlertSource(m)
     alerts = await jas.check()
     assert len(alerts) == 0, alerts
+
+
+@pytest.mark.asyncio
+async def test__jbof_uuid_mismatch():
+    # The shelf now reports another UUID, as after a config reset: the enclosure is still listed
+    # under the stored UUID (its id), and its dmi is the UUID the shelf reports. That is the only alert.
+    uuid2 = '7d5e7a0c-1f0b-4c56-9a43-55c1e0b7a0d2'
+    data = copy.deepcopy(jbof_data_one)
+    data[0]['dmi'] = uuid2
+    m = Middleware()
+    m['jbof.query'] = Mock(return_value=jbof_query_one)
+    m['enclosure2.map_jbof'] = Mock(return_value=data)
+
+    jas = JBOFAlertSource(m)
+    alerts = await jas.check()
+    assert len(alerts) == 1, alerts
+    alert = alerts[0]
+    assert alert == Alert(JBOFUUIDMismatchAlert(reported=uuid2, configured=uuid1, **jbof1_id_dict))
+    assert alert.formatted == (
+        f'JBOF: "{desc1}" ({ip1}/{ip2}) reports UUID {uuid2}, but is configured with UUID {uuid1}. '
+        'Contact support to reapply the JBOF configuration.'
+    )
 
 
 @pytest.mark.asyncio

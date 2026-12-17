@@ -59,7 +59,10 @@ async def get_enclosure_model(rclient):
 async def map_jbof(jbof_query):
     result = list()
     futures = []
-    for rclient in (await get_redfish_clients(jbof_query)).values():
+    # The enclosure id is the UUID stored for the JBOF, not the one the shelf reports now: the
+    # cached clients are looked up by the stored UUID (see set_slot_status), and the two differ
+    # after a config reset until jbof.reapply_config stores the new one.
+    for uuid, rclient in (await get_redfish_clients(jbof_query)).items():
         # Since we're *already* keeping a client object around, cache a couple
         # of attributes to make things faster after the first time.
         model = rclient.get_attribute(JBOF_MODEL_ATTR)
@@ -70,7 +73,7 @@ async def map_jbof(jbof_query):
             rclient.set_attribute(JBOF_URI_ATTR, uri)
 
         if model == JbofModels.ES24N.name:
-            futures.append(map_es24n(model, rclient, uri))
+            futures.append(map_es24n(model, uuid, rclient, uri))
 
     # Now fetch the data from each JBOF in parallel
     for ans in await asyncio.gather(*futures, return_exceptions=True):
