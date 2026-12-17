@@ -387,6 +387,9 @@ class iSCSITargetAluaService(Service):
         while self.standby_starting:
             try:
                 await self.middleware.call('failover.call_remote', 'iscsi.alua.reset_active', [], {"job": True})
+                if not self.standby_starting:
+                    # Abandoned while the ACTIVE was resetting
+                    break
                 await self.middleware.call('dlm.recreate_comms_peer')
                 break
             except Exception:
