@@ -423,7 +423,7 @@ class FCHostService(CRUDService):
             async with WIRE_LOCK:
                 # Re-check: another caller may have done it while we waited
                 if self.check_hardware:
-                    if await self.middleware.call('failover.status') in ('MASTER', 'SINGLE'):
+                    if await self.middleware.call('failover.is_single_master_node'):
                         if await self.middleware.call('fc.fc_host.handle_hardware_changes'):
                             self.check_hardware = False
         # Basic check
@@ -551,7 +551,7 @@ class FCHostService(CRUDService):
     async def reset_check_hardware(self):
         # The check_hardware flags defaults to True on boot, and will
         # be cleared on a successful handle_hardware_changes.
-        if await self.middleware.call('failover.status') in ('MASTER', 'SINGLE'):
+        if await self.middleware.call('failover.is_single_master_node'):
             self.check_hardware = True
         else:
             # If we're the BACKUP node and we've not yet communicated to tell the MASTER
