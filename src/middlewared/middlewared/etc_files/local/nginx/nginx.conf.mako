@@ -236,7 +236,8 @@ http {
         ssl_session_cache      shared:ssl:16m;
         ssl_protocols ${' '.join(general_settings.ui_httpsprotocols)};
         ssl_prefer_server_ciphers on;
-        ssl_ciphers EECDH+ECDSA+AESGCM:EECDH+aRSA+AESGCM:EECDH+ECDSA${"" if disabled_ciphers else "+SHA256"}:EDH+aRSA:EECDH:!RC4:!aNULL:!eNULL:!LOW:!3DES:!MD5:!EXP:!PSK:!SRP:!DSS${disabled_ciphers};
+        ssl_ecdh_curve X25519:prime256v1:secp384r1;
+        ssl_ciphers EECDH+ECDSA+AESGCM:EECDH+aRSA+AESGCM:EECDH+ECDSA${"" if disabled_ciphers else "+SHA256"}:EECDH:!RC4:!aNULL:!eNULL:!LOW:!3DES:!MD5:!EXP:!PSK:!SRP:!DSS${disabled_ciphers};
 
         ## If oscsp stapling is a must in cert extensions, we should make sure nginx respects that
         ## and handles clients accordingly.
@@ -276,7 +277,11 @@ ${spaces}# NOTE: These are, generaly, good practice but they
 ${spaces}# are also here for DoDin requirements so do not remove.
 ${spaces}proxy_cookie_path / "/; Secure; HttpOnly; SameSite=Strict";
 ${spaces}proxy_cookie_flags ~ secure httponly;
-${spaces}# Disable gzip for responses with cookies (BREACH attack mitigation)
+</%def>
+<%def name="breach_mitigation(indent=8)">
+<% spaces = ' ' * indent %>
+${spaces}# The UI and API set a session cookie on these locations, so a compressed
+${spaces}# response is a BREACH oracle whether or not FIPS is enabled.
 ${spaces}gzip off;
 </%def>
         ${security_headers()}
@@ -325,6 +330,7 @@ ${spaces}gzip off;
             proxy_set_header Connection "upgrade";
             proxy_read_timeout 3600;
             proxy_send_timeout 3600;
+            ${breach_mitigation(indent=12)}
 % if fips_enabled:
             ${security_headers_enhanced(indent=12)}
 % endif
@@ -362,6 +368,7 @@ ${spaces}gzip off;
             proxy_set_header X-Https $https;
             proxy_set_header Upgrade $http_upgrade;
             proxy_set_header Connection "upgrade";
+            ${breach_mitigation(indent=12)}
 % if fips_enabled:
             ${security_headers_enhanced(indent=12)}
 % endif
@@ -445,6 +452,7 @@ ${spaces}gzip off;
             proxy_set_header Connection "upgrade";
             proxy_read_timeout 3600;
             proxy_send_timeout 3600;
+            ${breach_mitigation(indent=12)}
 % if fips_enabled:
             ${security_headers_enhanced(indent=12)}
 % endif
@@ -462,6 +470,7 @@ ${spaces}gzip off;
             proxy_set_header Connection "upgrade";
             proxy_send_timeout 7d;
             proxy_read_timeout 7d;
+            ${breach_mitigation(indent=12)}
 % if fips_enabled:
             ${security_headers_enhanced(indent=12)}
 % endif
@@ -480,6 +489,7 @@ ${spaces}gzip off;
             proxy_set_header X-Forwarded-For $remote_addr;
             proxy_set_header X-Server-Port $server_port;
             proxy_set_header X-Scheme $Scheme;
+            ${breach_mitigation(indent=12)}
 % if fips_enabled:
             ${security_headers_enhanced(indent=12)}
 % endif
@@ -497,6 +507,7 @@ ${spaces}gzip off;
             proxy_set_header X-Real-Remote-Port $remote_port;
             proxy_set_header X-Https $https;
             proxy_read_timeout 10m;
+            ${breach_mitigation(indent=12)}
 % if fips_enabled:
             ${security_headers_enhanced(indent=12)}
 % endif
@@ -512,6 +523,7 @@ ${spaces}gzip off;
             proxy_set_header X-Real-Remote-Addr $remote_addr;
             proxy_set_header X-Real-Remote-Port $remote_port;
             proxy_set_header X-Https $https;
+            ${breach_mitigation(indent=12)}
 % if fips_enabled:
             ${security_headers_enhanced(indent=12)}
 % endif
