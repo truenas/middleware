@@ -7,12 +7,16 @@ from typing import Protocol
 import pyudev
 from truenas_pydisk.block import open_disk, read_geometry, resize_partition
 from truenas_pydisk.gpt import grow_partition, read_gpt, write_gpt
+from truenas_pydisk.info import (
+    build_identifier,
+    join_serial_lunid,
+    list_disks,
+    lunid_from_wwid,
+    lunid_from_wwn,
+    read_wwid,
+    serial_from_udev,
+)
 
-from .disks_.disk_class import VALID_WHOLE_DISK, DiskEntry
-from .disks_.identifier import build_identifier, join_serial_lunid
-from .disks_.udev import lunid_from_wwn, serial_from_udev
-
-DISKS_TO_IGNORE = ('sr', 'md', 'dm-', 'loop', 'zd')
 RE_IS_PART = re.compile(r'p\d{1,3}$')
 
 
@@ -21,14 +25,8 @@ def get_disk_serial_from_block_device(block_device: pyudev.Device) -> str:
 
 
 def get_disk_lunid_from_block_device(block_device: pyudev.Device) -> str | None:
-    # Try udev ID_WWN first (for NAA format WWIDs)
-    if lunid := lunid_from_wwn(block_device.properties.get('ID_WWN')):
-        return lunid
-
-    # NAS-137807: Fallback to sysfs wwid for EUI-64 format WWIDs not exposed in udev properties
-    # Uses DiskEntry._sysfs_lunid which handles sysfs wwid retrieval and normalization, not DiskEntry.lunid,
-    # whose own udev fallback would repeat the lookup just done
-    return DiskEntry(name=block_device.sys_name, devpath=f'/dev/{block_device.sys_name}')._sysfs_lunid()
+    # udev has no ID_WWN for an EUI-64 WWID (NAS-137807), so use the WWID in sysfs.
+    return lunid_from_wwn(block_device.properties.get('ID_WWN')) or lunid_from_wwid(read_wwid(block_device.sys_name))
 
 
 def grow_disk_partition(disk: str, number: int, size: int | None = None) -> None:
@@ -108,23 +106,12 @@ def dev_to_ident(name: str, sys_disks: Mapping[str, DiskIdentity]) -> str:
     return build_identifier(name, dev.serial_lunid, dev.serial, zfs_partition_uuid)
 
 
-def get_disk_names() -> list[str]:
-    """
-    NOTE: The return of this method should match the keys retrieve when running `self.get_disks`.
-    """
-    disks = []
-    with os.scandir('/dev') as sdir:
-        for i in filter(lambda x: VALID_WHOLE_DISK.match(x.name), sdir):
-            disks.append(i.name)
-    return disks
-
-
 def get_disks_with_identifiers(
-    disks_identifier_required: list[str] | None = None,
+    disks_identifier_required: Sequence[str] | None = None,
     block_devices_data: Mapping[str, DiskIdentity] | None = None,
 ) -> dict[str, str]:
     disks = {}
-    available_disks = get_disk_names()
+    available_disks = list_disks()
     disks_identifier_required = disks_identifier_required or available_disks
     block_devices_data = block_devices_data or {}
     context = pyudev.Context()

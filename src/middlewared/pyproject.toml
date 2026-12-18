@@ -44,7 +44,6 @@ module = [
     "josepy.*",
     "kmip.*",
     "ldap.*",
-    "libsgio",
     "licenselib.*",
     "mako.*",
     "pam.*",

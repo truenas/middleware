@@ -23,7 +23,7 @@ class Service(TNService):
             if disk.identifier not in self.disks:
                 new_disks.append(disk.identifier)
 
-            disks_temps[f'{disk.identifier}.temp'] = disk.temp().temp_c or 0
+            disks_temps[f'{disk.identifier}.temp'] = disk.temp().current or 0
 
         self.add_disks_to_charts(new_disks)
         return disks_temps

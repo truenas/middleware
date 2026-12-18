@@ -1,28 +1,21 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-import re
+import os
 from typing import TYPE_CHECKING, Any, Literal, overload
 
-import libsgio
 import pyudev
+from truenas_pydisk.block import open_disk
+from truenas_pydisk.info import cached_rotation_rate, is_disk, join_serial_lunid
+from truenas_pydisk.scsi import read_rotation_rate
 
 from middlewared.api.current import DeviceDisk, DeviceDiskPartition
 from middlewared.plugins.disk_.disk_info import get_partition_size_info
-from middlewared.utils.disks import (
-    DISKS_TO_IGNORE,
-    get_disk_lunid_from_block_device,
-    get_disk_serial_from_block_device,
-)
-from middlewared.utils.disks_.identifier import join_serial_lunid
+from middlewared.utils.disks import get_disk_lunid_from_block_device, get_disk_serial_from_block_device
 
 if TYPE_CHECKING:
     from middlewared.service import ServiceContext
 
-RE_NVME_PRIV = re.compile(r"nvme[0-9]+c")
-ISCSI_DEV_PATH = re.compile(
-    r"/devices/platform/host[0-9]+/session[0-9]+/target[0-9]+:[0-9]+:[0-9]+/[0-9]+:[0-9]+:[0-9]+:[0-9]+/block/.*"
-)
 DISK_ROTATION_ERROR_LOG_CACHE: set[str] = set()
 
 
@@ -47,13 +40,8 @@ def safe_retrieval[T](prop: Any, key: str, default: T, as_int: bool = False) -> 
 
 def iter_disk_devices(context: pyudev.Context) -> Iterator[Any]:
     for dev in context.list_devices(subsystem="block", DEVTYPE="disk"):
-        if dev.sys_name.startswith(DISKS_TO_IGNORE) or RE_NVME_PRIV.match(dev.sys_name):
-            continue
-
-        if ISCSI_DEV_PATH.match(dev.device_path):
-            continue
-
-        yield dev
+        if is_disk(dev.sys_name):
+            yield dev
 
 
 def get_disks(context: ServiceContext, get_partitions: bool) -> dict[str, DeviceDisk]:
@@ -149,7 +137,7 @@ def get_disk_details(
 
     if safe_retrieval(dev.attributes, "queue/rotational", None) == "1":
         disk_type: Literal["HDD", "SSD"] = "HDD"
-        rotationrate = get_rotation_rate(context, f"/dev/{dev.sys_name}")
+        rotationrate = get_rotation_rate(context, dev.sys_name)
     else:
         disk_type = "SSD"
         rotationrate = None
@@ -212,19 +200,18 @@ def is_dif_formatted(udev_context: pyudev.Context, subsystem: str, hctl: str) ->
     return bool(safe_retrieval(dev.attributes, "protection_type", 0, True))
 
 
-def get_rotation_rate(context: ServiceContext, device_path: str) -> int | None:
-    try:
-        rotation_rate: int = libsgio.SCSIDevice(device_path).rotation_rate()
-    except Exception:
-        if device_path not in DISK_ROTATION_ERROR_LOG_CACHE:
-            DISK_ROTATION_ERROR_LOG_CACHE.add(device_path)
-            context.logger.error("Ioctl failed while retrieving rotational rate for disk %s", device_path)
-        return None
+def get_rotation_rate(context: ServiceContext, name: str) -> int | None:
+    if (rotation_rate := cached_rotation_rate(name)) is None:
+        try:
+            with open_disk(f"/dev/{name}", os.O_RDONLY) as fd:
+                rotation_rate = read_rotation_rate(fd)
+        except Exception:
+            if name not in DISK_ROTATION_ERROR_LOG_CACHE:
+                DISK_ROTATION_ERROR_LOG_CACHE.add(name)
+                context.logger.error("Ioctl failed while retrieving rotational rate for disk %s", name)
+            return None
 
-    DISK_ROTATION_ERROR_LOG_CACHE.discard(device_path)
+        DISK_ROTATION_ERROR_LOG_CACHE.discard(name)
 
-    # 0 = not reported, 1 = SSD
-    if rotation_rate in (0, 1):
-        return None
-
-    return rotation_rate
+    # 0 is a disk that does not rotate or that reports no valid rate.
+    return rotation_rate or None
