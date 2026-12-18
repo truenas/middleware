@@ -51,6 +51,7 @@ class TrueNASConnectModel(sa.Model):
     heartbeat_url = sa.Column(
         sa.String(255), nullable=False, default="https://heartbeat-service.tys1.truenasconnect.net/"
     )
+    api_base_url = sa.Column(sa.String(255), nullable=False, default="https://api.truenasconnect.net/")
     last_heartbeat_failure_datetime = sa.Column(sa.String(255), nullable=True, default=None)
     allowed_origins = sa.Column(sa.JSON(list), default=[])
 
@@ -147,6 +148,7 @@ class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
                 "leca_service_base_url",
                 "tnc_base_url",
                 "heartbeat_url",
+                "api_base_url",
             ):
                 if field not in data.model_fields_set:
                     continue

@@ -245,6 +245,17 @@ class EtcService(Service):
                 checkpoint=None,
             ),
         )),
+        'truenas_connectd': EtcGroup(entries=(
+            # Holds the TrueNAS Connect registration credential. tn_connect.connectd_sync writes it while TrueNAS
+            # Connect is configured and removes it otherwise.
+            EtcEntry(
+                renderer_type=RendererType.PY,
+                path='truenas-connectd/config.toml',
+                local_path='truenas_connectd/config.toml',
+                checkpoint=None,
+                mode=0o600,
+            ),
+        )),
         'shadow': EtcGroup(
             ctx=(
                 CtxMethod(method='user.query', args=[[['local', '=', True], ['uid', '!=', CONTAINER_ROOT_UID]]]),
