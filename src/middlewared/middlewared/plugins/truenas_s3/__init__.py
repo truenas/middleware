@@ -96,7 +96,7 @@ class S3CertificateAttachment(CertificateServiceAttachmentDelegate):
         config: S3Entry = await self.call2(self.s.s3.config)
         if config.certificate is not None:
             return config.certificate == cert_id
-        if not any(listener.tls for listener in config.listeners):
+        if not config.require_tls and not any(listener.tls for listener in config.listeners):
             return False
         effective: int | None = await self.call2(self.s.s3.effective_certificate, None)
         return effective == cert_id
@@ -121,7 +121,7 @@ async def _user_deleted(middleware: Middleware, user_id: int) -> None:
 async def _ui_settings_updated(middleware: Middleware, config: SystemGeneralEntry) -> None:
     # a different certificate renders to other paths, which the daemon rotates to on reload
     s3: S3Entry = await middleware.call2(middleware.services.s3.config)
-    if s3.certificate is None and any(listener.tls for listener in s3.listeners):
+    if s3.certificate is None and (s3.require_tls or any(listener.tls for listener in s3.listeners)):
         await _reconfigure(middleware)
 
 
