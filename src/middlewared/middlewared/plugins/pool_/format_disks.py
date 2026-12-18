@@ -1,6 +1,4 @@
 from middlewared.service import Service, private
-from middlewared.service_exception import CallError
-from middlewared.utils.asyncio_ import asyncio_map
 
 
 class PoolService(Service):
@@ -10,28 +8,7 @@ class PoolService(Service):
         """
         Format all disks, putting all ZFS partitions created into their respective vdevs.
         """
-        formatted = 0
-        len_disks = len(disks)
-        current_percentage = base_percentage
-        single_disk_percentage = (upper_percentage - base_percentage) / len_disks
-
-        async def unlock_and_format_disk(arg):
-            nonlocal formatted, current_percentage
-            disk, config = arg
-            if await self.call2(self.s.disk.sed_unlock_impl, disk, True) is False:
-                # returns None or boolean, None we can safely ignore
-                raise CallError(f"Failed to unlock {disk!r}. Check /var/log/middlewared.log")
-            await self.call2(self.s.disk.format, disk, config.get('size'))
-            formatted += 1
-            current_percentage += single_disk_percentage
-            job.set_progress(current_percentage, f'Formatting disks ({formatted}/{len_disks})')
-
-        await asyncio_map(unlock_and_format_disk, disks.items(), limit=16)
-
-        disk_sync_job = await self.call2(self.s.disk.sync_all)
-        await disk_sync_job.wait(raise_error=True)
-
-        zfs_part_type = await self.call2(self.s.disk.get_zfs_part_type)
+        sizes = {disk: config.get('size') for disk, config in disks.items()}
+        paths = await self.call2(self.s.zpool.format_disks, job, sizes, base_percentage, upper_percentage)
         for disk, config in disks.items():
-            devname = await self.call2(self.s.disk.gptid_from_part_type, disk, zfs_part_type)
-            config['vdev'].append(f'/dev/{devname}')
+            config['vdev'].append(paths[disk])
