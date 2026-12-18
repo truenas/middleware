@@ -102,6 +102,9 @@ class iSCSITargetAluaService(Service):
         extents = await self.middleware.call('iscsi.extent.logged_in_extents')
         asked = set(devices)
         if extents and devices and asked.issubset(set(extents)):
+            if not self.standby_starting:
+                # standby_after_start was abandoned while we were logging in
+                return False
             tochange = [extents[name] for name in devices]
             await self.middleware.call('iscsi.scst.set_devices_cluster_mode', tochange, 1)
             # We could expose the targets as we go along, but will just wait until the end.
@@ -306,6 +309,12 @@ class iSCSITargetAluaService(Service):
 
     @job(lock='standby_after_start', transient=True, lock_queue_size=1)
     async def standby_after_start(self, job):
+        # This job may have been queued while we were BACKUP, but only start running
+        # after a failover made us MASTER.  If so, there is nothing to do.
+        if await self.middleware.call('failover.status') != 'BACKUP':
+            job.set_progress(100, 'Not STANDBY, skipping')
+            self.logger.debug('ALUA standby start skipped: not BACKUP')
+            return
         job.set_progress(0, 'ALUA starting on STANDBY')
         self.logger.debug('ALUA starting on STANDBY')
         self.standby_starting = True
@@ -378,6 +387,9 @@ class iSCSITargetAluaService(Service):
         while self.standby_starting:
             try:
                 await self.middleware.call('failover.call_remote', 'iscsi.alua.reset_active', [], {"job": True})
+                if not self.standby_starting:
+                    # Abandoned while the ACTIVE was resetting
+                    break
                 await self.middleware.call('dlm.recreate_comms_peer')
                 break
             except Exception:
@@ -520,11 +532,13 @@ class iSCSITargetAluaService(Service):
                     # Enable on STANDBY.  If we fail here, we'll still go back around the main loop.
                     ok = False
                     enable_retries = STANDBY_ENABLE_DEVICES_RETRIES
-                    while not ok and enable_retries:
+                    while not ok and enable_retries and self.standby_starting:
                         ok = await self.middleware.call('iscsi.alua.standby_enable_devices', list(to_enable))
                         if not ok:
                             await asyncio.sleep(1)
                         enable_retries -= 1
+                    if not self.standby_starting:
+                        break
                     if not ok:
                         # This shouldn't ever occur.
                         self.logger.error('Failed to enable cluster mode on devices: %r', to_enable)
