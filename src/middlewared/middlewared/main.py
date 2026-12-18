@@ -135,6 +135,7 @@ from middlewared.plugins.keychain import KeychainCredentialService
 from middlewared.plugins.keyvalue import KeyValueService
 from middlewared.plugins.kmip import KMIPService
 from middlewared.plugins.mail import MailService
+from middlewared.plugins.network_configuration import NetworkConfigurationService
 from middlewared.plugins.network_routes import RouteService, StaticRouteService
 from middlewared.plugins.nfs_ import NFSService
 from middlewared.plugins.nfs_.share import SharingNFSService
@@ -251,6 +252,12 @@ class MseriesServicesContainer(BaseServiceContainer):
         self.nvdimm = MseriesNvdimmService(middleware)
 
 
+class NetworkServicesContainer(BaseServiceContainer):
+    def __init__(self, middleware: "Middleware"):
+        super().__init__(middleware)
+        self.configuration = NetworkConfigurationService(middleware)
+
+
 class PoolServicesContainer(BaseServiceContainer):
     def __init__(self, middleware: "Middleware"):
         super().__init__(middleware)
@@ -315,6 +322,7 @@ class ServiceContainer(BaseServiceContainer):
         self.lxc = LXCConfigService(middleware)
         self.mail = MailService(middleware)
         self.mseries = MseriesServicesContainer(middleware)
+        self.network = NetworkServicesContainer(middleware)
         self.nfs = NFSService(middleware)
         self.pool = PoolServicesContainer(middleware)
         self.port = PortService(middleware)

@@ -11,7 +11,7 @@ from middlewared.plugins.etc import FileShouldNotExist
 
 def render(service, middleware):
     config = middleware.call_sync('docker.config')
-    http_proxy = middleware.call_sync('network.configuration.config')['httpproxy']
+    http_proxy = middleware.call_sync2(middleware.services.network.configuration.config).httpproxy
     if not config.pool:
         raise FileShouldNotExist()
 

@@ -296,7 +296,7 @@ class SystemAdvancedConfigServicePart(ConfigServicePart[SystemAdvancedEntry]):
 
         if consolemsg is not None:
             await self.call2(
-                self.s.system.general.update, SystemGeneralUpdate(ui_consolemsg=consolemsg),  # type: ignore[call-arg]
+                self.s.system.general.update, SystemGeneralUpdate(ui_consolemsg=consolemsg),
             )
 
         return await self.config()

@@ -433,7 +433,7 @@ class InterfaceService(CRUDService):
             if default_route := get_default_route(sock):
                 rtgw = default_route.gateway
 
-        netconfig = self.middleware.call_sync('network.configuration.config')
+        netconfig = self.middleware.call_sync2(self.middleware.services.network.configuration.config)
         will_be_removed = []
 
         if rtgw:
@@ -441,12 +441,12 @@ class InterfaceService(CRUDService):
             if not self.middleware.call_sync('datastore.query', 'network.interfaces'):
                 # no interfaces in database
                 will_be_removed.append('ipv4gateway')
-            elif netconfig['ipv4gateway'] != rtgw:
+            elif netconfig.ipv4gateway != rtgw:
                 # route specified in the database does not match the default route in the kernel
                 will_be_removed.append('ipv4gateway')
 
         for ns in ('nameserver1', 'nameserver2', 'nameserver3'):
-            if bool(netconfig['state'][ns]) and not netconfig[ns]:
+            if getattr(netconfig.state, ns) and not getattr(netconfig, ns):
                 # nameserver is set at the OS level (via DHCP) but is not set in the database
                 will_be_removed.append(ns)
 
@@ -2004,8 +2004,7 @@ def udevd_ifnet_hook(middleware, data):
 
 
 async def __activate_service_announcements(middleware, event_type, args):
-    srv = (await middleware.call("network.configuration.config"))["service_announcement"]
-    await middleware.call("network.configuration.toggle_announcement", srv)
+    await middleware.call2(middleware.services.network.configuration.toggle_announcement)
 
 
 class DiscoveryLicenseReconcileDelegate(LicenseReconcileDelegate):

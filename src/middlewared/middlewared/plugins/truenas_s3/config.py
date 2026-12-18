@@ -335,9 +335,9 @@ class S3ConfigPart(SystemServicePart[S3Entry]):
             tls_cert = tls_key = None
 
         # the virtual hostname is the one clients reach an HA pair by
-        net = await self.middleware.call("network.configuration.config")
-        host = net.get("hostname_virtual") or net["hostname"]
-        domain = net.get("domain") or ""
+        net = await self.call2(self.s.network.configuration.config)
+        host = net.hostname_virtual or net.hostname
+        domain = net.domain
         base_hosts = _base_hosts(host, f"{host}.{domain}" if host and domain else None)
 
         # the release the SOSAPI ModelName names
