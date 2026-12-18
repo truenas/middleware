@@ -7,6 +7,7 @@ from middlewared.api.base import (
     Excluded,
     excluded_field,
     ForUpdateMetaclass,
+    Hostname,
     IPv4Address,
     IPv6Address,
     IPNetwork,
@@ -37,6 +38,12 @@ class SystemGeneralEntry(BaseModel):
     ui_httpsredirect: bool = Field(
         description=(
             "When set, makes sure that all HTTP requests are converted to HTTPS requests to better enhance security."
+        ),
+    )
+    ui_httpsredirect_host: Hostname | IPv6Address | None = Field(
+        description=(
+            "Host name or IP address that the HTTP to HTTPS redirect sends clients to. `null` sends clients to the "
+            "host that they requested."
         ),
     )
     ui_httpsprotocols: UniqueList[Literal['TLSv1', 'TLSv1.1', 'TLSv1.2', 'TLSv1.3']] = Field(
