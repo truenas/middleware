@@ -443,7 +443,7 @@ class S3Service(SystemServiceService[S3Entry]):
         Update the S3 service configuration.
 
         Changing the listeners, the reactor thread count or the region restarts
-        the S3 service. Changing `require_tls` restarts it too if `listeners`
+        the S3 service. Changing ``require_tls`` restarts it too if ``listeners``
         is empty. Every other change applies with a reload, the certificate
         included.
         """
