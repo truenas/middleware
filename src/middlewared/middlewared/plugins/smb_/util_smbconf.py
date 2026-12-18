@@ -425,7 +425,7 @@ def generate_smb_conf_dict(
         'fruit:nfs_aces': False,
         'fruit:zero_file_id': False,
         'restrict anonymous': 0 if guest_enabled else 2,
-        'winbind request timeout': 60 if ds_type is DSType.AD else 2,
+        'winbind request timeout': 60 if ds_type in (DSType.AD, DSType.IPA) else 2,
         'passdb backend': f'tdbsam:{SMBPath.PASSDB_DIR.path}/passdb.tdb',
         'workgroup': smb_service_config['workgroup'],
         'netbios name': smb_service_config['netbiosname'],

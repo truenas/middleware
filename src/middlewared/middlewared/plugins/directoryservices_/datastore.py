@@ -673,10 +673,10 @@ class DirectoryServices(ConfigService):
                 for etc in ds_type.etc_files:
                     self.middleware.call_sync('etc.generate', etc)
 
-                svc = 'idmap' if ds_type == DSType.AD else 'sssd'
-                self.call_sync2(
-                    self.s.service.control, 'RESTART', svc, ServiceOptions(**DEF_SVC_OPTS)
-                ).wait_sync(raise_error=True)
+                for svc in ds_type.services:
+                    self.call_sync2(
+                        self.s.service.control, 'RESTART', svc, ServiceOptions(**DEF_SVC_OPTS)
+                    ).wait_sync(raise_error=True)
 
                 # Now restart any dependent services
                 job.set_progress(description='Restarting dependent services')
@@ -763,10 +763,10 @@ class DirectoryServices(ConfigService):
             for etc in ds_type.etc_files:
                 self.middleware.call_sync('etc.generate', etc)
 
-            svc = 'idmap' if ds_type == DSType.AD else 'sssd'
-            self.call_sync2(
-                self.s.service.control, 'RESTART', svc, ServiceOptions(**DEF_SVC_OPTS)
-            ).wait_sync(raise_error=True)
+            for svc in ds_type.services:
+                self.call_sync2(
+                    self.s.service.control, 'RESTART', svc, ServiceOptions(**DEF_SVC_OPTS)
+                ).wait_sync(raise_error=True)
             self.middleware.call_sync('directoryservices.restart_dependent_services')
             try:
                 # Perform a sanity check that these changes didn't totally break us.
@@ -778,9 +778,10 @@ class DirectoryServices(ConfigService):
                 for etc in ds_type.etc_files:
                     self.middleware.call_sync('etc.generate', etc)
 
-                self.call_sync2(
-                    self.s.service.control, 'RESTART', svc, ServiceOptions(**DEF_SVC_OPTS)
-                ).wait_sync(raise_error=True)
+                for svc in ds_type.services:
+                    self.call_sync2(
+                        self.s.service.control, 'RESTART', svc, ServiceOptions(**DEF_SVC_OPTS)
+                    ).wait_sync(raise_error=True)
                 raise
 
             return self.middleware.call_sync('directoryservices.config')
@@ -1095,6 +1096,10 @@ class DirectoryServices(ConfigService):
 
         if ds_type is DSType.IPA:
             self.call_sync2(self.s.service.control, 'STOP', 'sssd').wait_sync(raise_error=True)
+            # winbindd drops the IPA SMB domain from its domain list only when it restarts.
+            self.call_sync2(
+                self.s.service.control, 'RESTART', 'idmap', ServiceOptions(**DEF_SVC_OPTS)
+            ).wait_sync(raise_error=True)
         else:
             # Clearing the idmap cache also restarts winbindd
             self.middleware.call_sync('idmap.clear_idmap_cache').wait(raise_error=True)

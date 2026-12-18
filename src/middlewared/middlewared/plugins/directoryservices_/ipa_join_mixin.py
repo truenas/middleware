@@ -130,9 +130,10 @@ class IPAJoinMixin:
         for etc_file in DSType.IPA.etc_files:
             self.middleware.call_sync('etc.generate', etc_file)
 
-        self.call_sync2(
-            self.s.service.control, 'RESTART', 'sssd', ServiceOptions(**DEF_SVC_OPTS)
-        ).wait_sync(raise_error=True)
+        for svc in DSType.IPA.services:
+            self.call_sync2(
+                self.s.service.control, 'RESTART', svc, ServiceOptions(**DEF_SVC_OPTS)
+            ).wait_sync(raise_error=True)
         self.middleware.call_sync('kerberos.start')
 
     def _ipa_insert_keytab(self, service: ipa_constants.IpaConfigName, keytab_data: str) -> None:
@@ -356,8 +357,30 @@ class IPAJoinMixin:
         no SMB support. This uses the host credential only -- no administrator credential
         is required. Invoked from the IPA health check, which raises an alert if it fails.
         """
-        if self._ipa_smb_creds_need_resync():
-            self.ipa_smb_recover_machine_account()
+        self._ipa_smb_restore_local_secrets()
+
+        if not self._ipa_smb_creds_need_resync():
+            return
+
+        # Only the active controller heals because a standby cannot keep the new credential.
+        if not self.middleware.call_sync('failover.is_single_master_node'):
+            return
+
+        self.ipa_smb_recover_machine_account()
+
+    def _ipa_smb_restore_local_secrets(self) -> None:
+        """ An upgrade starts secrets.tdb without the machine secret or the credential marker. """
+        config = self.middleware.call_sync('directoryservices.config')
+        smb_domain = (config.get('configuration') or {}).get('smb_domain')
+        if not smb_domain:
+            return
+
+        if self.middleware.call_sync('directoryservices.secrets.has_domain', smb_domain['name']):
+            return
+
+        if self.middleware.call_sync('directoryservices.secrets.restore'):
+            # The restored local SID can lag the configured one.
+            self._reconcile_standby_local_sid()
 
     def _ipa_smb_creds_need_resync(self) -> bool:
         """ Whether the IPA SMB machine-account credential predates the current credential
@@ -380,6 +403,9 @@ class IPAJoinMixin:
         credential, and it heals a machine account left inconsistent by a build that wrote
         the credential incorrectly. NFS is left untouched so its keytab is not needlessly
         rotated. """
+        if not self.middleware.call_sync('failover.is_single_master_node'):
+            raise CallError('The IPA SMB machine account can only be regenerated on the active storage controller.')
+
         self.logger.info('IPA domain: regenerating SMB machine account credentials')
 
         # smb.conf must reflect the current NetBIOS name before the SMB principal is
@@ -394,6 +420,11 @@ class IPAJoinMixin:
             self._ipa_insert_keytab(entry['keytab_type'], entry['keytab'])
             if entry['keytab_type'] is ipa_constants.IpaConfigName.IPA_SMB_KEYTAB:
                 self._ipa_configure_smb(None, entry['domain_info'][0], entry['password'])
+
+        if resp:
+            # smbd reads the key from the keytab files rather than from the database.
+            self.middleware.call_sync('etc.generate', 'ipa')
+            self.middleware.call_sync('etc.generate', 'kerberos')
 
     @kerberos_ticket
     def ipa_get_smb_domain_info(self) -> dict | None:
