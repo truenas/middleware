@@ -13,8 +13,10 @@ from middlewared.async_validators import check_path_resides_within_volume
 from middlewared.plugins.idmap_.idmap_constants import BASE_SYNTHETIC_DATASTORE_ID
 from middlewared.service import ValidationErrors
 from middlewared.utils.crypto import generate_string
+from middlewared.utils.path import is_child_realpath
 from middlewared.utils.security import MAX_PASSWORD_HISTORY
 from middlewared.utils.service.path import check_path_service_write_allowed
+from middlewared.utils.smb import SMBSharePurpose
 from middlewared.utils.time_utils import utc_now
 
 from .constants import ALLOWED_BUILTIN_GIDS, DEFAULT_HOME_PATH, NO_LOGIN_SHELL
@@ -128,6 +130,16 @@ def validate_homedir_mountinfo(
     return True
 
 
+def private_datasets_share(context: ServiceContext, path: str) -> dict[str, Any] | None:
+    """The private datasets SMB share at `path` or above it, if there is one."""
+    shares = context.middleware.call_sync(
+        "sharing.smb.query",
+        [["purpose", "=", SMBSharePurpose.PRIVATE_DATASETS_SHARE]],
+        {"select": ["name", "path"]},
+    )
+    return next((share for share in shares if is_child_realpath(path, share["path"])), None)
+
+
 def validate_homedir_path(
     context: ServiceContext,
     verrors: ValidationErrors,
@@ -216,6 +228,21 @@ def validate_homedir_path(
             f"{schema}.home",
             f'The specified path is a ZFS pool mountpoint "({home})".',
         )
+    elif share := private_datasets_share(context, home):
+        if home_create:
+            verrors.add(
+                f"{schema}.home",
+                f'{home}: home directories cannot be created in the private datasets SMB share "{share["name"]}". '
+                "SMB creates a dataset for each user there. It serves a directory with files at a user's path "
+                "read-only instead.",
+            )
+        elif p.resolve() == Path(share["path"]).resolve():
+            # A home inside the dataset that SMB created for a user is fine.
+            verrors.add(
+                f"{schema}.home",
+                f'{home}: the path of the private datasets SMB share "{share["name"]}" cannot be a home directory. '
+                "SMB creates a dataset for each user in it.",
+            )
 
     return p.exists() and not verrors
 
