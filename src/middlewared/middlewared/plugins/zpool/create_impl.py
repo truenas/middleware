@@ -78,9 +78,12 @@ class ConvertedVdev(TypedDict):
 
 
 class DiskToFormat(TypedDict):
-    """What the format step takes per disk: the device list of the vdev the formatted partition joins."""
+    """What the format step takes per disk: the device list of the vdev the formatted partition joins, and the
+    partition size when the disk joins an existing vdev (``pool.attach``, ``pool.replace`` and the spares
+    ``pool.update`` adds pass the size of the vdev's smallest partition). A new pool's disks take the whole disk."""
 
     vdev: list[str]
+    size: NotRequired[int | None]
 
 
 # Maps a converted-topology root to the matching create_pool() keyword argument.

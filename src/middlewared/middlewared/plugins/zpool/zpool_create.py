@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import concurrent.futures
 import errno
 import os
 from typing import TYPE_CHECKING, Any, Iterable
@@ -33,7 +34,7 @@ if TYPE_CHECKING:
     from middlewared.job import Job
     from middlewared.service import ServiceContext
 
-__all__ = ("create", "finish", "prepare_disks", "register", "rollback")
+__all__ = ("create", "finish", "format_disks", "prepare_disks", "register", "rollback")
 
 
 def _start_fenced(context: ServiceContext) -> None:
@@ -51,6 +52,45 @@ def _start_fenced(context: ServiceContext) -> None:
     for i in filter(lambda x: x.value[0] == rc, FencedExitCodes):
         err = i.value[1]
     raise CallError(err)
+
+
+def _format_disk(context: ServiceContext, disk: str, size: int | None) -> None:
+    if context.middleware.call_sync("disk.sed_unlock_impl", disk, True) is False:
+        # returns None or boolean, None we can safely ignore
+        raise CallError(f"Failed to unlock {disk!r}. Check /var/log/middlewared.log")
+    context.middleware.call_sync("disk.format", disk, size)
+
+
+def format_disks(
+    context: ServiceContext,
+    job: Job,
+    disks: dict[str, DiskToFormat],
+    base_percentage: int = 0,
+    upper_percentage: int = 100,
+) -> None:
+    """Unlock and format every disk, 16 at a time, and append each one's ZFS partition path to its vdev.
+
+    Shared by ``zpool.create`` and, through ``pool.format_disks``, by ``pool.create``,
+    ``pool.update``, ``pool.attach`` and ``pool.replace``.
+    """
+    total = len(disks)
+    step = (upper_percentage - base_percentage) / total
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=16)
+    try:
+        futures = [executor.submit(_format_disk, context, disk, config.get("size")) for disk, config in disks.items()]
+        for formatted, future in enumerate(concurrent.futures.as_completed(futures), start=1):
+            future.result()
+            job.set_progress(base_percentage + formatted * step, f"Formatting disks ({formatted}/{total})")
+    finally:
+        # A disk that fails stops the formatting; the disks still queued are left untouched.
+        executor.shutdown(cancel_futures=True)
+
+    context.middleware.call_sync("disk.sync_all").wait_sync(raise_error=True)
+
+    zfs_part_type = context.middleware.call_sync("disk.get_zfs_part_type")
+    for disk, config in disks.items():
+        devname = context.middleware.call_sync("disk.gptid_from_part_type", disk, zfs_part_type)
+        config["vdev"].append(f"/dev/{devname}")
 
 
 def prepare_disks(
@@ -84,7 +124,7 @@ def prepare_disks(
         context.middleware.call_sync("disk.resize", {disk: osize for disk in log_disks}, True).wait_sync()
 
     os.makedirs(os.path.dirname(ZPOOL_CACHE_FILE), exist_ok=True)
-    context.middleware.call_sync("pool.format_disks", job, disks, base_percentage, upper_percentage)
+    format_disks(context, job, disks, base_percentage, upper_percentage)
 
 
 def register(context: ServiceContext, name: str, all_sed: bool) -> int:

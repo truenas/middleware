@@ -222,6 +222,17 @@ class ZpoolService(Service):
         _create.prepare_disks(self.context, job, disks, log_disks, all_sed, schema, base_percentage, upper_percentage)
 
     @private
+    def format_disks(
+        self,
+        job: Job,
+        disks: dict[str, DiskToFormat],
+        base_percentage: int = 0,
+        upper_percentage: int = 100,
+    ) -> None:
+        """Unlock and format every disk, appending each one's ZFS partition path to its vdev."""
+        _create.format_disks(self.context, job, disks, base_percentage, upper_percentage)
+
+    @private
     def register(self, name: str, all_sed: bool) -> int:
         """Mount a freshly created pool and add its database rows; returns the pool id."""
         return _create.register(self.context, name, all_sed)
