@@ -176,6 +176,9 @@ class SystemDatasetService(ConfigService):
     async def do_update(self, job, data):
         """
         Update System Dataset Service Configuration.
+
+        The system dataset cannot move to the boot pool while SMB Spotlight
+        search or Webshare search is on.
         """
         data.setdefault('pool_exclude', None)
 
@@ -189,6 +192,16 @@ class SystemDatasetService(ConfigService):
             if new['pool']:
                 if error := await self.destination_pool_error(new['pool']):
                     verrors.add('sysdataset_update.pool', error)
+
+                # A pool export passes no pool and can still move the system dataset to the boot pool.
+                if new['pool'] in BOOT_POOL_NAME_VALID and (
+                    settings := await self.call2(self.s.truesearch.search_settings)
+                ):
+                    verrors.add(
+                        'sysdataset_update.pool',
+                        'TrueSearch cannot run with the system dataset on the boot pool. '
+                        f'Turn off {" and ".join(settings)} first.',
+                    )
 
         if new['pool']:
             if new['pool'] not in await self.pool_choices(False):

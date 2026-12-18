@@ -191,11 +191,31 @@ class TruesearchService(Service):
         Whether the truesearch service should run. It must be available, and a share must name a directory in a
         dataset.
         """
-        if not await self.available() or not (directories := await self.raw_directories()):
+        return await self.available() and await self.wanted()
+
+    @private
+    async def wanted(self) -> bool:
+        """
+        Whether a share names a directory in a dataset to index.
+        """
+        if not (directories := await self.raw_directories()):
             return False
 
         datasets = await self.datasets(_pools(directories))
         return any(self._dataset_of(datasets, directory) is not None for directory in directories)
+
+    @private
+    async def search_settings(self) -> list[str]:
+        """
+        The names of the settings that are on and need TrueSearch.
+        """
+        settings = []
+        if SearchProtocol.SPOTLIGHT in (await self.middleware.call('smb.config'))['search_protocols']:
+            settings.append('SMB Spotlight search')
+        if (await self.call2(self.s.webshare.config)).search:
+            settings.append('Webshare search')
+
+        return settings
 
     @private
     async def datasets(self, pools: set[str]) -> dict[str, DatasetInfo]:

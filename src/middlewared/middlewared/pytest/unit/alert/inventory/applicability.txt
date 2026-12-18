@@ -362,6 +362,9 @@ TruecommandConnectionPending                class   Y   Y   Y   Y   Y   Y   Y
 TruecommandConnectionPending                listed  Y   Y   Y   Y   Y   Y   Y
 TruecommandContainerHealth                  class   Y   Y   Y   Y   Y   Y   Y
 TruecommandContainerHealth                  listed  Y   Y   Y   Y   Y   Y   Y
+TruesearchUnavailable                       class   Y   Y   Y   Y   Y   Y   Y
+TruesearchUnavailable                       listed  Y   Y   Y   Y   Y   Y   Y
+TruesearchUnavailable                       source  Y   Y   Y   Y   Y   Y   Y
 UPSBatteryLow                               class   Y   Y   Y   Y   Y   Y   Y
 UPSBatteryLow                               listed  Y   Y   Y   Y   Y   Y   Y
 UPSCommbad                                  class   Y   Y   Y   Y   Y   Y   Y
