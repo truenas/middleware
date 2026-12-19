@@ -321,7 +321,7 @@ class S3Listener(BaseModel):
     )
     port: Annotated[int, Field(ge=1, le=65535)] = Field(default=9000, description="TCP port to listen on.")
     tls: bool = Field(
-        default=False,
+        default=True,
         description=(
             "Serve this address over TLS with `certificate`, which must then be set. Plaintext otherwise. A "
             "multi-homed system may serve a storage network in the clear and a management network over TLS."
@@ -335,8 +335,8 @@ class S3Entry(BaseModel):
         default=[],
         description=(
             "Where the S3 service listens, at most eight entries, each an address and port served in plaintext or "
-            "over TLS. An empty list listens on every address on port 9000 in plaintext. Changing it restarts the "
-            "service."
+            "over TLS. An empty list listens on every address on port 9000, over TLS unless `require_tls` is false. "
+            "Changing it restarts the service."
         ),
     )
     servers: Annotated[int, Field(ge=1, le=12)] = Field(
@@ -346,6 +346,14 @@ class S3Entry(BaseModel):
             "between them. At most twelve, and no more than the system has CPUs. Each thread carries its own "
             "connection pool and buffering, so more of them cost memory. Changing it restarts the service."
         ),
+    )
+    require_tls: bool = Field(
+        default=True,
+        description="Allow only TLS listeners. Changing it restarts the service if `listeners` is empty.",
+    )
+    tls_min_version: Literal["TLSv1.2", "TLSv1.3"] = Field(
+        default="TLSv1.2",
+        description="Lowest TLS version the TLS listeners accept.",
     )
     certificate: int | None = Field(
         default=None,

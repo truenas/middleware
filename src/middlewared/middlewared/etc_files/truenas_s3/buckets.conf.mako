@@ -34,6 +34,7 @@ tls_cert = ${data.tls_cert}
 % if data.tls_key:
 tls_key = ${data.tls_key}
 % endif
+tls_min_version = ${config.tls_min_version}
 % endif
 servers = ${config.servers}
 % if config.region:
