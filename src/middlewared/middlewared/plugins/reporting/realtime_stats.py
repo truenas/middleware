@@ -3,8 +3,9 @@ from __future__ import annotations
 import time
 import typing
 
+from truenas_pydisk.info import list_disks
+
 from middlewared.service import ServiceContext
-from middlewared.utils.disks import get_disk_names
 from middlewared.utils.disks_.disk_class import iterate_disks
 
 from .realtime_reporting import (
@@ -40,7 +41,7 @@ def stats(context: ServiceContext, disk_mapping: dict[str, str] | None = None) -
 
     data: dict[str, typing.Any] = dict()
     if netdata_metrics:
-        disks = get_disk_names()
+        disks = list_disks()
         if len(disks) != len(disk_mapping):
             disk_mapping = get_disks_with_identifiers()
 

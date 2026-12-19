@@ -1,4 +1,4 @@
-from middlewared.utils.disks import DISKS_TO_IGNORE
+from truenas_pydisk.info import is_disk
 
 
 async def added_disk(middleware, disk_name):
@@ -31,7 +31,7 @@ async def should_ignore(data):
     return (
         data.get('SUBSYSTEM') != 'block'
         or data.get('DEVTYPE') != 'disk'
-        or data['SYS_NAME'].startswith(DISKS_TO_IGNORE)
+        or not is_disk(data['SYS_NAME'])
     )
 
 
