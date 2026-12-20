@@ -63,7 +63,7 @@ def _null(x):
 
 
 def pool_scan_view(scan: dict | None) -> dict | None:
-    """Convert a `zpool.query_impl` scan, in place, to the shape `pool.query` and the `pool.scan` event return."""
+    """Convert a `zpool.list_impl` scan, in place, to the shape `pool.query` and the `pool.scan` event return."""
     if scan is None:
         return None
 
