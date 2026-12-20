@@ -6,8 +6,9 @@
 import logging
 from typing import Literal, TypeAlias, TypedDict
 
+from truenas_pydisk.info import read_inquiry
+
 from middlewared.utils.dmi import cached_dmi
-from middlewared.utils.scsi_generic import inquiry
 
 from .constants import (
     ARRAY_DEVICE_SLOT_ELEMENT_TYPE,
@@ -121,17 +122,13 @@ class Enclosure:
             self.should_ignore = False
 
     def _get_vendor_product_revision_and_encname(self):
-        """Sends a standard INQUIRY command to the enclosure device
-        so we can parse the vendor/prodcut/revision(and /serial if we ever wanted
-        to use that information) for the enclosure device. It's important
-        that we parse this information into their own top-level keys since we
-        base some of our drive mappings (potentially) on the "revision" (aka firmware)
-        for the enclosure
+        """Read the vendor/product/revision of the enclosure device from sysfs.
+        It's important that we parse this information into their own top-level
+        keys since we base some of our drive mappings (potentially) on the
+        "revision" (aka firmware) for the enclosure
         """
-        inq = inquiry(self.sg)
-        data = [inq['vendor'], inq['product'], inq['revision']]
-        data.append(' '.join(data))
-        return data
+        vendor, product, revision = read_inquiry(f'/sys/bus/scsi/devices/{self.pci}')
+        return [vendor, product, revision, f'{vendor} {product} {revision}']
 
     def _get_model_and_controller(self):
         """This determines the model and whether or not this a controller enclosure.

@@ -9,31 +9,33 @@ import hashlib
 import json
 import logging
 import os
-import re
-import string
 import subprocess
 import typing
 
 from truenas_pydisk.block import open_disk
 from truenas_pydisk.block import wipe_quick as wipe_disk_quick
 from truenas_pydisk.gpt import GptPartition, read_gpt
+from truenas_pydisk.info import (
+    DiskAttributes,
+    Temperature,
+    build_identifier,
+    join_serial_lunid,
+    list_disks,
+    read_attributes,
+    read_identity,
+    read_temperature,
+)
 import truenas_pylibsed as sed
-
-from .identifier import build_identifier, join_serial_lunid
-from .udev import udev_fallback_identity
 
 logger = logging.getLogger(__name__)
 
-__all__ = ("DiskEntry", "iterate_disks", "VALID_WHOLE_DISK")
+__all__ = ("DiskEntry", "iterate_disks")
 
 
 SED_MAX_PASSWORD_LENGTH = 32
-RE_SERIAL_STRIP = re.compile(r'[\x00-\x1f\x7f\x22\x5c]')
 # sedutil-cli PBKDF2 parameters for legacy password compatibility
 SEDUTIL_ITERATIONS = 75000
 SEDUTIL_HASH_LEN = 32
-# sda, pmem0, vda, xvda, nvme0n1 but not sda1/vda1/xvda1/nvme0n1p1
-VALID_WHOLE_DISK = re.compile(r"^pmem\d+$|sd[a-z]+$|^vd[a-z]+$|^xvd[a-z]+$|^nvme\d+n\d+$")
 
 
 def sedutil_hash_password(password: str, serial: bytes) -> bytes:
@@ -43,40 +45,6 @@ def sedutil_hash_password(password: str, serial: bytes) -> bytes:
     )
 
 
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class TempEntry:
-    temp_c: float | None = None
-    """The current temperature in celsius"""
-    crit: float | None = None
-    """This value is reported as celsius.
-
-    For SCSI drives (as described in SPC-6):
-        The REFERENCE TEMPERATURE field indicates
-        the maximum reported sensor temperature in
-        degrees Celsius at which the SCSI target
-        device is capable of operating continuously
-        without degrading the SCSI target device's
-        operation or reliability beyond manufacturer
-        accepted limits.
-
-    For NVMe drives (as described in base spec 2.0e)
-        The critical composite temperature threshold
-        (CCTEMP) field. This field indicates the
-        minimum Composite Temperature field value that
-        indicates a critical overheating condition
-        (e.g., may prevent continued normal operation,
-            possibility of data loss, automatic device
-            shutdown, extreme performance throttling,
-            or permanent damage)
-
-    For ATA drives (as described in ATA/ATAPI Command Set)
-        The "Over Limit" field (byte 7) represents the
-        maximum temperature limit. Operating the device
-        over this temperature may cause physical damage to
-        the device.
-    """
-
-
 @dataclasses.dataclass(frozen=True, kw_only=True)
 class DiskEntry:
     name: str
@@ -84,248 +52,65 @@ class DiskEntry:
     devpath: str
     """The disk's /dev path (i.e. '/dev/sda')"""
 
-    @typing.overload
-    def __opener(
-        self,
-        *,
-        relative_path: str | None = None,
-        absolute_path: str | None = None,
-        mode: typing.Literal["r"] = "r",
-    ) -> str | None: ...
-
-    @typing.overload
-    def __opener(
-        self,
-        *,
-        relative_path: str | None = None,
-        absolute_path: str | None = None,
-        mode: typing.Literal["rb"],
-    ) -> bytes | None: ...
-
-    def __opener(
-        self,
-        *,
-        relative_path: str | None = None,
-        absolute_path: str | None = None,
-        mode: typing.Literal["r", "rb"] = "r",
-    ) -> str | bytes | None:
-        if relative_path is not None:
-            path = f"/sys/block/{self.name}/{relative_path}"
-        elif absolute_path is not None:
-            path = absolute_path
-        else:
-            raise ValueError("relative_path or absolute_path is required")
-
-        try:
-            with open(path, mode) as f:
-                # sysfs files include a trailing newline that breaks
-                # string comparisons (e.g. hwmon name matching in temp())
-                return f.read().strip()  # type: ignore[no-any-return]
-        except Exception:
-            return None
-
     @functools.cached_property
+    def attributes(self) -> DiskAttributes:
+        """The disk's attributes as reported by sysfs and the udev database"""
+        return read_attributes(self.name)
+
+    @property
     def lbs(self) -> int:
         """The disk's logical block size as reported by sysfs"""
-        try:
-            return int(self.__opener(relative_path="queue/logical_block_size"))  # type: ignore[arg-type]
-        except Exception:
-            # fallback to 512 always
-            return 512
+        return self.attributes.logical_block_size
 
-    @functools.cached_property
+    @property
     def pbs(self) -> int:
         """The disk's physical block size as reported by sysfs"""
-        try:
-            return int(self.__opener(relative_path="queue/physical_block_size"))  # type: ignore[arg-type]
-        except Exception:
-            # fallback to 512 always
-            return 512
+        return self.attributes.physical_block_size
 
-    @functools.cached_property
+    @property
     def size_sectors(self) -> int:
-        """The disk's total size in sectors"""
-        # Cf. include/linux/types.h
-        # The kernel represents the disk
-        # size in units of 512 bytes always
-        # regardless of the disk's reported
-        # block size.
-        try:
-            return int(self.__opener(relative_path="size"))  # type: ignore[arg-type]
-        except Exception:
-            # rare but dont crash here
-            return 0
+        """The disk's total size in 512-byte sectors, whatever its block size"""
+        return self.attributes.size // 512
 
-    @functools.cached_property
+    @property
     def size_bytes(self) -> int:
         """The disk's total size in bytes"""
-        # Cf. include/linux/types.h
-        # The kernel represents the disk
-        # size in units of 512 bytes always
-        # regardless of the disk's reported
-        # block size.
-        return 512 * self.size_sectors
+        return self.attributes.size
 
     @functools.cached_property
-    def _udev_identity(self) -> tuple[str | None, str | None]:
-        # only ever reached for a disk sysfs has no serial for, see `serial`
-        return udev_fallback_identity(self.name)
+    def identity(self) -> tuple[str | None, str | None]:
+        """The disk's serial and lunid from sysfs, or from the udev database for a disk sysfs has no serial for"""
+        return read_identity(self.name)
 
-    @functools.cached_property
+    @property
     def serial(self) -> str | None:
-        """The disk's serial number as reported by sysfs, or failing that as
-        udev resolved it."""
-        # nvme devices
-        serial = self.__opener(relative_path="device/serial")
-        if not serial:
-            # virtio-blk devices (vd)
-            serial = self.__opener(relative_path="serial")
+        return self.identity[0]
 
-        if not serial:
-            if raw := self.__opener(relative_path="device/vpd_pg80", mode="rb"):
-                # VPD page 0x80 (Unit Serial Number) structure:
-                #   Byte 0: Peripheral qualifier & device type
-                #   Byte 1: Page code (0x80)
-                #   Bytes 2-3: Page length (16-bit big-endian)
-                #   Bytes 4+: ASCII serial-number data
-                #
-                # Reference: SCSI Primary Commands (SPC-7 rev 1) — Unit Serial Number VPD page 0x80, Table 599
-                if len(raw) >= 4:
-                    # unit serial page (vpd_pg80) command can never be > 255 characters
-                    # So we will grab page length from 3
-                    # Guard against devices that report a length larger than the buffer
-                    page_len = min(raw[3], len(raw) - 4)
-
-                    # Extract only the serial number data, skipping the 4-byte header
-                    serial_txt = raw[4:4 + page_len].decode('ascii', errors='ignore')
-                    # Strip characters that are either invalid per SCSI spec or break
-                    # downstream JSON serialization (netdata embeds these in chart names
-                    # without escaping):
-                    # - 0x00-0x1F, 0x7F: control chars / DEL (invalid per SPC-4)
-                    # - 0x22 ("): valid per SPC-4 but never used in real serials;
-                    #   appears as UTF-16LE descriptor type byte from buggy USB firmware
-                    # - 0x5C (\): valid per SPC-4 but never used in real serials;
-                    #   would break JSON string escaping
-                    serial = RE_SERIAL_STRIP.sub('', serial_txt).strip()
-                else:
-                    serial = ""
-
-        if not serial:
-            # pmem devices have a uuid attribute that we use as serial
-            serial = self.__opener(relative_path="uuid")
-
-        # strip is required because we see these cases otherwise
-        # >>> d.serial reported as '        3FJ1U1HT'
-        if serial and (serial := serial.strip()):
-            return serial
-
-        # sysfs has a serial for every disk we ship, so this only runs for a
-        # disk with no VPD page 0x80: usb-storage sets skip_vpd_pages, and a
-        # SCSI device may implement page 0x83 without page 0x80. udev usually
-        # still has one for those, and using it gives netdata, which runs as
-        # its own user and cannot read the partition table, the same identifier
-        # middlewared computes. It costs about 150us per such disk each time
-        # it runs, so on the disk-stats tick as well.
-        return self._udev_identity[0]
-
-    @functools.cached_property
+    @property
     def lunid(self) -> str | None:
-        """The disk's lunid as presented in sysfs, or failing that as udev
-        resolved it, but only for a disk whose serial came from udev too."""
-        if (lunid := self._sysfs_lunid()) is not None:
-            return lunid
+        return self.identity[1]
 
-        # `serial` is cached, and only a disk without a sysfs serial made it
-        # look udev up
-        if self.serial and "_udev_identity" not in self.__dict__:
-            # sysfs had the serial, so udev was never consulted, and a wwid it
-            # does not carry (a t10 designator) stays None as it always has
-            return None
-
-        # usb-storage skips VPD pages entirely, so a disk whose serial came from
-        # udev has no wwid in sysfs either, while ata_id recorded the WWN it read
-        # from the drive. This is the lookup the serial already paid for.
-        return self._udev_identity[1]
-
-    def _sysfs_lunid(self) -> str | None:
-        """The disk's 'wwid' as presented in sysfs.
-
-        NOTE: 'lunid' might be a bit of a misnomer since
-            we're using the 'wwid' property of the disk
-            but it is the same principle and it allows us
-            to use common terms that most recognize."""
-        HEX = set(string.hexdigits.lower())
-
-        wwid = self.__opener(relative_path="device/wwid")
-        if wwid is None:
-            wwid = self.__opener(relative_path="wwid")
-
-        if wwid is not None:
-            # Normalize: strip whitespace and convert to lowercase
-            wwid = wwid.strip().lower()
-
-            # udev handling of WWN identifiers:
-            # - For SCSI devices: ID_WWN is set only for NAA descriptors (via scsi_id)
-            # - For NVMe devices: ID_WWN is set to the wwid sysfs value, which includes eui. prefix
-            #   (see /usr/lib/udev/rules.d/60-persistent-storage.rules)
-            # - For both: The middleware strips prefixes to get a consistent format
-            #
-            # We strip naa., 0x, and eui. prefixes to match middleware behavior.
-            # t10 identifiers are not used for ID_WWN and return None.
-            original_prefix = None
-            for prefix in ("naa.", "0x", "eui."):
-                if wwid.startswith(prefix):
-                    original_prefix = prefix
-                    wwid = wwid[len(prefix):]
-                    break
-            else:
-                # t10.* and others are not used for ID_WWN in udev
-                return None
-
-            # Remove spaces after prefix stripping
-            wwid = wwid.replace(" ", "")
-
-            # Truncate to 16 characters ONLY for NAA WWNs with valid hex characters.
-            # This matches udev's ID_WWN behavior for NAA WWNs specifically.
-            # EUI identifiers (common for NVMe) are NOT truncated.
-            #
-            # Reference: https://github.com/systemd/systemd/blob/e65455feade65c798fd1742220768eba7f81755b/
-            # src/udev/scsi_id/scsi_serial.c
-            # check_fill_0x83_id(): if (id_search->id_type == SCSI_ID_NAA && wwn != NULL)
-            #                       strncpy(wwn, serial + s, 16);
-            if original_prefix in ("naa.", "0x") and len(wwid) > 16 and set(wwid[:16]) <= HEX:
-                wwid = wwid[:16]
-
-        return wwid if wwid else None
-
-    @functools.cached_property
+    @property
     def model(self) -> str | None:
-        """The disk's model as reported by sysfs"""
-        return self.__opener(relative_path="device/model")
+        return self.attributes.model
 
-    @functools.cached_property
+    @property
     def vendor(self) -> str | None:
-        return self.__opener(relative_path="device/vendor")
+        return self.attributes.vendor
 
-    @functools.cached_property
+    @property
     def firmware_revision(self) -> str | None:
-        fr = self.__opener(relative_path="device/rev")
-        if fr is None:
-            fr = self.__opener(relative_path="device/firmware_rev")
-        return fr
+        return self.attributes.revision
 
-    @functools.cached_property
+    @property
     def media_type(self) -> str:
-        fr = self.__opener(relative_path="queue/rotational")
-        return "HDD" if fr == "1" else "SSD"
+        return "HDD" if self.attributes.rotational else "SSD"
 
     @functools.cached_property
     def identifier(self) -> str:
         """Return, ideally, a unique identifier for the disk."""
-        serial = self.serial
-        return build_identifier(
-            self.name, join_serial_lunid(serial, self.lunid) if serial else None, serial, self.__zfs_partition_uuid
-        )
+        serial, lunid = self.identity
+        return build_identifier(self.name, join_serial_lunid(serial, lunid), serial, self.__zfs_partition_uuid)
 
     def __zfs_partition_uuid(self) -> str | None:
         with contextlib.suppress(Exception):
@@ -335,28 +120,11 @@ class DiskEntry:
 
         return None
 
-    @functools.cached_property
-    def translation(self) -> typing.Literal["SATL", "SNTL", None]:
-        """Determine if the disk is using translation.
-
-        Returns:
-
-        SATL: (S)CSI-(A)TA (T)ranslation (L)ayer ATA devices
-            that sit behind a SCSI device.
-
-        SNTL: (S)CSI-(N)VMe (T)ranslation (L)ayer NVMe devices
-            that sit behind a SCSI(SAS) device.
-
-            NOTE: THIS IS NOT A REAL SPECIFICATION. We
-            just use it internally. (tri-mode HBAs are "fun")
-
-        None: No translation.
-        """
-        if os.path.exists(f"/sys/block/{self.name}/vpd_pg89"):
-            return "SATL"
-        elif self.name.startswith("sd") and self.vendor == "NVMe":
-            return "SNTL"
-        return None
+    @property
+    def translation(self) -> str | None:
+        """SATL for an ATA disk behind a SCSI translation layer, SNTL for an NVMe disk
+        behind a tri-mode HBA (our own name, not a specification), or None."""
+        return self.attributes.translation
 
     def __run_smartctl_cmd_impl(self, cmd: list[str], raise_alert: bool = True) -> str:
         if tl := self.translation:
@@ -413,60 +181,14 @@ class DiskEntry:
         """
         self.__run_smartctl_cmd_impl(["smartctl", self.devpath, "-t", ttype], raise_alert)
 
-    def temp(self) -> TempEntry:
-        """Return temperature information as reported via sysfs.
-        This information is obtained via the drivetemp kernel
-        module.
+    def temp(self) -> Temperature:
+        """Return temperature information as reported via sysfs by the drivetemp or nvme hwmon.
 
         NOTE: The `temp1_input` file will issue a command to the
         disk each time it's accessed from user-space. It's the
         callers responsibility to ensure this value is accessed
         at a frequency that makes sense."""
-        base = f"/sys/block/{self.name}"
-        if "nvme" in self.name:
-            path = f"{base}/device"
-        else:
-            path = f"{base}/device/hwmon"
-
-        temp_c: float | None = None
-        crit: float | None = None
-        try:
-            with os.scandir(path) as sdir:
-                for i in filter(
-                    lambda x: x.is_dir() and x.name.startswith("hwmon"), sdir
-                ):
-                    try:
-                        name = self.__opener(absolute_path=f"{i.path}/name")
-                        if name not in ("nvme", "drivetemp"):
-                            continue
-                    except Exception:
-                        continue
-
-                    try:
-                        milli_c = int(
-                            self.__opener(absolute_path=f"{i.path}/temp1_input")  # type: ignore[arg-type]
-                        )
-                    except Exception:
-                        # if we can't get the temperature
-                        # then there is no reason to try
-                        # the other sysfs files.
-                        continue
-                    else:
-                        # sysfs values are stored in millidegrees celsius
-                        temp_c = milli_c / 1000
-
-                    try:
-                        crit = int(self.__opener(absolute_path=f"{i.path}/temp1_crit"))  # type: ignore[arg-type]
-                    except Exception:
-                        pass
-                    else:
-                        # syfs values are stored in millidegrees celsius
-                        crit = crit / 1000
-        except FileNotFoundError:
-            # pmem devices dont have this, for example
-            pass
-
-        return TempEntry(temp_c=temp_c, crit=crit)
+        return read_temperature(self.name)
 
     def partitions(self, dev_fd: int | None = None) -> tuple[GptPartition, ...] | None:
         """Return a tuple of `GptPartition` objects for any
@@ -766,7 +488,6 @@ class DiskEntry:
 
 
 def iterate_disks() -> collections.abc.Generator[DiskEntry]:
-    """Iterate over /dev and yield valid devices."""
-    with os.scandir("/dev") as sdir:
-        for i in filter(lambda x: VALID_WHOLE_DISK.match(x.name), sdir):
-            yield DiskEntry(name=i.name, devpath=i.path)
+    """Iterate over the whole disks that are not on an iSCSI session of this host."""
+    for name in list_disks():
+        yield DiskEntry(name=name, devpath=f"/dev/{name}")
