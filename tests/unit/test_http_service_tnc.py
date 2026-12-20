@@ -84,13 +84,10 @@ class TestHTTPServiceTNCPortRegistration:
         """Test that port is not registered when TNC status is DISABLED."""
         registration_called = False
 
-        async def call_handler(method, *args, **kwargs):
-            if method == 'system.general.https_port_changed':
-                return (True, 8443)
-            raise AssertionError(f'Unexpected call: {method}')
-
         async def call2_handler(fn, *args, **kwargs):
             nonlocal registration_called
+            if fn is mock_middleware.services.system.general.https_port_changed:
+                return (True, 8443)
             if fn is mock_middleware.services.tn_connect.config:
                 return make_tnc_entry(status=Status.DISABLED.name)
             if fn is mock_middleware.services.tn_connect.hostname.register_system_config:
@@ -98,7 +95,6 @@ class TestHTTPServiceTNCPortRegistration:
                 return None
             raise AssertionError(f'Unexpected call2: {fn}')
 
-        mock_middleware.call.side_effect = call_handler
         mock_middleware.call2.side_effect = call2_handler
 
         # Trigger registration
@@ -166,19 +162,21 @@ class TestHTTPServiceTNCPortRegistration:
         self, http_service, mock_middleware
     ):
         """Test that port is not registered when port has not changed."""
-        async def call_handler(method, *args, **kwargs):
-            if method == 'system.general.https_port_changed':
+        async def call2_handler(fn, *args, **kwargs):
+            if fn is mock_middleware.services.system.general.https_port_changed:
                 return (False, 443)
-            raise AssertionError(f'Unexpected call: {method}')
+            raise AssertionError(f'Unexpected call2: {fn}')
 
-        mock_middleware.call.side_effect = call_handler
+        mock_middleware.call2.side_effect = call2_handler
 
         # Trigger registration
         await http_service._register_new_port()
         await asyncio.sleep(0.1)
 
-        # Verify call2 was NOT invoked (short-circuited on port_changed=False)
-        mock_middleware.call2.assert_not_called()
+        # Verify tn_connect.config was NOT queried (short-circuited on port_changed=False)
+        assert [c[0] for c in mock_middleware.call2.call_args_list] == [
+            (mock_middleware.services.system.general.https_port_changed,),
+        ]
         # Verify create_task was NOT called
         mock_middleware.create_task.assert_not_called()
 
@@ -205,28 +203,23 @@ class TestHTTPServiceTNCPortRegistration:
         """Test that after_restart hook calls _register_new_port and creates background task."""
         discovery_job = MagicMock(wait=AsyncMock())
 
-        async def call_handler(method, *args, **kwargs):
-            if method == 'system.general.https_port_changed':
-                return (True, 8443)
-            raise AssertionError(f'Unexpected call: {method}')
-
         async def call2_handler(fn, *args, **kwargs):
+            if fn is mock_middleware.services.system.general.https_port_changed:
+                return (True, 8443)
             if fn is mock_middleware.services.tn_connect.config:
                 return make_tnc_entry(status=Status.CONFIGURED.name)
             if fn is mock_middleware.services.service.control:
                 return discovery_job
             raise AssertionError(f'Unexpected call2: {fn}')
 
-        mock_middleware.call.side_effect = call_handler
         mock_middleware.call2.side_effect = call2_handler
 
         # Call after_restart hook
         await http_service.after_restart()
 
-        # Verify legacy call was for port-change check, and call2 was for tn_connect.config.
         # call2 positional args don't include the framework kwargs added by CallMixin.
-        mock_middleware.call.assert_called_once_with('system.general.https_port_changed')
         assert [c[0] for c in mock_middleware.call2.call_args_list] == [
+            (mock_middleware.services.system.general.https_port_changed,),
             (mock_middleware.services.tn_connect.config,),
             (mock_middleware.services.service.control, 'RELOAD', 'discovery', ServiceOptions(ha_propagate=False)),
         ]
@@ -241,28 +234,23 @@ class TestHTTPServiceTNCPortRegistration:
         """Test that after_reload hook calls _register_new_port and creates background task."""
         discovery_job = MagicMock(wait=AsyncMock())
 
-        async def call_handler(method, *args, **kwargs):
-            if method == 'system.general.https_port_changed':
-                return (True, 8443)
-            raise AssertionError(f'Unexpected call: {method}')
-
         async def call2_handler(fn, *args, **kwargs):
+            if fn is mock_middleware.services.system.general.https_port_changed:
+                return (True, 8443)
             if fn is mock_middleware.services.tn_connect.config:
                 return make_tnc_entry(status=Status.CONFIGURED.name)
             if fn is mock_middleware.services.service.control:
                 return discovery_job
             raise AssertionError(f'Unexpected call2: {fn}')
 
-        mock_middleware.call.side_effect = call_handler
         mock_middleware.call2.side_effect = call2_handler
 
         # Call after_reload hook
         await http_service.after_reload()
 
-        # Verify legacy call was for port-change check, and call2 was for tn_connect.config.
         # call2 positional args don't include the framework kwargs added by CallMixin.
-        mock_middleware.call.assert_called_once_with('system.general.https_port_changed')
         assert [c[0] for c in mock_middleware.call2.call_args_list] == [
+            (mock_middleware.services.system.general.https_port_changed,),
             (mock_middleware.services.tn_connect.config,),
             (mock_middleware.services.service.control, 'RELOAD', 'discovery', ServiceOptions(ha_propagate=False)),
         ]
