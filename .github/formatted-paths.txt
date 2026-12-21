@@ -18,6 +18,7 @@ src/middlewared/middlewared/plugins/mail
 src/middlewared/middlewared/plugins/migration.py
 src/middlewared/middlewared/plugins/network_configuration
 src/middlewared/middlewared/plugins/network_routes
+src/middlewared/middlewared/plugins/pool
 src/middlewared/middlewared/plugins/post_install.py
 src/middlewared/middlewared/plugins/rate_limit
 src/middlewared/middlewared/plugins/snmp

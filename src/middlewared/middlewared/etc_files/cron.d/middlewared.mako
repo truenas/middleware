@@ -3,7 +3,7 @@
     import shlex
 
     system_advanced = middleware.call_sync2(middleware.services.system.advanced.config)
-    resilver = middleware.call_sync("pool.resilver.config")
+    resilver = middleware.call_sync2(middleware.services.pool.resilver.config)
     boot_pool = middleware.call_sync2(middleware.services.boot.pool_name)
 %>\
 SHELL=/bin/sh
@@ -58,11 +58,11 @@ ${' '.join(middleware.call_sync2(middleware.services.cronjob.construct_cron_comm
 ${' '.join(middleware.call_sync2(middleware.services.cronjob.construct_cron_command, job["schedule"], "root", f"midclt call pool.scrub.run {shlex.quote(job['pool_name'])} {job['threshold']}"))}
     % endfor
 
-    % if resilver["enabled"]:
-${resilver["begin"].split(":")[1]} ${resilver["begin"].split(":")[0]} * * * root \
+    % if resilver.enabled:
+${resilver.begin.split(":")[1]} ${resilver.begin.split(":")[0]} * * * root \
         midclt call pool.configure_resilver_priority > /dev/null 2>&1
 
-${resilver["end"].split(":")[1]} ${resilver["end"].split(":")[0]} * * * root \
+${resilver.end.split(":")[1]} ${resilver.end.split(":")[0]} * * * root \
         midclt call pool.configure_resilver_priority > /dev/null 2>&1
     % endif
 
