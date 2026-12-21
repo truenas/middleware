@@ -3,7 +3,6 @@ import threading
 from unittest.mock import ANY
 
 import pytest
-from truenas_pylicensed.features import LicenseFeature
 
 from auto_config import pool_name
 from middlewared.test.integration.assets.entitlements import entitled
@@ -245,7 +244,7 @@ def test_disk_sync_expires_old_disk_with_same_name():
 
 def test_disk_sync_sets_sed_flag_when_entitled():
     with mock_table_contents("storage.disk", []):
-        with entitled(LicenseFeature.SED, True):
+        with entitled("SED", True):
             with mock("disk.is_sed", args=["sda"], return_value=True):
                 with mock("device.get_disks", return_value={"sda": SDA}):
                     call("disk.sync", "sda")

@@ -1,5 +1,4 @@
 import pytest
-from truenas_pylicensed.features import LicenseFeature
 
 from middlewared.service_exception import CallError, ValidationErrors
 from middlewared.test.integration.assets.entitlements import entitled
@@ -19,7 +18,7 @@ def disk():
 
 @pytest.fixture(scope="module")
 def sed_entitled():
-    with entitled(LicenseFeature.SED, True):
+    with entitled("SED", True):
         yield
 
 
@@ -69,7 +68,7 @@ def mocked_sed_disk(disk, status, passwd=""):
     ],
 )
 def test_sed_methods_require_license(disk, method, schema, options):
-    with entitled(LicenseFeature.SED, False):
+    with entitled("SED", False):
         with pytest.raises(ValidationErrors) as ve:
             call(method, {"name": disk["name"], **options})
 

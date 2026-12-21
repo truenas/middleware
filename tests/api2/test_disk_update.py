@@ -1,5 +1,4 @@
 import pytest
-from truenas_pylicensed.features import LicenseFeature
 
 from auto_config import pool_name
 from middlewared.service_exception import ValidationError
@@ -67,7 +66,7 @@ def test_update_settings(disk):
 
 
 def test_update_passwd_requires_sed_entitlement(disk):
-    with entitled(LicenseFeature.SED, False):
+    with entitled("SED", False):
         with pytest.raises(ValidationError) as ve:
             call("disk.update", disk["identifier"], {"passwd": "sekret"})
 
@@ -76,7 +75,7 @@ def test_update_passwd_requires_sed_entitlement(disk):
 
 
 def test_update_passwd(disk):
-    with entitled(LicenseFeature.SED, True):
+    with entitled("SED", True):
         updated = call("disk.update", disk["identifier"], {"passwd": "sekret"})
 
     assert "passwd" not in updated
@@ -164,6 +163,7 @@ def test_copy_settings(disk):
 
 def test_check_clean(disk):
     call("disk.wipe", disk["name"], "QUICK", job=True)
+    call("device.settle_udev_events")
     assert call("disk.check_clean", disk["name"]) is True
 
     call("disk.format", disk["name"])
