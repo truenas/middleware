@@ -61,4 +61,5 @@ def test_udev_remove_event_expires_disk():
         timeout=60,
         message=f"re-added disk {name} did not come back",
     )
-    assert disk_row(name)["disk_expiretime"] is None
+    row = call("datastore.query", "storage.disk", [["disk_identifier", "=", identifier]], {"get": True})
+    assert row["disk_expiretime"] is None

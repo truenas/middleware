@@ -423,7 +423,7 @@ def test_disk_sync_all_resets_kmip_password_of_expired_disk():
                 assert call("disk.sync_all", job=True) == "OK"
 
             poll(
-                lambda: ssh("cat /tmp/reset_sed_disk_password 2>/dev/null"),
+                lambda: ssh("cat /tmp/reset_sed_disk_password", check=False),
                 condition=lambda content: content == "{serial}expired kmip-uid",
                 timeout=10,
                 message="kmip.reset_sed_disk_password was not called for the expired disk",
