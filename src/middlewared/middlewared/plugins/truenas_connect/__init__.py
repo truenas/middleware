@@ -22,7 +22,8 @@ from .acme import TNCACMEService, _event_system_ready, check_status
 from .cert_attachment import TNCCertificateAttachment
 from .config import TrueNASConnectConfigServicePart
 from .connectd import (
-    connectd_config_impl,
+    ConnectdRenderData,
+    connectd_render_data_impl,
     connectd_sync_impl,
     on_tnc_config_change,
 )
@@ -139,8 +140,8 @@ class TrueNASConnectService(GenericConfigService[TrueNASConnectEntry]):
         return await handle_tnc_deregistration(self.context)
 
     @private
-    async def connectd_config(self) -> str | None:
-        return await connectd_config_impl(self.context)
+    async def connectd_render_data(self) -> ConnectdRenderData | None:
+        return await connectd_render_data_impl(self.context)
 
     @private
     async def connectd_sync(self) -> None:

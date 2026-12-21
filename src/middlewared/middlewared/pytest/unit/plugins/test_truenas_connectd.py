@@ -1,12 +1,22 @@
 from configparser import ConfigParser
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from mako.template import Template
 import pytest
 
-from middlewared.plugins.etc import EtcService
+from middlewared.plugins.etc import EtcService, FileShouldNotExist, RendererType
 from middlewared.plugins.truenas_connect import connectd
+
+
+def render(data: connectd.ConnectdRenderData | None) -> str:
+    group = EtcService.GROUPS[connectd.ETC_GROUP]
+    (entry,) = group.entries
+    (method,) = group.ctx
+    path = Path(__file__).resolve().parents[3] / "etc_files" / f"{entry.path}.mako"
+    return Template(filename=str(path)).render(render_ctx={method.method: data}, FileShouldNotExist=FileShouldNotExist)
 
 
 def general(**overrides: Any) -> SimpleNamespace:
@@ -74,11 +84,15 @@ def test_bridge_url(settings, expected):
     ],
 )
 def test_no_config_unless_configured(overrides):
-    assert connectd.render_config(tnc(**overrides), general()) is None
+    data = connectd.render_data(tnc(**overrides), general())
+    assert data is None
+    with pytest.raises(FileShouldNotExist):
+        render(data)
 
 
 def test_bootstrap_file():
     (entry,) = EtcService.GROUPS[connectd.ETC_GROUP].entries
+    assert entry.renderer_type == RendererType.MAKO
     assert f"/etc/{entry.path}" == connectd.CONFIG_PATH == "/etc/truenas-connectd.conf"
     assert entry.mode == 0o600
     assert entry.checkpoint is None
@@ -87,7 +101,9 @@ def test_bootstrap_file():
 def test_config():
     config = ConfigParser(interpolation=None)
     config.optionxform = str
-    config.read_string(connectd.render_config(tnc(api_base_url="https://api.example.net:8443/a%20b/"), general()))
+    data = connectd.render_data(tnc(api_base_url="https://api.example.net:8443/a%20b/"), general())
+    assert "header.payload.signature" not in repr(data)
+    config.read_string(render(data))
     assert config.sections() == ["connectd"]
     assert not config.defaults()
     assert dict(config["connectd"]) == {
@@ -100,32 +116,31 @@ def test_config():
 
 def test_system_id_is_live_middleware_state():
     changed = tnc(registration_details={"account_id": "account-1", "system_id": "system-2"})
-    assert connectd.render_config(changed, general()) == connectd.render_config(tnc(), general())
+    assert connectd.render_data(changed, general()) == connectd.render_data(tnc(), general())
 
 
 @pytest.mark.parametrize("separator", ["\n", "\r", "\r\n", "\0"])
 def test_invalid_credential_is_not_written_or_logged(separator, caplog):
     token = f"secret-token{separator}extra_ca_file=/tmp/ca.pem"
-    assert connectd.render_config(tnc(jwt_token=token), general()) is None
+    assert connectd.render_data(tnc(jwt_token=token), general()) is None
     assert "secret-token" not in caplog.text
 
 
 def test_invalid_api_url_is_not_written():
-    assert connectd.render_config(tnc(api_base_url="https://api.example.net/\nrelay_only=true"), general()) is None
+    assert connectd.render_data(tnc(api_base_url="https://api.example.net/\nrelay_only=true"), general()) is None
 
 
-def test_without_credential():
-    config = connectd.render_config(tnc(), general())
-    rotated = connectd.render_config(tnc(jwt_token="rotated"), general())
-    assert config != rotated
-    assert connectd.without_credential(config) == connectd.without_credential(rotated)
-    assert connectd.without_credential(None) is None
+@pytest.fixture
+def config_path(tmp_path, monkeypatch):
+    path = tmp_path / "truenas-connectd.conf"
+    monkeypatch.setattr(connectd, "CONFIG_PATH", str(path))
+    return path
 
 
 def context_for(running: bool) -> MagicMock:
     ctx = MagicMock()
     ctx.middleware.call = AsyncMock()
-    ctx.middleware.run_in_thread = AsyncMock()
+    ctx.middleware.run_in_thread = AsyncMock(side_effect=lambda fn: fn())
     job = MagicMock()
     job.wait = AsyncMock(return_value=True)
 
@@ -144,9 +159,8 @@ def control_verbs(ctx: MagicMock) -> list[str]:
     return [c.args[1] for c in ctx.call2.call_args_list if c.args[0] is ctx.s.service.control]
 
 
-async def run_sync(ctx: MagicMock, wanted: str | None, current: str | None = None) -> None:
-    ctx.middleware.run_in_thread.return_value = current
-    with patch.object(connectd, "connectd_config_impl", AsyncMock(return_value=wanted)):
+async def run_sync(ctx: MagicMock, wanted: connectd.ConnectdRenderData | None) -> None:
+    with patch.object(connectd, "connectd_render_data_impl", AsyncMock(return_value=wanted)):
         await connectd.sync(ctx)
 
 
@@ -154,7 +168,7 @@ async def run_sync(ctx: MagicMock, wanted: str | None, current: str | None = Non
 async def test_no_config_on_standby():
     ctx = context_for(running=False)
     ctx.middleware.call.return_value = False
-    assert await connectd.connectd_config_impl(ctx) is None
+    assert await connectd.connectd_render_data_impl(ctx) is None
     ctx.middleware.call.assert_awaited_once_with("failover.is_single_master_node")
     ctx.call2.assert_not_awaited()
 
@@ -178,35 +192,39 @@ async def test_sync_removes_config_when_stopped_and_not_configured():
 @pytest.mark.asyncio
 async def test_sync_starts_when_configured():
     ctx = context_for(running=False)
-    await run_sync(ctx, wanted=connectd.render_config(tnc(), general()))
+    await run_sync(ctx, wanted=connectd.render_data(tnc(), general()))
     assert control_verbs(ctx) == ["START"]
 
 
 @pytest.mark.asyncio
-async def test_sync_leaves_daemon_running_on_a_new_credential():
+async def test_sync_leaves_daemon_running_on_a_new_credential(config_path):
     ctx = context_for(running=True)
-    await run_sync(
-        ctx,
-        wanted=connectd.render_config(tnc(jwt_token="rotated"), general()),
-        current=connectd.render_config(tnc(), general()),
-    )
+    config_path.write_text(render(connectd.render_data(tnc(), general())))
+    wanted = connectd.render_data(tnc(jwt_token="rotated"), general())
+    ctx.middleware.call.side_effect = lambda *_: config_path.write_text(render(wanted))
+    await run_sync(ctx, wanted)
+    assert "registration_credential = rotated" in config_path.read_text()
     assert control_verbs(ctx) == []
     ctx.middleware.call.assert_awaited_with("etc.generate", connectd.ETC_GROUP)
 
 
 @pytest.mark.asyncio
-async def test_sync_restarts_on_other_changes():
+@pytest.mark.parametrize("missing", [False, True])
+async def test_sync_restarts_on_changed_or_missing_config(config_path, missing):
     ctx = context_for(running=True)
-    await run_sync(
-        ctx,
-        wanted=connectd.render_config(tnc(), general(ui_port=8080)),
-        current=connectd.render_config(tnc(), general()),
-    )
+    if not missing:
+        config_path.write_text(render(connectd.render_data(tnc(), general())))
+    wanted = connectd.render_data(tnc(), general(ui_port=8080))
+    ctx.middleware.call.side_effect = lambda *_: config_path.write_text(render(wanted))
+    await run_sync(ctx, wanted)
     assert control_verbs(ctx) == ["RESTART"]
 
 
 @pytest.mark.asyncio
-async def test_sync_restarts_when_config_is_missing():
+async def test_sync_stops_if_registration_disappears_during_generation(config_path):
     ctx = context_for(running=True)
-    await run_sync(ctx, wanted=connectd.render_config(tnc(), general()), current=None)
-    assert control_verbs(ctx) == ["RESTART"]
+    wanted = connectd.render_data(tnc(), general())
+    config_path.write_text(render(wanted))
+    ctx.middleware.call.side_effect = lambda *_: config_path.unlink()
+    await run_sync(ctx, wanted)
+    assert control_verbs(ctx) == ["STOP"]

@@ -7,6 +7,7 @@ configured. Otherwise it stops the daemon and removes the file, which holds the 
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass, field
 import logging
 import typing
 import urllib.parse
@@ -27,8 +28,15 @@ logger = logging.getLogger("truenas_connect")
 SERVICE = "truenas_connectd"
 ETC_GROUP = "truenas_connectd"
 CONFIG_PATH = "/etc/truenas-connectd.conf"
-CREDENTIAL_KEY = "registration_credential"
 sync_lock = asyncio.Lock()
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectdRenderData:
+    signaling_url: str
+    registration_credential: str = field(repr=False)
+    bridge_url: str
+    turn_hosts: list[str]
 
 
 def signaling_url(api_base_url: str) -> str:
@@ -79,7 +87,7 @@ def should_run(tnc_config: dict[str, typing.Any]) -> bool:
     )
 
 
-def render_config(tnc_config: dict[str, typing.Any], general: SystemGeneralEntry) -> str | None:
+def render_data(tnc_config: dict[str, typing.Any], general: SystemGeneralEntry) -> ConnectdRenderData | None:
     """Bootstrap INI only. The daemon follows registration_details.system_id via tn_connect.config."""
     if not should_run(tnc_config):
         return None
@@ -91,39 +99,29 @@ def render_config(tnc_config: dict[str, typing.Any], general: SystemGeneralEntry
         logger.error("truenas-connectd: invalid registration credential or API URL")
         return None
 
-    lines = [
-        "# Written by middleware from the TrueNAS Connect configuration. Changes made here are lost.",
-        "[connectd]",
-        f"signaling_url = {signaling_url(api_base_url)}",
-        f"{CREDENTIAL_KEY} = {credential}",
-        f"bridge_url = {bridge_url(general)}",
-        f"turn_hosts = {', '.join(turn_hosts(api_base_url))}",
-    ]
-    return "\n".join(lines) + "\n"
+    return ConnectdRenderData(
+        signaling_url=signaling_url(api_base_url),
+        registration_credential=credential,
+        bridge_url=bridge_url(general),
+        turn_hosts=turn_hosts(api_base_url),
+    )
 
 
-def without_credential(config: str | None) -> list[str] | None:
-    """`config` without its credential line: the daemon reads a changed credential again by itself."""
-    if config is None:
-        return None
-
-    return [line for line in config.splitlines() if not line.startswith(f"{CREDENTIAL_KEY} ")]
-
-
-def read_config() -> str | None:
+def read_restart_settings() -> list[str] | None:
+    """Compare the actual template output, ignoring the credential the daemon rereads on refusal."""
     try:
         with open(CONFIG_PATH) as f:
-            return f.read()
+            return [line for line in f if line.partition("=")[0].strip() != "registration_credential"]
     except FileNotFoundError:
         return None
 
 
-async def connectd_config_impl(context: ServiceContext) -> str | None:
+async def connectd_render_data_impl(context: ServiceContext) -> ConnectdRenderData | None:
     if not await context.middleware.call("failover.is_single_master_node"):
         return None
 
     general = await context.call2(context.s.system.general.config)
-    return render_config(await config_internal(context), general)
+    return render_data(await config_internal(context), general)
 
 
 async def control(context: ServiceContext, verb: typing.Literal["START", "STOP", "RESTART"]) -> None:
@@ -144,8 +142,7 @@ async def connectd_sync_impl(context: ServiceContext) -> None:
 
 async def sync(context: ServiceContext) -> None:
     running = (await context.call2(context.s.service.get_state, SERVICE)).running
-    wanted = await connectd_config_impl(context)
-    if wanted is None:
+    if await connectd_render_data_impl(context) is None:
         if running:
             await control(context, "STOP")
         # Removes the file, and the credential with it.
@@ -157,9 +154,13 @@ async def sync(context: ServiceContext) -> None:
         await control(context, "START")
         return
 
-    current = await context.middleware.run_in_thread(read_config)
+    current = await context.middleware.run_in_thread(read_restart_settings)
     await context.middleware.call("etc.generate", ETC_GROUP)
-    if without_credential(current) != without_credential(wanted):
+    updated = await context.middleware.run_in_thread(read_restart_settings)
+    if updated is None:
+        # Registration or the active controller may have changed during generation.
+        await control(context, "STOP")
+    elif current != updated:
         await control(context, "RESTART")
 
 
