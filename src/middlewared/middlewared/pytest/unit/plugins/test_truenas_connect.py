@@ -17,6 +17,7 @@ from middlewared.plugins.truenas_connect.acme import TNCACMEService
 from middlewared.plugins.truenas_connect.config import TrueNASConnectConfigServicePart
 from middlewared.plugins.truenas_connect.hostname import TNCHostnameService
 from middlewared.plugins.truenas_connect.post_install import post_install_process_impl
+from middlewared.plugins.truenas_connect.private_models import TrueNASConnectUpdateEnvironment
 from middlewared.plugins.truenas_connect.utils import CONFIGURED_TNC_STATES, TNC_IPS_CACHE_KEY
 from middlewared.service import CallError, ValidationErrors
 from middlewared.utils.license import FeatureInfo, LicenseInfo, LicenseOrigin
@@ -198,6 +199,20 @@ class TestTNCValidation:
         ctx.middleware.call = AsyncMock()
         ctx.logger = MagicMock()
         return TrueNASConnectConfigServicePart(ctx)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize('enabled, url', [
+        (True, 'https://other.example/'),
+        (False, 'https://user@api.example/'),
+        (False, 'https://api.example:0/'),
+        (False, 'https://api.example,other.example/'),
+    ])
+    async def test_reject_invalid_api_endpoint_change(self, part, enabled, url):
+        data = TrueNASConnectUpdateEnvironment(api_base_url=url)
+        with patch.object(part, 'config', AsyncMock(return_value=make_tnc_entry(enabled=enabled))):
+            with pytest.raises(ValidationErrors, match='tn_connect_update_environment.api_base_url'):
+                await part.update_environment(data)
+        part.middleware.call.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_validate_ha_requires_vips(self, part):
@@ -1015,6 +1030,8 @@ async def test_persist_new_token_writes_and_updates_in_memory():
     ctx.middleware.call = AsyncMock()
     tnc_config = {'id': 1, 'jwt_token': 'OLD'}
     decoded = {'account_id': 'a', 'system_id': 's'}
+    entry = make_tnc_entry(registration_details=decoded)
+    ctx.call2 = AsyncMock(return_value=entry)
 
     with patch.object(hb, 'decode_and_validate_token', return_value=decoded):
         await hb._persist_new_token(ctx, tnc_config, 'NEW-TOKEN')
@@ -1025,6 +1042,8 @@ async def test_persist_new_token_writes_and_updates_in_memory():
     # In-memory config updated so the next request authenticates with the new token.
     assert tnc_config['jwt_token'] == 'NEW-TOKEN'
     assert tnc_config['registration_details'] == decoded
+    ctx.call2.assert_awaited_once_with(ctx.s.tn_connect.config)
+    ctx.middleware.send_event.assert_called_once_with('tn_connect.config', 'CHANGED', fields=entry.model_dump())
 
 
 @pytest.mark.asyncio
@@ -1040,6 +1059,7 @@ async def test_persist_new_token_skips_invalid_token():
         await hb._persist_new_token(ctx, tnc_config, 'BROKEN')
 
     ctx.middleware.call.assert_not_called()
+    ctx.middleware.send_event.assert_not_called()
     assert tnc_config['jwt_token'] == 'OLD'  # unchanged
 
 

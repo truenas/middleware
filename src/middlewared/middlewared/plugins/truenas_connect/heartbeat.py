@@ -105,8 +105,10 @@ async def _persist_new_token(context: ServiceContext, tnc_config: dict[str, Any]
         'registration_details': decoded_token,
     })
     logger.info('TNC Heartbeat: rotated to new token')
-    # truenas-connectd reads the new token from its configuration when Connect refuses the old one.
-    context.middleware.create_task(context.call2(context.s.tn_connect.connectd_sync))
+    # The daemon follows system_id through this event. Its middleware subscriber refreshes the credential
+    # on disk; only the public entry, never the token, goes to subscribers.
+    entry = await context.call2(context.s.tn_connect.config)
+    context.middleware.send_event('tn_connect.config', 'CHANGED', fields=entry.model_dump())
 
 
 async def _maybe_install_license(context: ServiceContext, pem: str) -> None:

@@ -2,16 +2,15 @@
 TrueNAS Connect API base URL
 
 Revision ID: e9b87ba451f8
-Revises: 6a4a924b9005
+Revises: 2c450b63cada
 Create Date: 2026-12-17 12:00:00.000000+00:00
 
 """
 from alembic import op
 import sqlalchemy as sa
 
-
 revision = 'e9b87ba451f8'
-down_revision = '6a4a924b9005'
+down_revision = '2c450b63cada'
 branch_labels = None
 depends_on = None
 

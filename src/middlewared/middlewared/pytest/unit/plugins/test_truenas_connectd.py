@@ -1,10 +1,11 @@
-import tomllib
+from configparser import ConfigParser
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from middlewared.plugins.etc import EtcService
 from middlewared.plugins.truenas_connect import connectd
 
 
@@ -39,8 +40,8 @@ def tnc(**overrides: Any) -> dict[str, Any]:
         ("https://example.net/connect/", "wss://example.net/connect/v1/nas"),
     ],
 )
-def test_signalling_url(api_base_url, expected):
-    assert connectd.signalling_url(api_base_url) == expected
+def test_signaling_url(api_base_url, expected):
+    assert connectd.signaling_url(api_base_url) == expected
 
 
 def test_turn_hosts_are_the_api_host():
@@ -76,20 +77,41 @@ def test_no_config_unless_configured(overrides):
     assert connectd.render_config(tnc(**overrides), general()) is None
 
 
+def test_bootstrap_file():
+    (entry,) = EtcService.GROUPS[connectd.ETC_GROUP].entries
+    assert f"/etc/{entry.path}" == connectd.CONFIG_PATH == "/etc/truenas-connectd.conf"
+    assert entry.mode == 0o600
+    assert entry.checkpoint is None
+
+
 def test_config():
-    config = tomllib.loads(connectd.render_config(tnc(), general()))
-    assert config == {
-        "signalling_url": "wss://api.example.net/v1/nas",
-        "system_id": "system-1",
+    config = ConfigParser(interpolation=None)
+    config.optionxform = str
+    config.read_string(connectd.render_config(tnc(api_base_url="https://api.example.net:8443/a%20b/"), general()))
+    assert config.sections() == ["connectd"]
+    assert not config.defaults()
+    assert dict(config["connectd"]) == {
+        "signaling_url": "wss://api.example.net:8443/a%20b/v1/nas",
         "registration_credential": "header.payload.signature",
         "bridge_url": "http://127.0.0.1",
-        "turn_hosts": ["api.example.net"],
+        "turn_hosts": "api.example.net",
     }
 
 
-@pytest.mark.parametrize("value", ["plain", 'quote " and backslash \\', "tab\tnew\nline\x7f\x00", "ünïcode"])
-def test_toml_string_round_trips(value):
-    assert tomllib.loads(f"v = {connectd.toml_string(value)}")["v"] == value
+def test_system_id_is_live_middleware_state():
+    changed = tnc(registration_details={"account_id": "account-1", "system_id": "system-2"})
+    assert connectd.render_config(changed, general()) == connectd.render_config(tnc(), general())
+
+
+@pytest.mark.parametrize("separator", ["\n", "\r", "\r\n", "\0"])
+def test_invalid_credential_is_not_written_or_logged(separator, caplog):
+    token = f"secret-token{separator}extra_ca_file=/tmp/ca.pem"
+    assert connectd.render_config(tnc(jwt_token=token), general()) is None
+    assert "secret-token" not in caplog.text
+
+
+def test_invalid_api_url_is_not_written():
+    assert connectd.render_config(tnc(api_base_url="https://api.example.net/\nrelay_only=true"), general()) is None
 
 
 def test_without_credential():
@@ -126,6 +148,15 @@ async def run_sync(ctx: MagicMock, wanted: str | None, current: str | None = Non
     ctx.middleware.run_in_thread.return_value = current
     with patch.object(connectd, "connectd_config_impl", AsyncMock(return_value=wanted)):
         await connectd.sync(ctx)
+
+
+@pytest.mark.asyncio
+async def test_no_config_on_standby():
+    ctx = context_for(running=False)
+    ctx.middleware.call.return_value = False
+    assert await connectd.connectd_config_impl(ctx) is None
+    ctx.middleware.call.assert_awaited_once_with("failover.is_single_master_node")
+    ctx.call2.assert_not_awaited()
 
 
 @pytest.mark.asyncio

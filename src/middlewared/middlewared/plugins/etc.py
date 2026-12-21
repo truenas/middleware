@@ -250,8 +250,8 @@ class EtcService(Service):
             # Connect is configured and removes it otherwise.
             EtcEntry(
                 renderer_type=RendererType.PY,
-                path='truenas-connectd/config.toml',
-                local_path='truenas_connectd/config.toml',
+                path='truenas-connectd.conf',
+                local_path='truenas_connectd',
                 checkpoint=None,
                 mode=0o600,
             ),

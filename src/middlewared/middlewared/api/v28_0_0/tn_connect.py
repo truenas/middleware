@@ -50,7 +50,7 @@ class TrueNASConnectEntry(BaseModel):
     api_base_url: HttpsOnlyURL = Field(
         description=(
             "Base URL for the TrueNAS Connect API. The TrueNAS Connect daemon on this system connects to its "
-            "signalling endpoint and its STUN and TURN servers."
+            "signaling endpoint and its STUN and TURN servers."
         ),
     )
     allowed_origins: list[str] = Field(

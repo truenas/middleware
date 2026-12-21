@@ -142,6 +142,15 @@ class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
     ) -> TrueNASConnectEntry:
         config = await self.config()
         verrors = ValidationErrors()
+        if "api_base_url" in data.model_fields_set:
+            # The daemon rejects WebSocket userinfo and port zero, and splits turn_hosts on commas.
+            url = data.api_base_url
+            if url.username or url.password or not url.port or not url.host or "," in url.host:
+                verrors.add(
+                    "tn_connect_update_environment.api_base_url",
+                    "Provide a single API host without credentials and with a nonzero port.",
+                )
+
         if config.enabled:
             for field in (
                 "account_service_base_url",

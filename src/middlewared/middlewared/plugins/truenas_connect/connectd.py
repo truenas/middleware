@@ -1,6 +1,6 @@
 """truenas-connectd, the daemon on the NAS for what TrueNAS Connect does here, starting with remote access.
 
-Middleware writes its configuration, /etc/truenas-connectd/config.toml, and runs it while TrueNAS Connect is
+Middleware writes its configuration, /etc/truenas-connectd.conf, and runs it while TrueNAS Connect is
 configured. Otherwise it stops the daemon and removes the file, which holds the registration credential.
 """
 
@@ -26,27 +26,13 @@ logger = logging.getLogger("truenas_connect")
 
 SERVICE = "truenas_connectd"
 ETC_GROUP = "truenas_connectd"
-CONFIG_PATH = "/etc/truenas-connectd/config.toml"
+CONFIG_PATH = "/etc/truenas-connectd.conf"
 CREDENTIAL_KEY = "registration_credential"
 sync_lock = asyncio.Lock()
 
 
-def toml_string(value: str) -> str:
-    """`value` as a TOML basic string."""
-    escaped = []
-    for char in value:
-        if char in '"\\':
-            escaped.append("\\" + char)
-        elif ord(char) < 0x20 or ord(char) == 0x7F:
-            escaped.append(f"\\u{ord(char):04x}")
-        else:
-            escaped.append(char)
-
-    return '"' + "".join(escaped) + '"'
-
-
-def signalling_url(api_base_url: str) -> str:
-    """Connect's signalling endpoint for the NAS: the API's host over wss://, at /v1/nas."""
+def signaling_url(api_base_url: str) -> str:
+    """Connect's signaling endpoint for the NAS: the API's host over wss://, at /v1/nas."""
     url = urllib.parse.urlsplit(urllib.parse.urljoin(api_base_url, "v1/nas"))
     return urllib.parse.urlunsplit(url._replace(scheme="wss"))
 
@@ -94,19 +80,24 @@ def should_run(tnc_config: dict[str, typing.Any]) -> bool:
 
 
 def render_config(tnc_config: dict[str, typing.Any], general: SystemGeneralEntry) -> str | None:
-    """The daemon's config.toml, or None when the daemon should not run."""
-    creds = get_account_id_and_system_id(tnc_config)
-    if not should_run(tnc_config) or creds is None:
+    """Bootstrap INI only. The daemon follows registration_details.system_id via tn_connect.config."""
+    if not should_run(tnc_config):
         return None
 
     api_base_url = str(tnc_config["api_base_url"])
+    credential = tnc_config["jwt_token"]
+    # Raw INI has no string quoting. Neither a JWT nor an encoded URL should contain whitespace or controls.
+    if any(not value.isprintable() or " " in value for value in (credential, api_base_url)):
+        logger.error("truenas-connectd: invalid registration credential or API URL")
+        return None
+
     lines = [
         "# Written by middleware from the TrueNAS Connect configuration. Changes made here are lost.",
-        f"signalling_url = {toml_string(signalling_url(api_base_url))}",
-        f"system_id = {toml_string(str(creds['system_id']))}",
-        f"{CREDENTIAL_KEY} = {toml_string(tnc_config['jwt_token'])}",
-        f"bridge_url = {toml_string(bridge_url(general))}",
-        f"turn_hosts = [{', '.join(toml_string(host) for host in turn_hosts(api_base_url))}]",
+        "[connectd]",
+        f"signaling_url = {signaling_url(api_base_url)}",
+        f"{CREDENTIAL_KEY} = {credential}",
+        f"bridge_url = {bridge_url(general)}",
+        f"turn_hosts = {', '.join(turn_hosts(api_base_url))}",
     ]
     return "\n".join(lines) + "\n"
 
