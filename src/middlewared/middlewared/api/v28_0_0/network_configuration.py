@@ -14,7 +14,9 @@ from middlewared.api.base import (
 )
 
 __all__ = [
+    "NetworkConfigurationActivity",
     "NetworkConfigurationEntry",
+    "NetworkConfigurationUpdate",
     "NetworkConfigurationUpdateArgs",
     "NetworkConfigurationUpdateResult",
     "NetworkConfigurationActivityChoicesArgs",
@@ -69,17 +71,17 @@ class NetworkConfigurationEntry(BaseModel):
     activity: NetworkConfigurationActivity = Field(description="Network activity filtering configuration.")
     hostname_local: Hostname = Field(description="Local hostname for this system.")
     hostname_b: Hostname | None = Field(
-        default=NotRequired,
+        default=None,
         description="Hostname for the second controller in HA configurations or `null`.",
     )
     hostname_virtual: Hostname | None = Field(
-        default=NotRequired,
+        default=None,
         description="Virtual hostname for HA configurations or `null`.",
     )
     state: NetWorkConfigurationState = Field(description="Current network configuration state.")
 
 
-class NetWorkConfigurationUpdate(NetworkConfigurationEntry, metaclass=ForUpdateMetaclass):
+class NetworkConfigurationUpdate(NetworkConfigurationEntry, metaclass=ForUpdateMetaclass):
     id: Excluded = excluded_field()
     hostname_local: Excluded = excluded_field()
     state: Excluded = excluded_field()
@@ -94,7 +96,7 @@ class NetworkConfigurationActivityChoicesResult(BaseModel):
 
 
 class NetworkConfigurationUpdateArgs(BaseModel):
-    data: NetWorkConfigurationUpdate = Field(description="Network configuration data to update.")
+    data: NetworkConfigurationUpdate = Field(description="Network configuration data to update.")
 
 
 class NetworkConfigurationUpdateResult(BaseModel):

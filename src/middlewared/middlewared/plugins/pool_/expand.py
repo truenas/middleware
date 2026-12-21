@@ -91,3 +91,6 @@ class PoolService(Service):
         await self.middleware.run_in_thread(
             grow_disk_partition, part_data['disk'], part_data['partition_number'], size
         )
+        # The kernel sends no uevent when a partition is resized, so udev keeps the old size until it probes again
+        await self.call2(self.s.device.trigger_udev_events, part_data['path'])
+        await self.call2(self.s.device.settle_udev_events)

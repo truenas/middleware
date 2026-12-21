@@ -6,7 +6,7 @@ import os
 import subprocess
 from tempfile import NamedTemporaryFile
 
-from middlewared.api.current import GroupGetGroupObj, PrivilegeCreate, ServiceOptions
+from middlewared.api.current import GroupGetGroupObj, NetworkConfigurationUpdate, PrivilegeCreate, ServiceOptions
 from middlewared.job import Job
 from middlewared.service_exception import CallError
 from middlewared.utils.directoryservices import ipa, ipa_constants
@@ -506,19 +506,20 @@ class IPAJoinMixin:
         """
         self.__ipa_smb_domain = undefined
         hostname = ds_config['configuration']['hostname']
-        ngc = self.middleware.call_sync('network.configuration.config')
+        ngc = self.middleware.call_sync2(self.middleware.services.network.configuration.config)
         smb = self.middleware.call_sync('smb.config')
 
         # Make some reasonable hostname guesses if user hasn't done override
         if not hostname:
-            hostname = ngc.get('hostname_virtual') or ngc['hostname_local']
+            hostname = ngc.hostname_virtual or ngc.hostname_local
 
         # If user has specified a hostname to use for join, then overwrite other parts of config if needed
-        elif hostname != (ngc.get('hostname_virtual') or ngc['hostname_local']):
-            if ngc.get('hostname_virtual'):
-                self.middleware.call_sync('network.configuration.update', {'hostname_virtual': hostname})
+        elif hostname != (ngc.hostname_virtual or ngc.hostname_local):
+            if ngc.hostname_virtual:
+                update = NetworkConfigurationUpdate(hostname_virtual=hostname)
             else:
-                self.middleware.call_sync('network.configuration.update', {'hostname': hostname})
+                update = NetworkConfigurationUpdate(hostname=hostname)
+            self.middleware.call_sync2(self.middleware.services.network.configuration.update, update)
 
         # Update the netbiosname to something reasonably related to our hostname
         # There are probably some legacy users who have "truenas" as the name of their server

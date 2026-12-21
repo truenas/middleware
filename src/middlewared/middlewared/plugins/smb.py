@@ -641,7 +641,12 @@ class SMBService(ConfigService):
                     'to users with full administrative privileges.'
                 )
 
-        if SearchProtocol.SPOTLIGHT in new['search_protocols']:
+        # A save of other settings must not fail when TrueSearch becomes unavailable after Spotlight is on. The
+        # TruesearchUnavailable alert reports that.
+        if (
+            SearchProtocol.SPOTLIGHT in new['search_protocols']
+            and SearchProtocol.SPOTLIGHT not in old['search_protocols']
+        ):
             if reasons := await self.call2(self.s.truesearch.unavailable_reasons):
                 verrors.add(
                     'smb_update.search_protocols',
@@ -1381,8 +1386,8 @@ class SharingSMBService(SharingService):
             await self.validate_share_name(share_field.NAME, schema_name, verrors, old)
 
         if timemachine and data[share_field.ENABLED]:
-            ngc = await self.middleware.call('network.configuration.config')
-            if not ngc['service_announcement']['mdns']:
+            ngc = await self.call2(self.s.network.configuration.config)
+            if not ngc.service_announcement.mdns:
                 verrors.add(
                     f'{schema_name}.purpose',
                     'mDNS must be enabled in order to use an SMB share as a time machine target.'

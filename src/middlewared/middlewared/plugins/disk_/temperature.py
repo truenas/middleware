@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta
 from time import time
 
+from truenas_pydisk.info import Temperature
+
 from middlewared.api import api_method
 from middlewared.api.current import (
     DiskTemperatureAggArgs,
@@ -11,11 +13,10 @@ from middlewared.api.current import (
     DiskTemperaturesResult,
 )
 from middlewared.service import Service
-from middlewared.utils.disks_.disk_class import TempEntry
 
 
 class DiskService(Service):
-    temp_cache: dict[str, tuple[TempEntry, float]] = dict()
+    temp_cache: dict[str, tuple[Temperature, float]] = dict()
     temp_cache_age: int = 300  # 5mins
 
     @api_method(
@@ -46,11 +47,11 @@ class DiskService(Service):
             if not names or i.name in names:
                 if include_thresholds:
                     rv[i.name] = (
-                        self.temp_cache[i.name][0].temp_c,
-                        self.temp_cache[i.name][0].crit,
+                        self.temp_cache[i.name][0].current,
+                        self.temp_cache[i.name][0].critical,
                     )
                 else:
-                    rv[i.name] = self.temp_cache[i.name][0].temp_c
+                    rv[i.name] = self.temp_cache[i.name][0].current
         return rv
 
     @api_method(

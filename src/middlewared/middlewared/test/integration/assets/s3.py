@@ -70,13 +70,13 @@ def s3_service(config: dict[str, Any] | None = None):
 
     `config` is applied through `s3.update` before the service starts and
     put back afterwards, so a suite that needs a listener or a region of
-    its own does not have to restore it by hand.
+    its own does not have to restore it by hand. `require_tls` is false
+    unless `config` sets it because `s3_endpoint()` defaults to plaintext.
     """
-    old = None
-    if config:
-        current = call("s3.config")
-        old = {key: current[key] for key in config}
-        call("s3.update", config)
+    config = {"require_tls": False, **(config or {})}
+    current = call("s3.config")
+    old = {key: current[key] for key in config}
+    call("s3.update", config)
 
     was_running = s3_started()
     if not was_running:
@@ -86,8 +86,7 @@ def s3_service(config: dict[str, Any] | None = None):
     finally:
         if not was_running:
             call("service.control", "STOP", S3_SERVICE, {"silent": False}, job=True)
-        if old is not None:
-            call("s3.update", old)
+        call("s3.update", old)
 
 
 def s3_endpoint(port: int = DEFAULT_S3_PORT, tls: bool = False) -> str:

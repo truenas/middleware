@@ -1,17 +1,22 @@
 import os
 import shutil
 
-from catalog_reader.library import RE_VERSION
 from packaging.version import Version
 
 from .path import get_installed_app_versions_dir_path
+
+
+def is_version(name: str) -> bool:
+    # Installed app versions are plain 1.2.3 directories, every other entry is skipped
+    parts = name.split('.')
+    return len(parts) == 3 and all(part.isdigit() for part in parts)
 
 
 def get_rollback_versions(app_name: str, current_version: str) -> list[str]:
     rollback_versions = []
     with os.scandir(get_installed_app_versions_dir_path(app_name)) as scan:
         for entry in filter(
-            lambda e: e.name != current_version and e.is_dir() and RE_VERSION.findall(e.name) and (
+            lambda e: e.name != current_version and e.is_dir() and is_version(e.name) and (
                 Version(e.name) < Version(current_version)
             ), scan
         ):
@@ -26,7 +31,7 @@ def clean_newer_versions(app_name: str, current_version: str) -> None:
     """
     with os.scandir(get_installed_app_versions_dir_path(app_name)) as scan:
         for entry in filter(
-            lambda e: e.name != current_version and e.is_dir() and RE_VERSION.findall(e.name) and (
+            lambda e: e.name != current_version and e.is_dir() and is_version(e.name) and (
                 Version(e.name) > Version(current_version)
             ), scan
         ):

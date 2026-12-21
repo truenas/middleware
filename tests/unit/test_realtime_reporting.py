@@ -11,6 +11,7 @@ import glob
 import pytest
 
 from truenas_api_client import Client
+from truenas_pydisk.info import list_disks
 
 from middlewared.plugins.reporting.realtime_reporting.arcstat import get_arc_stats
 from middlewared.plugins.reporting.realtime_reporting.cgroup import get_cgroup_stats
@@ -20,7 +21,6 @@ from middlewared.plugins.reporting.realtime_reporting.iostat import get_disk_sta
 from middlewared.plugins.reporting.realtime_reporting.memory import get_memory_info
 from middlewared.plugins.reporting.realtime_reporting.pool import get_pool_stats
 from middlewared.utils.cpu import cpu_info
-from middlewared.utils.disks import get_disk_names
 from middlewared.utils.disks_.disk_class import iterate_disks
 
 
@@ -168,7 +168,7 @@ def test_disk_empty_inputs_safe():
 
 
 def test_disk_live_shape(netdata_metrics):
-    disks = get_disk_names()
+    disks = list_disks()
     disk_mapping = {entry.name: entry.identifier for entry in iterate_disks()}
     result = get_disk_stats(netdata_metrics, disks, disk_mapping)
     assert result.keys() == DISK_EVENT_KEYS

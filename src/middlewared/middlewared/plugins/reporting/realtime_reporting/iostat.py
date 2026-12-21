@@ -1,10 +1,11 @@
+from collections.abc import Sequence
 import typing
 
 from .utils import normalize_value, safely_retrieve_dimension
 
 
 def get_disk_stats(
-    netdata_metrics: dict[str, typing.Any], disks: list[str], disk_mapping: dict[str, str]
+    netdata_metrics: dict[str, typing.Any], disks: Sequence[str], disk_mapping: dict[str, str]
 ) -> dict[str, int | float]:
     total_disks = len(disks)
     read_ops: float = 0

@@ -1,6 +1,6 @@
 import subprocess
 
-from middlewared.api.current import SystemSecurityEntry
+from middlewared.api.current import NetworkConfigurationActivity, NetworkConfigurationUpdate, SystemSecurityEntry
 from middlewared.plugins.system.reboot import RebootReason
 from middlewared.service import ServiceContext
 from middlewared.utils.io import set_io_uring_enabled
@@ -24,8 +24,11 @@ async def configure_stig(context: ServiceContext, data: SystemSecurityEntry | No
     await context.to_thread(set_io_uring_enabled, False)
 
     # Disable non-critical outgoing network activity
-    await context.middleware.call(
-        "network.configuration.update", {"activity": {"type": "DENY", "activities": ["usage", "update", "support"]}}
+    await context.call2(
+        context.s.network.configuration.update,
+        NetworkConfigurationUpdate(
+            activity=NetworkConfigurationActivity(type="DENY", activities=["usage", "update", "support"]),
+        ),
     )
 
 

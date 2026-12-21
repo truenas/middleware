@@ -28,6 +28,7 @@ plugins = [
     "middlewared.test.linter.mypy_query_options",
     "middlewared.test.linter.mypy_call2",
     "middlewared.test.linter.mypy_legacy_call",
+    "middlewared.test.linter.mypy_for_update",
     "pydantic.mypy",
     "sqlalchemy.ext.mypy.plugin",
 ]
@@ -43,7 +44,6 @@ module = [
     "josepy.*",
     "kmip.*",
     "ldap.*",
-    "libsgio",
     "licenselib.*",
     "mako.*",
     "pam.*",

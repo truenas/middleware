@@ -35,21 +35,20 @@ __all__ = [
 class FailoverEntry(BaseModel):
     id: int = Field(description="Unique identifier for the failover configuration.")
     disabled: bool = Field(description="When true, HA will be administratively disabled.")
-    master: bool = Field(
-        description=(
-            "Marks the particular node in the chassis as the master node. The standby node will have the opposite "
-            "value."
-        ),
-    )
     timeout: int = Field(
         description=(
             "The time to WAIT (in seconds) until a failover occurs when a network event occurs on an interface that is "
             "marked critical for failover AND HA is enabled and working appropriately. The default time to wait is 2 "
             "seconds.\n"
             "\n"
-            "**NOTE: This setting does NOT effect the `disabled` or `master` parameters.**"
+            "**NOTE: This setting does NOT effect the `disabled` parameter.**"
         ),
     )
+
+    @classmethod
+    def to_previous(cls, value):
+        value["master"] = True
+        return value
 
 
 class FailoverSyncToPeer(BaseModel):
@@ -69,7 +68,7 @@ class FailoverUpdate(FailoverEntry, metaclass=ForUpdateMetaclass):
             "Maximum is 120 seconds. This value is used to derive the VRRPv3 advertisement interval, which cannot "
             "exceed 40.95 seconds (RFC 5798 section 5.2.7).\n"
             "\n"
-            "**NOTE: This setting does NOT effect the `disabled` or `master` parameters.**"
+            "**NOTE: This setting does NOT effect the `disabled` parameter.**"
         ),
     )
 

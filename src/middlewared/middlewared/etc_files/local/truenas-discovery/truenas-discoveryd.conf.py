@@ -13,12 +13,12 @@ def render(service, middleware, render_ctx):
     smb_config = render_ctx['smb.config']
     interfaces = render_ctx['interface.query']
     ds_config = render_ctx['directoryservices.config']
-    announce = net_config['service_announcement']
+    announce = net_config.service_announcement
 
     if render_ctx['failover.status'] == 'MASTER':
-        hostname = net_config.get('hostname_virtual') or net_config['hostname_local']
+        hostname = net_config.hostname_virtual or net_config.hostname_local
     else:
-        hostname = net_config['hostname_local']
+        hostname = net_config.hostname_local
 
     iface_names = [i['name'] for i in interfaces]
     ipv4_enabled = any(middleware.call_sync('interface.ip_in_use', {'ipv4': True, 'ipv6': False}))
@@ -35,14 +35,14 @@ def render(service, middleware, render_ctx):
         cp.set('discovery', 'workgroup', smb_config['workgroup'])
 
     cp.add_section('mdns')
-    cp.set('mdns', 'enabled', 'yes' if announce.get('mdns') else 'no')
+    cp.set('mdns', 'enabled', 'yes' if announce.mdns else 'no')
     if ipv4_enabled or ipv6_enabled:
         cp.set('mdns', 'use-ipv4', 'yes' if ipv4_enabled else 'no')
         cp.set('mdns', 'use-ipv6', 'yes' if ipv6_enabled else 'no')
     cp.set('mdns', 'service-dir', '/etc/truenas-discovery/services.d')
 
     cp.add_section('netbiosns')
-    cp.set('netbiosns', 'enabled', 'yes' if announce.get('netbios') else 'no')
+    cp.set('netbiosns', 'enabled', 'yes' if announce.netbios else 'no')
     if smb_config['netbiosname']:
         cp.set('netbiosns', 'netbios-name', smb_config['netbiosname'])
     aliases = smb_config.get('netbiosalias') or []
@@ -52,7 +52,7 @@ def render(service, middleware, render_ctx):
         cp.set('netbiosns', 'server-string', smb_config['description'])
 
     cp.add_section('wsd')
-    cp.set('wsd', 'enabled', 'yes' if announce.get('wsd') else 'no')
+    cp.set('wsd', 'enabled', 'yes' if announce.wsd else 'no')
     if ds_config['enable'] and ds_config['service_type'] == DSType.AD.value:
         domain = ds_config['configuration']['domain']
         if domain:

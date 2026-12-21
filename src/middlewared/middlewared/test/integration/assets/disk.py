@@ -18,7 +18,7 @@ def fake_disks(disks):
                     **asdict(disk),
                     **{
                         t[0]: getattr(disk, t[0])
-                        for t in inspect.getmembers(DiskEntry, lambda v: isinstance(v, cached_property))
+                        for t in inspect.getmembers(DiskEntry, lambda v: isinstance(v, (cached_property, property)))
                     },
                 }
 
