@@ -856,7 +856,7 @@ class InterfaceService(CRUDService):
                 for port in (v.get('bridge_members') or []):
                     bridge_used[port] = k
             elif k.startswith('vlan'):
-                vlan_used[k] = v['vlan_parent_interface']
+                vlan_used[v['vlan_parent_interface']] = k
             elif k.startswith('bond'):
                 for port in (v.get('lag_ports') or []):
                     lag_used[port] = k
@@ -920,6 +920,10 @@ class InterfaceService(CRUDService):
                     verrors.add(_schema, f'Interface {member} is currently in use by {lag_used[member]}.')
                 elif member in bridge_used:
                     verrors.add(_schema, f'Interface {member} is currently in use by {bridge_used[member]}.')
+                elif ifaces[member]['type'] == 'VLAN':
+                    verrors.add(_schema, 'VLAN interfaces are not allowed.')
+                elif ifaces[member]['type'] == 'BRIDGE':
+                    verrors.add(_schema, 'Bridge interfaces are not allowed.')
                 elif member in vlan_used:
                     verrors.add(_schema, f'Interface {member} is currently in use by {vlan_used[member]}.')
                 elif member in ds_ifaces_set:
