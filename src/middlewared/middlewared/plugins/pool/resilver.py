@@ -9,9 +9,10 @@ from middlewared.api.current import (
     PoolResilverUpdateArgs,
     PoolResilverUpdateResult,
 )
-from middlewared.service import GenericConfigService
+from middlewared.service import GenericConfigService, private
 
 from .resilver_config import PoolResilverConfigServicePart
+from .resilver_priority import configure_priority
 
 if TYPE_CHECKING:
     from middlewared.main import Middleware
@@ -58,6 +59,10 @@ class PoolResilverService(GenericConfigService[PoolResilverEntry]):
         """
         return await self._svc_part.do_update(data)
 
+    @private
+    def configure_priority(self) -> None:
+        configure_priority(self.context)
+
 
 async def setup(middleware: Middleware) -> None:
-    middleware.create_task(middleware.call("pool.configure_resilver_priority"))
+    middleware.create_task(middleware.call2(middleware.services.pool.resilver.configure_priority))

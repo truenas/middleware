@@ -47,6 +47,6 @@ class PoolResilverConfigServicePart(ConfigServicePart[PoolResilverEntry]):
                 },
             )
             await (await self.call2(self.s.service.control, "RESTART", "cron")).wait(raise_error=True)
-            await self.middleware.call("pool.configure_resilver_priority")
+            await self.call2(self.s.pool.resilver.configure_priority)
 
         return await self.config()

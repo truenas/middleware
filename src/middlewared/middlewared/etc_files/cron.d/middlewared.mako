@@ -60,10 +60,10 @@ ${' '.join(middleware.call_sync2(middleware.services.cronjob.construct_cron_comm
 
     % if resilver.enabled:
 ${resilver.begin.split(":")[1]} ${resilver.begin.split(":")[0]} * * * root \
-        midclt call pool.configure_resilver_priority > /dev/null 2>&1
+        midclt call pool.resilver.configure_priority > /dev/null 2>&1
 
 ${resilver.end.split(":")[1]} ${resilver.end.split(":")[0]} * * * root \
-        midclt call pool.configure_resilver_priority > /dev/null 2>&1
+        midclt call pool.resilver.configure_priority > /dev/null 2>&1
     % endif
 
 ## Use `config_internal` since `update.config` will fail if there is no internet connection
