@@ -82,8 +82,6 @@ class PoolResilverService(ConfigService):
 
         # before checking if any changes have been made, original_config needs to be mapped to new_config
         original_config['weekday'] = ','.join([str(day) for day in original_config['weekday']])
-        original_config['begin'] = time(*(int(value) for value in original_config['begin'].split(':')))
-        original_config['end'] = time(*(int(value) for value in original_config['end'].split(':')))
         if len(set(original_config.items()) ^ set(new_config.items())) > 0:
             # data has changed
             await self.middleware.call(
