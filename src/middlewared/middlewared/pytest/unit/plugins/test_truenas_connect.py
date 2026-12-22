@@ -36,6 +36,7 @@ def make_tnc_entry(**overrides: Any) -> TrueNASConnectEntry:
         leca_service_base_url='https://leca.example/',
         tnc_base_url='https://tnc.example/',
         heartbeat_url='https://hb.example/',
+        api_base_url='https://api.example/',
         allowed_origins=[],
         tier=None,
         last_heartbeat_failure_datetime=None,
@@ -861,8 +862,8 @@ async def test_state_check_failure_triggers_renew_and_heartbeat():
     await state_mod.state_check_impl(ctx, restart_ui=False)
 
     # One task for renew_cert (recovery branch) + heartbeat_start and refresh_details
-    # (CONFIGURED_TNC_STATES).
-    assert ctx.middleware.create_task.call_count == 3
+    # (CONFIGURED_TNC_STATES) + truenas-connectd's sync, which state_check always schedules.
+    assert ctx.middleware.create_task.call_count == 4
 
 
 # --- Heartbeat request payload --------------------------------------------------------------------
@@ -1013,6 +1014,7 @@ async def test_persist_new_token_writes_and_updates_in_memory():
     ctx.middleware.call = AsyncMock()
     tnc_config = {'id': 1, 'jwt_token': 'OLD'}
     decoded = {'account_id': 'a', 'system_id': 's'}
+    ctx.call2 = AsyncMock(return_value=make_tnc_entry())
 
     with patch.object(hb, 'decode_and_validate_token', return_value=decoded):
         await hb._persist_new_token(ctx, tnc_config, 'NEW-TOKEN')

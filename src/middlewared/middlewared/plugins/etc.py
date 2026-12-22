@@ -245,6 +245,15 @@ class EtcService(Service):
                 checkpoint=None,
             ),
         )),
+        'truenas_connectd': EtcGroup(
+            ctx=(CtxMethod(method='tn_connect.connectd_render_data'),),
+            entries=(
+                # Holds the registration credential only while TrueNAS Connect is configured.
+                EtcEntry(
+                    renderer_type=RendererType.MAKO, path='truenas-connectd.conf', mode=0o600, checkpoint=None,
+                ),
+            ),
+        ),
         'shadow': EtcGroup(
             ctx=(
                 CtxMethod(method='user.query', args=[[['local', '=', True], ['uid', '!=', CONTAINER_ROOT_UID]]]),

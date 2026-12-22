@@ -51,6 +51,7 @@ class TrueNASConnectModel(sa.Model):
     heartbeat_url = sa.Column(
         sa.String(255), nullable=False, default="https://heartbeat-service.tys1.truenasconnect.net/"
     )
+    api_base_url = sa.Column(sa.String(255), nullable=False, default="https://api.truenasconnect.net/")
     last_heartbeat_failure_datetime = sa.Column(sa.String(255), nullable=True, default=None)
     allowed_origins = sa.Column(sa.JSON(list), default=[])
 
@@ -141,12 +142,22 @@ class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
     ) -> TrueNASConnectEntry:
         config = await self.config()
         verrors = ValidationErrors()
+        if "api_base_url" in data.model_fields_set:
+            # The daemon rejects WebSocket userinfo and port zero, and splits turn_hosts on commas.
+            url = data.api_base_url
+            if url.username or url.password or not url.port or not url.host or "," in url.host:
+                verrors.add(
+                    "tn_connect_update_environment.api_base_url",
+                    "Provide a single API host without credentials and with a nonzero port.",
+                )
+
         if config.enabled:
             for field in (
                 "account_service_base_url",
                 "leca_service_base_url",
                 "tnc_base_url",
                 "heartbeat_url",
+                "api_base_url",
             ):
                 if field not in data.model_fields_set:
                     continue

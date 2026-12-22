@@ -47,6 +47,12 @@ class TrueNASConnectEntry(BaseModel):
     heartbeat_url: HttpsOnlyURL = Field(
         description="URL endpoint for sending heartbeat signals to maintain connection status.",
     )
+    api_base_url: HttpsOnlyURL = Field(
+        description=(
+            "Base URL for the TrueNAS Connect API. The TrueNAS Connect daemon on this system connects to its "
+            "signaling endpoint and its STUN and TURN servers."
+        ),
+    )
     allowed_origins: list[str] = Field(
         description=(
             "Origins, besides the TrueNAS Connect web app, that may read `/api/versions` across origins, such as an "

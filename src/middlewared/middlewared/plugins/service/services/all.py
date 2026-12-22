@@ -38,6 +38,7 @@ from .snmp import SNMPService
 from .ssh import SSHService
 from .sssd import SSSDService
 from .truecommand import TruecommandService
+from .truenas_connectd import TruenasConnectdService
 from .truenas_smbhad import TruenasSmbhadService
 from .truenas_zfstierd import TruenasZfstierdService
 from .truesearch import TruesearchService
@@ -85,6 +86,7 @@ all_services = [
     TimeservicesService,
     TruecommandService,
     TruesearchService,
+    TruenasConnectdService,
     TruenasSmbhadService,
     TruenasZfstierdService,
     UserService,
