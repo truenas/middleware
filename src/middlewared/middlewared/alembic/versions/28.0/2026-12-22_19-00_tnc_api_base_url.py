@@ -3,7 +3,7 @@ TrueNAS Connect API base URL
 
 Revision ID: e9b87ba451f8
 Revises: b3c1f0a7d942
-Create Date: 2026-12-17 12:00:00.000000+00:00
+Create Date: 2026-12-22 19:00:00.000000+00:00
 
 """
 from alembic import op
