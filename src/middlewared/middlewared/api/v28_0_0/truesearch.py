@@ -141,22 +141,17 @@ class TruesearchDatasetStatus(BaseModel):
     )
     state: TruesearchState = Field(
         description="The state of the index of this dataset:\n\n"
-        "* `READY`: The index is up to date.\n"
-        "* `INDEXING`: The indexer builds or updates the index. During the first build, a search finds "
-        "nothing in this dataset.\n"
+        "* `READY`: The TrueSearch index is ready for queries.\n"
+        "* `INDEXING`: The dataset is currently being indexed. No results are provided until indexing is complete.\n"
         "* `UNAVAILABLE`: TrueSearch does not index or search the dataset now. `reason` gives the reason.\n"
-        "* `STOPPED`: The indexer does not run.",
+        "* `STOPPED`: The indexer or truesearchd does not run.",
     )
     reason: str | None = Field(
         description="The reason that the dataset is unavailable. This is `null` for the other states.",
     )
-    served: bool = Field(description="Whether searches use this index.")
     entries: int | None = Field(description="The number of files and directories in the index.")
     watching: bool | None = Field(description="Whether the indexer adds changes when they occur.")
     last_full_pass: datetime | None = Field(description="The time that the last pass over all files ended.")
-    last_directory_pass: datetime | None = Field(
-        description="The time that the last pass over all directories ended.",
-    )
     index_size: int | None = Field(description="The size of the index of this dataset, in bytes.")
     progress: TruesearchIndexPassProgress | None = Field(description="The pass running on this index, or `null`.")
     last_pass: TruesearchIndexPassResult | None = Field(
@@ -175,7 +170,9 @@ class TruesearchStatusData(BaseModel):
         description="Whether the free space in the index dataset is less than twice the size of the largest index, or "
         "less than a rebuild of that index needs.",
     )
-    datasets: list[TruesearchDatasetStatus] = Field(description="The status of each dataset that TrueSearch indexes.")
+    datasets: list[TruesearchDatasetStatus] = Field(
+        description="The status of each dataset that TrueSearch indexes. A locked dataset is listed as `UNAVAILABLE`.",
+    )
 
 
 class TruesearchStatusArgs(BaseModel):
