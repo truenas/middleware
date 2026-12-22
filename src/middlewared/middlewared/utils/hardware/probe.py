@@ -2,7 +2,7 @@
 
 The entry point callers use to read the system: it reads DMI, asks ``detect``
 which platform this is, and hands both to the pure ``classify`` half. ``detect``
-reaches hardware as well -- it forks ``ipmi-raw``, queries udev and issues SES
+reaches hardware as well -- it sends commands to the BMC, queries udev and issues SES
 ioctls -- so testing this path means mocking both.
 
 Bhyve node detection goes through pyudev inside ``detect``, so udev has to be
@@ -30,8 +30,8 @@ __all__ = ("get_hardware_class", "get_hardware_info")
 def get_hardware_info() -> HardwareInfo:
     """Return what this system is.
 
-    Not cached: ``cached_dmi()`` and ``detect_platform()`` are each
-    ``@cache``d and ``classify`` is pure.
+    Not cached: ``cached_dmi()`` and ``detect_platform()`` each cache
+    their result and ``classify`` is pure.
     """
     try:
         chassis = cached_dmi().tn_model

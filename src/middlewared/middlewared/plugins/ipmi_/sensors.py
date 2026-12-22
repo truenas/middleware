@@ -1,26 +1,28 @@
-from random import uniform
-from subprocess import run
-from time import sleep
+from collections.abc import Mapping
+import threading
+import time
+
+from truenas_pyipmi import sdr, sensors
 
 from middlewared.service import Service
 from middlewared.utils.filter_list import filter_list
 
+from .utils import connect_bmc
 
-def get_sensors_data():
-    cmd = [
-        'ipmi-sensors',
-        '--comma-separated',
-        '--no-header-output',
-        '--non-abbreviated-units',
-        '--output-sensor-state',
-        '--output-sensor-thresholds',
-    ]
-    rv = []
-    cp = run(cmd, capture_output=True)
-    if cp.returncode == 0 and cp.stdout:
-        rv = cp.stdout.decode().split('\n')
+RECORDS_TTL = 60 * 60
 
-    return rv
+THRESHOLDS = (
+    'lower_non_recoverable',
+    'lower_critical',
+    'lower_non_critical',
+    'upper_non_critical',
+    'upper_critical',
+    'upper_non_recoverable',
+)
+
+
+def format_number(value: float | None) -> str:
+    return 'N/A' if value is None else f'{value:.2f}'
 
 
 class IpmiSensorsService(Service):
@@ -30,59 +32,51 @@ class IpmiSensorsService(Service):
         private = True
         cli_namespace = 'service.ipmi.sensors'
 
-    def query_impl(self):
-        rv, reread = [], None
+    def __init__(self, middleware):
+        super().__init__(middleware)
+        self._lock = threading.Lock()
+        self._expires = 0.0
+        self._records: tuple[sdr.SensorRecord, ...] = ()
+        self._thresholds: Mapping[int, sensors.Thresholds] = {}
+
+    def records(self) -> tuple[tuple[sdr.SensorRecord, ...], Mapping[int, sensors.Thresholds]]:
+        """Return what the BMC knows about its sensors and the thresholds of each one by record ID.
+
+        Reading this takes up to 4 seconds, and it only changes when someone changes a threshold or updates the BMC.
+        """
+        with self._lock:
+            if time.monotonic() >= self._expires:
+                with connect_bmc() as fd:
+                    self._records = sdr.read_records(fd)
+                    self._thresholds = sensors.read_thresholds(fd, self._records)
+                self._expires = time.monotonic() + RECORDS_TTL
+
+            return self._records, self._thresholds
+
+    def readings(self) -> tuple[sensors.SensorReading, ...]:
+        """Read all sensors of the BMC."""
         if not self.middleware.call_sync('ipmi.is_loaded'):
-            return rv, reread
+            return ()
 
-        mseries = self.middleware.call_sync('failover.hardware') == 'ECHOWARP'
-        for line in filter(lambda x: x, get_sensors_data()):
-            if (values := line.split(',')) and len(values) == 13:
-                sensor = {
-                    'id': values[0],
-                    'name': values[1],
-                    'type': values[2],
-                    'state': values[3],
-                    'reading': values[4],
-                    'units': values[5],
-                    'lower-non-recoverable': values[6],
-                    'lower-critical': values[7],
-                    'lower-non-critical': values[8],
-                    'upper-non-critical': values[9],
-                    'upper-critical': values[10],
-                    'upper-non-recoverable': values[11],
-                    'event': [i.replace("'", '').strip().lower() for i in values[12].split("' '")]
-                }
-                if sensor['type'] == 'Power Supply' and mseries and 'no presence detected' in sensor['event']:
-                    # PMBus (which controls the PSU's status) can not be probed at the same time because
-                    # it's not a shared bus. HA systems show false positive "no presence detected" more
-                    # often because both controllers are randomly probing the status of the PSU's at the
-                    # same time because this method is called in an alert. The alert, by default, gets
-                    # called on both controllers.
-                    reread = f'"{sensor["name"]}" reporting "no presence detected"'
-
-                rv.append(sensor)
-
-        return rv, reread
+        records, _ = self.records()
+        with connect_bmc() as fd:
+            return sensors.read_sensors(fd, records)
 
     def query(self, filters: list | None = None, options: dict | None = None):
-        if filters is None:
-            filters = list()
-        if options is None:
-            options = dict()
+        rv = []
+        if readings := self.readings():
+            _, thresholds = self.records()
+            for i in readings:
+                limits = thresholds.get(i.record_id)
+                rv.append({
+                    'id': str(i.record_id),
+                    'name': i.name,
+                    'type': i.sensor_type_name,
+                    'state': 'N/A' if i.state is None else i.state.name.capitalize(),
+                    'reading': format_number(i.value),
+                    'units': i.unit or 'N/A',
+                    **{k.replace('_', '-'): format_number(getattr(limits, k, None)) for k in THRESHOLDS},
+                    'event': ['n/a'] if i.status is None else [e.lower() for e in i.events] or ['ok'],
+                })
 
-        sensors, reread = self.query_impl()
-        if reread is not None:
-            max_retries = 3
-            while max_retries != 0:
-                self.logger.info('%s re-reading', reread)
-                sleep(round(uniform(0.4, 1.2), 2))
-                sensors, reread = self.query_impl()
-                if reread is None:
-                    # re-read the sensors list and PSU status came back
-                    # healthy so exit early
-                    break
-                else:
-                    max_retries -= 1
-
-        return filter_list(sensors, filters, options)
+        return filter_list(rv, filters or [], options or {})

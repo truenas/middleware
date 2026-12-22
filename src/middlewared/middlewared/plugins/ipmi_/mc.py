@@ -1,6 +1,21 @@
-from subprocess import run
+from types import MappingProxyType
+
+from truenas_pyipmi import bmc
 
 from middlewared.service import Service
+
+from .utils import connect_bmc
+
+SUPPORT = MappingProxyType({
+    'sensor_device': bmc.DeviceSupport.SENSORS,
+    'sdr_repository_device': bmc.DeviceSupport.SDR_REPOSITORY,
+    'sel_device': bmc.DeviceSupport.SEL,
+    'fru_inventory_device': bmc.DeviceSupport.FRU_INVENTORY,
+    'ipmb_event_receiver': bmc.DeviceSupport.IPMB_EVENT_RECEIVER,
+    'ipmb_event_generator': bmc.DeviceSupport.IPMB_EVENT_GENERATOR,
+    'bridge': bmc.DeviceSupport.BRIDGE,
+    'chassis_device': bmc.DeviceSupport.CHASSIS,
+})
 
 
 class IpmiMcService(Service):
@@ -13,7 +28,7 @@ class IpmiMcService(Service):
     def info(self):
         """Return looks like:
             {
-                'auxiliary_firmware_revision_information': '00000006h',
+                'auxiliary_firmware_revision_information': '06000000h',
                 'bridge': 'unsupported',
                 'chassis_device': 'supported',
                 'device_available': 'yes (normal operation)',
@@ -25,20 +40,31 @@ class IpmiMcService(Service):
                 'ipmb_event_generator': 'supported',
                 'ipmb_event_receiver': 'supported',
                 'ipmi_version': '2.0',
-                'manufacturer_id': 'Super Micro Computer Inc. (10876)',
+                'manufacturer_id': '10876',
                 'product_id': '2327',
                 'sdr_repository_device': 'supported',
                 'sel_device': 'supported',
                 'sensor_device': 'supported'
             }
         """
-        rv = {}
         if not self.middleware.call_sync('ipmi.is_loaded'):
-            return rv
+            return {}
 
-        out = run(['bmc-info', '--get-device-id'], capture_output=True)
-        for line in filter(lambda x: x, out.stdout.decode().split('\n')):
-            ele, status = line.split(':', 1)
-            rv[ele.strip().replace(' ', '_').lower()] = status.strip()
+        with connect_bmc() as fd:
+            info = bmc.read_device(fd)
+
+        rv = {
+            'device_id': str(info.device_id),
+            'device_revision': str(info.device_revision),
+            'device_sdrs': 'supported' if info.device_sdrs else 'unsupported',
+            'firmware_revision': info.firmware_version,
+            'device_available': 'yes (normal operation)' if info.available else 'no (update or initialization)',
+            'ipmi_version': info.ipmi_version,
+            'manufacturer_id': str(info.manufacturer_id),
+            'product_id': str(info.product_id),
+            **{k: 'supported' if v in info.support else 'unsupported' for k, v in SUPPORT.items()},
+        }
+        if info.auxiliary_firmware is not None:
+            rv['auxiliary_firmware_revision_information'] = f'{info.auxiliary_firmware.hex()}h'
 
         return rv

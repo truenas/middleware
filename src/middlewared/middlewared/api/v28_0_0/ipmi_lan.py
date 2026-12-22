@@ -81,7 +81,7 @@ class IPMILanUpdateOptionsDHCP(BaseModel):
             "0-9, and special characters."
         ),
     )
-    vlan: Annotated[int, Field(ge=0, le=4096)] | None = Field(
+    vlan: Annotated[int, Field(ge=1, le=4094)] | None = Field(
         default=None,
         description="The vlan tag number. A null value disables tagging.",
     )

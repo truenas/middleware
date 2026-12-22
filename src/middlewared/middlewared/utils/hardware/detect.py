@@ -13,10 +13,11 @@ not choices this package makes.
 from functools import cache
 import logging
 import pathlib
-import subprocess
 
 from pyudev import Context
 from truenas_pydmi.models import PLATFORM_PREFIXES
+from truenas_pyipmi.errors import IpmiError
+from truenas_pyipmi.transport import open_bmc, send_command
 
 from middlewared.plugins.enclosure_.ses_enclosures2 import get_ses_enclosures
 from middlewared.utils.dmi import cached_dmi
@@ -26,8 +27,32 @@ from middlewared.utils.dmi import cached_dmi
 logger = logging.getLogger(__name__)
 
 
-@cache
+class NodeUnknownError(Exception):
+    def __init__(self, hardware: str) -> None:
+        super().__init__(hardware)
+        self.hardware = hardware
+
+
+def ask_bmc(hardware: str, netfn: int, command: int, data: bytes = b'') -> int:
+    """Return the last byte of the reply of the BMC."""
+    try:
+        with open_bmc() as fd:
+            return send_command(fd, netfn, command, data, timeout=2.0)[-1]
+    except (IpmiError, OSError, IndexError) as e:
+        logger.error('%s: failed to read the controller position from the BMC: %r', hardware, e)
+        raise NodeUnknownError(hardware) from e
+
+
 def detect_platform() -> tuple[str, str]:
+    try:
+        return _detect_platform()
+    except NodeUnknownError as e:
+        # `_detect_platform` does not cache this, so the next call asks the BMC again
+        return e.hardware, 'MANUAL'
+
+
+@cache
+def _detect_platform() -> tuple[str, str]:
     HARDWARE = NODE = 'MANUAL'
     dmi = cached_dmi().system
     if dmi is None or not dmi.product_name:
@@ -63,26 +88,14 @@ def detect_platform() -> tuple[str, str]:
         return HARDWARE, NODE
     elif product.startswith('TRUENAS-F'):
         HARDWARE = 'LAJOLLA2'
-        rv = subprocess.run(['ipmi-raw', '0', '3c', '0e'], stdout=subprocess.PIPE)
-        if rv.stdout:
-            # Viking info via VSS2249RQ Management Over IPMI document Section 5.5 page 15
-            NODE = 'A' if rv.stdout.decode().strip()[-1] == '0' else 'B'
-
+        # Viking info via VSS2249RQ Management Over IPMI document Section 5.5 page 15
+        NODE = 'B' if ask_bmc(HARDWARE, 0x3c, 0x0e) & 0x0f else 'A'
         return HARDWARE, NODE
     elif product.startswith('TRUENAS-H'):
         HARDWARE = 'SUBLIGHT'
-        rv = subprocess.run(['ipmi-raw', '0', '6', '52', 'b', 'b2', '9', '0'], stdout=subprocess.PIPE)
-        if rv.stdout:
-            if (val := (int(rv.stdout.decode().strip()[-2:], base=16) & 1)) not in (0, 1):
-                # h-series is a unique platform so best to have messages like these for ease of
-                # troubleshooting if we're to hit something unexpected
-                logger.error('Unexpected value returned from MCU: %d (expected 0 or 1)', val)
-                return HARDWARE, NODE
-
-            # (platform team has documentation if needed)
-            # Bit 1 of 10th byte is 1 when "primary" controller from MCU 0xb2
-            NODE = 'A' if val == 1 else 'B'
-
+        # (platform team has documentation if needed)
+        # Bit 1 of 10th byte is 1 when "primary" controller from MCU 0xb2
+        NODE = 'A' if ask_bmc(HARDWARE, 0x06, 0x52, bytes((0x0b, 0xb2, 9, 0))) & 1 else 'B'
         return HARDWARE, NODE
     elif product.startswith('TRUENAS-V'):
         # HARDWARE depends on whether V1XX or V2XX
