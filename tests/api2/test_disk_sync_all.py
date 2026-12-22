@@ -10,6 +10,7 @@ from middlewared.test.integration.utils import call, client, ssh
 from middlewared.test.integration.utils.mock import mock
 from middlewared.test.integration.utils.mock_db import mock_table_contents
 from middlewared.test.integration.utils.poll import poll
+from middlewared.test.integration.utils.pytest import non_enterprise_test
 from middlewared.test.integration.utils.time_utils import utc_now
 
 SDA = {
@@ -56,10 +57,11 @@ def test_disk_sync():
 
             # added event
 
-            with mock("device.get_disks", return_value={
-                "sda": SDA,
-            }):
-                call("disk.sync", "sda")
+            with mock("disk.device_to_identifier", return_value=SDA_IDENTIFIER):
+                with mock("device.get_disks", return_value={
+                    "sda": SDA,
+                }):
+                    call("disk.sync", "sda")
 
             event.wait(10)
             assert received == [
@@ -77,10 +79,11 @@ def test_disk_sync():
             received.clear()
             event.clear()
 
-            with mock("device.get_disks", return_value={
-                "sdb": {**SDA, "name": "sdb"},
-            }):
-                call("disk.sync", "sdb")
+            with mock("disk.device_to_identifier", return_value=SDA_IDENTIFIER):
+                with mock("device.get_disks", return_value={
+                    "sdb": {**SDA, "name": "sdb"},
+                }):
+                    call("disk.sync", "sdb")
 
             event.wait(10)
             assert received == [
@@ -227,6 +230,7 @@ def test_disk_sync_unknown_disk():
         assert call("datastore.query", "storage.disk") == []
 
 
+@non_enterprise_test
 def test_disk_sync_expires_old_disk_with_same_name():
     with mock_table_contents(
         "storage.disk",

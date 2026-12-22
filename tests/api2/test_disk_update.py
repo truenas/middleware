@@ -1,6 +1,6 @@
 import pytest
 
-from auto_config import pool_name
+from auto_config import ha, pool_name
 from middlewared.service_exception import ValidationError
 from middlewared.test.integration.assets.entitlements import entitled
 from middlewared.test.integration.utils import call, ssh
@@ -182,11 +182,15 @@ def test_configure_power_management():
                 f.write(f"{dev} {disk['name']}\\n")
     """,
     ):
-        ssh("rm -f /tmp/power_management")
+        ssh("truncate -s 0 /tmp/power_management")
         call("disk.configure_power_management")
         configured = ssh("cat /tmp/power_management; rm /tmp/power_management").splitlines()
 
-    assert sorted(configured) == sorted(f"{d['name']} {d['name']}" for d in call("disk.query"))
+    if ha:
+        # An HA node is appliance hardware, and appliances skip power management.
+        assert configured == []
+    else:
+        assert sorted(configured) == sorted(f"{d['name']} {d['name']}" for d in call("disk.query"))
 
 
 def test_power_management_unknown_disk():
