@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from collections.abc import Callable
 import contextlib
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 import errno
 import os
+from queue import Queue
 import stat
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, AsyncGenerator, Literal
@@ -18,14 +20,17 @@ from truesearch_client.config import TARGETS_DIR, TargetRow, read_config, target
 from truesearch_client.control import (
     INDEXER_CONTROL,
     RELEASE_TIMEOUT,
+    DaemonStatus,
+    DaemonSubscription,
     IndexerStatus,
     IndexerSubscription,
     IndexerTarget,
+    Subscription,
     SubscriptionRefused,
     UnindexedTarget,
+    daemon_status,
     devices_of,
     indexer_status,
-    served_ids,
     wait_released,
 )
 from truesearch_client.control import request as control_request
@@ -58,11 +63,13 @@ from middlewared.service import CallError, Service, ValidationError, private
 from middlewared.utils.filesystem.stat_x import StatxEtype
 from middlewared.utils.path import FSLocation, path_location
 from middlewared.utils.smb import SearchProtocol, SMBSharePurpose
+from middlewared.utils.threading import start_daemon_thread
 from middlewared.utils.truesearch_filters import spotlight_query
 from middlewared.utils.zfs import query_imported_fast_impl
 
 STATUS_TIMEOUT = 10  # seconds
-RESUBSCRIBE_DELAY = 5  # seconds
+RESUBSCRIBE_DELAY = 2  # seconds
+UNSERVED = 'truesearchd does not serve the index.'
 # The schema name in the validation errors of truesearch.query.
 _SCHEMA = 'truesearch_query'
 
@@ -96,7 +103,8 @@ class TruesearchStatusEventSource(EventSource):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self._subscription: IndexerSubscription | None = None
+        self.subscriptions: dict[str, Subscription[Any]] = {}
+        self.heard: Queue[tuple[str, Any] | None] = Queue()
         self._last: dict[str, Any] | None = None
 
     async def send_initial_state(self, subscriber: Subscriber) -> None:
@@ -105,38 +113,71 @@ class TruesearchStatusEventSource(EventSource):
 
     async def cancel(self) -> None:
         await super().cancel()  # type: ignore[no-untyped-call]
-        if (subscription := self._subscription) is not None:
-            await self.middleware.run_in_thread(subscription.close)
+        self.heard.put(None)
+
+    def on_finish_sync(self) -> None:
+        self._cancel_sync.set()
+        for subscription in list(self.subscriptions.values()):
+            subscription.close()
 
     def run_sync(self) -> None:
-        refused = False
-        while not self._cancel_sync.is_set():
-            try:
-                with IndexerSubscription() as subscription:
-                    self._subscription = subscription
-                    refused = False
-                    for indexer in subscription:
+        for name, subscribe, ask in (
+            ('indexer', IndexerSubscription, indexer_status),
+            ('truesearchd', DaemonSubscription, daemon_status),
+        ):
+            start_daemon_thread(name=f'ts-{name}', target=self.follow, args=(name, subscribe, ask))
+        newest: dict[str, Any] = {}
+        while (heard := self.heard.get()) is not None:
+            name, status = heard
+            if isinstance(status, Exception):
+                raise status
+            newest[name] = status
+            # A daemon that has not answered yet would show as stopped.
+            if len(newest) == 2:
+                self._publish(newest['indexer'], newest['truesearchd'])
+
+    def follow[T](self, name: str, subscribe: Callable[[], Subscription[T]], ask: Callable[[float], T]) -> None:
+        try:
+            refused = False
+            while not self._cancel_sync.is_set():
+                try:
+                    with subscribe() as subscription:
+                        self.subscriptions[name] = subscription
+                        # on_finish_sync can have come while the subscription was made.
                         if self._cancel_sync.is_set():
                             return
-                        self._publish(_status(None if indexer.draining else indexer))
-            except SubscriptionRefused as e:
-                if e.answer.startswith('busy') and not refused:
-                    refused = True
-                    self.middleware.logger.warning('truesearch.status: indexer refused subscription: %s', e.answer)
-            except (OSError, ValueError):
-                pass
-            finally:
-                self._subscription = None
+                        refused = False
+                        for status in subscription:
+                            self.heard.put((name, status))
+                except SubscriptionRefused as e:
+                    if e.answer.startswith('busy') and not refused:
+                        refused = True
+                        self.middleware.logger.warning(
+                            'truesearch.status: %s refused subscription: %s', name, e.answer,
+                        )
+                except (OSError, ValueError):
+                    pass
 
-            if not self._cancel_sync.is_set():
-                self._publish(self.middleware.call_sync('truesearch.status'))
-                self._cancel_sync.wait(RESUBSCRIBE_DELAY)
+                if not self._cancel_sync.is_set():
+                    self.heard.put((name, asked(ask)))
+                    self._cancel_sync.wait(RESUBSCRIBE_DELAY)
+        except Exception as e:
+            self.heard.put((name, e))
 
-    def _publish(self, status: TruesearchStatusData) -> None:
+    def _publish(self, indexer: IndexerStatus | None, daemon: DaemonStatus | None) -> None:
+        rows = read_config() or []
+        status = _status(rows, indexer, daemon, self.locked)
+        # truesearchd can report a new build after the indexer does. It is asked before an index is called unserved.
+        if any(dataset.reason == UNSERVED for dataset in status.datasets):
+            if (answer := asked(daemon_status)) is not None:
+                status = _status(rows, indexer, answer, self.locked)
         fields = status.model_dump()
         if fields != self._last and not self._cancel_sync.is_set():
             self._last = fields
             self.send_event('ADDED', fields=fields)
+
+    def locked(self, dataset: str) -> bool:
+        return bool(self.middleware.call_sync('pool.dataset.path_in_locked_datasets', dataset))
 
 
 class TruesearchService(Service):
@@ -765,32 +806,45 @@ class TruesearchService(Service):
 
         Subscribe to the ``truesearch.status`` event for changes.
         """
-        try:
-            indexer = indexer_status(STATUS_TIMEOUT)
-        except (OSError, ValueError):
-            indexer = None
-        return _status(indexer)
+        return _status(
+            read_config() or [], asked(indexer_status), asked(daemon_status),
+            lambda dataset: self.middleware.call_sync('pool.dataset.path_in_locked_datasets', dataset),
+        )
 
 
-def _status(indexer: IndexerStatus | None) -> TruesearchStatusData:
-    # The daemons index and serve the enabled rows of the configuration file.
-    rows = [row for row in read_config() or [] if row.enabled]
+def asked[T](ask: Callable[[float], T]) -> T | None:
     try:
-        served = served_ids(STATUS_TIMEOUT)
+        return ask(STATUS_TIMEOUT)
     except (OSError, ValueError):
-        served = set()
+        return None
+
+
+def _status(
+    rows: list[TargetRow], indexer: IndexerStatus | None, daemon: DaemonStatus | None, is_locked: Callable[[str], bool],
+) -> TruesearchStatusData:
+    # A daemon that is stopping counts as stopped.
+    if indexer is not None and indexer.draining:
+        indexer = None
+    served = None if daemon is None or daemon.draining else daemon.served
+    datasets = []
+    for row in rows:
+        target = None if indexer is None else indexer.targets.get(row.id)
+        # The indexer runs an index target only while its dataset is mounted.
+        locked = not isinstance(target, IndexerTarget) and bool(row.dataset) and is_locked(row.dataset)
+        if locked or row.enabled:
+            datasets.append(_dataset_status(row, indexer, served, locked))
 
     return TruesearchStatusData(
         running=indexer is not None,
         index_bytes=None if indexer is None else indexer.index_bytes,
         free_bytes=None if indexer is None else indexer.free_bytes,
         space_low=None if indexer is None else indexer.space_low,
-        datasets=[_dataset_status(row, indexer, served) for row in rows],
+        datasets=datasets,
     )
 
 
 def _when(seconds: int) -> datetime | None:
-    return datetime.fromtimestamp(seconds, tz=timezone.utc) if seconds else None
+    return _time(seconds, 0) if seconds else None
 
 
 _PASS_TYPES: MappingProxyType[str, TruesearchIndexPassType] = MappingProxyType({
@@ -801,23 +855,32 @@ _PASS_TYPES: MappingProxyType[str, TruesearchIndexPassType] = MappingProxyType({
 })
 
 
-def _dataset_status(row: TargetRow, indexer: IndexerStatus | None, served: set[str]) -> TruesearchDatasetStatus:
+def _dataset_status(
+    row: TargetRow, indexer: IndexerStatus | None, served: frozenset[str] | None, locked: bool,
+) -> TruesearchDatasetStatus:
     target = None if indexer is None else indexer.targets.get(row.id)
     state: TruesearchState
     reason: str | None = None
     match target:
-        case None:
-            state = 'STOPPED' if indexer is None else 'INDEXING'
+        case _ if locked:
+            state = 'UNAVAILABLE'
+            reason = 'The dataset is locked.'
         case UnindexedTarget():
             state = 'UNAVAILABLE'
             reason = target.why
-        case IndexerTarget(activity='idle'):
-            state = 'READY'
         case IndexerTarget(activity='waiting for its root'):
             state = 'UNAVAILABLE'
             reason = f'The dataset is not mounted at {row.root!r}.'
-        case _:
+        case _ if indexer is None or served is None:
+            state = 'STOPPED'
+        case _ if row.id in served:
+            state = 'READY'
+        # The first build of the index has not ended.
+        case None | IndexerTarget(last_full=0):
             state = 'INDEXING'
+        case _:
+            state = 'UNAVAILABLE'
+            reason = UNSERVED
 
     # The indexer gives counts only for the index targets that it runs.
     counted = target if isinstance(target, IndexerTarget) else None
@@ -828,11 +891,9 @@ def _dataset_status(row: TargetRow, indexer: IndexerStatus | None, served: set[s
         path=row.root,
         state=state,
         reason=reason,
-        served=row.id in served,
         entries=None if counted is None else counted.live,
         watching=None if counted is None else counted.watching,
         last_full_pass=None if counted is None else _when(counted.last_full),
-        last_directory_pass=None if counted is None else _when(counted.last_dirs),
         index_size=None if counted is None else counted.size,
         progress=None if progress is None or progress.kind not in _PASS_TYPES else TruesearchIndexPassProgress(
             type=_PASS_TYPES[progress.kind],
