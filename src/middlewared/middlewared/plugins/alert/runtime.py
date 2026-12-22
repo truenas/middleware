@@ -579,13 +579,15 @@ async def run_source(
         source_stat["total_count"] += 1
         source_stat["total_time"] += run_time
 
-    keys: set[str] = set()
+    keys: set[tuple[str, str]] = set()
     unique_alerts: list[Alert[Any]] = []
     for alert in alerts:
-        if alert.key in keys:
+        # Alerts of different classes can have the same key
+        key = (alert.instance.config.name, alert.key)
+        if key in keys:
             continue
 
-        keys.add(alert.key)
+        keys.add(key)
         unique_alerts.append(alert)
     alerts = unique_alerts
 

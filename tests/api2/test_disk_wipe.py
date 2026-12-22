@@ -3,6 +3,7 @@ import time
 import pytest
 
 from auto_config import ha
+from truenas_api_client import ClientException
 from middlewared.test.integration.utils import call, ssh
 
 VMFS_MAGIC_STRING_B64 = "DdABwA=="
@@ -78,7 +79,8 @@ def test_disk_get_partitions_quick(dev_name):
     assert has_partitions == (len(parts) > 0)
 
 
-def test_disk_wipe_abort():
+@pytest.mark.parametrize("mode", ["FULL", "FULL_RANDOM"])
+def test_disk_wipe_abort(mode):
     """Test that we can sucessfully abort a disk.wipe job"""
     expected_pids = set()
     if ha:
@@ -91,7 +93,7 @@ def test_disk_wipe_abort():
     # Obtain a disk to wipe
     disk = call("disk.get_unused")[0]["name"]
 
-    job_id = call("disk.wipe", disk, "FULL")
+    job_id = call("disk.wipe", disk, mode)
 
     # Wait for wipe process to actually start
     for i in range(20):
@@ -155,3 +157,31 @@ def test_disk_format():
     lines = ssh(f"wipefs /dev/{disk}1").splitlines()
     for line in lines:
         assert "ext4" not in line, line
+
+
+def test_disk_wipe_invalid_name():
+    with pytest.raises(ClientException, match="/dev/sd-a: not a disk name"):
+        call("disk.wipe", "/dev/sd-a", "QUICK", job=True)
+
+
+def test_disk_wipe_not_a_block_device():
+    with pytest.raises(ClientException, match="zero: not a block device"):
+        call("disk.wipe", "zero", "QUICK", job=True)
+
+
+def test_disk_wipe_empty_loop_device():
+    loop = ssh("losetup -f").strip()
+    assert call("disk.wipe", loop, "QUICK", False, job=True) is None
+
+
+def test_disk_wipe_small_device():
+    loop = ssh(
+        "truncate -s 10M /tmp/small_disk.img && "
+        "printf SMALLDISKMARKER | dd of=/tmp/small_disk.img conv=notrunc status=none && "
+        "losetup -f --show /tmp/small_disk.img"
+    ).strip()
+    try:
+        assert call("disk.wipe", loop, "QUICK", False, job=True) is None
+        assert ssh("head -c 15 /tmp/small_disk.img") == "SMALLDISKMARKER"
+    finally:
+        ssh(f"losetup -d {loop}; rm -f /tmp/small_disk.img")

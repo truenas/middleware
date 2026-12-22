@@ -39,4 +39,4 @@ jobs:
         pip install import-linter
     - name: Lint imports
       run: |
-        cd src/middlewared/ && lint-imports
+        cd src/middlewared/ && PYTHONPATH=../.. lint-imports

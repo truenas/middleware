@@ -140,6 +140,7 @@ from middlewared.plugins.network_routes import RouteService, StaticRouteService
 from middlewared.plugins.nfs_ import NFSService
 from middlewared.plugins.nfs_.share import SharingNFSService
 from middlewared.plugins.ntp import NTPServerService
+from middlewared.plugins.pool.resilver import PoolResilverService
 from middlewared.plugins.ports import PortService
 from middlewared.plugins.pwenc import PWEncService
 from middlewared.plugins.replication import ReplicationService
@@ -261,6 +262,7 @@ class NetworkServicesContainer(BaseServiceContainer):
 class PoolServicesContainer(BaseServiceContainer):
     def __init__(self, middleware: "Middleware"):
         super().__init__(middleware)
+        self.resilver = PoolResilverService(middleware)
         self.snapshottask = PeriodicSnapshotTaskService(middleware)
 
 
