@@ -418,6 +418,7 @@ class BMCAlertSource(AlertSource):
 
         alerts.extend(get_low_space_alerts(status.allocation))
         psu_alerts: list[Alert[Any]] = []
+        reported_psus: list[str] = []
         has_sensor_alerts = (
             chassis.startswith("TRUENAS-R") or await self.middleware.call("failover.hardware") == "ECHOWARP"
         )
@@ -426,18 +427,19 @@ class BMCAlertSource(AlertSource):
         if has_sensor_alerts or chassis.startswith(("TRUENAS-F", "TRUENAS-H", "TRUENAS-V")):
             sensors = get_psu_sensors(chassis, status.readings)
             psu_alerts = get_psu_alerts(sensors, current_alerts, self.psu_failed_since)
-            # Both controllers have the same PSUs, and an alert of each one could open two tickets
-            if psu_alerts and await self.middleware.call("failover.status") == "BACKUP":
-                psu_alerts = []
+            reported_psus = [i.instance.psu for i in psu_alerts]
+            if await self.middleware.call("failover.status") == "BACKUP":
+                # The active controller has the same PSUs and reports them. Two alerts could open two tickets.
+                psu_alerts, reported_psus = [], [i.name for i in sensors]
 
         # The other sensors of `PSU_2_PowerPrst` have names such as `PSU2_V_IN`
-        failed_psus = tuple(i.instance.psu.removesuffix("PowerPrst").replace("PSU_", "PSU") for i in psu_alerts)
-        return alerts + psu_alerts + await self.get_sel_alerts(status, failed_psus)
+        prefixes = tuple(i.removesuffix("PowerPrst").replace("PSU_", "PSU") for i in reported_psus)
+        return alerts + psu_alerts + await self.get_sel_alerts(status, prefixes)
 
-    async def get_sel_alerts(self, status: BMCStatus, failed_psus: tuple[str, ...]) -> list[Alert[Any]]:
+    async def get_sel_alerts(self, status: BMCStatus, reported: tuple[str, ...]) -> list[Alert[Any]]:
         """Return the alerts for the log.
 
-        The sensors whose name starts with one of `failed_psus` already have an alert, so their events do not get one.
+        The sensors whose name starts with one of `reported` have a different alert, so their events do not get one.
         """
         events = remove_deasserted_events([i for i in status.events if should_alert(i)])
         alerts = get_memory_alerts(events)
@@ -455,7 +457,7 @@ class BMCAlertSource(AlertSource):
         events = [
             event
             for event in events
-            if get_time(event) > dismissed_datetime and not str(event.sensor_name).startswith(failed_psus)
+            if get_time(event) > dismissed_datetime and not str(event.sensor_name).startswith(reported)
         ]
         for event in sorted(remove_orphaned_assertions(events, status.readings), key=get_time):
             alerts.append(
