@@ -1,4 +1,5 @@
-from subprocess import run
+from truenas_pyipmi import sel
+from truenas_pyipmi.timestamps import decode_timestamp
 
 from middlewared.api import api_method
 from middlewared.api.current import (
@@ -8,26 +9,60 @@ from middlewared.api.current import (
     IpmiSelInfoArgs,
     IpmiSelInfoResult,
 )
-from middlewared.service import Service, filterable_api_method, job
-from middlewared.service_exception import CallError
+from middlewared.service import Service, filterable_api_method, job, private
 from middlewared.utils.filter_list import filter_list
+
+from .utils import connect_bmc, read_space
 
 SEL_LOCK = 'sel_lock'
 
 
-def get_sel_data(data):
-    cmd = ['ipmi-sel']
-    if data == 'elist':
-        cmd.extend(['-v', '--no-header-output', '--comma-separated-output', '--non-abbreviated-units'])
-    elif data == 'info':
-        cmd.extend(['--info'])
-    else:
-        raise ValueError(f'Invalid value: {data!r}')
+def format_event(event: sel.SelEvent) -> dict[str, str]:
+    direction = 'N/A'
+    if event.asserted is not None:
+        direction = 'Assertion Event' if event.asserted else 'Deassertion Event'
 
-    rv = []
-    cp = run(cmd, capture_output=True)
-    if cp.returncode == 0 and cp.stdout:
-        rv = cp.stdout.decode().split('\n')
+    return {
+        'id': str(event.record_id),
+        # The webUI parses these two formats
+        'date': event.time.strftime('%b-%d-%Y') if event.time else 'N/A',
+        'time': event.time.strftime('%H:%M:%S') if event.time else 'N/A',
+        'name': event.sensor_name or 'N/A',
+        'type': event.sensor_type_name or 'N/A',
+        'event_direction': direction,
+        'event': ' ; '.join((event.text, *event.details)),
+    }
+
+
+def format_timestamp(timestamp: int) -> str:
+    if (time := decode_timestamp(timestamp)) is None:
+        return f'Post-Init {timestamp} s'
+    return time.strftime('%m/%d/%Y - %H:%M:%S')
+
+
+def format_info(info: sel.SelInfo, allocation: sel.SelAllocation | None) -> dict[str, str]:
+    def supported(value: bool) -> str:
+        return 'supported' if value else 'unsupported'
+
+    rv = {
+        'sel_version': info.version,
+        'number_of_log_entries': str(info.entries),
+        'free_space_remaining': f'{info.free_bytes} bytes',
+        'recent_erase_timestamp': format_timestamp(info.last_erase),
+        'get_sel_allocation_information_command': supported(info.allocation_supported),
+        'reserve_sel_command': supported(info.reserve_supported),
+        'partial_add_sel_entry_command': supported(info.partial_add_supported),
+        'delete_sel_command': supported(info.delete_supported),
+        'events_dropped_due_to_lack_of_space': 'Yes' if info.overflow else 'No',
+    }
+    if allocation is not None:
+        rv |= {
+            'number_of_possible_allocation_units': str(allocation.units),
+            'allocation_unit_size': f'{allocation.unit_bytes} bytes',
+            'number_of_free_allocation_units': str(allocation.free_units),
+            'largest_free_block': f'{allocation.largest_free_block} allocation units',
+            'maximum_record_size': f'{allocation.largest_record} allocation units',
+        }
 
     return rv
 
@@ -38,27 +73,32 @@ class IpmiSelService(Service):
         namespace = 'ipmi.sel'
         cli_namespace = 'service.ipmi.sel'
 
+    def __init__(self, middleware):
+        super().__init__(middleware)
+        self._records: tuple[sel.SelRecord, ...] = ()
+
+    @private
+    def events(self, fd: int) -> list[sel.SelEvent]:
+        """Return the events of the log.
+
+        The BMC sends one record at a time, so reading a large log takes more than half a minute. Only the first call
+        does that. The next calls read the records that are new.
+        """
+        sensor_records, _ = self.middleware.call_sync('ipmi.sensors.records', fd)
+        self._records = records = sel.refresh_records(fd, self._records)
+        return [sel.decode_record(record, sensor_records) for record in records]
+
+    # `elist` and `info` must not be transient, because an API client gets no events for a transient job and can not
+    # follow it.
     @filterable_api_method(item=IpmiSelElistEntry, roles=['IPMI_READ'])
-    @job(lock=SEL_LOCK, lock_queue_size=1, transient=True)
+    @job()
     def elist(self, job, filters, options):
         """Query IPMI System Event Log (SEL) extended list."""
-        rv = []
-        if not self.middleware.call_sync('ipmi.is_loaded'):
-            return rv
-
         job.set_progress(78, 'Enumerating extended event log info')
-        for line in get_sel_data('elist'):
-            if (values := line.strip().split(',')) and len(values) == 7:
-                rv.append({
-                    'id': values[0].strip(),
-                    'date': values[1].strip(),
-                    'time': values[2].strip(),
-                    'name': values[3].strip(),
-                    'type': values[4].strip(),
-                    'event_direction': values[5].strip(),
-                    'event': values[6].strip(),
-                })
-
+        rv = []
+        if self.middleware.call_sync('ipmi.is_loaded'):
+            with connect_bmc() as fd:
+                rv = [format_event(event) for event in self.events(fd)]
         job.set_progress(100, 'Parsing extended event log complete')
         return filter_list(rv, filters, options)
 
@@ -67,19 +107,14 @@ class IpmiSelService(Service):
         IpmiSelInfoResult,
         roles=['IPMI_READ']
     )
-    @job(lock=SEL_LOCK, lock_queue_size=1, transient=True)
+    @job()
     def info(self, job):
         """Query General information about the IPMI System Event Log."""
-        rv = {}
-        if not self.middleware.call_sync('ipmi.is_loaded'):
-            return rv
-
         job.set_progress(78, 'Enumerating general extended event log info')
-        for line in get_sel_data('info'):
-            if (values := line.strip().split(':')) and len(values) == 2:
-                entry, value = values
-                rv[entry.strip().replace(' ', '_').lower()] = value.strip()
-
+        rv = {}
+        if self.middleware.call_sync('ipmi.is_loaded'):
+            with connect_bmc() as fd:
+                rv = format_info(*read_space(fd))
         job.set_progress(100, 'Parsing general extended event log complete')
         return rv
 
@@ -94,6 +129,5 @@ class IpmiSelService(Service):
         Clear all entries from the IPMI System Event Log (SEL).
         """
         if self.middleware.call_sync('ipmi.is_loaded'):
-            cp = run(['ipmi-sel', '--clear'], capture_output=True)
-            if cp.returncode:
-                raise CallError(cp.stderr.decode().strip() or f'Unexpected failure with returncode: {cp.returncode!r}')
+            with connect_bmc() as fd:
+                sel.clear_log(fd)

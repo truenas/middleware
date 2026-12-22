@@ -3,54 +3,31 @@
 # Licensed under the terms of the TrueNAS Enterprise License Agreement
 # See the file LICENSE.IX for complete terms and conditions
 
-from subprocess import PIPE, STDOUT, run
+from truenas_pyipmi.constants import CC_INSUFFICIENT_PRIVILEGE
+from truenas_pyipmi.errors import CompletionError
+from truenas_pyipmi.transport import send_command
 
-from middlewared.service_exception import CallError
+from middlewared.plugins.ipmi_.utils import connect_bmc
+
+NETFN_OEM = 0x3c
+IDENTIFY_LED = 0x22  # blue
+FAULT_LED = 0x39  # yellow
 
 
 class InsufficientPrivilege(Exception):
     pass
 
 
-def get_cmd(slot, status):
-    base = [
-        'ipmi-raw',
-        '0x0',  # LUN
-        '0x3c',  # NETFN
-        None,  # CMD
-        '0x01',  # SUBCMD
-        slot,  # slot to perform action upon
-        None,  # ACTION
-    ]
-    final = []
+def get_commands(status):
+    """Return the LEDs to change and the state of each one"""
     if status in ('OFF', 'CLEAR'):
-        # command to clear identify led (blue)
-        clear_ident = base[:]
-        clear_ident[-4] = '0x22'
-        clear_ident[-1] = '0x00'
-        final.append(clear_ident[:])
-
-        # command to clear fault led (yellow)
-        clear_fault = base[:]
-        clear_fault[-4] = '0x39'
-        clear_fault[-1] = '0x00'
-        final.append(clear_fault[:])
+        return ((IDENTIFY_LED, 0), (FAULT_LED, 0))
     elif status in ('ON', 'IDENT', 'IDENTIFY'):
-        # turn blue led on
-        ident = base[:]
-        ident[-4] = '0x22'
-        ident[-1] = '0x01'
-        final.append(ident[:])
+        return ((IDENTIFY_LED, 1),)
     elif status == 'FAULT':
-        # turn yellow led on
-        fault = base[:]
-        fault[-4] = '0x39'
-        fault[-1] = '0x01'
-        final.append(fault[:])
+        return ((FAULT_LED, 1),)
     else:
         raise ValueError(f'Invalid status: {status!r}')
-
-    return final
 
 
 def set_slot_status(slot, status):
@@ -58,9 +35,11 @@ def set_slot_status(slot, status):
     if slot < 1 or slot > 24:
         raise ValueError(f'Invalid slot: {slot!r}')
 
-    for cmd in get_cmd(hex(slot), status):
-        ret = run(cmd, stdout=PIPE, stderr=STDOUT)
-        if ret.returncode != 0:
-            raise CallError(f'Failed to run {cmd!r}: {ret.stderr.decode()}')
-        elif ret.stdout.decode().strip().split()[-1].lower() == 'd4':
-            raise InsufficientPrivilege()
+    with connect_bmc() as fd:
+        for command, state in get_commands(status):
+            try:
+                send_command(fd, NETFN_OEM, command, bytes((1, slot, state)))
+            except CompletionError as e:
+                if e.code == CC_INSUFFICIENT_PRIVILEGE:
+                    raise InsufficientPrivilege()
+                raise

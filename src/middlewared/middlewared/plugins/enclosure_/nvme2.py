@@ -297,6 +297,10 @@ def map_r30_r60_or_fseries(model, ctx):
             '51': 1, '53': 2, '55': 3, '57': 4, '59': 5, '61': 6,
             '52': 7, '54': 8, '56': 9, '58': 10, '60': 11, '62': 12,
         }
+        if not pathlib.Path('/sys/bus/pci/slots/51').exists():
+            # an older BIOS numbers the same slots from 1 to 12
+            webui_map = {str(int(k) - 50): v for k, v in webui_map.items()}
+
         num_of_nvme_slots = front_slots = len(webui_map)
     else:
         # f-series vendor is nice to us and nvme phys slots start at 1
@@ -312,7 +316,8 @@ def map_r30_r60_or_fseries(model, ctx):
     mapped = {}
     for i in pathlib.Path('/sys/bus/pci/slots').iterdir():
         addr = (i / 'address').read_text().strip()
-        if (nvme := nvmes.get(addr, None)) and (mapped_slot := webui_map.get(i.name, None)):
+        # the kernel adds `-1` to the name of a slot when the BIOS uses its number two times
+        if (nvme := nvmes.get(addr, None)) and (mapped_slot := webui_map.get(i.name.split('-')[0], None)):
             mapped[mapped_slot] = nvme
 
     ui_info = {

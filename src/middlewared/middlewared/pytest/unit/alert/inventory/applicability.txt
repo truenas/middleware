@@ -51,6 +51,7 @@ AuditServiceHealth                          listed  Y   Y   Y   Y   Y   Y   Y
 AuditServiceHealth                          source  Y   Y   Y   Y   Y   Y   Y
 AutomaticAlertFailed                        class   Y   Y   Y   Y   Y   Y   Y
 AutomaticAlertFailed                        listed  Y   Y   Y   Y   Y   Y   Y
+BMC                                         source  Y   Y   Y   Y   Y   Y   Y
 BONDInactivePorts                           class   Y   Y   Y   Y   Y   Y   Y
 BONDInactivePorts                           listed  Y   Y   Y   Y   Y   Y   Y
 BONDMissingPorts                            class   Y   Y   Y   Y   Y   Y   Y
@@ -150,7 +151,6 @@ HasUpdate                                   listed  Y   Y   Y   Y   Y   Y   Y
 HasUpdate                                   source  Y   Y   Y   Y   Y   Y   Y
 IPMISEL                                     class   Y   Y   Y   Y   Y   Y   Y
 IPMISEL                                     listed  Y   Y   Y   Y   Y   Y   Y
-IPMISEL                                     source  Y   Y   Y   Y   Y   Y   Y
 IPMISELSpaceLeft                            class   Y   Y   Y   Y   Y   Y   Y
 IPMISELSpaceLeft                            listed  Y   Y   Y   Y   Y   Y   Y
 ISCSIAuthSecret                             source  Y   Y   Y   Y   Y   Y   Y
@@ -258,7 +258,6 @@ PowerSupply                                 listed  .   .   .   Y   Y   .   Y
 ProactiveSupport                            class   .   .   Y   .   Y   Y   Y
 ProactiveSupport                            listed  .   .   Y   .   Y   Y   Y
 ProactiveSupport                            source  .   .   Y   .   Y   Y   Y
-Psu                                         source  .   .   .   Y   Y   .   Y
 Quota                                       source  Y   Y   Y   Y   Y   Y   Y
 QuotaCritical                               class   Y   Y   Y   Y   Y   Y   Y
 QuotaCritical                               listed  Y   Y   Y   Y   Y   Y   Y
@@ -309,7 +308,6 @@ ScrubStarted                                listed  Y   Y   Y   Y   Y   Y   Y
 SecurityLocalUserAccountExpiration          source  Y   Y   Y   Y   Y   Y   Y
 Sensor                                      class   .   .   .   Y   Y   .   Y
 Sensor                                      listed  .   .   .   Y   Y   .   Y
-Sensors                                     source  .   .   .   Y   Y   .   Y
 ShareLocked                                 class   Y   Y   Y   Y   Y   Y   Y
 ShareLocked                                 listed  Y   Y   Y   Y   Y   Y   Y
 SnapshotCount                               class   Y   Y   Y   Y   Y   Y   Y
@@ -345,7 +343,6 @@ TimezoneNotAvailable                        class   Y   Y   Y   Y   Y   Y   Y
 TimezoneNotAvailable                        listed  Y   Y   Y   Y   Y   Y   Y
 TrueNASMiniBMC                              class   .   Y   Y   .   .   .   .
 TrueNASMiniBMC                              listed  .   Y   Y   .   .   .   .
-TrueNASMiniBMC                              source  .   Y   Y   .   .   .   .
 TrueNASVerifyServiceChangeDetection         class   Y   Y   Y   Y   Y   Y   Y
 TrueNASVerifyServiceChangeDetection         listed  Y   Y   Y   Y   Y   Y   Y
 TrueNASVerifyServiceChangeDetection         source  Y   Y   Y   Y   Y   Y   Y

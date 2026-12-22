@@ -1,5 +1,7 @@
-from functools import cache
-from subprocess import DEVNULL, run
+from ipaddress import IPv4Address
+
+from truenas_pyipmi import lan
+from truenas_pyipmi.errors import IpmiError
 
 from middlewared.api import api_method
 from middlewared.api.current import (
@@ -12,7 +14,6 @@ from middlewared.api.current import (
     IPMILanUpdateResult,
 )
 from middlewared.service import (
-    CallError,
     Service,
     ValidationError,
     ValidationErrors,
@@ -20,66 +21,68 @@ from middlewared.service import (
 )
 from middlewared.utils.filter_list import filter_list
 
+from .utils import connect_bmc
 
-@cache
-def lan_channels() -> tuple[int]:
-    channels = []
-    out = run(['bmc-info', '--get-channel-info'], capture_output=True)
-    lines = out.stdout.decode().split('\n')
-    for idx, line in filter(lambda x: x[1], enumerate(lines)):
-        # lines that we're interested in look like
-        # Channel : 1
-        # Medium Type : 802.3 LAN
-        if (key_value := line.split(':')) and len(key_value) == 2 and '802.3 LAN' in key_value[1]:
+# `ipmi.lan.update` only manages this user
+BMC_USER_ID = 2
+# A change of the VLAN restarts the network of the BMC and the library waits for it
+UPDATE_TIMEOUT = 180
+
+
+def format_config(channel: int, config: lan.LanConfig) -> dict:
+    sources = {
+        lan.IpSource.UNSPECIFIED: 'unspecified',
+        lan.IpSource.STATIC: 'static',
+        # The webUI compares this value
+        lan.IpSource.DHCP: 'use_dhcp',
+        lan.IpSource.BIOS: 'use_bios',
+        lan.IpSource.OTHER: 'use_others',
+    }
+    rv = {
+        'channel': channel,
+        'id': channel,
+        'ip_address_source': sources[config.ip_source or lan.IpSource.UNSPECIFIED],
+        'ip_address': str(config.ip_address),
+        'mac_address': config.mac_address,
+        'subnet_mask': str(config.subnet_mask),
+        'vlan_id': config.vlan_id if config.vlan_enabled else None,
+        'vlan_id_enable': bool(config.vlan_enabled),
+    }
+    # A BMC does not have to report these
+    optional = {
+        'default_gateway_ip_address': config.default_gateway,
+        'default_gateway_mac_address': config.default_gateway_mac,
+        'backup_gateway_ip_address': config.backup_gateway,
+        'backup_gateway_mac_address': config.backup_gateway_mac,
+    }
+    rv.update({k: str(v) for k, v in optional.items() if v is not None})
+    if config.vlan_priority is not None:
+        rv['vlan_priority'] = config.vlan_priority
+
+    return rv
+
+
+def apply_config(channel, data, logger):
+    address = None
+    if not data['dhcp']:
+        address = lan.StaticAddress(
+            ip_address=IPv4Address(data['ipaddress']),
+            subnet_mask=IPv4Address(data['netmask']),
+            gateway=IPv4Address(data['gateway']),
+        )
+
+    with connect_bmc() as fd:
+        lan.write_config(fd, channel, address, data['vlan'])
+        for change in (lan.enable_access, lan.write_auth_types, lan.enable_arp):
             try:
-                channels.append(int(lines[idx - 1].split(':')[-1].strip()))
-            except (IndexError, ValueError):
-                continue
+                change(fd, channel)
+            except IpmiError as e:
+                # Not every BMC lets us change these and the address works without them
+                logger.warning('IPMI channel %r: %s failed: %s', channel, change.__name__, e)
 
-    return tuple(channels)
-
-
-def apply_config(channel, data):
-    base_cmd = ['ipmitool', 'lan', 'set', str(channel)]
-
-    rc = 0
-    options = {'stdout': DEVNULL, 'stderr': DEVNULL}
-    if data['dhcp']:
-        rc |= run(base_cmd + ['ipsrc', 'dhcp'], **options).returncode
-    else:
-        rc |= run(base_cmd + ['ipsrc', 'static'], **options).returncode
-        rc |= run(base_cmd + ['ipaddr', data['ipaddress']], **options).returncode
-        rc |= run(base_cmd + ['netmask', data['netmask']], **options).returncode
-        rc |= run(base_cmd + ['defgw', 'ipaddr', data['gateway']], **options).returncode
-
-    vlan = data["vlan"]
-    if vlan is None:
-        vlan = "off"
-    rc |= run(base_cmd + ['vlan', 'id', str(vlan)], **options).returncode
-
-    rc |= run(base_cmd + ['access', 'on'], **options).returncode
-    rc |= run(base_cmd + ['auth', 'USER', 'MD2,MD5'], **options).returncode
-    rc |= run(base_cmd + ['auth', 'OPERATOR', 'MD2,MD5'], **options).returncode
-    rc |= run(base_cmd + ['auth', 'ADMIN', 'MD2,MD5'], **options).returncode
-    rc |= run(base_cmd + ['auth', 'CALLBACK', 'MD2,MD5'], **options).returncode
-
-    # Apparently tickling these ARP options can "fail" on certain hardware
-    # which isn't fatal so we ignore returncode in this instance. See #15578.
-    run(base_cmd + ['arp', 'respond', 'on'], **options)
-    run(base_cmd + ['arp', 'generate', 'on'], **options)
-
-    if passwd := data['password']:
-        cp = run(['ipmitool', 'user', 'set', 'password', '2', passwd], capture_output=True)
-        if cp.returncode != 0:
-            err = '\n'.join(cp.stderr.decode().split('\n'))
-            raise CallError(f'Failed setting password: {err!r}')
-
-    cp = run(['ipmitool', 'user', 'enable', '2'], capture_output=True)
-    if cp.returncode != 0:
-        err = '\n'.join(cp.stderr.decode().split('\n'))
-        raise CallError(f'Failed enabling user: {err!r}')
-
-    return rc
+        if data['password']:
+            lan.set_password(fd, BMC_USER_ID, data['password'])
+        lan.enable_user(fd, BMC_USER_ID)
 
 
 class IPMILanService(Service):
@@ -97,52 +100,25 @@ class IPMILanService(Service):
     )
     def channels(self):
         """Return a list of available IPMI channels."""
-        channels = []
-        if self.middleware.call_sync('ipmi.is_loaded') and (channels := lan_channels()):
-            if self.middleware.call_sync('truenas.get_chassis_hardware').startswith('TRUENAS-F'):
-                # We cannot expose IPMI lan channel 8 on the f-series platform
-                channels = [i for i in channels if i != 8]
+        if not self.middleware.call_sync('ipmi.is_loaded'):
+            return []
 
-        return list(channels)
+        with connect_bmc() as fd:
+            channels = list(lan.read_channels(fd))
+
+        if self.middleware.call_sync('truenas.get_chassis_hardware').startswith('TRUENAS-F'):
+            # We cannot expose IPMI lan channel 8 on the f-series platform
+            channels = [i for i in channels if i != 8]
+
+        return channels
 
     @private
     def query_impl(self):
-        result = []
-        for channel in self.channels():
-            section = 'Lan_Conf' if channel == 1 else f'Lan_Conf_Channel_{channel}'
-            cp = run(['ipmi-config', '--checkout', f'--section={section}', '--verbose'], capture_output=True)
-            if cp.returncode != 0 and (stderr := cp.stderr.decode()):
-                # on the F-series platform, if you add the --verbose flag, then the return code is
-                # set to 1 but the correct information is given to stdout. Just check to see if there
-                # is stderr
-                # TODO: fix this in dragonfish (dependent on webUI changes to be made see NAS-123225)
-                # raise CallError(f'Failed to get details from channel {channel}: {stderr}')
-                self.logger.error('Failed to get details from channel %r with error %r', channel, stderr)
+        if not (channels := self.channels()):
+            return []
 
-            stdout = cp.stdout.decode().split('\n')
-            if not stdout:
-                continue
-
-            data = {'channel': channel, 'id': channel, 'vlan_id_enable': False}
-            for line in filter(lambda x: x.startswith('\t') and not x.startswith('\t#'), stdout):
-                try:
-                    name, value = line.strip().split()
-                    name, value = name.lower(), value.lower()
-                    if value in ('no', 'yes'):
-                        value = True if value == 'yes' else False
-                    elif value.isdigit():
-                        value = int(value)
-
-                    data[name] = value
-                except ValueError:
-                    break
-
-            if data['vlan_id_enable'] is False:
-                data['vlan_id'] = None
-
-            result.append(data)
-
-        return result
+        with connect_bmc() as fd:
+            return [format_config(channel, lan.read_config(fd, channel)) for channel in channels]
 
     @api_method(
         IPMILanQueryArgs,
@@ -191,9 +167,12 @@ class IPMILanService(Service):
         # and sends it back to us causing a loop
         apply_remote = data.pop('apply_remote')
         if not apply_remote:
-            return apply_config(id_, data)
+            apply_config(id_, data, self.logger)
+            return id_
         elif self.middleware.call_sync('failover.licensed'):
             try:
-                return self.middleware.call_sync('failover.call_remote', 'ipmi.lan.update', [id_, data])
+                return self.middleware.call_sync(
+                    'failover.call_remote', 'ipmi.lan.update', [id_, data], {'timeout': UPDATE_TIMEOUT}
+                )
             except Exception as e:
                 raise ValidationError(schema, f'Failed to apply IPMI config on remote controller: {e}')
