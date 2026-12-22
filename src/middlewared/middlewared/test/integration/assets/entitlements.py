@@ -18,7 +18,7 @@ _DECLARATION = """
 
 
 @contextlib.contextmanager
-def entitled(feature, value=True, reason=None):
+def entitled(feature: str, value=True, reason=None):
     """Make `truenas.entitlements.check(feature)` answer `value` for the duration.
 
     Gates ask whether the system is entitled to one named feature, not what product it is.
@@ -29,7 +29,7 @@ def entitled(feature, value=True, reason=None):
         reason = "ENTITLED" if value else "NO_LICENSE"
     with mock(
         "truenas.entitlements.check",
-        args=[str(feature)],
+        args=[feature],
         declaration=_DECLARATION.format(entitled=value, reason=reason),
     ):
         yield
