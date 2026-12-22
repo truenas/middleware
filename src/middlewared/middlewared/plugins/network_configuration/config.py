@@ -149,6 +149,10 @@ class NetworkConfigurationConfigServicePart(ConfigServicePart[NetworkConfigurati
         await self.middleware.call(
             "datastore.update", self._datastore, old.id, db_payload, {"prefix": self._datastore_prefix}
         )
+        if new.activity != old.activity:
+            # Unlike the activities checked on each request, truenas-connectd stays connected until it is stopped.
+            # Do it before the steps below, which may raise.
+            await self.call2(self.s.tn_connect.connectd_sync)
 
         service_actions: set[tuple[str, ServiceVerb]] = set()
         if lhost_changed:
@@ -209,8 +213,6 @@ class NetworkConfigurationConfigServicePart(ConfigServicePart[NetworkConfigurati
 
         if new.activity != old.activity:
             await self.call2(self.s.zettarepl.update_tasks)
-            # Unlike the activities checked on each request, truenas-connectd stays connected until it is stopped.
-            await self.call2(self.s.tn_connect.connectd_sync)
 
         for service, verb in service_actions:
             await (await self.call2(self.s.service.control, verb, service)).wait(raise_error=True)
@@ -218,5 +220,8 @@ class NetworkConfigurationConfigServicePart(ConfigServicePart[NetworkConfigurati
         # truenas-discoveryd reads the hostname and every announcement flag from one config file, so it restarts
         # on every change.
         await self.call2(self.s.network.configuration.toggle_announcement)
+
+        if new.activity != old.activity:
+            await self.call2(self.s.tn_connect.connectd_check_denied)
 
         return await self.config()

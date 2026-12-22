@@ -225,8 +225,8 @@ class TestHTTPServiceTNCPortRegistration:
             (mock_middleware.services.service.control, 'RELOAD', 'discovery', ServiceOptions(ha_propagate=False)),
         ]
         discovery_job.wait.assert_awaited_once()
-        # Verify create_task was called (background task created)
-        mock_middleware.create_task.assert_called_once()
+        # Verify create_task was called (background tasks for truenas-connectd's sync and the port registration)
+        assert mock_middleware.create_task.call_count == 2
 
     @pytest.mark.asyncio
     async def test_after_reload_calls_register_new_port(
@@ -256,5 +256,5 @@ class TestHTTPServiceTNCPortRegistration:
             (mock_middleware.services.service.control, 'RELOAD', 'discovery', ServiceOptions(ha_propagate=False)),
         ]
         discovery_job.wait.assert_awaited_once()
-        # Verify create_task was called (background task created)
-        mock_middleware.create_task.assert_called_once()
+        # Verify create_task was called (background tasks for truenas-connectd's sync and the port registration)
+        assert mock_middleware.create_task.call_count == 2

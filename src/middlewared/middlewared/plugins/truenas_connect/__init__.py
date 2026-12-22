@@ -24,11 +24,11 @@ from .config import TrueNASConnectConfigServicePart
 from .connectd import (
     NETWORK_ACTIVITY,
     ConnectdRenderData,
+    connectd_check_denied_impl,
     connectd_render_data_impl,
     connectd_sync_impl,
     on_tnc_config_change,
 )
-from .connectd import on_general_config_update as connectd_general_update
 from .finalize_registration import finalize_registration_impl
 from .heartbeat import heartbeat_start_impl
 from .hostname import TNCHostnameService, ips_with_hostnames_impl, on_general_config_update, update_ips
@@ -149,6 +149,10 @@ class TrueNASConnectService(GenericConfigService[TrueNASConnectEntry]):
         return await connectd_sync_impl(self.context)
 
     @private
+    async def connectd_check_denied(self) -> None:
+        return await connectd_check_denied_impl(self.context)
+
+    @private
     @job(lock='tnc_finalize_registration')
     async def finalize_registration(self, job: Job) -> None:
         return await finalize_registration_impl(self.context)
@@ -159,9 +163,8 @@ async def setup(middleware: Middleware) -> None:
     middleware.event_subscribe('system.ready', _event_system_ready)
     middleware.event_subscribe('ipaddress.change', update_ips)
     middleware.register_hook('system.general.post_update', on_general_config_update)
-    # truenas-connectd follows TrueNAS Connect's configuration, and the web UI's for its bridge.
+    # truenas-connectd follows TrueNAS Connect's configuration. HttpService keeps its bridge in step with nginx.
     middleware.event_subscribe('tn_connect.config', on_tnc_config_change)
-    middleware.register_hook('system.general.post_update', connectd_general_update)
     await middleware.call2(
         middleware.services.certificate.register_attachment_delegate,
         TNCCertificateAttachment(middleware),

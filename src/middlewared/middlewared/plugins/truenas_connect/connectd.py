@@ -15,6 +15,8 @@ import urllib.parse
 
 from truenas_connect_utils.config import get_account_id_and_system_id
 
+from middlewared.service_exception import CallError
+
 from .internal import config_internal
 from .utils import CONFIGURED_TNC_STATES
 
@@ -119,11 +121,16 @@ def read_restart_settings() -> list[str] | None:
         return None
 
 
+async def activity_allowed(context: ServiceContext) -> bool:
+    allowed: bool = await context.middleware.call("network.general.can_perform_activity", NETWORK_ACTIVITY)
+    return allowed
+
+
 async def connectd_render_data_impl(context: ServiceContext) -> ConnectdRenderData | None:
     if not await context.middleware.call("failover.is_single_master_node"):
         return None
 
-    if not await context.middleware.call("network.general.can_perform_activity", NETWORK_ACTIVITY):
+    if not await activity_allowed(context):
         return None
 
     general = await context.call2(context.s.system.general.config)
@@ -134,6 +141,12 @@ async def control(context: ServiceContext, verb: typing.Literal["START", "STOP",
     job = await context.call2(context.s.service.control, verb, SERVICE)
     if not await job.wait(raise_error=True):
         logger.warning("truenas-connectd: %s failed", verb.lower())
+
+
+async def is_stopped(context: ServiceContext) -> bool:
+    """Whether systemd neither runs the daemon nor is about to. A daemon that is starting, or waiting to be restarted
+    after a crash, is "activating": `service.get_state` does not count it as running, but it still has to be stopped."""
+    return await context.call2(context.s.service.get_unit_state, SERVICE) in ("inactive", "failed")
 
 
 async def connectd_sync_impl(context: ServiceContext) -> None:
@@ -147,16 +160,24 @@ async def connectd_sync_impl(context: ServiceContext) -> None:
             logger.error("Failed to bring truenas-connectd in line with TrueNAS Connect", exc_info=True)
 
 
+async def connectd_check_denied_impl(context: ServiceContext) -> None:
+    """Raise if the daemon is still up although its network activity is denied. `connectd_sync` only logs failures."""
+    if not await activity_allowed(context) and not await is_stopped(context):
+        raise CallError(
+            "The network settings were saved, but TrueNAS Connect remote access could not be stopped and may still be "
+            "connected."
+        )
+
+
 async def sync(context: ServiceContext) -> None:
-    running = (await context.call2(context.s.service.get_state, SERVICE)).running
     if await connectd_render_data_impl(context) is None:
-        if running:
+        if not await is_stopped(context):
             await control(context, "STOP")
         # Removes the file, and the credential with it.
         await context.middleware.call("etc.generate", ETC_GROUP)
         return
 
-    if not running:
+    if not (await context.call2(context.s.service.get_state, SERVICE)).running:
         # Starting the service writes the configuration.
         await control(context, "START")
         return
@@ -176,9 +197,4 @@ def schedule_sync(middleware: Middleware) -> None:
 
 
 async def on_tnc_config_change(middleware: Middleware, event_type: str, args: dict[str, typing.Any]) -> None:
-    schedule_sync(middleware)
-
-
-async def on_general_config_update(middleware: Middleware, *args: typing.Any, **kwargs: typing.Any) -> None:
-    # The web UI's ports and addresses decide bridge_url.
     schedule_sync(middleware)
