@@ -1,7 +1,8 @@
 """truenas-connectd, the daemon on the NAS for what TrueNAS Connect does here, starting with remote access.
 
 Middleware writes its configuration, /etc/truenas-connectd.conf, and runs it while TrueNAS Connect is
-configured. Otherwise it stops the daemon and removes the file, which holds the registration credential.
+configured and the network activity settings allow it. Otherwise it stops the daemon and removes the file, which
+holds the registration credential.
 """
 
 from __future__ import annotations
@@ -26,6 +27,8 @@ if typing.TYPE_CHECKING:
 logger = logging.getLogger("truenas_connect")
 
 SERVICE = "truenas_connectd"
+# Covers this daemon only: the rest of TrueNAS Connect does not check network activity yet (see tnc_request).
+NETWORK_ACTIVITY = "truenas_connect"
 ETC_GROUP = "truenas_connectd"
 CONFIG_PATH = "/etc/truenas-connectd.conf"
 sync_lock = asyncio.Lock()
@@ -120,6 +123,9 @@ async def connectd_render_data_impl(context: ServiceContext) -> ConnectdRenderDa
     if not await context.middleware.call("failover.is_single_master_node"):
         return None
 
+    if not await context.middleware.call("network.general.can_perform_activity", NETWORK_ACTIVITY):
+        return None
+
     general = await context.call2(context.s.system.general.config)
     return render_data(await config_internal(context), general)
 
@@ -131,8 +137,9 @@ async def control(context: ServiceContext, verb: typing.Literal["START", "STOP",
 
 
 async def connectd_sync_impl(context: ServiceContext) -> None:
-    """Make the daemon and its configuration follow TrueNAS Connect: run it while TrueNAS Connect is configured, with
-    an up-to-date configuration, and stop it and remove the configuration otherwise."""
+    """Make the daemon and its configuration follow TrueNAS Connect: run it while TrueNAS Connect is configured and its
+    network activity is allowed, with an up-to-date configuration, and stop it and remove the configuration
+    otherwise."""
     async with sync_lock:
         try:
             await sync(context)

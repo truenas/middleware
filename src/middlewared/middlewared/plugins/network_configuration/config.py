@@ -209,6 +209,8 @@ class NetworkConfigurationConfigServicePart(ConfigServicePart[NetworkConfigurati
 
         if new.activity != old.activity:
             await self.call2(self.s.zettarepl.update_tasks)
+            # Unlike the activities checked on each request, truenas-connectd stays connected until it is stopped.
+            await self.call2(self.s.tn_connect.connectd_sync)
 
         for service, verb in service_actions:
             await (await self.call2(self.s.service.control, verb, service)).wait(raise_error=True)

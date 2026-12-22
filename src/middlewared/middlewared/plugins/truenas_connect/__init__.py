@@ -22,6 +22,7 @@ from .acme import TNCACMEService, _event_system_ready, check_status
 from .cert_attachment import TNCCertificateAttachment
 from .config import TrueNASConnectConfigServicePart
 from .connectd import (
+    NETWORK_ACTIVITY,
     ConnectdRenderData,
     connectd_render_data_impl,
     connectd_sync_impl,
@@ -154,6 +155,7 @@ class TrueNASConnectService(GenericConfigService[TrueNASConnectEntry]):
 
 
 async def setup(middleware: Middleware) -> None:
+    await middleware.call('network.general.register_activity', NETWORK_ACTIVITY, 'TrueNAS Connect remote access')
     middleware.event_subscribe('system.ready', _event_system_ready)
     middleware.event_subscribe('ipaddress.change', update_ips)
     middleware.register_hook('system.general.post_update', on_general_config_update)
