@@ -13,7 +13,6 @@ import threading
 import time
 
 from truenas_os_pyutils.io import atomic_write
-import truenas_pyfilter as _tf
 
 from middlewared.api.current import ServiceOptions
 from middlewared.plugins.directoryservices import DEPENDENT_SERVICES
@@ -27,13 +26,7 @@ from middlewared.plugins.service.services.all import all_services
 from middlewared.service import Service, job
 from middlewared.service_exception import CallError
 from middlewared.utils.boot.pool import BOOT_POOL_NAME_VALID
-from middlewared.utils.filter_list import compile_filters, compile_options
 from middlewared.utils.zfs import query_imported_fast_impl
-
-_FAILOVER_CRITICAL_FILTER = compile_filters([['failover_critical', '=', True]])
-_FAILOVER_NON_CRITICAL_FILTER = compile_filters([['failover_critical', '!=', True]])
-_FAILOVER_OPTIONS = compile_options()
-
 
 logger = logging.getLogger('failover')
 FAILOVER_LOCK_NAME = 'vrrp_event'
@@ -314,7 +307,7 @@ class FailoverEventsService(Service):
         )
 
         failovercfg = self.run_call('failover.config')
-        interfaces = self.run_call('interface.query')
+        interfaces = self.middleware.call_sync2(self.middleware.services.interface.query)
         internal_ints = self.run_call('failover.internal_interfaces')
 
         data = {
@@ -322,16 +315,13 @@ class FailoverEventsService(Service):
             'timeout': failovercfg['timeout'],
             'groups': defaultdict(list),
             'volumes': volumes,
-            'non_crit_interfaces': [
-                i['id'] for i in _tf.tnfilter(
-                    interfaces, filters=_FAILOVER_NON_CRITICAL_FILTER, options=_FAILOVER_OPTIONS
-                )
-            ],
+            'non_crit_interfaces': [i.id for i in interfaces if not i.failover_critical],
             'internal_interfaces': internal_ints,
         }
 
-        for i in _tf.tnfilter(interfaces, filters=_FAILOVER_CRITICAL_FILTER, options=_FAILOVER_OPTIONS):
-            data['groups'][i['failover_group']].append(i['id'])
+        for i in interfaces:
+            if i.failover_critical:
+                data['groups'][i.failover_group].append(i.id)
 
         return data
 
@@ -900,7 +890,7 @@ class FailoverEventsService(Service):
         logger.info('Migrating interface information (if required)')
         # We run this in the background because there's a high chance that the remote node is not available yet,
         # and it will take some time to execute. The results are not needed immediately, so it's fine.
-        self.middleware.call_sync('interface.persist_link_addresses', background=True)
+        self.middleware.call_sync2(self.middleware.services.interface.persist_link_addresses, background=True)
 
         try:
             logger.info('Consuming local DB reboot reasons')

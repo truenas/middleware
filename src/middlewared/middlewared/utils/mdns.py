@@ -2,7 +2,9 @@
 # Any updates to this file should have corresponding updates to tests
 
 import enum
-from typing import Any
+from typing import Any, cast
+
+from middlewared.api.current import InterfaceEntry, QueryOptions
 
 from .filter_list import filter_list
 
@@ -21,7 +23,7 @@ class DevType(enum.Enum):
 
 
 def ip_addresses_to_interface_names(
-    ifaces: list[dict[str, Any]], ip_addresses: list[str],
+    ifaces: list[InterfaceEntry], ip_addresses: list[str],
 ) -> list[str]:
     """Resolve a list of IP addresses to the interface names they live on.
 
@@ -37,6 +39,7 @@ def ip_addresses_to_interface_names(
     """
     iface_filter: list[list[Any]] = [['OR', [
         ['state.aliases.*.address', 'in', ip_addresses],
-        ['state.failover_virtual_aliases.*.address', 'in', ip_addresses],
+        ['failover_virtual_aliases.*.address', 'in', ip_addresses],
     ]]]
-    return sorted({iface['id'] for iface in filter_list(ifaces, iface_filter)})
+    matching = cast(list[InterfaceEntry], filter_list(ifaces, iface_filter, QueryOptions(), model=InterfaceEntry))
+    return sorted({iface.id for iface in matching})

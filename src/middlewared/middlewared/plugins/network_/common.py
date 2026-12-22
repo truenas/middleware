@@ -18,8 +18,8 @@ class NetworkCommonService(Service):
             verrors.add(schema, 'Failover must be disabled.')
 
     async def check_dhcp_or_aliases(self, schema, verrors):
-        for iface in await self.middleware.call('interface.query'):
-            if iface['ipv4_dhcp'] or iface['ipv6_auto'] or iface['aliases']:
+        for iface in await self.call2(self.s.interface.query):
+            if iface.ipv4_dhcp or iface.ipv6_auto or iface.aliases:
                 return
 
         verrors.add(

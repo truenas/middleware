@@ -1,28 +1,21 @@
-from middlewared.service import Service, private
+from __future__ import annotations
+
+from middlewared.service import ServiceContext
+
+from .pending import get_datastores
 
 
-class InterfaceService(Service):
+async def get_configured_interfaces(ctx: ServiceContext) -> list[str]:
+    """Return the names of the configured interfaces.
 
-    class Config:
-        namespace_alias = 'interfaces'
-
-    @private
-    async def get_configured_interfaces(self):
-        """
-        Return a list of configured interfaces.
-
-        This will include names of regular interfaces that have been configured,
-        plus any higher-order interfaces and their constituents."""
-        ds = await self.middleware.call('interface.get_datastores')
-        # Interfaces
-        result = set([i['int_interface'] for i in ds['interfaces']])
-        # Bridges
-        for bridge in ds['bridge']:
-            result.update(bridge['members'])
-        # VLAN
-        for vlan in ds['vlan']:
-            result.add(vlan['vlan_pint'])
-        # Link Aggregation
-        for lag in ds['laggmembers']:
-            result.add(lag['lagg_physnic'])
-        return list(result)
+    The result includes the members and parents of the configured higher-order interfaces.
+    """
+    ds = await get_datastores(ctx)
+    result = set(i["int_interface"] for i in ds["interfaces"])
+    for bridge in ds["bridge"]:
+        result.update(bridge["members"])
+    for vlan in ds["vlan"]:
+        result.add(vlan["vlan_pint"])
+    for lag in ds["laggmembers"]:
+        result.add(lag["lagg_physnic"])
+    return list(result)

@@ -4,10 +4,11 @@ from unittest.mock import ANY, AsyncMock
 
 import pytest
 
-from middlewared.api.current import VMDeviceEntry
-from middlewared.plugins.interface.link_address import InterfaceService
+from middlewared.api.current import InterfaceEntry, VMDeviceEntry
+from middlewared.plugins.interface.link_address import persist_link_addresses
 from middlewared.plugins.interface.link_address import setup as link_address_setup
 from middlewared.pytest.unit.datastore_harness import Model, datastore_test
+from middlewared.service import ServiceContext
 import middlewared.sqlalchemy as sa
 
 logger = logging.getLogger(__name__)
@@ -67,6 +68,41 @@ class VMDeviceModel(Model):
 
     id = sa.Column(sa.Integer(), primary_key=True)  # noqa
     attributes = sa.Column(sa.JSON(dict))
+
+
+def physical_interface(name, link_address):
+    return InterfaceEntry(
+        id=name,
+        name=name,
+        fake=False,
+        type="PHYSICAL",
+        aliases=[],
+        ipv4_dhcp=True,
+        ipv6_auto=True,
+        description="",
+        mtu=None,
+        state={
+            "name": name,
+            "orig_name": name,
+            "description": "",
+            "mtu": 1500,
+            "cloned": False,
+            "flags": [],
+            "nd6_flags": [],
+            "capabilities": [],
+            "link_state": "LINK_STATE_UP",
+            "media_type": "Ethernet",
+            "media_subtype": "autoselect",
+            "active_media_type": "Ethernet",
+            "active_media_subtype": "1000baseT",
+            "supported_media": [],
+            "media_options": [],
+            "link_address": link_address,
+            "permanent_link_address": link_address,
+            "hardware_link_address": link_address,
+            "aliases": [],
+        },
+    )
 
 
 @pytest.mark.parametrize("before,after", [
@@ -175,7 +211,9 @@ async def test__interface_link_address_setup(before, after):
     async with datastore_test() as ds:
         ds.middleware["failover.node"] = AsyncMock(return_value="MANUAL")
         ds.middleware["failover.status"] = AsyncMock(return_value="SINGLE")
-        ds.middleware["interface.persist_link_addresses"] = InterfaceService(ds.middleware).persist_link_addresses
+        ds.middleware.services.interface.persist_link_addresses = lambda: persist_link_addresses(
+            ServiceContext(ds.middleware, logger)
+        )
 
         for interface, link_address in before.get("hw", {}).items():
             await ds.insert("network.interface_link_address", {
@@ -222,13 +260,8 @@ async def test__interface_link_address_setup(before, after):
                 VMDeviceEntry(id=_id, vm=1, order=1002, attributes={"nic_attach": _iface, "dtype": "NIC"})
             ]
 
-        ds.middleware["interface.query"] = AsyncMock(return_value=[
-            {
-                "name": name,
-                "state": {
-                    "hardware_link_address": link_address,
-                }
-            }
+        ds.middleware.services.interface.query = AsyncMock(return_value=[
+            physical_interface(name, link_address)
             for name, link_address in (
                 after["interface.query"] if "interface.query" in after else after.get("hw", {})
             ).items()

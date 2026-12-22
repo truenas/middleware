@@ -105,18 +105,18 @@ class FailoverDisabledService(Service):
 
         crit_iface = vip = master = False
         for iface in ifaces:
-            if iface["failover_critical"]:
+            if iface.failover_critical:
                 # only need 1 interface marked critical for failover
                 crit_iface = True
 
-            if iface["failover_virtual_aliases"]:
+            if iface.failover_virtual_aliases:
                 # only need 1 interface with a virtual IP
                 vip = True
 
             if any(
                 (
                     i["state"] == "MASTER"
-                    for i in iface["state"].get("vrrp_config") or []
+                    for i in iface.state.vrrp_config or []
                 )
             ):
                 # means this interface is MASTER
@@ -180,7 +180,7 @@ class FailoverDisabledService(Service):
             )
             # the remote node reports every interface with a VIP so narrow
             # it down to the critical ones, same as what was checked locally
-            critical = {i["name"] for i in ifaces}
+            critical = {i.name for i in ifaces}
             remote_critical = []
             for states in remote:
                 names = []
@@ -215,7 +215,7 @@ class FailoverDisabledService(Service):
     def get_reasons(self, app):
         reasons = set()
         if self.middleware.call_sync("failover.licensed"):
-            ifaces = self.middleware.call_sync("interface.query", [["failover_critical", "=", True]])
+            ifaces = self.call_sync2(self.s.interface.query, [["failover_critical", "=", True]])
             self.get_local_reasons(app, ifaces, reasons)
             self.get_remote_reasons(app, ifaces, reasons)
 

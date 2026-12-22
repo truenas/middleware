@@ -76,7 +76,10 @@ class InterfacePlugin(GraphBase):
         return 'Interface Traffic ({identifier})'
 
     async def get_identifiers(self) -> list[str] | None:
-        ifaces = {f'truenas_net_stats.traffic.{i["name"]}' for i in await self.middleware.call('interface.query')}
+        ifaces = {
+            f'truenas_net_stats.traffic.{i.name}'
+            for i in await self.middleware.call2(self.middleware.services.interface.query)
+        }
         return [iface.split('.')[-1] for iface in (ifaces & set(await self.all_charts()))]
 
     def get_chart_name(self, identifier: typing.Optional[str] = None) -> str:

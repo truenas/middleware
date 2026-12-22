@@ -26,7 +26,7 @@ class FailoverCriticalAlertSource(AlertSource):
     run_on_backup_node = False
 
     async def check(self) -> list[Alert[Any]]:
-        if not await self.middleware.call('interface.query', [('failover_critical', '=', True)]):
+        if not await self.call2(self.s.interface.query, [('failover_critical', '=', True)]):
             return [Alert(NoCriticalFailoverInterfaceFoundAlert())]
         else:
             return []

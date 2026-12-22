@@ -1,11 +1,7 @@
-from unittest.mock import Mock
-
 import pytest
 
-from middlewared.plugins.network import InterfaceService
-
-OBJ = InterfaceService(Mock())
-
+from middlewared.api.current import InterfaceCreate
+from middlewared.plugins.interface.datastore import aliases_rows
 
 non_ha_with_1_v4ip = (
     {
@@ -380,6 +376,6 @@ ha_with_2_mixed_ips = (
     ha_with_2_mixed_ips
 ])
 def test_convert_aliases_to_datastore(data, result):
-    iface, aliases = OBJ.convert_aliases_to_datastore(data)
+    iface, aliases = aliases_rows(InterfaceCreate(type='BRIDGE', **data))
     assert iface == result[0]
     assert aliases == result[1]

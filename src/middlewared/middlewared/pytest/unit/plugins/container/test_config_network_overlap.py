@@ -2,14 +2,15 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from middlewared.api.current import InterfaceIPInUseItem
 from middlewared.plugins.container.lxc import LXCConfigService
 from middlewared.pytest.unit.helpers import create_service
 from middlewared.pytest.unit.middleware import Middleware
 from middlewared.service_exception import ValidationErrors
 
 SYSTEM_IPS = [
-    {'type': 'INET', 'address': '192.168.1.50', 'netmask': 24, 'broadcast': '192.168.1.255'},
-    {'type': 'INET6', 'address': 'fe80::1', 'netmask': 64, 'broadcast': 'fe80::ffff:ffff:ffff:ffff'},
+    InterfaceIPInUseItem(type='INET', address='192.168.1.50', netmask=24, broadcast='192.168.1.255'),
+    InterfaceIPInUseItem(type='INET6', address='fe80::1', netmask=64, broadcast='fe80::ffff:ffff:ffff:ffff'),
 ]
 
 DEFAULT_CONFIG = {
@@ -26,8 +27,8 @@ def setup_middleware(config=None):
     row = config or DEFAULT_CONFIG.copy()
     m['datastore.query'] = Mock(return_value=[row])
     m['datastore.update'] = AsyncMock()
-    m['interface.query'] = Mock(return_value=[])
-    m['interface.ip_in_use'] = AsyncMock(return_value=SYSTEM_IPS)
+    m.services.interface.query = Mock(return_value=[])
+    m.services.interface.ip_in_use = AsyncMock(return_value=SYSTEM_IPS)
     return m
 
 
@@ -71,7 +72,7 @@ async def test_unchanged_network_skips_validation():
     svc = create_service(m, LXCConfigService)
     # Submit the same value as already in config
     await svc.do_update({'v4_network': '172.200.0.0/24'})
-    m['interface.ip_in_use'].assert_not_called()
+    m.services.interface.ip_in_use.assert_not_called()
 
 
 @pytest.mark.asyncio

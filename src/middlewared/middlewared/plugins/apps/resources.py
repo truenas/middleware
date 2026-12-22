@@ -19,6 +19,7 @@ from middlewared.api.current import (
     AppGPUResponse,
     AppIpChoices,
     ContainerDetails,
+    InterfaceIPInUseOptions,
     ZFSResourceQuery,
 )
 from middlewared.plugins.truenas_connect.utils import TNC_CERT_PREFIX
@@ -94,8 +95,10 @@ async def used_host_ips(context: ServiceContext) -> dict[str, list[str]]:
 
 async def ip_choices(context: ServiceContext) -> AppIpChoices:
     return {
-        ip['address']: ip['address']
-        for ip in await context.middleware.call('interface.ip_in_use', {'static': True, 'any': True})
+        ip.address: ip.address
+        for ip in await context.call2(
+            context.s.interface.ip_in_use, InterfaceIPInUseOptions(static=True, any=True)
+        )
     }
 
 

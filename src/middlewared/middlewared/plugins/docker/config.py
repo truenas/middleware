@@ -8,6 +8,7 @@ from middlewared.api.current import (
     DockerEntry,
     DockerRegistryMirror,
     DockerUpdate,
+    InterfaceIPInUseOptions,
     ZFSResourceQuery,
 )
 from middlewared.plugins.zfs.utils import get_encryption_info
@@ -174,7 +175,7 @@ class DockerConfigServicePart(ConfigServicePart[DockerEntry]):
         if new_config.address_pools != old_config.address_pools:
             # When changed, new_config.address_pools contains DockerAddressPool objects from DockerUpdate
             validate_address_pools(
-                await self.middleware.call('interface.ip_in_use', {'static': True}),
+                await self.call2(self.s.interface.ip_in_use, InterfaceIPInUseOptions(static=True)),
                 [pool.model_dump() for pool in new_config.address_pools],
             )
 

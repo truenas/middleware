@@ -11,6 +11,7 @@ src/middlewared/middlewared/plugins/device/
 src/middlewared/middlewared/plugins/ftp
 src/middlewared/middlewared/plugins/grub_config.py
 src/middlewared/middlewared/plugins/initramfs.py
+src/middlewared/middlewared/plugins/interface
 src/middlewared/middlewared/plugins/ipmi.py
 src/middlewared/middlewared/plugins/keychain
 src/middlewared/middlewared/plugins/keyvalue.py

@@ -210,8 +210,8 @@ class VMWareService(CRUDService):
             })
 
         ip_addresses = sum([
-            [alias["address"] for alias in interface["state"]["aliases"] if alias["type"] in ["INET", "INET6"]]
-            for interface in self.middleware.call_sync("interface.query")
+            [alias.address for alias in interface.state.aliases if alias.type in ["INET", "INET6"]]
+            for interface in self.call_sync2(self.s.interface.query)
         ], [])
         iscsi_extents = defaultdict(list)
         for extent in self.middleware.call_sync("iscsi.extent.query", [], {"select": ["path", "naa"]}):

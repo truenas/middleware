@@ -109,7 +109,7 @@ class NetworkService(PseudoServiceBase):
     name = "network"
 
     async def start(self) -> None:
-        await self.middleware.call("interface.sync")
+        await self.call2(self.s.interface.sync)
         await self.call2(self.s.route.sync)
 
 

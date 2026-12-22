@@ -42,7 +42,7 @@ def _get_default_ip4_route_from_dhcpcd(ctx: ServiceContext, sock: socket.socket)
     if ifaces:
         ifaces = [i["int_interface"] for i in ifaces if i["int_dhcp"]]
     else:
-        ignore = tuple(ctx.middleware.call_sync("interface.internal_interfaces"))
+        ignore = tuple(ctx.call_sync2(ctx.s.interface.internal_interfaces))
         ifaces = list()
         for iface in get_links(sock):
             if not iface.startswith(ignore):

@@ -1,4 +1,4 @@
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
@@ -14,11 +14,18 @@ from middlewared.api.base import (
     UniqueList,
     excluded_field,
     single_argument_args,
-    single_argument_result,
 )
 
 __all__ = [
+    "FecModeName",
     "InterfaceEntry",
+    "InterfaceChoicesOptions",
+    "InterfaceCommitOptions",
+    "InterfaceCreate",
+    "InterfaceIPInUseItem",
+    "InterfaceIPInUseOptions",
+    "InterfaceServicesRestartedOnSyncItem",
+    "InterfaceUpdate",
     "InterfaceAvailableFecModesArgs",
     "InterfaceAvailableFecModesResult",
     "InterfaceBridgeMembersChoicesArgs",
@@ -43,6 +50,7 @@ __all__ = [
     "InterfaceHasPendingChangesResult",
     "InterfaceIpInUseArgs",
     "InterfaceIpInUseResult",
+    "InterfaceLacpduRateChoices",
     "InterfaceLacpduRateChoicesArgs",
     "InterfaceLacpduRateChoicesResult",
     "InterfaceLagPortsChoicesArgs",
@@ -63,6 +71,7 @@ __all__ = [
     "InterfaceWebsocketInterfaceResult",
     "InterfaceWebsocketLocalIpArgs",
     "InterfaceWebsocketLocalIpResult",
+    "InterfaceXmitHashPolicyChoices",
     "InterfaceXmitHashPolicyChoicesArgs",
     "InterfaceXmitHashPolicyChoicesResult",
 ]
@@ -274,10 +283,10 @@ class InterfaceEntry(InterfaceCommonOptions):
     ipv6_auto: bool = Field(description="Whether IPv6 autoconfiguration is enabled.")
     description: Multiline[str] = Field(description="Human-readable description of the interface.")
     mtu: int | None = Field(description="Maximum transmission unit size for the interface.")
-    fec_mode: FecModeName = Field(
-        default=NotRequired,
+    fec_mode: FecModeName | None = Field(
+        default=None,
         description=(
-            "Forward Error Correction (FEC) mode. Only valid for physical interfaces.\n"
+            "Forward Error Correction (FEC) mode. `null` unless a mode is set on a physical interface.\n"
             "\n"
             '* "AUTO": Selects the best FEC mode based on cable/port capabilities\n'
             '* "RS": RS-FEC (Reed-Solomon), often used for 25GbE/100GbE+ NICs\n'
@@ -286,39 +295,85 @@ class InterfaceEntry(InterfaceCommonOptions):
             '* "LLRS": Low Latency Reed-Solomon FEC, used for 25GBASE-KR/CR'
         ),
     )
+    enable_learning: bool | None = Field(
+        default=None,
+        description="Whether MAC address learning is enabled. `null` unless this is a BRIDGE interface.",
+    )
+    stp: bool | None = Field(
+        default=None,
+        description="Whether Spanning Tree Protocol is enabled. `null` unless this is a BRIDGE interface.",
+    )
     vlan_parent_interface: str | None = Field(
-        default=NotRequired,
-        description="Parent interface for VLAN configuration.",
+        default=None,
+        description="Parent interface for VLAN configuration. `null` unless this is a VLAN interface.",
     )
-    vlan_tag: int | None = Field(default=NotRequired, description="VLAN tag number for VLAN interfaces.")
+    vlan_tag: int | None = Field(
+        default=None,
+        description="VLAN tag number. `null` unless this is a VLAN interface.",
+    )
     vlan_pcp: int | None = Field(
-        default=NotRequired,
-        description="Priority Code Point for VLAN traffic prioritization.",
+        default=None,
+        description="Priority Code Point for VLAN traffic prioritization. `null` unless this is a VLAN interface.",
     )
-    lag_protocol: str = Field(
-        default=NotRequired,
-        description="Link aggregation protocol (LACP, FAILOVER, LOADBALANCE, etc.).",
+    lag_protocol: str | None = Field(
+        default=None,
+        description=(
+            "Link aggregation protocol (LACP, FAILOVER, LOADBALANCE, etc.). `null` unless this is a LINK_AGGREGATION "
+            "interface."
+        ),
+    )
+    xmit_hash_policy: Literal["LAYER2", "LAYER2+3", "LAYER3+4", None] = Field(
+        default=None,
+        description=(
+            "Transmit hash policy for load balancing in link aggregation. `null` unless this is a LACP or LOADBALANCE "
+            "link aggregation."
+        ),
+    )
+    lacpdu_rate: Literal["SLOW", "FAST", None] = Field(
+        default=None,
+        description="LACP data unit transmission rate. `null` unless this is a LACP link aggregation.",
+    )
+    failover_critical: bool = Field(
+        default=False,
+        description=(
+            "Whether this interface is critical for failover. Critical interfaces are monitored for failover events "
+            "and can trigger failover when they fail. Always `false` on systems without HA hardware."
+        ),
+    )
+    failover_group: int | None = Field(
+        default=None,
+        description=(
+            "Failover group identifier for clustering. Interfaces in the same group fail over together during "
+            "failover events. Always `null` on systems without HA hardware."
+        ),
     )
     failover_vhid: int | None = Field(
-        default=NotRequired,
-        description="VRRP Virtual Host ID for failover. Only present on HA-capable systems.",
+        default=None,
+        description="VRRP Virtual Host ID for failover. Always `null` on systems without HA hardware.",
     )
     failover_aliases: list[InterfaceEntryAlias] = Field(
-        default=NotRequired,
+        default=[],
         description=(
-            "Standby node IP aliases for failover. Only present on HA-capable systems. Unlike the "
+            "Standby node IP aliases for failover. Always empty on systems without HA hardware. Unlike the "
             "`failover_aliases` accepted by `interface.create` and `interface.update`, each entry here also "
             "includes a `netmask`."
         ),
     )
     failover_virtual_aliases: list[InterfaceEntryAlias] = Field(
-        default=NotRequired,
+        default=[],
         description=(
-            "Virtual (floating) IP aliases shared between nodes during failover. Only present on HA-capable "
-            "systems. Unlike the `failover_virtual_aliases` accepted by `interface.create` and "
+            "Virtual (floating) IP aliases shared between nodes during failover. Always empty on systems without HA "
+            "hardware. Unlike the `failover_virtual_aliases` accepted by `interface.create` and "
             "`interface.update`, each entry here also includes a `netmask`."
         ),
     )
+
+    @classmethod
+    def to_previous(cls, value: dict[str, Any]) -> dict[str, Any]:
+        for key in ("fec_mode", "lag_protocol", "enable_learning"):
+            if value.get(key) is None:
+                value.pop(key, None)
+        return value
 
 
 class InterfaceChoicesOptions(BaseModel):
@@ -383,10 +438,17 @@ class InterfaceCreate(InterfaceCommonOptions):
         ),
     )
     failover_vhid: Annotated[int, Field(ge=1, le=255)] | None = Field(
-        default=NotRequired,
+        default=None,
         description=(
             "Virtual Host ID for VRRP failover configuration. Must be unique within the VRRP group and match between "
             "failover nodes."
+        ),
+    )
+    failover_group: int | None = Field(
+        default=None,
+        description=(
+            "Failover group identifier for clustering. Interfaces in the same group fail over together during "
+            "failover events. Only relevant on HA-capable systems."
         ),
     )
     failover_aliases: list[InterfaceCreateFailoverAlias] = Field(
@@ -441,7 +503,7 @@ class InterfaceCreate(InterfaceCommonOptions):
     vlan_parent_interface: str = Field(default=NotRequired, description="Parent interface for VLAN configuration.")
     vlan_tag: int = Field(ge=1, le=4094, default=NotRequired, description="VLAN tag number (1-4094).")
     vlan_pcp: Annotated[int, Field(ge=0, le=7)] | None = Field(
-        default=NotRequired,
+        default=None,
         description=(
             "Priority Code Point for VLAN traffic prioritization (0-7). Values 0-7 map to different QoS priority "
             "levels, with 0 being lowest and 7 highest priority."
@@ -617,10 +679,13 @@ class InterfaceLacpduRateChoicesArgs(BaseModel):
     pass
 
 
-@single_argument_result
-class InterfaceLacpduRateChoicesResult(BaseModel):
+class InterfaceLacpduRateChoices(BaseModel):
     SLOW: Literal["SLOW"] = Field(description="Send LACPDUs every 30 seconds for standard link monitoring.")
     FAST: Literal["FAST"] = Field(description="Send LACPDUs every 1 second for rapid link failure detection.")
+
+
+class InterfaceLacpduRateChoicesResult(BaseModel):
+    result: InterfaceLacpduRateChoices = Field(description="Available LACPDU rates for LACP bond interfaces.")
 
 
 class InterfaceLagPortsChoicesArgs(BaseModel):
@@ -717,8 +782,7 @@ class InterfaceXmitHashPolicyChoicesArgs(BaseModel):
     pass
 
 
-@single_argument_result
-class InterfaceXmitHashPolicyChoicesResult(BaseModel):
+class InterfaceXmitHashPolicyChoices(BaseModel):
     LAYER2: Literal["LAYER2"] = Field(description="Use MAC addresses for traffic distribution across bond members.")
     LAYER2_3: Literal["LAYER2+3"] = Field(
         alias="LAYER2+3",
@@ -727,6 +791,12 @@ class InterfaceXmitHashPolicyChoicesResult(BaseModel):
     LAYER3_4: Literal["LAYER3+4"] = Field(
         alias="LAYER3+4",
         description="Use MAC, IP, and TCP/UDP port information for traffic distribution across bond members.",
+    )
+
+
+class InterfaceXmitHashPolicyChoicesResult(BaseModel):
+    result: InterfaceXmitHashPolicyChoices = Field(
+        description="Available transmit hash policies for LACP and LOADBALANCE bond interfaces.",
     )
 
 

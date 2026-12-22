@@ -37,7 +37,7 @@ class ISCSIPortalListenDelegate(ListenDelegate, ServiceChangeMixin):
 
 
 async def setup(middleware):
-    await middleware.call(
-        'interface.register_listen_delegate',
+    await middleware.call2(
+        middleware.services.interface.register_listen_delegate,
         ISCSIPortalListenDelegate(middleware),
     )

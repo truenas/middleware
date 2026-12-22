@@ -58,8 +58,8 @@ async def _mission_critical(context: ServiceContext) -> bool:
 
 async def _network_fec(context: ServiceContext) -> bool:
     return any(
-        interface.get("fec_mode") not in (None, "OFF")
-        for interface in await context.middleware.call("interface.query", [["type", "=", "PHYSICAL"]])
+        interface.fec_mode not in (None, "OFF")
+        for interface in await context.call2(context.s.interface.query, [["type", "=", "PHYSICAL"]])
     )
 
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from truenas_pylibvirt.utils.usb import get_all_usb_devices
 
-from middlewared.api.current import ContainerDeviceNicAttachChoices, USBPassthroughDevice
+from middlewared.api.current import ContainerDeviceNicAttachChoices, InterfaceChoicesOptions, USBPassthroughDevice
 from middlewared.service import ServiceContext
 
 from .bridge import BRIDGE_NAME
@@ -11,7 +11,9 @@ from .bridge import BRIDGE_NAME
 def nic_attach_choices(context: ServiceContext) -> ContainerDeviceNicAttachChoices:
     bridge: list[str] = [BRIDGE_NAME]
     macvlan: list[str] = []
-    for inf in context.middleware.call_sync('interface.choices', {'exclude': ['epair', 'tap', 'vnet']}):
+    for inf in context.call_sync2(
+        context.s.interface.choices, InterfaceChoicesOptions(exclude=['epair', 'tap', 'vnet'])
+    ):
         if inf.startswith('br'):
             bridge.append(inf)
         else:

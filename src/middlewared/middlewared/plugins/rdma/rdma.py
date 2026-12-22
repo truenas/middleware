@@ -68,7 +68,7 @@ class RDMAService(Service):
         if include_all:
             return all_links
 
-        existing = await self.middleware.call('interface.get_configured_interfaces')
+        existing = await self.call2(self.s.interface.get_configured_interfaces)
         return list(filter(lambda x: x['netdev'] not in existing, all_links))
 
     @private

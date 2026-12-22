@@ -12,6 +12,7 @@ from middlewared.api.current import (
     NVMetPortTransportAddressChoicesResult,
     NVMetPortUpdateArgs,
     NVMetPortUpdateResult,
+    QueryOptions,
 )
 from middlewared.service import CRUDService, private
 from middlewared.service_exception import MatchNotFound, ValidationErrors
@@ -340,26 +341,26 @@ class NVMetPortService(CRUDService):
                 else:
                     if await self.middleware.call('failover.licensed'):
                         # If ANA is disabled, HA system should only offer Virtual IPs
-                        for i in await self.middleware.call('interface.query'):
-                            for alias in i.get('failover_virtual_aliases') or []:
-                                choices[alias['address']] = alias['address']
+                        for i in await self.call2(self.s.interface.query):
+                            for alias in i.failover_virtual_aliases:
+                                choices[alias.address] = alias.address
                     else:
                         # Non-HA system should offer all addresses
-                        for i in await self.middleware.call('interface.query'):
-                            for alias in i['aliases']:
-                                choices[alias['address']] = alias['address']
+                        for i in await self.call2(self.s.interface.query):
+                            for alias in i.aliases:
+                                choices[alias.address] = alias.address
 
             case PORT_TRTYPE.RDMA.api:
                 if not await self.middleware.call('nvmet.global.rdma_enabled'):
                     return choices
                 rdma_netdevs = [link['netdev'] for link in await self.middleware.call('rdma.get_link_choices', True)]
-                vlans = await self.middleware.call(
-                    'interface.query',
+                vlans = await self.call2(
+                    self.s.interface.query,
                     [
                         ['type', '=', 'VLAN'],
                         ['vlan_parent_interface', 'in', rdma_netdevs]
                     ],
-                    {'select': ['aliases', 'failover_aliases', 'failover_virtual_aliases']}
+                    QueryOptions(select=['aliases', 'failover_aliases', 'failover_virtual_aliases']),
                 )
 
                 if force_ana or (await self.middleware.call('nvmet.global.config'))['ana']:
@@ -388,29 +389,29 @@ class NVMetPortService(CRUDService):
                     filters = [('name', 'in', rdma_netdevs)]
                     if await self.middleware.call('failover.licensed'):
                         # If ANA is disabled, HA system should only offer Virtual IPs
-                        for i in await self.middleware.call('interface.query', filters):
-                            for alias in i.get('failover_virtual_aliases') or []:
-                                choices[alias['address']] = alias['address']
+                        for i in await self.call2(self.s.interface.query, filters):
+                            for alias in i.failover_virtual_aliases:
+                                choices[alias.address] = alias.address
 
                         for vlan in vlans:
                             try:
-                                addr_fo = vlan['failover_virtual_aliases'][0]['address']
+                                addr_fo = vlan.failover_virtual_aliases[0].address
                                 if addr_fo:
                                     choices[addr_fo] = addr_fo
-                            except (KeyError, IndexError):
+                            except IndexError:
                                 pass
                     else:
                         # Non-HA system should offer all addresses
-                        for i in await self.middleware.call('interface.query', filters):
-                            for alias in i['aliases']:
-                                choices[alias['address']] = alias['address']
+                        for i in await self.call2(self.s.interface.query, filters):
+                            for alias in i.aliases:
+                                choices[alias.address] = alias.address
 
                         for vlan in vlans:
                             try:
-                                addr = vlan['aliases'][0]['address']
+                                addr = vlan.aliases[0].address
                                 if addr:
                                     choices[addr] = addr
-                            except (KeyError, IndexError):
+                            except IndexError:
                                 pass
 
                 return choices

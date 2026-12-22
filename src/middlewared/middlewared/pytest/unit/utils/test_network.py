@@ -1,5 +1,6 @@
 import ipaddress
 
+from middlewared.api.current import InterfaceIPInUseItem
 from middlewared.service_exception import ValidationErrors
 from middlewared.utils.network import system_ips_to_cidrs, validate_network_overlaps
 
@@ -9,19 +10,19 @@ class TestSystemIpsToCidrs:
         assert system_ips_to_cidrs([]) == set()
 
     def test_single_ipv4(self):
-        ips = [{'type': 'INET', 'address': '192.168.1.100', 'netmask': 24, 'broadcast': '192.168.1.255'}]
+        ips = [InterfaceIPInUseItem(type='INET', address='192.168.1.100', netmask=24, broadcast='192.168.1.255')]
         result = system_ips_to_cidrs(ips)
         assert result == {ipaddress.ip_network('192.168.1.0/24')}
 
     def test_single_ipv6(self):
-        ips = [{'type': 'INET6', 'address': 'fe80::1', 'netmask': 64, 'broadcast': 'fe80::ffff:ffff:ffff:ffff'}]
+        ips = [InterfaceIPInUseItem(type='INET6', address='fe80::1', netmask=64, broadcast='fe80::ffff:ffff:ffff:ffff')]
         result = system_ips_to_cidrs(ips)
         assert result == {ipaddress.ip_network('fe80::/64')}
 
     def test_mixed_v4_and_v6(self):
         ips = [
-            {'type': 'INET', 'address': '10.0.0.5', 'netmask': 8, 'broadcast': '10.255.255.255'},
-            {'type': 'INET6', 'address': 'fd00::1', 'netmask': 48, 'broadcast': 'fd00::ffff:ffff:ffff:ffff'},
+            InterfaceIPInUseItem(type='INET', address='10.0.0.5', netmask=8, broadcast='10.255.255.255'),
+            InterfaceIPInUseItem(type='INET6', address='fd00::1', netmask=48, broadcast='fd00::ffff:ffff:ffff:ffff'),
         ]
         result = system_ips_to_cidrs(ips)
         assert result == {
@@ -31,14 +32,14 @@ class TestSystemIpsToCidrs:
 
     def test_host_bits_are_masked(self):
         """Verify strict=False behavior: host bits in address get masked off."""
-        ips = [{'type': 'INET', 'address': '172.20.0.33', 'netmask': 16, 'broadcast': '172.20.255.255'}]
+        ips = [InterfaceIPInUseItem(type='INET', address='172.20.0.33', netmask=16, broadcast='172.20.255.255')]
         result = system_ips_to_cidrs(ips)
         assert result == {ipaddress.ip_network('172.20.0.0/16')}
 
     def test_duplicate_ips_deduplicated(self):
         ips = [
-            {'type': 'INET', 'address': '10.0.0.1', 'netmask': 24, 'broadcast': '10.0.0.255'},
-            {'type': 'INET', 'address': '10.0.0.2', 'netmask': 24, 'broadcast': '10.0.0.255'},
+            InterfaceIPInUseItem(type='INET', address='10.0.0.1', netmask=24, broadcast='10.0.0.255'),
+            InterfaceIPInUseItem(type='INET', address='10.0.0.2', netmask=24, broadcast='10.0.0.255'),
         ]
         result = system_ips_to_cidrs(ips)
         # Both map to the same /24 network, so deduplicated to one entry

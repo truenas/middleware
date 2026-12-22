@@ -51,7 +51,7 @@ def gather_stat(func: GatherFunc) -> GatherFunc:
 def get_gather_context(service: Service) -> GatherContext:
     counts = service.call_sync2(service.s.zfs.resource.count_impl)
     context: GatherContext = {
-        "network": service.middleware.call_sync("interface.query"),
+        "network": service.call_sync2(service.s.interface.query),
         "root_datasets": {},
         "total_capacity": 0,
         "datasets_total_size": 0,
@@ -262,18 +262,14 @@ async def gather_method_stats(service: Service, context: GatherContext) -> dict[
 async def gather_network(service: Service, context: GatherContext) -> dict[str, Any]:
     info: dict[str, Any] = {"network": {"bridges": [], "lags": [], "phys": [], "vlans": []}}
     for i in context["network"]:
-        if i["type"] == "BRIDGE":
-            info["network"]["bridges"].append({"members": i["bridge_members"], "mtu": i["mtu"]})
-        elif i["type"] == "LINK_AGGREGATION":
-            info["network"]["lags"].append({"members": i["lag_ports"], "mtu": i["mtu"], "type": i["lag_protocol"]})
-        elif i["type"] == "PHYSICAL":
-            info["network"]["phys"].append(
-                {"name": i["name"], "mtu": i["mtu"], "dhcp": i["ipv4_dhcp"], "slaac": i["ipv6_auto"]}
-            )
-        elif i["type"] == "VLAN":
-            info["network"]["vlans"].append(
-                {"mtu": i["mtu"], "name": i["name"], "tag": i["vlan_tag"], "pcp": i["vlan_pcp"]}
-            )
+        if i.type == "BRIDGE":
+            info["network"]["bridges"].append({"members": i.bridge_members, "mtu": i.mtu})
+        elif i.type == "LINK_AGGREGATION":
+            info["network"]["lags"].append({"members": i.lag_ports, "mtu": i.mtu, "type": i.lag_protocol})
+        elif i.type == "PHYSICAL":
+            info["network"]["phys"].append({"name": i.name, "mtu": i.mtu, "dhcp": i.ipv4_dhcp, "slaac": i.ipv6_auto})
+        elif i.type == "VLAN":
+            info["network"]["vlans"].append({"mtu": i.mtu, "name": i.name, "tag": i.vlan_tag, "pcp": i.vlan_pcp})
 
     return info
 

@@ -32,8 +32,8 @@
             )
             advert_int = 40.95
 
-    info = middleware.call_sync('interface.query')
-    info = [i for i in info if len(i['failover_virtual_aliases'])]
+    info = middleware.call_sync2(middleware.services.interface.query)
+    info = [i for i in info if len(i.failover_virtual_aliases)]
     if not info:
         middleware.logger.error(
             'No interfaces configured for failover.'
@@ -47,19 +47,19 @@
     both_ip_versions = []
     for i in info:
         ips.append({
-            'name': i['id'] + '_v4',
-            'aliases': [j for j in i['aliases'] if j['type'] == 'INET'],
-            'failover_aliases': [j for j in i['failover_aliases'] if j['type'] == 'INET'],
-            'failover_virtual_aliases': [j for j in i['failover_virtual_aliases'] if j['type'] == 'INET'],
+            'name': i.id + '_v4',
+            'aliases': [j for j in i.aliases if j.type == 'INET'],
+            'failover_aliases': [j for j in i.failover_aliases if j.type == 'INET'],
+            'failover_virtual_aliases': [j for j in i.failover_virtual_aliases if j.type == 'INET'],
         })
         ips.append({
-            'name': i['id'] + '_v6',
-            'aliases': [j for j in i['aliases'] if j['type'] == 'INET6'],
-            'failover_aliases': [j for j in i['failover_aliases'] if j['type'] == 'INET6'],
-            'failover_virtual_aliases': [j for j in i['failover_virtual_aliases'] if j['type'] == 'INET6'],
+            'name': i.id + '_v6',
+            'aliases': [j for j in i.aliases if j.type == 'INET6'],
+            'failover_aliases': [j for j in i.failover_aliases if j.type == 'INET6'],
+            'failover_virtual_aliases': [j for j in i.failover_virtual_aliases if j.type == 'INET6'],
         })
         if ips[-1]['aliases'] and ips[-2]['aliases']:
-            both_ip_versions.append(i['id'])
+            both_ip_versions.append(i.id)
 
     # ipv4 or ipv6 addresses might not exist so remove them from
     # here so we don't generate an empty entry in the config
@@ -72,9 +72,9 @@
     # address the peer is configured to send to.
     for i in ips:
         if node == 'A':
-            i['unicast_src_ip'] = i['aliases'][0]['address']
+            i['unicast_src_ip'] = i['aliases'][0].address
         else:
-            i['unicast_src_ip'] = i['failover_aliases'][0]['address']
+            i['unicast_src_ip'] = i['failover_aliases'][0].address
 
 %>\
 global_defs {
@@ -100,12 +100,12 @@ vrrp_instance ${i['name']} {
     unicast_src_ip ${i['unicast_src_ip']}
     unicast_peer {
     % for j in i['failover_aliases'] if node == 'A' else i['aliases']:
-        ${j['address']}
+        ${j.address}
     % endfor
     }
     virtual_ipaddress {
     % for j in i['failover_virtual_aliases']:
-        ${j['address']}
+        ${j.address}
     % endfor
     }
 }

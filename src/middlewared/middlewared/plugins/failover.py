@@ -127,7 +127,7 @@ class FailoverService(ConfigService):
         if not await self.middleware.call('failover.is_single_master_node'):
             verrors.add('failover_update', 'Failover settings can only be changed on the active controller.')
         if new['disabled'] is False:
-            if not await self.middleware.call('interface.query', [('failover_critical', '=', True)]):
+            if not await self.call2(self.s.interface.query, [('failover_critical', '=', True)]):
                 verrors.add(
                     'failover_update.disabled',
                     'You need at least one critical interface to enable failover.',
@@ -416,7 +416,7 @@ class FailoverService(ConfigService):
         standby = ' standby controller.'
 
         self.logger.debug('Persisting interface link addresses')
-        self.middleware.call_sync('interface.persist_link_addresses')
+        self.call_sync2(self.s.interface.persist_link_addresses)
 
         self.logger.debug('Pulling system dataset UUID from' + standby)
         self.middleware.call_sync('systemdataset.ensure_standby_uuid')
@@ -538,11 +538,11 @@ class FailoverService(ConfigService):
         try:
             local_nonphysical_names = set()
             local_physical_mac_to_name = dict()
-            for i in await self.middleware.call('interface.query'):
-                if i['type'] != 'PHYSICAL':
-                    local_nonphysical_names.add(i['name'])
+            for i in await self.call2(self.s.interface.query):
+                if i.type != 'PHYSICAL':
+                    local_nonphysical_names.add(i.name)
                 else:
-                    local_physical_mac_to_name[i['state']['hardware_link_address']] = i['name']
+                    local_physical_mac_to_name[i.state.hardware_link_address] = i.name
         except Exception:
             self.logger.error('Unhandled exception querying ifaces on local controller', exc_info=True)
             return result
@@ -566,12 +566,12 @@ class FailoverService(ConfigService):
 
                 # Physical NICs can't be just matched by name, because names can change due to OS kernel upgrades.
                 # Match them by hardware addresses instead.
-                _local_macs_to_remote_macs = await self.middleware.call('interface.local_macs_to_remote_macs')
+                _local_macs_to_remote_macs = await self.call2(self.s.interface.local_macs_to_remote_macs)
                 if not _local_macs_to_remote_macs and await self.middleware.call('failover.status') == 'MASTER':
                     # We might have not yet had a successful persist_link_addresses, but we know that now we
                     # can communicate with the remote node, so try again.
-                    await self.middleware.call("interface.persist_link_addresses")
-                    if _local_macs_to_remote_macs := await self.middleware.call('interface.local_macs_to_remote_macs'):
+                    await self.call2(self.s.interface.persist_link_addresses)
+                    if _local_macs_to_remote_macs := await self.call2(self.s.interface.local_macs_to_remote_macs):
                         self.logger.debug('Repaired local_macs_to_remote_macs')
                 missing_local, missing_remote = mismatch_nics(
                     local_physical_mac_to_name,
@@ -1126,7 +1126,7 @@ async def hook_setup_ha(middleware, *args, **kwargs):
     if not await middleware.call('failover.licensed'):
         return
 
-    if not await middleware.call('interface.query', [('failover_virtual_aliases', '!=', [])]):
+    if not await middleware.call2(middleware.services.interface.query, [('failover_virtual_aliases', '!=', [])]):
         return
 
     if not await middleware.call('pool.query'):

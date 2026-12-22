@@ -1,6 +1,7 @@
 import configparser
 import io
 
+from middlewared.api.current import InterfaceIPInUseOptions
 from middlewared.plugins.etc import FileShouldNotExist
 from middlewared.utils.directoryservices.constants import DSType
 
@@ -20,9 +21,13 @@ def render(service, middleware, render_ctx):
     else:
         hostname = net_config.hostname_local
 
-    iface_names = [i['name'] for i in interfaces]
-    ipv4_enabled = any(middleware.call_sync('interface.ip_in_use', {'ipv4': True, 'ipv6': False}))
-    ipv6_enabled = any(middleware.call_sync('interface.ip_in_use', {'ipv4': False, 'ipv6': True}))
+    iface_names = [i.name for i in interfaces]
+    ipv4_enabled = any(
+        middleware.call_sync2(middleware.services.interface.ip_in_use, InterfaceIPInUseOptions(ipv4=True, ipv6=False))
+    )
+    ipv6_enabled = any(
+        middleware.call_sync2(middleware.services.interface.ip_in_use, InterfaceIPInUseOptions(ipv4=False, ipv6=True))
+    )
 
     cp = configparser.ConfigParser()
 

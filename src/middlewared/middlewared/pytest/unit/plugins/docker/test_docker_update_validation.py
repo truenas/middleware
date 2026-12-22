@@ -299,7 +299,7 @@ SYSTEM_STATE = {
 @pytest.mark.asyncio
 async def test_docker_update_validation(system_state, new_config, old_config, migrate_apps, error_msgs):
     m = Middleware()
-    m['interface.ip_in_use'] = lambda *arg: []
+    m.services.interface.ip_in_use = lambda *arg: []
     m['datastore.query'] = lambda *arg: system_state['available_keys']
     m.services.zfs.resource.list_impl = mock_zfs_resource_list_impl(system_state)
     install_entitlements_for_column(m, LicenseFeature.APPS, 'CE')

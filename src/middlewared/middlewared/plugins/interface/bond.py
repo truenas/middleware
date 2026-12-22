@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import socket
+from typing import Any, Literal, cast
 
 from truenas_pynetif.address.bond import BondLacpRate, BondXmitHashPolicy
 from truenas_pynetif.configure import (
@@ -53,8 +54,8 @@ def configure_bond_impl(
     sock: socket.socket,
     links: dict[str, LinkInfo],
     sync_data: SyncData,
-    bond: dict,
-    members: list[dict],
+    bond: dict[str, Any],
+    members: list[dict[str, Any]],
 ) -> None:
     """Configure a single bond interface.
 
@@ -75,7 +76,7 @@ def configure_bond_impl(
         "FAILOVER": "FAILOVER",
         "LOADBALANCE": "LOADBALANCE",
     }
-    mode = protocol_map.get(bond["lagg_protocol"].upper())
+    mode = cast(Literal["LACP", "FAILOVER", "LOADBALANCE"] | None, protocol_map.get(bond["lagg_protocol"].upper()))
     if not mode:
         raise ValueError(f"Unsupported bond protocol: {bond['lagg_protocol']}")
 

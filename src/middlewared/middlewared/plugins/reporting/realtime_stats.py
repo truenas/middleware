@@ -5,6 +5,7 @@ import typing
 
 from truenas_pydisk.info import list_disks
 
+from middlewared.api.current import QueryOptions
 from middlewared.service import ServiceContext
 from middlewared.utils.disks_.disk_class import iterate_disks
 
@@ -54,9 +55,9 @@ def stats(context: ServiceContext, disk_mapping: dict[str, str] | None = None) -
                 "interfaces": get_interface_stats(
                     netdata_metrics,
                     [
-                        iface["name"]
-                        for iface in context.middleware.call_sync(
-                            "interface.query", [], {"extra": {"retrieve_names_only": True}}
+                        iface.name
+                        for iface in context.call_sync2(
+                            context.s.interface.query, [], QueryOptions(extra={"retrieve_names_only": True})
                         )
                     ],
                 ),

@@ -57,15 +57,15 @@ class BONDMissingPortsAlert(AlertClass):
 class BondStatusAlertSource(AlertSource):
     async def check(self) -> list[Alert[Any]]:
         alerts: list[Alert[Any]] = []
-        ifaces = {i["id"]: i for i in await self.middleware.call("interface.query")}
+        ifaces = {i.id: i for i in await self.call2(self.s.interface.query)}
         for iface, info in ifaces.items():
-            if info["type"] != "LINK_AGGREGATION":
+            if info.type != "LINK_AGGREGATION":
                 continue
 
             active, inactive, missing = list(), list(), list()
-            for member in info["lag_ports"]:
+            for member in info.lag_ports:
                 try:
-                    if ifaces[member]["state"]["link_state"] == "LINK_STATE_DOWN":
+                    if ifaces[member].state.link_state == "LINK_STATE_DOWN":
                         inactive.append(member)
                     else:
                         active.append(member)
@@ -80,7 +80,7 @@ class BondStatusAlertSource(AlertSource):
                 )
             elif not active:
                 alerts.append(Alert(BONDNoActivePortsAlert(name=iface)))
-            elif inactive and (info["lag_protocol"] != "FAILOVER" or len(active) == 1):
+            elif inactive and (info.lag_protocol != "FAILOVER" or len(active) == 1):
                 # 1. if this isn't FAILOVER type and any inactive
                 # 2. OR if it's FAILOVER and we only have 1 active
                 # we need to raise an alert

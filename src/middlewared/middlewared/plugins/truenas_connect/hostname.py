@@ -155,7 +155,7 @@ class TNCHostnameService(Service):
         This method is called when an IP address change event occurs.
         """
         # Skip internal interfaces (docker, veth, tun, tap, etc.) as they are not meant for external connectivity
-        internal_interfaces = tuple(await self.middleware.call('interface.internal_interfaces'))
+        internal_interfaces = tuple(await self.call2(self.s.interface.internal_interfaces))
         if args['fields']['iface'].startswith(internal_interfaces):
             return
 

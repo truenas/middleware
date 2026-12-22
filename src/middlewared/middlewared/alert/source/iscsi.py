@@ -12,6 +12,7 @@ from middlewared.alert.base import (
     NonDataclassAlertClass,
 )
 from middlewared.alert.schedule import IntervalSchedule
+from middlewared.api.current import InterfaceIPInUseOptions
 from middlewared.plugins.iscsi_.auth import INVALID_CHARACTERS
 
 
@@ -38,7 +39,9 @@ class ISCSIPortalIPAlertSource(AlertSource):
             if not started:
                 return None
 
-        in_use_ips = {i['address'] for i in await self.middleware.call('interface.ip_in_use', {'any': True})}
+        in_use_ips = {
+            i.address for i in await self.call2(self.s.interface.ip_in_use, InterfaceIPInUseOptions(any=True))
+        }
         portals = {p['id']: p for p in await self.middleware.call('iscsi.portal.query')}
         ips: set[str] = set()
         for target in await self.middleware.call('iscsi.target.query'):

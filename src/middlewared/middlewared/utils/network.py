@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import aiohttp
 
 if TYPE_CHECKING:
+    from middlewared.api.current import InterfaceIPInUseItem
     from middlewared.service_exception import ValidationErrors
 
 INTERNET_TIMEOUT = 15
@@ -50,10 +51,10 @@ async def check_internet_connectivity() -> str | None:
         return f'Network connectivity check failed: {e}'
 
 
-def system_ips_to_cidrs(system_ips: list[dict[str, str]]) -> set[ipaddress.IPv4Network | ipaddress.IPv6Network]:
-    """Convert list of dicts from interface.ip_in_use to a set of ip_network objects."""
+def system_ips_to_cidrs(system_ips: list[InterfaceIPInUseItem]) -> set[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    """Convert the result of interface.ip_in_use to a set of ip_network objects."""
     return {
-        ipaddress.ip_network(f'{ip["address"]}/{ip["netmask"]}', strict=False)
+        ipaddress.ip_network(f'{ip.address}/{ip.netmask}', strict=False)
         for ip in system_ips
     }
 

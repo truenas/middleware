@@ -48,6 +48,7 @@ jobs:
             middlewared/plugins/ftp/ \
             middlewared/plugins/hardware/ \
             middlewared/plugins/init_shutdown_script/ \
+            middlewared/plugins/interface/ \
             middlewared/plugins/kmip/ \
             middlewared/plugins/keychain/ \
             middlewared/plugins/mail/ \
@@ -56,6 +57,7 @@ jobs:
             middlewared/plugins/network_routes/ \
             middlewared/plugins/ntp/ \
             middlewared/plugins/pool/ \
+            middlewared/plugins/post_install.py \
             middlewared/plugins/ports/ \
             middlewared/plugins/replication/ \
             middlewared/plugins/reporting/ \

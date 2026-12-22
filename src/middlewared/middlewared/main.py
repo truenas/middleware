@@ -131,6 +131,7 @@ from middlewared.plugins.hardware import (
     MseriesNvdimmService,
 )
 from middlewared.plugins.init_shutdown_script import InitShutdownScriptService
+from middlewared.plugins.interface import InterfaceService
 from middlewared.plugins.keychain import KeychainCredentialService
 from middlewared.plugins.keyvalue import KeyValueService
 from middlewared.plugins.kmip import KMIPService
@@ -142,6 +143,7 @@ from middlewared.plugins.nfs_.share import SharingNFSService
 from middlewared.plugins.ntp import NTPServerService
 from middlewared.plugins.pool.resilver import PoolResilverService
 from middlewared.plugins.ports import PortService
+from middlewared.plugins.post_install import PostInstallService
 from middlewared.plugins.pwenc import PWEncService
 from middlewared.plugins.replication import ReplicationService
 from middlewared.plugins.reporting import ReportingService
@@ -318,6 +320,7 @@ class ServiceContainer(BaseServiceContainer):
         self.group = GroupService(middleware)
         self.hardware = HardwareServicesContainer(middleware)
         self.initshutdownscript = InitShutdownScriptService(middleware)
+        self.interface = InterfaceService(middleware)
         self.keyvalue = KeyValueService(middleware)
         self.keychaincredential = KeychainCredentialService(middleware)
         self.kmip = KMIPService(middleware)
@@ -328,6 +331,7 @@ class ServiceContainer(BaseServiceContainer):
         self.nfs = NFSService(middleware)
         self.pool = PoolServicesContainer(middleware)
         self.port = PortService(middleware)
+        self.postinstall = PostInstallService(middleware)
         self.privilege = PrivilegeService(middleware)
         self.pwenc = PWEncService(middleware)
         self.replication = ReplicationService(middleware)

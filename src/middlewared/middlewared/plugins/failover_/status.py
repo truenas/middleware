@@ -20,11 +20,11 @@ class DetectFailoverStatusService(Service):
             return 'SINGLE'
 
         master_ifaces = backup_ifaces = vips_configured = 0
-        interfaces = await self.middleware.call('interface.query')
-        for iface in filter(lambda x: x['state']['vrrp_config'], interfaces):
-            vips_configured += len(iface.get('failover_virtual_aliases', []))
-            if iface['state']['vrrp_config']:
-                for ip in iface['state']['vrrp_config']:
+        interfaces = await self.call2(self.s.interface.query)
+        for iface in filter(lambda x: x.state.vrrp_config, interfaces):
+            vips_configured += len(iface.failover_virtual_aliases)
+            if iface.state.vrrp_config:
+                for ip in iface.state.vrrp_config:
                     if ip['state'] == 'MASTER':
                         master_ifaces += 1
                     else:
