@@ -246,7 +246,7 @@ async def gather_hardware(service: Service, context: GatherContext) -> dict[str,
             "cpu_model": cpu["cpu_model"],
             "memory": (await service.middleware.call("system.mem_info"))["physmem_size"],
             "nics": len(network),
-            "disks": [{k: disk[k]} for disk in await service.middleware.call("disk.query") for k in ["model"]],
+            "disks": [{"model": disk.model} for disk in await service.call2(service.s.disk.query)],
         }
     }
 

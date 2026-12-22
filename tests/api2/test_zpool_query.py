@@ -272,7 +272,15 @@ class TestZpoolQueryOffline:
         call("datastore.update", "storage.volume", exported_pool["id"], {"vol_all_sed": True})
 
         with mock("system.sed_enabled", return_value=sed_enabled):
-            with mock("disk.query", return_value=locked_disks):
+            with mock(
+                "disk.query",
+                f"""
+                def mock(self, *args):
+                    from types import SimpleNamespace
+
+                    return [SimpleNamespace(**disk) for disk in {locked_disks!r}]
+                """,
+            ):
                 entry = call("zpool.query", {"pool_names": ["test"]})[0]
 
         assert entry["status"] == "OFFLINE"

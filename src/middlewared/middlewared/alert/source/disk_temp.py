@@ -40,8 +40,8 @@ class DiskTemperatureTooHotAlertSource(AlertSource):
 
     async def check(self) -> list[Alert[Any]] | Alert[Any] | None:
         alerts: list[Alert[Any]] = list()
-        disk_map = {i.name: i for i in await self.middleware.call("disk.get_disks")}
-        temp_cache = await self.middleware.call("disk.temperatures", [], True)
+        disk_map = {i.name: i for i in await self.call2(self.s.disk.get_disks)}
+        temp_cache = await self.call2(self.s.disk.temperatures, [], True)
         for disk, (temp, crit) in temp_cache.items():
             if temp is None or crit is None or crit <= 0:
                 continue
@@ -60,7 +60,7 @@ class DiskTemperatureTooHotAlertSource(AlertSource):
                     Alert(
                         DiskTemperatureTooHotAlert(
                             device=f"/dev/{disk}",
-                            serial=di.serial,
+                            serial=di.serial or "<unknown>",
                             crit_threshold=crit,
                             temp=temp,
                         )

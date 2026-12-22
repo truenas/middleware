@@ -2,7 +2,7 @@ import asyncio
 from collections import defaultdict
 
 from middlewared.api import api_method
-from middlewared.api.current import PoolAttachArgs, PoolAttachResult
+from middlewared.api.current import PoolAttachArgs, PoolAttachResult, QueryOptions
 from middlewared.service import Service, ValidationErrors, job
 from middlewared.utils.service.entitlement import validate_sed_license
 
@@ -57,8 +57,8 @@ class PoolService(Service):
             # Let's validate new disk now
             verrors.add_child(
                 'pool_attach',
-                await self.middleware.call(
-                    'disk.check_disks_availability',
+                await self.call2(
+                    self.s.disk.check_disks_availability,
                     [options['new_disk']],
                     options['allow_duplicate_serials']
                 ),
@@ -71,10 +71,11 @@ class PoolService(Service):
                 # anything already accumulated, so the license denial has to surface first.
                 verrors.check()
 
-                disk = await self.middleware.call(
-                    'disk.query', [['name', '=', options['new_disk']]], {'get': True, 'force_sql_filters': True}
+                disk = await self.call2(
+                    self.s.disk.query, [['name', '=', options['new_disk']]],
+                    QueryOptions(get=True, force_sql_filters=True),
                 )
-                if not disk['sed']:
+                if not disk.sed:
                     verrors.add(
                         'pool_attach.new_disk',
                         f'{options["new_disk"]} must be SED capable because {pool["name"]} is all SED.'
@@ -87,9 +88,7 @@ class PoolService(Service):
                 # Initialize/unlock SED disk if pool is marked as all_sed now that
                 # validation has been completed
                 job.set_progress(4, 'Setting up SED disk')
-                await self.middleware.call(
-                    'disk.setup_sed_disks_for_pool', [options['new_disk']], 'pool_attach.new_disk'
-                )
+                await self.call2(self.s.disk.setup_sed_disks_for_pool, [options['new_disk']], 'pool_attach.new_disk')
 
             if vdev['type'] in ('DISK', 'RAIDZ1', 'RAIDZ2', 'RAIDZ3'):
                 guid = vdev['guid']
@@ -104,7 +103,7 @@ class PoolService(Service):
             sizes = []
             for device in devices_for_size:
                 if device is not None:
-                    size = await self.middleware.call('disk.get_dev_size', device)
+                    size = await self.call2(self.s.disk.get_dev_size, device)
                     if size is not None:
                         sizes.append(size)
 

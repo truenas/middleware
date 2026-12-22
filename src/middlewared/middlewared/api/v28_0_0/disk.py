@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, Secret
 
@@ -15,9 +15,13 @@ from middlewared.api.base import (
 )
 
 from .alert import Alert
+from .device import DeviceDisk
 
 __all__ = (
     "DiskEntry",
+    "DiskDetails",
+    "DiskDetailsEntry",
+    "DiskDetailsUsedUnused",
     "DiskDetailsArgs",
     "DiskDetailsResult",
     "DiskGetUsedArgs",
@@ -25,9 +29,11 @@ __all__ = (
     "DiskTemperaturesArgs",
     "DiskTemperaturesResult",
     "DiskTemperatureAggArgs",
+    "DiskTemperatureAggEntry",
     "DiskTemperatureAggResult",
     "DiskTemperatureAlertsArgs",
     "DiskTemperatureAlertsResult",
+    "DiskUpdate",
     "DiskUpdateArgs",
     "DiskUpdateResult",
     "DiskWipeArgs",
@@ -41,6 +47,7 @@ __all__ = (
     "DiskQueryAddedEvent",
     "DiskQueryChangedEvent",
     "DiskQueryRemovedEvent",
+    "DiskPartitionEntry",
 )
 
 
@@ -99,6 +106,10 @@ class DiskEntry(BaseModel):
             "the disk is not SED or its status could not be read."
         ),
     )
+    real_name: str | None = Field(
+        default=NotRequired,
+        description="Name of the device that the disk identifier resolves to now. `null` if the disk is not present.",
+    )
 
 
 class DiskDetails(BaseModel):
@@ -132,6 +143,61 @@ class DiskUpdate(DiskEntry, metaclass=ForUpdateMetaclass):
     devname: Excluded = excluded_field()
     sed: Excluded = excluded_field()
     sed_min_password_length: Excluded = excluded_field()
+    real_name: Excluded = excluded_field()
+
+
+class DiskPartitionEntry(BaseModel):
+    name: str = Field(description="Partition device name.")
+    partition_type: str = Field(description="GPT partition type GUID.")
+    partition_number: int = Field(description="Partition number on the disk.")
+    partition_uuid: str = Field(description="GPT partition unique GUID.")
+    disk: str = Field(description="Name of the parent disk.")
+    start_sector: int = Field(description="First sector of the partition.")
+    start: int = Field(description="Start of the partition in bytes.")
+    end_sector: int = Field(description="Last sector of the partition.")
+    end: int = Field(description="End of the partition in bytes.")
+    size: int = Field(description="Size of the partition in bytes.")
+    id: str = Field(description="Partition identifier. It is the same as `name`.")
+    path: str = Field(description="Device path of the partition.")
+    encrypted_provider: str | None = Field(
+        description="Path of the device-mapper device that holds this partition or `null` if there is none.",
+    )
+
+
+class DiskDetailsEnclosure(BaseModel):
+    drive_bay_number: int = Field(default=NotRequired, description="Slot of the disk in the enclosure.")
+    id: str = Field(default=NotRequired, description="Identifier of the enclosure.")
+
+
+class DiskDetailsEntry(DeviceDisk):
+    identifier: str = Field(description="Unique identifier for the disk device.")
+    devname: str = Field(description="Device name in the operating system. It is the same as `name`.")
+    size: int = Field(description="Total size of the disk in bytes.")
+    enclosure: DiskDetailsEnclosure = Field(
+        description="Enclosure slot of the disk. Empty when the disk is not in an enclosure.",
+    )
+    partitions: list[DiskPartitionEntry] = Field(
+        description="Partitions of the disk. Empty unless `join_partitions` is set.",
+    )
+    sed: bool | None = Field(
+        description="Whether the disk is SED (Self-Encrypting Drive) capable. `null` if not yet determined.",
+    )
+    sed_status: str | None = Field(description="SED Status of the disk. `null` if not yet determined.")
+    sed_min_password_length: int | None = Field(
+        description="Minimum length of a SED password that the disk accepts. `null` if the disk is not SED.",
+    )
+    exported_zpool: str | None = Field(
+        description="Name of the exported pool that the disk belongs to or `null`.",
+    )
+    imported_zpool: str | None = Field(
+        description="Name of the imported pool that the disk belongs to or `null`.",
+    )
+    duplicate_serial: list[str] = Field(description="Names of the other disks that share this disk's serial.")
+
+
+class DiskDetailsUsedUnused(BaseModel):
+    used: list[DiskDetailsEntry] = Field(description="Disks that an imported or exported pool uses.")
+    unused: list[DiskDetailsEntry] = Field(description="Disks that no pool uses.")
 
 
 class DiskDetailsArgs(BaseModel):
@@ -142,7 +208,7 @@ class DiskDetailsArgs(BaseModel):
 
 
 class DiskDetailsResult(BaseModel):
-    result: list | dict = Field(
+    result: list[DiskDetailsEntry] | DiskDetailsUsedUnused = Field(
         description="Array of disk information or object with disk details depending on query options.",
     )
 
@@ -155,7 +221,7 @@ class DiskGetUsedArgs(BaseModel):
 
 
 class DiskGetUsedResult(BaseModel):
-    result: list = Field(description="Array of disks that are currently in use by the system.")
+    result: list[DiskDetailsEntry] = Field(description="Array of disks that are currently in use by the system.")
 
 
 class DiskTemperaturesArgs(BaseModel):
@@ -173,7 +239,7 @@ class DiskTemperaturesArgs(BaseModel):
 
 
 class DiskTemperaturesResult(BaseModel):
-    result: dict = Field(description="Object mapping disk names to their current temperature information.")
+    result: dict[str, Any] = Field(description="Object mapping disk names to their current temperature information.")
 
 
 class DiskTemperatureAggArgs(BaseModel):

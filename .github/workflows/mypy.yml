@@ -44,6 +44,7 @@ jobs:
             middlewared/plugins/container/ \
             middlewared/plugins/cron/ \
             middlewared/plugins/device/ \
+            middlewared/plugins/disk/ \
             middlewared/plugins/docker/ \
             middlewared/plugins/ftp/ \
             middlewared/plugins/hardware/ \

@@ -1,5 +1,6 @@
 import asyncio
 
+from middlewared.api.current import QueryOptions
 from middlewared.service import Service, private
 from middlewared.utils.zfs.event import ZfsConfigSyncEvent, ZfsEvent
 
@@ -65,10 +66,11 @@ class PoolService(Service):
         # bus reset), not that it has lost SED capability. Excluding it would let a transient error
         # flip all_sed=False and bypass SED enforcement on replace_disk/attach_disk.
         sed_disks = {
-            disk['name'] for disk in await self.middleware.call(
-                'disk.query', [['sed', '=', True]], {'force_sql_filters': True, 'extra': {'sed_status': True}}
+            disk.name for disk in await self.call2(
+                self.s.disk.query, [['sed', '=', True]],
+                QueryOptions(force_sql_filters=True, extra={'sed_status': True}),
             )
-            if disk.get('sed_status') not in (None, 'UNINITIALIZED', 'NO_SED')
+            if disk.sed_status not in (None, 'UNINITIALIZED', 'NO_SED')
         }
 
         for pool in db_pools:
@@ -106,7 +108,7 @@ async def zfs_events_hook(middleware, event: ZfsEvent):
 async def _post_license_sed_update(middleware):
     # First we sync disks to make sure disks appropriately get marked as SED/non-SED
     # Then we scan existing pools and make sure that they get marked as all_sed appropriately
-    await (await middleware.call('disk.sync_all')).wait()
+    await (await middleware.call2(middleware.services.disk.sync_all)).wait()
     await middleware.call('pool.update_all_sed_attr', True)
 
 

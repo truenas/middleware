@@ -95,8 +95,8 @@ class PoolService(Service):
                     device = disk = None
                     if path.startswith('/dev/'):
                         args = [path[5:]]
-                        device = self.middleware.call_sync('disk.label_to_dev', *args)
-                        disk = self.middleware.call_sync('disk.label_to_disk', *args)
+                        device = self.call_sync2(self.s.disk.label_to_dev, *args)
+                        disk = self.call_sync2(self.s.disk.label_to_disk, *args)
                     x['device'] = device
                     x['disk'] = disk
 
@@ -105,7 +105,8 @@ class PoolService(Service):
                 if guid is not None:
                     unavail_disk = None
                     if x.get('status') != 'ONLINE':
-                        unavail_disk = self.middleware.call_sync('disk.disk_by_zfs_guid', guid)
+                        if unavail_disk := self.call_sync2(self.s.disk.disk_by_zfs_guid, guid):
+                            unavail_disk = unavail_disk.model_dump()
                     x['unavail_disk'] = unavail_disk
 
             for key in x:

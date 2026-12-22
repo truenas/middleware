@@ -1,11 +1,8 @@
-from unittest.mock import Mock
-
 import pytest
 
 from middlewared.api.current import DeviceDisk, DeviceDiskPartition
-from middlewared.plugins.disk_.sync import DiskService
+from middlewared.plugins.disk.sync import ident_to_dev
 
-OBJ = DiskService(Mock())
 BY_UUID = (
     "{uuid}b9253137-a0a4-11ec-b194-3cecef615fde",
     {
@@ -49,4 +46,4 @@ BY_SERIAL = (
 
 @pytest.mark.parametrize('ident, sys_disks, result', [BY_UUID, BY_SERIAL_LUNID, BY_DEVICENAME, BY_SERIAL])
 def test_ident_to_dev(ident, sys_disks, result):
-    assert result == OBJ.ident_to_dev(ident, sys_disks)
+    assert result == ident_to_dev(ident, sys_disks)

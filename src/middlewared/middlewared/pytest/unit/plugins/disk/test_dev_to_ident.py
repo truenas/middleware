@@ -1,11 +1,7 @@
-from unittest.mock import Mock
-
 import pytest
 
-from middlewared.plugins.disk_.sync import DiskService
-from middlewared.utils.disks import PartialDisk, PartialPartition
+from middlewared.utils.disks import PartialDisk, PartialPartition, dev_to_ident
 
-OBJ = DiskService(Mock())
 BY_UUID = (
     "pmem0",
     {
@@ -96,4 +92,4 @@ BY_EMPTY_STRINGS = (
     BY_UUID, BY_SERIAL_LUNID, BY_DEVICENAME, BY_SERIAL, BY_XEN_DEVICENAME, BY_EMPTY_STRINGS
 ])
 def test_dev_to_ident(disk_name, sys_disks, result):
-    assert result == OBJ.dev_to_ident(disk_name, sys_disks)
+    assert result == dev_to_ident(disk_name, sys_disks)
