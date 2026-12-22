@@ -16,5 +16,4 @@ class SystemService(Service):
             'system-product-name': dmi.system.product_name if dmi.system else "",
             'system-serial-number': dmi.system.serial_number if dmi.system else "",
             'system-version': dmi.system.version if dmi.system else "",
-            'has-ipmi': dmi.has_ipmi,
         }

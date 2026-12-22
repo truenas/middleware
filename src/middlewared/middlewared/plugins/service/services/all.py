@@ -8,7 +8,6 @@ from .keepalived import KeepalivedService
 from .netdata import NetdataService
 from .nfs import NFSService
 from .nscd import NSCDService
-from .openipmi import OpenIpmiService
 from .pseudo.libvirtd import LibvirtdService, LibvirtGuestService
 from .pseudo.misc import (
     CronService,
@@ -60,7 +59,6 @@ all_services = [
     UPSService,
     NetdataService,
     IdmapService,
-    OpenIpmiService,
     KeepalivedService,
     OpenVmToolsService,
     LibvirtdService,
