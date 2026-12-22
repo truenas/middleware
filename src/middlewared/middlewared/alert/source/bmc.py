@@ -291,6 +291,15 @@ def get_low_space_alerts(allocation: SelAllocation | None) -> list[Alert[Any]]:
     ]
 
 
+def get_psu_sensors(chassis: str, readings: Iterable[SensorReading]) -> list[SensorReading]:
+    """Return the sensors that tell if the PSUs work."""
+    if chassis.startswith("TRUENAS-F"):
+        # Absent if the PSU has no power and also if it is not there
+        return [i for i in readings if i.name.endswith("_PowerPrst")]
+
+    return [i for i in readings if i.sensor_type == SensorType.POWER_SUPPLY]
+
+
 def has_psu_failed(reading: SensorReading) -> bool | None:
     """Return `None` when the reading does not tell it.
 
@@ -301,7 +310,8 @@ def has_psu_failed(reading: SensorReading) -> bool | None:
         return True
 
     if reading.event_type == EventType.SENSOR_SPECIFIC:
-        if reading.has_event(PowerSupplyEvent.PREDICTIVE_FAILURE):
+        # A predictive failure, or a PSU of the F-series that is absent
+        if reading.state == State.WARNING:
             return True
         return False if reading.has_event(PowerSupplyEvent.PRESENCE) else None
 
@@ -309,7 +319,7 @@ def has_psu_failed(reading: SensorReading) -> bool | None:
 
 
 def get_psu_alerts(
-    readings: Iterable[SensorReading], current_alerts: list[Alert[Any]], failed_since: dict[str, float]
+    sensors: list[SensorReading], current_alerts: list[Alert[Any]], failed_since: dict[str, float]
 ) -> list[Alert[Any]]:
     """Return an alert for each PSU that failed `PSU_FAILURE_DELAY` seconds ago or earlier.
 
@@ -318,10 +328,7 @@ def get_psu_alerts(
     now = time.monotonic()
     current = {i.instance.psu: i for i in current_alerts if isinstance(i.instance, PowerSupplyAlert)}
     alerts: list[Alert[Any]] = []
-    for i in readings:
-        if i.sensor_type != SensorType.POWER_SUPPLY:
-            continue
-
+    for i in sensors:
         failed = has_psu_failed(i)
         if failed is None:
             if i.name in current:
@@ -329,12 +336,13 @@ def get_psu_alerts(
         elif not failed:
             failed_since.pop(i.name, None)
         elif now - failed_since.setdefault(i.name, now) >= PSU_FAILURE_DELAY or i.name in current:
+            is_critical = i.state == State.CRITICAL or i.sensor_type == SensorType.ENTITY_PRESENCE
             alerts.append(
                 Alert(
                     PowerSupplyAlert(
                         id=current[i.name].instance.id if i.name in current else generate_token(16, url_safe=True),
                         psu=i.name,
-                        state="Critical" if i.state == State.CRITICAL else "Warning",
+                        state="Critical" if is_critical else "Warning",
                         errors=", ".join(i.events).lower(),
                     ),
                 )
@@ -415,17 +423,22 @@ class BMCAlertSource(AlertSource):
         )
         if has_sensor_alerts:
             alerts.extend(get_sensor_alerts(status.readings))
-        # The PSUs of the F-series have different sensors
-        if has_sensor_alerts or chassis.startswith(("TRUENAS-H", "TRUENAS-V")):
-            psu_alerts = get_psu_alerts(status.readings, current_alerts, self.psu_failed_since)
+        if has_sensor_alerts or chassis.startswith(("TRUENAS-F", "TRUENAS-H", "TRUENAS-V")):
+            sensors = get_psu_sensors(chassis, status.readings)
+            psu_alerts = get_psu_alerts(sensors, current_alerts, self.psu_failed_since)
             # Both controllers have the same PSUs, and an alert of each one could open two tickets
             if psu_alerts and await self.middleware.call("failover.status") == "BACKUP":
                 psu_alerts = []
 
-        return alerts + psu_alerts + await self.get_sel_alerts(status, {i.instance.psu for i in psu_alerts})
+        # The other sensors of `PSU_2_PowerPrst` have names such as `PSU2_V_IN`
+        failed_psus = tuple(i.instance.psu.removesuffix("PowerPrst").replace("PSU_", "PSU") for i in psu_alerts)
+        return alerts + psu_alerts + await self.get_sel_alerts(status, failed_psus)
 
-    async def get_sel_alerts(self, status: BMCStatus, failed_psus: set[str]) -> list[Alert[Any]]:
-        """Return the alerts for the log. `failed_psus` have their own alert, so their events do not get one."""
+    async def get_sel_alerts(self, status: BMCStatus, failed_psus: tuple[str, ...]) -> list[Alert[Any]]:
+        """Return the alerts for the log.
+
+        The sensors whose name starts with one of `failed_psus` already have an alert, so their events do not get one.
+        """
         events = remove_deasserted_events([i for i in status.events if should_alert(i)])
         alerts = get_memory_alerts(events)
         events = [i for i in events if not is_correctable_memory_error(i)]
@@ -442,8 +455,7 @@ class BMCAlertSource(AlertSource):
         events = [
             event
             for event in events
-            if get_time(event) > dismissed_datetime
-            and not (event.sensor_type == SensorType.POWER_SUPPLY and event.sensor_name in failed_psus)
+            if get_time(event) > dismissed_datetime and not str(event.sensor_name).startswith(failed_psus)
         ]
         for event in sorted(remove_orphaned_assertions(events, status.readings), key=get_time):
             alerts.append(
