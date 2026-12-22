@@ -1,21 +1,8 @@
-from types import MappingProxyType
-
 from truenas_pyipmi import bmc
 
 from middlewared.service import Service
 
 from .utils import connect_bmc
-
-SUPPORT = MappingProxyType({
-    'sensor_device': bmc.DeviceSupport.SENSORS,
-    'sdr_repository_device': bmc.DeviceSupport.SDR_REPOSITORY,
-    'sel_device': bmc.DeviceSupport.SEL,
-    'fru_inventory_device': bmc.DeviceSupport.FRU_INVENTORY,
-    'ipmb_event_receiver': bmc.DeviceSupport.IPMB_EVENT_RECEIVER,
-    'ipmb_event_generator': bmc.DeviceSupport.IPMB_EVENT_GENERATOR,
-    'bridge': bmc.DeviceSupport.BRIDGE,
-    'chassis_device': bmc.DeviceSupport.CHASSIS,
-})
 
 
 class IpmiMcService(Service):
@@ -53,6 +40,16 @@ class IpmiMcService(Service):
         with connect_bmc() as fd:
             info = bmc.read_device(fd)
 
+        support = {
+            'sensor_device': bmc.DeviceSupport.SENSORS,
+            'sdr_repository_device': bmc.DeviceSupport.SDR_REPOSITORY,
+            'sel_device': bmc.DeviceSupport.SEL,
+            'fru_inventory_device': bmc.DeviceSupport.FRU_INVENTORY,
+            'ipmb_event_receiver': bmc.DeviceSupport.IPMB_EVENT_RECEIVER,
+            'ipmb_event_generator': bmc.DeviceSupport.IPMB_EVENT_GENERATOR,
+            'bridge': bmc.DeviceSupport.BRIDGE,
+            'chassis_device': bmc.DeviceSupport.CHASSIS,
+        }
         rv = {
             'device_id': str(info.device_id),
             'device_revision': str(info.device_revision),
@@ -62,7 +59,7 @@ class IpmiMcService(Service):
             'ipmi_version': info.ipmi_version,
             'manufacturer_id': str(info.manufacturer_id),
             'product_id': str(info.product_id),
-            **{k: 'supported' if v in info.support else 'unsupported' for k, v in SUPPORT.items()},
+            **{k: 'supported' if v in info.support else 'unsupported' for k, v in support.items()},
         }
         if info.auxiliary_firmware is not None:
             rv['auxiliary_firmware_revision_information'] = f'{info.auxiliary_firmware.hex()}h'

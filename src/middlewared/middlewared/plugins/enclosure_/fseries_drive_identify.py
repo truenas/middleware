@@ -3,6 +3,7 @@
 # Licensed under the terms of the TrueNAS Enterprise License Agreement
 # See the file LICENSE.IX for complete terms and conditions
 
+from truenas_pyipmi.constants import CC_INSUFFICIENT_PRIVILEGE
 from truenas_pyipmi.errors import CompletionError
 from truenas_pyipmi.transport import send_command
 
@@ -11,7 +12,6 @@ from middlewared.plugins.ipmi_.utils import connect_bmc
 NETFN_OEM = 0x3c
 IDENTIFY_LED = 0x22  # blue
 FAULT_LED = 0x39  # yellow
-CC_INSUFFICIENT_PRIVILEGE = 0xd4
 
 
 class InsufficientPrivilege(Exception):

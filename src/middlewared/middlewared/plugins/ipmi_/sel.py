@@ -1,5 +1,3 @@
-import threading
-
 from truenas_pyipmi import sel
 from truenas_pyipmi.timestamps import decode_timestamp
 
@@ -14,7 +12,7 @@ from middlewared.api.current import (
 from middlewared.service import Service, filterable_api_method, job, private
 from middlewared.utils.filter_list import filter_list
 
-from .utils import connect_bmc
+from .utils import connect_bmc, read_space
 
 SEL_LOCK = 'sel_lock'
 
@@ -77,36 +75,18 @@ class IpmiSelService(Service):
 
     def __init__(self, middleware):
         super().__init__(middleware)
-        self._lock = threading.Lock()
         self._records: tuple[sel.SelRecord, ...] = ()
 
     @private
-    def events(self) -> list[sel.SelEvent]:
+    def events(self, fd: int) -> list[sel.SelEvent]:
         """Return the events of the log.
 
         The BMC sends one record at a time, so reading a large log takes more than half a minute. Only the first call
         does that. The next calls read the records that are new.
         """
-        if not self.middleware.call_sync('ipmi.is_loaded'):
-            return []
-
-        sensor_records, _ = self.middleware.call_sync('ipmi.sensors.records')
-        with self._lock:
-            with connect_bmc() as fd:
-                self._records = sel.refresh_records(fd, self._records)
-            records = self._records
-
+        sensor_records, _ = self.middleware.call_sync('ipmi.sensors.records', fd)
+        self._records = records = sel.refresh_records(fd, self._records)
         return [sel.decode_record(record, sensor_records) for record in records]
-
-    @private
-    def space(self) -> tuple[sel.SelInfo, sel.SelAllocation | None] | None:
-        """Return the size of the log. A BMC does not have to report the allocation."""
-        if not self.middleware.call_sync('ipmi.is_loaded'):
-            return None
-
-        with connect_bmc() as fd:
-            info = sel.read_info(fd)
-            return info, sel.read_allocation(fd) if info.allocation_supported else None
 
     # `elist` and `info` must not be transient, because an API client gets no events for a transient job and can not
     # follow it.
@@ -115,7 +95,10 @@ class IpmiSelService(Service):
     def elist(self, job, filters, options):
         """Query IPMI System Event Log (SEL) extended list."""
         job.set_progress(78, 'Enumerating extended event log info')
-        rv = [format_event(event) for event in self.events()]
+        rv = []
+        if self.middleware.call_sync('ipmi.is_loaded'):
+            with connect_bmc() as fd:
+                rv = [format_event(event) for event in self.events(fd)]
         job.set_progress(100, 'Parsing extended event log complete')
         return filter_list(rv, filters, options)
 
@@ -128,9 +111,12 @@ class IpmiSelService(Service):
     def info(self, job):
         """Query General information about the IPMI System Event Log."""
         job.set_progress(78, 'Enumerating general extended event log info')
-        space = self.space()
+        rv = {}
+        if self.middleware.call_sync('ipmi.is_loaded'):
+            with connect_bmc() as fd:
+                rv = format_info(*read_space(fd))
         job.set_progress(100, 'Parsing general extended event log complete')
-        return {} if space is None else format_info(*space)
+        return rv
 
     @api_method(
         IpmiSelClearArgs,
@@ -143,6 +129,5 @@ class IpmiSelService(Service):
         Clear all entries from the IPMI System Event Log (SEL).
         """
         if self.middleware.call_sync('ipmi.is_loaded'):
-            with self._lock, connect_bmc() as fd:
-                self._records = ()
+            with connect_bmc() as fd:
                 sel.clear_log(fd)

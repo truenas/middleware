@@ -3,9 +3,9 @@
 # Licensed under the terms of the TrueNAS Enterprise License Agreement
 # See the file LICENSE.IX for complete terms and conditions
 
-from middlewared.plugins.ipmi_.utils import connect_bmc
+from truenas_pyipmi.i2c import read_register, store_register, write_register
 
-from .bmc_i2c import read_register, write_and_verify_register, write_register
+from middlewared.plugins.ipmi_.utils import connect_bmc
 
 I2C_BUS = 0x07
 # The LED controllers are behind channel 4 of this switch
@@ -75,4 +75,4 @@ def set_slot_status(slot, status):
         # The BMC only has to control the bays that blink, so both registers get the same bits
         registers = (MANUAL_REGISTER, LOCATE_REGISTER) if enable else (LOCATE_REGISTER, MANUAL_REGISTER)
         for register in registers:
-            write_and_verify_register(fd, I2C_BUS, ctrl, register, locate)
+            store_register(fd, I2C_BUS, ctrl, register, locate)
