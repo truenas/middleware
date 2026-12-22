@@ -86,15 +86,6 @@ CORRECTABLE_MEMORY_EVENTS = frozenset(
         (SensorType.MEMORY, MemoryEvent.CORRECTABLE_ERROR_LIMIT),
     )
 )
-# These platforms overwrite the oldest event of the log, so it is always full after some time
-OVERWRITES_LOG = (
-    "TRUENAS-F",
-    "TRUENAS-H",
-    "TRUENAS-R20",
-    "TRUENAS-R30",
-    "TRUENAS-R60",
-    "TRUENAS-V",
-)
 
 
 @dataclass(kw_only=True)
@@ -248,8 +239,7 @@ def remove_deasserted_events(events: list[SelEvent]) -> list[SelEvent]:
         else:
             asserted.pop(key, None)
 
-    remaining = {event.record_id for group in asserted.values() for event in group}
-    return [event for event in events if event.record_id in remaining]
+    return [event for group in asserted.values() for event in group]
 
 
 def remove_orphaned_assertions(events: list[SelEvent], readings: Iterable[SensorReading]) -> list[SelEvent]:
@@ -268,25 +258,19 @@ def remove_orphaned_assertions(events: list[SelEvent], readings: Iterable[Sensor
     return [i for i in events if not (i.sensor_type in THRESHOLD_SENSOR_TYPES and i.sensor_name in healthy_sensors)]
 
 
-def pop_correctable_memory_error_alert(
-    threshold: datetime,
-    events: list[SelEvent],
-) -> tuple[list[Alert[Any]], list[SelEvent]]:
-    datetimes: list[datetime] = []
-    remaining = []
-    for event in events:
-        code = (event.sensor_type, event.offset)
-        if event.event_type == EventType.SENSOR_SPECIFIC and code in CORRECTABLE_MEMORY_EVENTS:
-            if (event_time := get_time(event)) >= threshold:
-                datetimes.append(event_time)
-        else:
-            remaining.append(event)
+def is_correctable_memory_error(event: SelEvent) -> bool:
+    return (
+        event.event_type == EventType.SENSOR_SPECIFIC and (event.sensor_type, event.offset) in CORRECTABLE_MEMORY_EVENTS
+    )
 
-    count = len(datetimes)
-    if count > 10:
-        return [Alert(CorrectableMemoryErrorAlert(count=count), datetime=max(datetimes))], remaining
-    else:
-        return [], remaining
+
+def get_memory_alerts(events: list[SelEvent]) -> list[Alert[Any]]:
+    threshold = utc_now() - timedelta(hours=24)
+    datetimes = [get_time(i) for i in events if is_correctable_memory_error(i) and get_time(i) >= threshold]
+    if len(datetimes) <= 10:
+        return []
+
+    return [Alert(CorrectableMemoryErrorAlert(count=len(datetimes)), datetime=max(datetimes))]
 
 
 def get_low_space_alerts(allocation: SelAllocation | None) -> list[Alert[Any]]:
@@ -390,7 +374,7 @@ def get_mini_bmc_alerts(firmware_version: str | None) -> list[Alert[Any]]:
         except ValueError:
             return []
 
-        if len(version) < 2 or not (version[0] == 0 and version[1] < 30):
+        if len(version) < 2 or version >= [0, 30]:
             return []
 
     return [Alert(TrueNASMiniBMCAlert())]
@@ -424,9 +408,7 @@ class BMCAlertSource(AlertSource):
         if status is None:
             return alerts
 
-        if not chassis.startswith(OVERWRITES_LOG):
-            alerts.extend(get_low_space_alerts(status.allocation))
-
+        alerts.extend(get_low_space_alerts(status.allocation))
         psu_alerts: list[Alert[Any]] = []
         has_sensor_alerts = (
             chassis.startswith("TRUENAS-R") or await self.middleware.call("failover.hardware") == "ECHOWARP"
@@ -444,10 +426,9 @@ class BMCAlertSource(AlertSource):
 
     async def get_sel_alerts(self, status: BMCStatus, failed_psus: set[str]) -> list[Alert[Any]]:
         """Return the alerts for the log. `failed_psus` have their own alert, so their events do not get one."""
-        alerts, events = pop_correctable_memory_error_alert(
-            utc_now() - timedelta(hours=24),
-            remove_deasserted_events([i for i in status.events if should_alert(i)]),
-        )
+        events = remove_deasserted_events([i for i in status.events if should_alert(i)])
+        alerts = get_memory_alerts(events)
+        events = [i for i in events if not is_correctable_memory_error(i)]
         if not events:
             return alerts
 

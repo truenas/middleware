@@ -5,7 +5,7 @@ from truenas_pyipmi.sensors import read_sensors
 
 from middlewared.api import api_method
 from middlewared.api.current import IPMIIsLoadedArgs, IPMIIsLoadedResult
-from middlewared.plugins.ipmi_.utils import BMCStatus, connect_bmc, read_space
+from middlewared.plugins.ipmi_.utils import BMCStatus, connect_bmc, overwrites_log, read_space
 from middlewared.service import Service, private
 
 
@@ -25,11 +25,13 @@ class IPMIService(Service):
             return None
 
         with connect_bmc() as fd:
+            device = read_device(fd)
+            info, allocation = read_space(fd)
             sensor_records, _ = self.middleware.call_sync("ipmi.sensors.records", fd)
             return BMCStatus(
-                firmware_version=read_device(fd).firmware_version,
+                firmware_version=device.firmware_version,
                 events=self.middleware.call_sync("ipmi.sel.events", fd),
-                allocation=read_space(fd)[1],
+                allocation=None if overwrites_log(fd, device.manufacturer_id, info) else allocation,
                 # After the events, because a healthy sensor makes its older events obsolete
                 readings=read_sensors(fd, sensor_records),
             )

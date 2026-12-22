@@ -28,9 +28,7 @@ logger = logging.getLogger(__name__)
 
 
 class NodeUnknownError(Exception):
-    def __init__(self, hardware: str) -> None:
-        super().__init__(hardware)
-        self.hardware = hardware
+    pass
 
 
 def ask_bmc(hardware: str, netfn: int, command: int, data: bytes = b'') -> int:
@@ -48,7 +46,7 @@ def detect_platform() -> tuple[str, str]:
         return _detect_platform()
     except NodeUnknownError as e:
         # `_detect_platform` does not cache this, so the next call asks the BMC again
-        return e.hardware, 'MANUAL'
+        return e.args[0], 'MANUAL'
 
 
 @cache
