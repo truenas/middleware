@@ -1,5 +1,6 @@
 import pytest
 
+from auto_config import ha
 from middlewared.test.integration.assets.interface import configured_interface, dummy_interfaces
 from middlewared.test.integration.utils import call, disable_failover
 from middlewared.test.integration.utils.audit import expect_audit_method_calls
@@ -49,6 +50,8 @@ def test_network_interface_audit(network_interface_prep):
     dummy_if, vlan_name = network_interface_prep
     vlan_tag = 100
     test_ip = "192.168.99.1"
+    test_standby_ip = "192.168.99.2"
+    test_virtual_ip = "192.168.99.3"
     test_netmask = 24
 
     # CREATE VLAN
@@ -96,6 +99,9 @@ def test_network_interface_audit(network_interface_prep):
             'netmask': test_netmask,
         }]
     }
+    if ha:
+        update_payload['failover_aliases'] = [{'type': 'INET', 'address': test_standby_ip}]
+        update_payload['failover_virtual_aliases'] = [{'type': 'INET', 'address': test_virtual_ip}]
     with disable_failover():
         with expect_audit_method_calls([{
             'method': 'interface.update',
