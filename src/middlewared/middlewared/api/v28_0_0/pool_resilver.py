@@ -4,7 +4,7 @@ from pydantic import Field
 
 from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, TimeString, excluded_field
 
-__all__ = ["PoolResilverEntry", "PoolResilverUpdateArgs", "PoolResilverUpdateResult"]
+__all__ = ["PoolResilverEntry", "PoolResilverUpdate", "PoolResilverUpdateArgs", "PoolResilverUpdateResult"]
 
 
 class PoolResilverEntry(BaseModel):

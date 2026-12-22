@@ -2,7 +2,8 @@ import datetime
 
 import pytest
 
-from middlewared.plugins.pool_.pool_operations import (
+from middlewared.api.current import PoolResilverEntry
+from middlewared.plugins.pool.resilver_priority import (
     HIGH_PRIORITY,
     LOW_PRIORITY,
     ResilverPriority,
@@ -14,18 +15,12 @@ from middlewared.plugins.pool_.pool_operations import (
 #   2024-01-05 Fri(5)  2024-01-06 Sat(6)  2024-01-07 Sun(7)
 MON, TUE, WED, THU, FRI, SAT, SUN = (datetime.date(2024, 1, d) for d in range(1, 8))
 
-BUSINESS_DAYS = "1,2,3,4,5"
-EVERY_DAY = "1,2,3,4,5,6,7"
+BUSINESS_DAYS = [1, 2, 3, 4, 5]
+EVERY_DAY = [1, 2, 3, 4, 5, 6, 7]
 
 
-def _resilver(weekday, begin, end, enabled=True):
-    """Build a datastore-shaped resilver config row (times are datetime.time)."""
-    return {
-        "enabled": enabled,
-        "weekday": weekday,
-        "begin": datetime.time(*begin),
-        "end": datetime.time(*end),
-    }
+def _resilver(weekday, begin, end):
+    return PoolResilverEntry(id=1, enabled=True, weekday=weekday, begin=begin, end=end)
 
 
 def _at(day, hour, minute=0):
@@ -38,7 +33,7 @@ def _at(day, hour, minute=0):
 
 
 def test_returns_resilver_priority_dataclass():
-    result = calculate_resilver_priority(_resilver(EVERY_DAY, (9, 0), (17, 0)), _at(MON, 12))
+    result = calculate_resilver_priority(_resilver(EVERY_DAY, "09:00", "17:00"), _at(MON, 12))
     assert isinstance(result, ResilverPriority)
 
 
@@ -54,39 +49,39 @@ def test_priority_constant_values():
 
 
 def test_daytime_window_active():
-    r = _resilver(BUSINESS_DAYS, (9, 0), (17, 0))
+    r = _resilver(BUSINESS_DAYS, "09:00", "17:00")
     assert calculate_resilver_priority(r, _at(MON, 12)) is HIGH_PRIORITY
 
 
 def test_daytime_window_at_begin_is_inclusive():
-    r = _resilver(BUSINESS_DAYS, (9, 0), (17, 0))
+    r = _resilver(BUSINESS_DAYS, "09:00", "17:00")
     assert calculate_resilver_priority(r, _at(MON, 9, 0)) is HIGH_PRIORITY
 
 
 def test_daytime_window_before_begin():
-    r = _resilver(BUSINESS_DAYS, (9, 0), (17, 0))
+    r = _resilver(BUSINESS_DAYS, "09:00", "17:00")
     assert calculate_resilver_priority(r, _at(MON, 8, 59)) is LOW_PRIORITY
 
 
 def test_daytime_window_at_end_is_exclusive():
-    r = _resilver(BUSINESS_DAYS, (9, 0), (17, 0))
+    r = _resilver(BUSINESS_DAYS, "09:00", "17:00")
     assert calculate_resilver_priority(r, _at(MON, 17, 0)) is LOW_PRIORITY
 
 
 def test_daytime_window_after_end():
-    r = _resilver(BUSINESS_DAYS, (9, 0), (17, 0))
+    r = _resilver(BUSINESS_DAYS, "09:00", "17:00")
     assert calculate_resilver_priority(r, _at(MON, 18, 0)) is LOW_PRIORITY
 
 
 def test_daytime_window_wrong_weekday():
     # Saturday is not in the business-day set, so never high priority.
-    r = _resilver(BUSINESS_DAYS, (9, 0), (17, 0))
+    r = _resilver(BUSINESS_DAYS, "09:00", "17:00")
     assert calculate_resilver_priority(r, _at(SAT, 12)) is LOW_PRIORITY
 
 
 @pytest.mark.parametrize("day", [MON, TUE, WED, THU, FRI])
 def test_daytime_window_every_business_day(day):
-    r = _resilver(BUSINESS_DAYS, (9, 0), (17, 0))
+    r = _resilver(BUSINESS_DAYS, "09:00", "17:00")
     assert calculate_resilver_priority(r, _at(day, 12)) is HIGH_PRIORITY
 
 
@@ -99,24 +94,24 @@ def test_daytime_window_every_business_day(day):
 
 def test_overnight_window_evening_active():
     # Default-style window: 18:00 -> 09:00 next day, every weekday enabled.
-    r = _resilver(EVERY_DAY, (18, 0), (9, 0))
+    r = _resilver(EVERY_DAY, "18:00", "09:00")
     assert calculate_resilver_priority(r, _at(MON, 22)) is HIGH_PRIORITY
 
 
 def test_overnight_window_at_begin_is_inclusive():
-    r = _resilver(EVERY_DAY, (18, 0), (9, 0))
+    r = _resilver(EVERY_DAY, "18:00", "09:00")
     assert calculate_resilver_priority(r, _at(MON, 18, 0)) is HIGH_PRIORITY
 
 
 def test_overnight_window_afternoon_gap_is_low():
     # 16:00 is after the previous night's window ended (09:00) and before
     # tonight's window starts (18:00) -> production priority.
-    r = _resilver(EVERY_DAY, (18, 0), (9, 0))
+    r = _resilver(EVERY_DAY, "18:00", "09:00")
     assert calculate_resilver_priority(r, _at(MON, 16)) is LOW_PRIORITY
 
 
 def test_overnight_window_evening_wrong_weekday():
-    r = _resilver(BUSINESS_DAYS, (18, 0), (9, 0))
+    r = _resilver(BUSINESS_DAYS, "18:00", "09:00")
     assert calculate_resilver_priority(r, _at(SAT, 22)) is LOW_PRIORITY
 
 
@@ -129,19 +124,19 @@ def test_overnight_window_evening_wrong_weekday():
 
 def test_overnight_window_morning_after_end_is_low():
     # 10:00 is past the 09:00 end of the rolled-over window.
-    r = _resilver(EVERY_DAY, (18, 0), (9, 0))
+    r = _resilver(EVERY_DAY, "18:00", "09:00")
     assert calculate_resilver_priority(r, _at(TUE, 10)) is LOW_PRIORITY
 
 
 def test_overnight_window_morning_at_end_is_exclusive():
-    r = _resilver(EVERY_DAY, (18, 0), (9, 0))
+    r = _resilver(EVERY_DAY, "18:00", "09:00")
     assert calculate_resilver_priority(r, _at(TUE, 9, 0)) is LOW_PRIORITY
 
 
 def test_overnight_window_morning_previous_day_not_enabled():
     # Window is Tue-Sat. Tuesday 02:00 belongs to *Monday's* night, and Monday
     # is not enabled, so this is correctly low priority.
-    r = _resilver("2,3,4,5,6", (18, 0), (9, 0))
+    r = _resilver([2, 3, 4, 5, 6], "18:00", "09:00")
     assert calculate_resilver_priority(r, _at(TUE, 2)) is LOW_PRIORITY
 
 
@@ -149,7 +144,7 @@ def test_overnight_window_sunday_night_into_monday_morning():
     # Monday 05:00 falls inside Sunday night's window. isoweekday()==1 matches
     # the FIRST enabled weekday, so the iterator is only advanced past '1' and
     # the lastweekday(=7) lookup still happens to find its value -> high.
-    r = _resilver(EVERY_DAY, (23, 0), (6, 0))
+    r = _resilver(EVERY_DAY, "23:00", "06:00")
     assert calculate_resilver_priority(r, _at(MON, 5)) is HIGH_PRIORITY
 
 
@@ -157,5 +152,5 @@ def test_overnight_window_into_next_morning_is_high_priority():
     # Tuesday 02:00 with the default every-day 18:00->09:00 window is squarely
     # inside Monday night's resilver window, so resilver should run at HIGH
     # priority.
-    r = _resilver(EVERY_DAY, (18, 0), (9, 0))
+    r = _resilver(EVERY_DAY, "18:00", "09:00")
     assert calculate_resilver_priority(r, _at(TUE, 2)) is HIGH_PRIORITY
