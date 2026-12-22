@@ -22,6 +22,11 @@ def upgrade():
         "UPDATE system_alert SET source = 'BMC' "
         "WHERE source IN ('IPMISEL', 'Psu', 'Sensors', 'TrueNASMiniBMC')"
     )
+    # The key of this alert was all of its arguments and is now only the name of the PSU
+    op.execute(
+        "UPDATE system_alert SET key = json_array(json_extract(args, '$.psu')) "
+        "WHERE klass = 'PowerSupply' AND json_valid(args)"
+    )
 
 
 def downgrade():
