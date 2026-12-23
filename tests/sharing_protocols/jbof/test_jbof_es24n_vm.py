@@ -5,6 +5,7 @@ Requirements, and what the fixtures build: README.md in this directory.
 
 import json
 import textwrap
+import time
 
 import pytest
 
@@ -57,6 +58,13 @@ def host_fabric_controllers():
     return {nqn: tuple(value) for nqn, value in json.loads(ssh(f"python3 - <<'EOF'\n{script}EOF")).items()}
 
 
+def host_fabric_controller_states():
+    """The state of every NVMe-oF RDMA controller on the system under test, including discovery ones."""
+    return ssh(
+        "sh -c 'for c in /sys/class/nvme/*; do [ \"$(cat $c/transport)\" = rdma ] && cat $c/state; done; true'"
+    ).split()
+
+
 def es24n_enclosures():
     return [enclosure for enclosure in call("enclosure2.query") if enclosure["model"] == "ES24N"]
 
@@ -98,6 +106,71 @@ def test_enclosure_maps_slots(jbof, shelf):
     assert set(populated) == {1, 2, 3, 4}
     for number, dev in populated.items():
         assert ssh(f"cat /sys/block/{dev}/device/subsysnqn").strip() == shelf.nqn(number)
+
+
+@pytest.fixture(scope="module")
+def reset_shelf(jbof, shelf):
+    """The shelf after a config reset, set up again as it was (same IPs, user and password), before
+    jbof.reapply_config is run. Yields the UUID stored for the JBOF, which the shelf no longer reports.
+
+    An enclosure label is set first, to check that it stays with the shelf.
+    """
+    stored_uuid = jbof["uuid"]
+    call("enclosure.label.set", stored_uuid, "Fake ES24N, rack 4")
+    password = shelf.password
+    shelf.reset()
+    shelf.control("POST", "/password", {"password": password})
+    assert shelf.uuid != stored_uuid
+
+    # In the field, a reset shelf is set up again before anyone runs jbof.reapply_config, and by then
+    # the host has noticed that the connections to it are gone. Wait for that (keep-alive timeouts).
+    deadline = time.monotonic() + 120
+    while "live" in (states := host_fabric_controller_states()):
+        assert time.monotonic() < deadline, f"the host still has live connections to the reset shelf: {states}"
+        time.sleep(5)
+    yield stored_uuid
+
+
+def jbof_alerts():
+    # The JBOF alert source applies to TrueNAS hardware only, which the jbof fixture mocks.
+    return call("alert.run_source", "JBOF")
+
+
+def test_reset_shelf_keeps_enclosure(jbof, shelf, reset_shelf):
+    """Until the configuration is reapplied, the shelf keeps its enclosure id and label."""
+    [enclosure] = es24n_enclosures()
+    assert enclosure["id"] == reset_shelf
+    assert enclosure["dmi"] == shelf.uuid
+    assert enclosure["label"] == "Fake ES24N, rack 4"
+
+
+def test_reset_shelf_raises_uuid_mismatch(jbof, shelf, reset_shelf):
+    """The JBOF alert reports the new UUID, not a communication failure."""
+    [alert] = jbof_alerts()
+    assert alert["klass"] == "JBOFUUIDMismatch"
+    assert alert["args"]["reported"] == shelf.uuid
+    assert alert["args"]["configured"] == reset_shelf
+
+
+def test_reapply_config_adopts_new_uuid(jbof, shelf, reset_shelf):
+    """jbof.reapply_config stores the new UUID, rewires the shelf and reconnects its drives."""
+    call("jbof.reapply_config")
+    [entry] = call("jbof.query")
+    assert entry["uuid"] == shelf.uuid
+
+    exported, [port] = shelf.exported()
+    assert set(exported) == {shelf.nqn(slot) for slot in range(1, 5)}
+    assert host_fabric_controllers() == {nqn: (serial, port) for nqn, serial in exported.items()}
+
+    [enclosure] = es24n_enclosures()
+    assert enclosure["id"] == enclosure["dmi"] == shelf.uuid
+    assert enclosure["label"] == "Fake ES24N, rack 4"
+    populated = {
+        int(number): slot["dev"] for number, slot in enclosure["elements"]["Array Device Slot"].items() if slot["dev"]
+    }
+    assert set(populated) == {1, 2, 3, 4}
+
+    assert jbof_alerts() == []
 
 
 def test_delete_unwires_shelf(jbof, shelf):

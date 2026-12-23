@@ -169,7 +169,7 @@ async def test_map_es24n(fake, monkeypatch):
     async with async_client(fake) as rclient:
         model, uri = await es24n.is_this_an_es24n(rclient)
         assert (model, uri) == ("ES24N", "/redfish/v1/Chassis/2U24")
-        [enclosure] = await es24n.map_es24n(model, rclient, uri)
+        [enclosure] = await es24n.map_es24n(model, shelf.uuid, rclient, uri)
 
     assert enclosure["id"] == shelf.uuid
     slots = {e["original"]["slot"]: e for e in enclosure["elements"]["Array Device Slot"].values()}

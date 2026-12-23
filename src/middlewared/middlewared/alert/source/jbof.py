@@ -29,6 +29,17 @@ class JBOFRedfishCommAlertClass(AlertClass):
     applies_to = TRUENAS_HARDWARE
 
 
+class JBOFUUIDMismatchAlertClass(AlertClass):
+    category = AlertCategory.HARDWARE
+    level = AlertLevel.WARNING
+    title = 'JBOF Reports a Different UUID'
+    text = (
+        'JBOF: "%(desc)s" (%(ip1)s/%(ip2)s) reports UUID %(reported)s, but is configured '
+        'with UUID %(configured)s. Contact support to reapply the JBOF configuration.'
+    )
+    applies_to = TRUENAS_HARDWARE
+
+
 class JBOFInvalidDataAlertClass(AlertClass):
     category = AlertCategory.HARDWARE
     level = AlertLevel.CRITICAL
@@ -73,6 +84,14 @@ class JBOFAlertSource(AlertSource):
                 # Did not find data for this JBOF
                 alerts.append(Alert(JBOFRedfishCommAlertClass, jbof_id_dict))
                 continue
+
+            # The shelf answers, but reports a different UUID than the one stored, as after a
+            # config reset. The enclosure's id is the stored UUID and its dmi the reported one.
+            if (reported := data.get('dmi')) and reported != jbof['uuid']:
+                alerts.append(Alert(JBOFUUIDMismatchAlertClass, {
+                    'reported': reported,
+                    'configured': jbof['uuid'],
+                } | jbof_id_dict))
 
             # Make sure the data seems to have the correct shape
             elements = data.get('elements')

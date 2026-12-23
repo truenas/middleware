@@ -12,9 +12,12 @@ ES24N_EXPECTED_URI = '/redfish/v1/Chassis/2U24'
 LOGGER = getLogger(__name__)
 
 
-async def map_es24n(model, rclient, uri):
+async def map_es24n(model, uuid, rclient, uri):
     data = {}
-    urls = {'Drives': f'{uri}/Drives?$expand=*',
+    # The service root is fetched again each time for the UUID the shelf reports now: the client
+    # keeps the root it fetched when it was created.
+    urls = {'Root': '/redfish/v1',
+            'Drives': f'{uri}/Drives?$expand=*',
             'PowerSubsystem': f'{uri}/PowerSubsystem?$expand=*($levels=2)',
             'Sensors': f'{uri}/Sensors?$expand=*',
             'ThermalSubsystem': f'{uri}/ThermalSubsystem?$expand=*($levels=2)'
@@ -34,7 +37,7 @@ async def map_es24n(model, rclient, uri):
     except Exception:
         LOGGER.error('Unexpected failure enumerating all enclosure info', exc_info=True)
         return
-    return do_map_es24n(model, rclient.uuid, data)
+    return do_map_es24n(model, uuid, data)
 
 
 def do_map_es24n(model, uuid, data):
@@ -113,7 +116,9 @@ def do_map_es24n(model, uuid, data):
         elements[ElementType.VOLTAGE_SENSOR.value] = voltage
     # No Current Sensors reported
 
-    return fake_jbof_enclosure(model, uuid, num_of_slots, mapped, ui_info, elements, drive_bay_light_status)
+    return fake_jbof_enclosure(
+        model, uuid, data['Root']['UUID'], num_of_slots, mapped, ui_info, elements, drive_bay_light_status
+    )
 
 
 async def is_this_an_es24n(rclient):
