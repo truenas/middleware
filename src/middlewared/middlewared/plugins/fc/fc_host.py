@@ -1,3 +1,4 @@
+import asyncio
 from collections import defaultdict
 from typing import Literal
 
@@ -9,6 +10,11 @@ from middlewared.plugins.failover_.remote import NETWORK_ERRORS
 from middlewared.service import CallError, CRUDService, ValidationErrors, private
 from middlewared.utils.filter_list import filter_list
 from .utils import filter_by_wwpns_hex_string, str_to_naa
+
+# Serializes ensure_wired, so that concurrent callers cannot wire or rewire at the
+# same time.  Nothing called while holding it may reach ensure_wired again (e.g.
+# fcport.query, or an fc_host.update that reduces npiv): that would deadlock.
+WIRE_LOCK = asyncio.Lock()
 
 
 class FCHostModel(sa.Model):
@@ -421,14 +427,20 @@ class FCHostService(CRUDService):
         """
         # First check for hardware changes
         if self.check_hardware:
-            if await self.middleware.call('failover.status') in ('MASTER', 'SINGLE'):
-                if await self.middleware.call('fc.fc_host.handle_hardware_changes'):
-                    self.check_hardware = False
+            async with WIRE_LOCK:
+                # Re-check: another caller may have done it while we waited
+                if self.check_hardware:
+                    if await self.middleware.call('failover.is_single_master_node'):
+                        if await self.middleware.call('fc.fc_host.handle_hardware_changes'):
+                            self.check_hardware = False
         # Basic check
         if not self.wired:
-            if await self.middleware.call('fc.fc_host.wire'):
-                self.wired = True
-                return True
+            async with WIRE_LOCK:
+                # Re-check: another caller may have done it while we waited
+                if not self.wired:
+                    if await self.middleware.call('fc.fc_host.wire'):
+                        self.wired = True
+                        return True
         return False
 
     @private
@@ -510,9 +522,28 @@ class FCHostService(CRUDService):
 
         if complete_rewire:
             await self.middleware.call('fc.fc_host.reset_wired', True)
+            # fcport mappings refer to ports by alias (fc0, fc1, ...), and to NPIV
+            # ports as alias/channel (fc0/1, fc0/2, ...).  They survive the rewire, so
+            # restore each alias's NPIV count to keep its NPIV port mappings valid.
+            old_npiv = {}
             for fc_host in await self.middleware.call('fc.fc_host.query'):
+                if fc_host['npiv']:
+                    old_npiv[fc_host['alias']] = fc_host['npiv']
                 await self.middleware.call('fc.fc_host.delete', fc_host['id'])
             await self.middleware.call('fc.fc_host.wire')
+            if old_npiv:
+                found = set()
+                for fc_host in await self.middleware.call('fc.fc_host.query', [['alias', 'in', list(old_npiv)]]):
+                    npiv = old_npiv[fc_host['alias']]
+                    found.add(fc_host['alias'])
+                    try:
+                        await self.middleware.call('fc.fc_host.update', fc_host['id'], {'npiv': npiv})
+                    except Exception:
+                        self.logger.warning('Failed to restore NPIV %d on %r after rewire',
+                                            npiv, fc_host['alias'], exc_info=True)
+                for alias in sorted(old_npiv.keys() - found):
+                    self.logger.warning('Cannot restore NPIV %d on %r after rewire: no such port',
+                                        old_npiv[alias], alias)
             self.logger.warning('Fibre Channel ports rewired')
             await self.middleware.call("alert.oneshot_create", "FCHardwareReplaced", None)
         elif addition_only:
@@ -527,7 +558,7 @@ class FCHostService(CRUDService):
     async def reset_check_hardware(self):
         # The check_hardware flags defaults to True on boot, and will
         # be cleared on a successful handle_hardware_changes.
-        if await self.middleware.call('failover.status') in ('MASTER', 'SINGLE'):
+        if await self.middleware.call('failover.is_single_master_node'):
             self.check_hardware = True
         else:
             # If we're the BACKUP node and we've not yet communicated to tell the MASTER

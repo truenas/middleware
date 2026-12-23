@@ -1,6 +1,7 @@
 import os.path
 import re
 import subprocess
+import time
 from functools import cache
 from pathlib import Path
 
@@ -15,11 +16,15 @@ from .utils import dmi_pci_slot_info
 
 FIBRE_CHANNEL_SEARCH_STRING = 'Fibre Channel'
 QLA2XXX_KERNEL_MODULE = 'qla2xxx_scst'
+QLA2XXX_SETTLE_TIMEOUT = 60
 FIBRE_CHANNEL_VENDOR = 'QLogic'
 FC_HOST_PAT = re.compile('/sys/devices/(.*)/(?P<host>host.*)/fc_host/(?P=host)')
 
 
 class FCService(Service):
+
+    # initstate that the last wait for the kernel module to settle timed out on
+    settle_timed_out_state = None
 
     class Config:
         cli_private = True
@@ -141,7 +146,38 @@ class FCService(Service):
         await self.middleware.call('cache.put', 'fc.fc_host_nport_wwpn_choices', result)
         return result
 
+    def __wait_kernel_module_settled(self):
+        """
+        Wait while the kernel module is still loading or unloading.
+
+        /sys/module/<name> appears when the module is inserted, before its init
+        (which probes every HBA port) has finished.  Reading /sys/class/fc_host
+        before then can return only some of the ports.  A caller that runs modprobe
+        is safe, because it returns only after init; this protects callers that see
+        the directory and skip modprobe (e.g. a concurrent or remote caller).
+        """
+        initstate = Path(f'/sys/module/{QLA2XXX_KERNEL_MODULE}/initstate')
+        deadline = time.monotonic() + QLA2XXX_SETTLE_TIMEOUT
+        state = None
+        while time.monotonic() < deadline:
+            try:
+                state = initstate.read_text().strip()
+            except OSError:
+                # Not loaded
+                state = None
+            if state not in ('coming', 'going'):
+                self.settle_timed_out_state = None
+                return
+            if state == self.settle_timed_out_state:
+                # Already timed out waiting in this state.  Don't wait again until it changes.
+                return
+            time.sleep(0.5)
+        self.settle_timed_out_state = state
+        self.logger.warning('Timed out waiting for kernel module %r to load or unload (%s)',
+                            QLA2XXX_KERNEL_MODULE, state)
+
     def __load_kernel_module(self):
+        self.__wait_kernel_module_settled()
         if not os.path.isdir(f'/sys/module/{QLA2XXX_KERNEL_MODULE}'):
             self.logger.info('Loading kernel module %r', QLA2XXX_KERNEL_MODULE)
             try:
