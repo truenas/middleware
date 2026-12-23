@@ -13,18 +13,30 @@ not choices this package makes.
 from functools import cache
 import logging
 import pathlib
+from types import MappingProxyType
 
 from pyudev import Context
-from truenas_pydmi.models import PLATFORM_PREFIXES
+from truenas_pyenclosure.constants import ElementType
+from truenas_pyenclosure.snapshot import EnclosureDevice, take_snapshot
 from truenas_pyipmi.errors import IpmiError
 from truenas_pyipmi.transport import open_bmc, send_command
 
-from middlewared.plugins.enclosure_.ses_enclosures2 import get_ses_enclosures
 from middlewared.utils.dmi import cached_dmi
 
 # fmt: off
 
 logger = logging.getLogger(__name__)
+
+# The controller of the M-series and the V-series that has each SES product. The last letter
+# is p for the primary controller (A) and s for the secondary controller (B). The 4IXGA backplane
+# reports NTB on the original V-series board and NTG on the 4IXGA_PEX89032 (X710) board.
+NODE_BY_SES_PRODUCT = MappingProxyType({
+    '4024Sp': 'A', '4024Ss': 'B',
+    '4IXGA-NTBp': 'A', '4IXGA-NTBs': 'B',
+    '4IXGA-NTGp': 'A', '4IXGA-NTGs': 'B',
+})
+# The SES products of the X-series itself. A shelf must not decide which controller this is.
+X_SERIES_SES_PRODUCTS = ('P3215-O', 'P3217-B')
 
 
 class NodeUnknownError(Exception):
@@ -39,6 +51,35 @@ def ask_bmc(hardware: str, netfn: int, command: int, data: bytes = b'') -> int:
     except (IpmiError, OSError, IndexError) as e:
         logger.error('%s: failed to read the controller position from the BMC: %r', hardware, e)
         raise NodeUnknownError(hardware) from e
+
+
+def read_ses_devices(hardware: str) -> tuple[EnclosureDevice, ...]:
+    snapshot = take_snapshot()
+    for problem in snapshot.problems:
+        logger.warning('%s: enclosure problem: %s', hardware, problem)
+    return snapshot.devices
+
+
+def node_by_ses_product(hardware: str) -> str:
+    nodes = (NODE_BY_SES_PRODUCT.get(device.product) for device in read_ses_devices(hardware))
+    return next((node for node in nodes if node), 'MANUAL')
+
+
+def x_series_node(device: EnclosureDevice) -> str | None:
+    """Return the controller that `device` belongs to.
+
+    The enclosure lists the SES address of each controller, which is the SAS address of its expander plus 1.
+    """
+    sas_address = pathlib.Path(f'/sys/class/enclosure/{device.address}/device/sas_address').read_text()
+    for element in device.ses.elements:
+        if (
+            element.kind == ElementType.ENCLOSURE_SERVICES_CONTROLLER_ELECTRONICS
+            and element.descriptor is not None
+            and element.descriptor.startswith(('ESCE A_', 'ESCE B_'))
+            and int(element.descriptor[7:], 16) - 1 == int(sas_address, 16)
+        ):
+            return element.descriptor[5]
+    return None
 
 
 def detect_platform() -> tuple[str, str]:
@@ -104,48 +145,18 @@ def _detect_platform() -> tuple[str, str]:
                 HARDWARE = 'PLAID'
             case _:
                 return HARDWARE, NODE
-        # 4IXGA backplane reports its SES product as NTB on the original
-        # V-Series board and NTG on the new 4IXGA_PEX89032 (X710) board.
-        # Both variants use the same -p/-s suffix to identify primary (A)
-        # vs secondary (B) controller position.
-        for s in get_ses_enclosures(False):
-            if s.vendor == 'ECStream':
-                if s.product in ('4IXGA-NTBp', '4IXGA-NTGp'):
-                    NODE = 'A'
-                    break
-                elif s.product in ('4IXGA-NTBs', '4IXGA-NTGs'):
-                    NODE = 'B'
-                    break
-        return HARDWARE, NODE
-    elif not product.startswith(PLATFORM_PREFIXES):
-        # users run TrueNAS on all kinds of exotic hardware. Most of the time, the
-        # exotic hardware doesn't respond to standards conforming requests. Furthermore,
-        # the enclosure feature is specific to our HA appliances so no reason to continue
-        # down this path.
+        return HARDWARE, node_by_ses_product(HARDWARE)
+    elif product.startswith('TRUENAS-M') and not product.startswith('TRUENAS-MINI'):
+        HARDWARE = 'ECHOWARP'
+        return HARDWARE, node_by_ses_product(HARDWARE)
+    elif product.startswith('TRUENAS-X'):
+        HARDWARE = 'PUMA'
+        for device in read_ses_devices(HARDWARE):
+            if device.product in X_SERIES_SES_PRODUCTS and (node := x_series_node(device)):
+                return HARDWARE, node
         return HARDWARE, NODE
 
-    for enc in get_ses_enclosures(False):
-        if enc.is_mseries:
-            HARDWARE = 'ECHOWARP'
-            if enc.product == '4024Sp':
-                return HARDWARE, 'A'
-            elif enc.product == '4024Ss':
-                return HARDWARE, 'B'
-        elif enc.is_xseries:
-            HARDWARE = 'PUMA'
-            esce = enc.elements.get('Enclosure Services Controller Electronics', {})
-            for i in esce.values():
-                if i['descriptor'].startswith(('ESCE A_', 'ESCE B_')):
-                    node = i['descriptor'][5]
-                    # We then cast the SES address (deduced from SES VPD pages)
-                    # to an integer and subtract 1. Then cast it back to hexadecimal.
-                    # We then compare if the SAS expander's SAS address is the same
-                    # as the SAS expanders SES address.
-                    ses_addr = hex(int(i['descriptor'][7:].strip(), 16) - 1)
-                    sas_addr = pathlib.Path(
-                        f'/sys/class/enclosure/{enc.pci}/device/sas_address'
-                    ).read_text().strip()
-                    if ses_addr == sas_addr:
-                        return HARDWARE, node
-
+    # users run TrueNAS on all kinds of exotic hardware. Most of the time, the
+    # exotic hardware doesn't respond to standards conforming requests. Furthermore,
+    # only our HA appliances have two controllers so no reason to ask the hardware.
     return HARDWARE, NODE
