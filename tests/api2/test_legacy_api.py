@@ -33,11 +33,15 @@ def get_methods(name: str | None = None):
 
 
 def get_filterable_methods():
-    """Methods that accept `filters` and `options`, excluding the `query` methods of CRUD services."""
+    """`(name, is_job)` of the methods that accept `filters` and `options`, excluding the CRUD `query` methods."""
     with client() as c:
         methods = c.call("core.get_methods")
 
-    return [name for name, method in methods.items() if method["filterable"] and not name.endswith(".query")]
+    return [
+        (name, method["job"])
+        for name, method in methods.items()
+        if method["filterable"] and not name.endswith(".query")
+    ]
 
 
 @pytest.fixture(scope="module", params=get_methods("query"), ids=lambda m: f"query_method={m}")
@@ -45,7 +49,7 @@ def query_method(request):
     yield request.param
 
 
-@pytest.fixture(scope="module", params=get_filterable_methods(), ids=lambda m: f"filterable_method={m}")
+@pytest.fixture(scope="module", params=get_filterable_methods(), ids=lambda m: f"filterable_method={m[0]}")
 def filterable_method(request):
     yield request.param
 
@@ -193,10 +197,12 @@ def test_config_method(legacy_api_client, config_method):
 
 def test_filterable_method(legacy_api_client, filterable_method, misc_method_names):
     client, _ = legacy_api_client
-    if filterable_method in misc_method_names:
+    name, is_job = filterable_method
+    if name in misc_method_names:
         return
 
-    assert isinstance(client.call(filterable_method, [], {"limit": 1}), list)
+    # A plain call of a job returns the ID of the job and not its result
+    assert isinstance(client.call(name, [], {"limit": 1}, job=is_job), list)
 
 
 def test_misc_methods(legacy_api_client, misc_methods):
