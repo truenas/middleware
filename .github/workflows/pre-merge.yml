@@ -1,0 +1,41 @@
+name: pre-merge
+
+on:
+  pull_request:
+  merge_group:
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      alembic: ${{ steps.diff.outputs.alembic }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find changed alembic files
+        id: diff
+        env:
+          BASE_SHA: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+        run: |
+          git fetch origin "$BASE_SHA" --depth=1
+          CHANGED=$(git diff --name-only "$BASE_SHA" HEAD -- src/middlewared/middlewared/alembic)
+          if [ -n "$CHANGED" ]; then
+            echo "Alembic files changed:"
+            echo "$CHANGED"
+            echo "alembic=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "✅ No alembic files changed"
+            echo "alembic=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  alembic-heads:
+    needs: changes
+    if: needs.changes.outputs.alembic == 'true'
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/truenas/middleware:master
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the alembic revision graph has one head
+        run: |
+          cd src/middlewared
+          PYTHONPATH=. python3 -m middlewared.test.linter.alembic_heads
