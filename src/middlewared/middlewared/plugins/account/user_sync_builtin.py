@@ -246,6 +246,10 @@ def sync_builtin(context: ServiceContext) -> None:
             if existing_user["home"] != home:
                 update["home"] = home
 
+            # Accounts created before this was set below. root is managed separately.
+            if name != "root" and existing_user["unixhash"] == "*" and not existing_user["password_disabled"]:
+                update["password_disabled"] = True
+
             if update:
                 context.middleware.call_sync(
                     "datastore.update",
@@ -264,6 +268,7 @@ def sync_builtin(context: ServiceContext) -> None:
                 "full_name": gecos.split(",")[0],
                 "builtin": True,
                 "group": group["id"],
+                "password_disabled": True,
                 "smb": False,
                 "sudo_commands": [],
                 "sudo_commands_nopasswd": [],

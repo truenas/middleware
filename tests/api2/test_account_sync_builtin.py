@@ -226,6 +226,17 @@ def test_sync_builtin_restores_builtin_user_attributes(sync_builtin):
     assert entry["group"]["bsdgrp_group"] == name
 
 
+def test_sync_builtin_disables_missing_password(sync_builtin):
+    name = BUILTIN_USER_FILE_ENTRY[0]
+    user = _builtin_user(name)
+    assert user["unixhash"] == "*"
+    call("datastore.update", "account.bsdusers", user["id"], {"password_disabled": False}, {"prefix": "bsdusr_"})
+
+    call("user.sync_builtin")
+
+    assert _builtin_user(name)["password_disabled"] is True
+
+
 def test_sync_builtin_recreates_missing_builtin_user(sync_builtin):
     name, uid, _ = BUILTIN_USER_FILE_ENTRY
     call("datastore.delete", "account.bsdusers", _builtin_user(name)["id"])
@@ -235,6 +246,7 @@ def test_sync_builtin_recreates_missing_builtin_user(sync_builtin):
     entry = _builtin_user(name)
     assert entry["uid"] == uid
     assert entry["builtin"] is True
+    assert entry["password_disabled"] is True
     # a fresh account also gets its (empty) two-factor authentication record
     assert call(
         "datastore.query",
