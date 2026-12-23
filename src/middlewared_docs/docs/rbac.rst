@@ -315,6 +315,10 @@ session when ``system.security`` has ``enable_gpos_stig=true``.
    * - TrueNAS Connect
      - ``TRUENAS_CONNECT_READ``, ``TRUENAS_CONNECT_WRITE``
      - ``TRUENAS_CONNECT_WRITE`` unavailable under STIG
+   * - TrueNAS Connect daemon
+     - ``TRUENAS_CONNECTD``
+     - Internal.  Held only by the ``truenas-connectd`` service on the local
+       socket and cannot be granted by a privilege
    * - Virtual Machines
      - ``VM_READ``, ``VM_WRITE``,
        ``VM_DEVICE_READ``, ``VM_DEVICE_WRITE``
