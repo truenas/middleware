@@ -138,6 +138,30 @@ generate authenticated sessions. Typically the first API call a remote client sh
 `auth.login_ex` with a valid authentication payload.
 
 
+TrueNAS Connect remote access origin
+====================================
+
+`truenas-connectd` opens a middleware connection for every WebRTC data channel of a remote access session, on the
+private AF_UNIX socket `/run/middleware/middlewared-connectd.sock`. Only the `truenas-connectd` user may use it. It
+passes messages through and adds no credentials, so these are remote clients like those of a TCP origin and must
+log in themselves. The daemon's own connection, on `middlewared.sock`, is separate.
+
+The daemon describes the remote client in the headers of the WebSocket upgrade. Middleware reads them on this socket
+only, and refuses a connection without a session or a key:
+
+* `X-Connectd-Session` - The remote access session
+* `X-Connectd-Key-Id` - The enrolled client key that opened the session. The daemon has verified it
+* `X-Connectd-Client-Addr` - The client's address, as reported by TrueNAS Connect
+* `X-Connectd-Path-Addr` - The other end of the WebRTC path, which is the TURN server if the session is relayed
+
+They become the `ConnectionOrigin`'s `rem_addr` and `connectd` attributes, and are included in audit entries and in
+the session's PAM data. The addresses are not proof of where the client is, so nothing may grant access based on
+them:
+
+* If a UI allowlist is set, remote access sessions are refused
+* A token created with `match_origin` can be used by any session of the same key, and by no other origin
+
+
 Adding a new authentication mechanism
 *************************************
 

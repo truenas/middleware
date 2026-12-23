@@ -76,6 +76,11 @@ class BaseWebSocketHandler:
             return True
 
         ui_allowlist = await self.middleware.call2(self.middleware.services.system.general.get_ui_allowlist)
+        if ui_allowlist and origin.connectd is not None:
+            # The address of a remote access session is only what TrueNAS Connect reported, so it can't satisfy the
+            # allowlist.
+            return False
+
         return not ui_allowlist or addr_in_allowlist(origin.rem_addr, ui_allowlist)
 
     async def process(self, origin: ConnectionOrigin, ws: WebSocketResponse) -> None:

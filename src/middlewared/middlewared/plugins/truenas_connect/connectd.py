@@ -21,7 +21,6 @@ from .internal import config_internal
 from .utils import CONFIGURED_TNC_STATES
 
 if typing.TYPE_CHECKING:
-    from middlewared.api.current import SystemGeneralEntry
     from middlewared.main import Middleware
     from middlewared.service import ServiceContext
 
@@ -40,7 +39,6 @@ sync_lock = asyncio.Lock()
 class ConnectdRenderData:
     signaling_url: str
     registration_credential: str = field(repr=False)
-    bridge_url: str
     turn_hosts: list[str]
 
 
@@ -56,32 +54,6 @@ def turn_hosts(api_base_url: str) -> list[str]:
     return [host] if host else []
 
 
-def bridge_url(general: SystemGeneralEntry) -> str:
-    """nginx on a loopback address, as the web UI serves it.
-
-    With the HTTPS redirect on, plain HTTP only redirects, so the bridge uses HTTPS. The daemon skips certificate
-    checks for loopback targets.
-    """
-    if general.ui_httpsredirect:
-        scheme, port, default_port = "https", general.ui_httpsport, 443
-    else:
-        scheme, port, default_port = "http", general.ui_port, 80
-
-    v4 = {str(ip) for ip in general.ui_address}
-    v6 = {str(ip) for ip in general.ui_v6address}
-    if v4 & {"0.0.0.0", "127.0.0.1"}:
-        host = "127.0.0.1"
-    elif v6 & {"::", "::1"}:
-        host = "[::1]"
-    else:
-        logger.warning(
-            "The web UI does not listen on a loopback address, so truenas-connectd cannot reach middleware through it"
-        )
-        host = "127.0.0.1"
-
-    return f"{scheme}://{host}" + ("" if port == default_port else f":{port}")
-
-
 def should_run(tnc_config: dict[str, typing.Any]) -> bool:
     """Whether TrueNAS Connect is configured: enabled and registered, as for the heartbeat."""
     return bool(
@@ -92,7 +64,7 @@ def should_run(tnc_config: dict[str, typing.Any]) -> bool:
     )
 
 
-def render_data(tnc_config: dict[str, typing.Any], general: SystemGeneralEntry) -> ConnectdRenderData | None:
+def render_data(tnc_config: dict[str, typing.Any]) -> ConnectdRenderData | None:
     """Bootstrap INI only. The daemon follows registration_details.system_id via tn_connect.config."""
     if not should_run(tnc_config):
         return None
@@ -107,7 +79,6 @@ def render_data(tnc_config: dict[str, typing.Any], general: SystemGeneralEntry) 
     return ConnectdRenderData(
         signaling_url=signaling_url(api_base_url),
         registration_credential=credential,
-        bridge_url=bridge_url(general),
         turn_hosts=turn_hosts(api_base_url),
     )
 
@@ -133,8 +104,7 @@ async def connectd_render_data_impl(context: ServiceContext) -> ConnectdRenderDa
     if not await activity_allowed(context):
         return None
 
-    general = await context.call2(context.s.system.general.config)
-    return render_data(await config_internal(context), general)
+    return render_data(await config_internal(context))
 
 
 async def control(context: ServiceContext, verb: typing.Literal["START", "STOP", "RESTART"]) -> None:
