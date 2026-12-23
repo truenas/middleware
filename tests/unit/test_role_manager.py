@@ -1,6 +1,6 @@
 import pytest
 
-from middlewared.role import RoleManager, ROLES
+from middlewared.role import BUILTIN_GROUP_ROLES, RoleManager, ROLES
 from middlewared.utils import security
 from truenas_api_client import Client
 
@@ -104,6 +104,15 @@ def test__roles_have_correct_allowlist(role_manager, role, method, enabled_stig_
         allowlist_resources.add(entry['resource'])
 
     assert allowlist_resources == resources
+
+
+def test__connectd_role_is_exclusive(tmp_role_manager):
+    # Only FULL_ADMIN, which holds every role, may include it, and no privilege may grant it.
+    for name, role in ROLES.items():
+        if name != 'TRUENAS_CONNECTD' and not role.full_admin:
+            assert 'TRUENAS_CONNECTD' not in tmp_role_manager.roles_for_role(name, None)
+
+    assert 'TRUENAS_CONNECTD' not in BUILTIN_GROUP_ROLES
 
 
 @pytest.mark.parametrize('method_name', ['canary.update', 'canary.set', 'canary.destroy'])
