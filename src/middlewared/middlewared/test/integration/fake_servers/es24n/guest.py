@@ -29,6 +29,7 @@ import shutil
 import signal
 import subprocess
 import threading
+import uuid
 
 from .control import ControlServer
 from .model import Shelf
@@ -39,6 +40,8 @@ logger = logging.getLogger(__name__)
 NVMET = "/sys/kernel/config/nvmet"
 NVME_PORT = "4420"
 NAMESPACE_BYTES = 1024**3
+# Namespace identifiers are derived from the drive's serial, within this namespace.
+DRIVE_IDENTITY = uuid.uuid5(uuid.NAMESPACE_URL, "fake-es24n/drive")
 POLL_SECONDS = 1.0
 
 
@@ -197,6 +200,12 @@ class GuestShelf:
                     f.truncate(NAMESPACE_BYTES)
             os.mkdir(f"{subsystem}/namespaces/1")
             _write(f"{subsystem}/namespaces/1/device_path", backing)
+            # A drive's identifiers belong to the drive, so they must survive the subsystems being
+            # rebuilt (after a config reset, say). Left unset, the kernel makes up new ones, and the
+            # host drops a namespace whose identifiers change when it reconnects.
+            identity = str(uuid.uuid5(DRIVE_IDENTITY, serial))
+            _write(f"{subsystem}/namespaces/1/device_uuid", identity)
+            _write(f"{subsystem}/namespaces/1/device_nguid", identity)
             _write(f"{subsystem}/namespaces/1/enable", 1)
         for index, traddr in enumerate(traddrs, 1):
             port = f"{NVMET}/ports/{index}"

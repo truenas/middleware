@@ -19,7 +19,8 @@ The system under test needs:
 - internet access, to download the Ubuntu cloud image for the guest (as `tests/vm` does);
 - room on the test pool for a 4 GiB sparse zvol.
 
-A run takes about 80 seconds, most of it the image download.
+A run takes about 2 minutes, most of it the image download and, after a shelf reset, waiting for the
+host to notice that its connections to the shelf are gone.
 
 ## What the fixtures build
 
