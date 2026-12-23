@@ -10,7 +10,7 @@ Documentation=man:dhcpcd(8)
 [Service]
 Type=forking
 PIDFile=/run/dhcpcd/%I.pid
-ExecStart=/usr/sbin/dhcpcd -q -w %I
+ExecStart=/usr/sbin/dhcpcd -q -w -t 60 %I
 ExecReload=/usr/sbin/dhcpcd -n %I
 ExecStop=/usr/sbin/dhcpcd -x %I
 Restart=always
