@@ -1,16 +1,31 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from truenas_pypam import PAMCode
 
 from middlewared.api.current import UserGetUserObj
 from middlewared.auth import UnixSocketSessionManagerCredentials
-from middlewared.utils.account.authenticator import UnixPamAuthenticator
+from middlewared.utils.account.authenticator import UnixPamAuthenticator, UserPamAuthenticatorPasswdDict
 
 if TYPE_CHECKING:
     from middlewared.api.base.server.ws_handler.rpc import RpcWebSocketApp
     from middlewared.main import Middleware
+
+
+CONNECTD_USERNAME = "truenas-connectd"
+
+
+async def authenticate_connectd(middleware: Middleware, user: UserPamAuthenticatorPasswdDict) -> dict[str, Any]:
+    """Credentials for truenas-connectd: its own role and nothing else, whatever groups the account is in."""
+    return {
+        "username": user["pw_name"],
+        "account_attributes": user["account_attributes"],
+        "privilege": await middleware.call2(
+            middleware.services.privilege.compose_privilege,
+            [{"roles": ["TRUENAS_CONNECTD"], "web_shell": False}],
+        ),
+    }
 
 
 async def check_permission(middleware: Middleware, app: RpcWebSocketApp) -> None:
@@ -46,7 +61,12 @@ async def check_permission(middleware: Middleware, app: RpcWebSocketApp) -> None
 
         # Use the user_info from the authenticator (contains more information than user.get_user_obj)
         # to generate the credentials dict that will be inserted as the SessionManagerCredentials.
-        authenticated_user = await middleware.call2(middleware.services.auth.authenticate_user, resp.user_info)
+        authenticated_user: dict[str, Any] | None
+        if resp.user_info and resp.user_info["local"] and resp.user_info["pw_name"] == CONNECTD_USERNAME:
+            authenticated_user = await authenticate_connectd(middleware, resp.user_info)
+        else:
+            authenticated_user = await middleware.call2(middleware.services.auth.authenticate_user, resp.user_info)
+
         if authenticated_user is None:
             # User may not have privileges to TrueNAS
             return
