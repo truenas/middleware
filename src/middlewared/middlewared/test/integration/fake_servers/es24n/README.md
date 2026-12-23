@@ -25,14 +25,13 @@ library only: the same code runs in unit tests, from a shell and inside a VM.
        pytest/unit/plugins/jbof/                               tests/sharing_protocols/jbof/
 ```
 
-**In-process** (unit tests, `pytest/unit/plugins/jbof/`). Middleware's Redfish client and
-`truenas_pyenclosure` run against real HTTPS on 127.0.0.1. `truenas_pyenclosure` always uses port 443,
-so its tests replace the function that connects. There is no data path: nothing to connect
-drives to.
+**In-process** (unit tests, `pytest/unit/plugins/jbof/`). `truenas_pyenclosure` runs
+against real HTTPS on 127.0.0.1. It always uses port 443, so `conftest.py` there replaces the function
+that connects. There is no data path: nothing to connect drives to.
 
 ```python
 with FakeES24N(Shelf(drives=4)) as fake:
-    client = RedfishClient(fake.urls[0], "Admin", fake.shelf.password)
+    shelf = open_jbof(fake.mgmt_ips, "Admin", fake.shelf.password)
 ```
 
 **In a VM** (integration tests, `tests/sharing_protocols/jbof/`). The shelf runs in a nested guest on

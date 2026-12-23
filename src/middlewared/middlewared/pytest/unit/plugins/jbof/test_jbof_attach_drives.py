@@ -9,8 +9,8 @@ from unittest.mock import AsyncMock, Mock, call
 
 import pytest
 
-from middlewared.plugins.jbof import crud
-from middlewared.plugins.jbof.crud import JBOFService
+from middlewared.plugins.jbof import wiring
+from middlewared.plugins.jbof.wiring import JBOFService
 from middlewared.pytest.unit.middleware import Middleware
 from middlewared.service import CallError, ValidationErrors
 
@@ -21,7 +21,7 @@ FAILED = CallError("Failed connect NVMe disks: Failed to open ctrl nvme0, errno 
 @pytest.fixture
 def sleep(monkeypatch):
     sleep = AsyncMock()
-    monkeypatch.setattr(crud.asyncio, "sleep", sleep)
+    monkeypatch.setattr(wiring.asyncio, "sleep", sleep)
     return sleep
 
 

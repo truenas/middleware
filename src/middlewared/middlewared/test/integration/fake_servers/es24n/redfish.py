@@ -708,7 +708,7 @@ class RedfishService:
         return self._fabric_interface(target, port)
 
     def reset_fabric_card(self, iom, target, data):
-        """``jbof.reset_fabric_card``. A real GracefulRestart takes about 28 s; this one is immediate."""
+        """``jbof.restart_data_path``. A real GracefulRestart takes about 28 s; this one is immediate."""
         uri = f"{target} VikingEnterpriseSolutions.Reset"
         self._check_keys(uri, data, ["ResetType"])
         reset_type = data.get("ResetType")
