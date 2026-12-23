@@ -25,8 +25,9 @@ library only: the same code runs in unit tests, from a shell and inside a VM.
        pytest/unit/plugins/jbof/                               tests/sharing_protocols/jbof/
 ```
 
-**In-process** (unit tests, `pytest/unit/plugins/jbof/`). Middleware's Redfish clients and enclosure
-mapping run unmodified against real HTTPS on 127.0.0.1. There is no data path: nothing to connect
+**In-process** (unit tests, `pytest/unit/plugins/jbof/`). Middleware's Redfish client and
+`truenas_pyenclosure` run against real HTTPS on 127.0.0.1. `truenas_pyenclosure` always uses port 443,
+so its tests replace the function that connects. There is no data path: nothing to connect
 drives to.
 
 ```python

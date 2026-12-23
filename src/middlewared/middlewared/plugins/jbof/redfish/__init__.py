@@ -1,1 +1,1 @@
-from .client import AsyncRedfishClient, AuthMethod, InvalidCredentialsError, RedfishClient  # noqa
+from .client import AuthMethod, InvalidCredentialsError, RedfishClient  # noqa

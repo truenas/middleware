@@ -1,13 +1,6 @@
 from enum import Enum, unique
 
 
-@unique
-class JbofModels(Enum):
-    # name is iX's model (ES24N)
-    # while the value (VDS2249R2) is the OEM's model
-    ES24N = 'VDS2249R2'
-
-
 # See SES-4 7.2.3 Status element format, Table 74 — ELEMENT STATUS CODE field
 @unique
 class ElementStatus(Enum):
@@ -51,28 +44,3 @@ class ElementType(Enum):
     ARRAY_DEVICE_SLOT = 'Array Device Slot'
     SAS_EXPANDER = 'SAS Expander'
     SAS_CONNECTOR = 'SAS Connector'
-
-
-# See DSP0268_2023.1 4.16.3.1 Health (https://www.dmtf.org/dsp/DSP0268)
-@unique
-class RedfishStatusHealth(Enum):
-    CRITICAL = 'Critical'
-    OK = 'OK'
-    WARNING = 'Warning'
-
-
-# See DSP0268_2023.1 4.16.3.4 State (https://www.dmtf.org/dsp/DSP0268)
-@unique
-class RedfishStatusState(Enum):
-    ABSENT = 'Absent'
-    DEFERRING = 'Deferring'
-    DISABLED = 'Disabled'
-    ENABLED = 'Enabled'
-    INTEST = 'InTest'
-    QUALIFIED = 'Qualified'
-    QUIESCED = 'Quiesced'
-    STANDBY_OFFLINE = 'StandbyOffline'
-    STANDBY_SPARE = 'StandbySpare'
-    STARTING = 'Starting'
-    UNAVAILABLE_OFFLINE = 'UnavailableOffline'
-    UPDATING = 'Updating'
