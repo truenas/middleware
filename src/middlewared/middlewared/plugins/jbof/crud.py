@@ -101,6 +101,11 @@ class JBOFService(CRUDService):
     # a newly configured IP
     JBOF_CONFIG_DELAY_SECS = 20
 
+    # Seconds between attempts to connect a JBOF's drives, when retrying. After a JBOF has been
+    # unreachable, the host's persistent controllers to it reconnect every 10 seconds, and nvme
+    # connect-all fails while the discovery controller is between attempts.
+    NVME_CONNECT_RETRY_SECS = 5
+
     @private
     async def add_index(self, data):
         """Add a private unique index (0-255) to the entry if not already present."""
@@ -235,12 +240,6 @@ class JBOFService(CRUDService):
         verrors, data = await self.validate(new, 'jbof_update', old)
         verrors.check()
 
-        if old['uuid'] != new['uuid']:
-            self.logger.debug('Changed UUID of JBOF from %s to %s', old['uuid'], new['uuid'])
-            await self.middleware.call('jbof.unwire_dataplane', old['mgmt_ip1'], old['index'])
-            await self.middleware.call('jbof.hardwire_dataplane', new['mgmt_ip1'], new['index'],
-                                       'jbof_update.mgmt_ip1', verrors)
-
         await self.middleware.call(
             'datastore.update', self._config.datastore, id_, new,
             {'prefix': self._config.datastore_prefix})
@@ -282,24 +281,87 @@ class JBOFService(CRUDService):
         response = await self.middleware.call('datastore.delete', self._config.datastore, id_)
         return response
 
-    # Used by support team in the event that an IOM is replaced
-    # in the field and the JBOF needs to be reconfigured.
+    # Used by support team in the event that an IOM is replaced in the field,
+    # or a JBOF is reset or replaced, and the JBOF needs to be reconfigured.
     @api_method(JBOFReapplyConfigArgs, JBOFReapplyConfigResult, roles=['JBOF_WRITE'])
     async def reapply_config(self):
         """
         Reapply the JBOF configuration to attached JBOFs.
 
-        If an IOM is replaced in a JBOF, then it is expected to be configured to have
-        the same redfish IP, user & password as was previously the case.
+        If an IOM is replaced in a JBOF, the JBOF's configuration is reset, or the
+        JBOF itself is replaced, then it is expected to be configured to have the
+        same redfish IP, user & password as was previously the case.
 
         This API can then be called to configure each JBOF with the expected data-plane
-        IP configuration, and then attach NVMe drives.
+        IP configuration, and then attach NVMe drives. If a JBOF now reports a different
+        UUID, the stored UUID is updated to match.
 
         """
+        errors = await self.refresh_uuids()
+        errors += await self.middleware.call('jbof.hardwire_shelves')
         verrors = ValidationErrors()
-        await self.middleware.call('jbof.hardwire_shelves')
-        await self.middleware.call('jbof.attach_drives', 'jbof.reapply_config', verrors)
+        # The JBOFs have usually been unreachable for a while (see NVME_CONNECT_RETRY_SECS).
+        await self.middleware.call('jbof.attach_drives', 'jbof.reapply_config', verrors, 2)
+        if errors:
+            raise CallError('\n'.join(errors + [error.errmsg for error in verrors]))
         verrors.check()
+
+    @private
+    def reported_uuid(self, jbof):
+        """
+        Return the UUID reported by the shelf at a JBOF's mgmt IPs.
+
+        Logs in to mgmt_ip1 with the stored credentials, and checks that mgmt_ip2 (if any)
+        reports the same product and UUID.
+        """
+        redfish1 = RedfishClient(f'https://{jbof["mgmt_ip1"]}', jbof['mgmt_username'], jbof['mgmt_password'])
+        if mgmt_ip2 := jbof['mgmt_ip2']:
+            redfish2 = RedfishClient(f'https://{mgmt_ip2}')
+            if redfish1.product != redfish2.product:
+                raise CallError(f'{mgmt_ip2} reports a different product than {jbof["mgmt_ip1"]}')
+            if redfish1.uuid != redfish2.uuid:
+                raise CallError(f'{mgmt_ip2} reports a different UUID than {jbof["mgmt_ip1"]}')
+        return redfish1.uuid
+
+    @private
+    async def refresh_uuids(self):
+        """
+        Store the UUID each JBOF now reports, if it has changed.
+
+        The shelf at a JBOF's mgmt IPs, reached with its stored credentials, is that JBOF,
+        whether its configuration was reset or the shelf was replaced. A UUID that another
+        JBOF has, or also reports, is refused. Return an error message for each JBOF that
+        can't be checked or updated; those are left unchanged.
+        """
+        jbofs = await self.middleware.call('jbof.query')
+        reported = await asyncio.gather(
+            *[self.middleware.run_in_thread(self.reported_uuid, jbof) for jbof in jbofs],
+            return_exceptions=True,
+        )
+        errors = []
+        stored = {jbof['uuid'] for jbof in jbofs}
+        changed = [uuid for jbof, uuid in zip(jbofs, reported) if isinstance(uuid, str) and uuid != jbof['uuid']]
+        for jbof, uuid in zip(jbofs, reported):
+            name = f'JBOF {jbof["description"]!r} ({jbof["mgmt_ip1"]})'
+            if isinstance(uuid, Exception):
+                errors.append(f'{name}: unable to read its UUID: {uuid}')
+                continue
+            if uuid == jbof['uuid']:
+                continue
+            if uuid in stored or changed.count(uuid) > 1:
+                errors.append(f'{name}: reports UUID {uuid}, which another JBOF has or also reports')
+                continue
+
+            new = jbof | {'uuid': uuid}
+            await self.middleware.call(
+                'datastore.update', self._config.datastore, jbof['id'], new,
+                {'prefix': self._config.datastore_prefix})
+            self.logger.info('%s: UUID changed from %s to %s', name, jbof['uuid'], uuid)
+            await self.invalidate_redfish_clients(jbof, new)
+
+            # The JBOF's enclosure id is its UUID, so a user's label for the enclosure moves with it.
+            await self.middleware.call('enclosure.label.move', jbof['uuid'], uuid)
+        return errors
 
     @private
     def get_mgmt_ips(self, mgmt_ip):
@@ -597,22 +659,23 @@ class JBOFService(CRUDService):
 
     @private
     async def hardwire_shelves(self):
-        """Apply the expected datapath IPs to all configured shelves."""
+        """Apply the expected datapath IPs to all configured shelves, and return the failures."""
+        failures = []
         jbofs = await self.middleware.call('jbof.query')
         if jbofs:
             exceptions = await asyncio.gather(
                 *[self.middleware.call('jbof.hardwire_shelf', jbof['mgmt_ip1'], jbof['index']) for jbof in jbofs],
                 return_exceptions=True
             )
-            failures = []
             for jbof, exc in zip(jbofs, exceptions):
                 if isinstance(exc, Exception):
-                    failures.append(str(exc))
+                    failures.append(f'JBOF {jbof["description"]!r} ({jbof["mgmt_ip1"]}): failed to hardwire: {exc}')
                 else:
                     self.logger.info('Successfully hardwired JBOF %r (index %r)', jbof['description'], jbof['index'])
 
             if failures:
                 self.logger.error(f'Failure hardwiring JBOFs: {", ".join(failures)}')
+        return failures
 
     @private
     def unwire_shelf(self, mgmt_ip):
@@ -997,8 +1060,12 @@ class JBOFService(CRUDService):
         return list(connected_shelf_ips)
 
     @private
-    async def attach_drives(self, schema, verrors):
-        """Attach drives from all configured JBOF expansion shelves."""
+    async def attach_drives(self, schema, verrors, retries=0):
+        """
+        Attach drives from all configured JBOF expansion shelves.
+
+        A failed connect is tried again up to `retries` times, NVME_CONNECT_RETRY_SECS apart.
+        """
         if await self.middleware.call('failover.licensed'):
             # HA system
             if not await self.middleware.call('failover.remote_connected'):
@@ -1010,30 +1077,40 @@ class JBOFService(CRUDService):
                 verrors.add(schema, 'Unable to determine this controllers position in chassis')
                 return
 
-            await asyncio.gather(*[self.attach_drives_to_node(node) for node in ('A', 'B')])
+            await asyncio.gather(*[self.attach_drives_to_node(node, retries) for node in ('A', 'B')])
         else:
-            await self.attach_drives_to_node('')
+            await self.attach_drives_to_node('', retries)
 
     @private
-    async def attach_drives_to_node(self, node):
+    async def attach_drives_to_node(self, node, retries=0):
         localnode = not node or node == await self.middleware.call('failover.node')
         configured_interfaces = await self.middleware.call('rdma.interface.query')
-        if localnode:
-            for interface in configured_interfaces:
-                if interface['node'] != node:
-                    continue
-                jbof_ip = jbof_static_ip_from_initiator_ip(interface['address'])
-                await self.middleware.call('jbof.nvme_connect', jbof_ip)
-        else:
-            for interface in configured_interfaces:
-                if interface['node'] != node:
-                    continue
-                jbof_ip = jbof_static_ip_from_initiator_ip(interface['address'])
+        for interface in configured_interfaces:
+            if interface['node'] != node:
+                continue
+            jbof_ip = jbof_static_ip_from_initiator_ip(interface['address'])
+            for attempt in range(retries + 1):
                 try:
-                    await self.middleware.call('failover.call_remote', 'jbof.nvme_connect', [jbof_ip])
-                except CallError as e:
-                    if e.errno != CallError.ENOMETHOD:
+                    await self._nvme_connect_on_node(jbof_ip, localnode)
+                    break
+                except CallError:
+                    if attempt == retries:
                         raise
+                    self.logger.info(
+                        '%s: failed to connect NVMe drives, retrying in %d seconds',
+                        jbof_ip, self.NVME_CONNECT_RETRY_SECS,
+                    )
+                    await asyncio.sleep(self.NVME_CONNECT_RETRY_SECS)
+
+    async def _nvme_connect_on_node(self, jbof_ip, localnode):
+        if localnode:
+            await self.middleware.call('jbof.nvme_connect', jbof_ip)
+        else:
+            try:
+                await self.middleware.call('failover.call_remote', 'jbof.nvme_connect', [jbof_ip])
+            except CallError as e:
+                if e.errno != CallError.ENOMETHOD:
+                    raise
 
     @private
     def nvme_connect(self, ip, nr_io_queues=16):

@@ -186,6 +186,8 @@ JBOFRedfishComm                             class   .   .   .   Y   Y   .   Y
 JBOFRedfishComm                             listed  .   .   .   Y   Y   .   Y
 JBOFTearDownFailure                         class   Y   Y   Y   Y   Y   Y   Y
 JBOFTearDownFailure                         listed  Y   Y   Y   Y   Y   Y   Y
+JBOFUUIDMismatch                            class   .   .   .   Y   Y   .   Y
+JBOFUUIDMismatch                            listed  .   .   .   Y   Y   .   Y
 KMIPConnectionFailed                        class   Y   Y   Y   Y   Y   Y   Y
 KMIPConnectionFailed                        listed  Y   Y   Y   Y   Y   Y   Y
 KMIPSEDDisksSyncFailure                     class   Y   Y   Y   Y   Y   Y   Y
