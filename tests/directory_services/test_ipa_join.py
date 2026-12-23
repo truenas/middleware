@@ -139,9 +139,12 @@ def test_smb_machine_cred_version_stamped(do_freeipa_connection):
 
 
 def test_smb_machine_cred_health_check_is_clean(do_freeipa_connection):
-    """ The IPA health check now regenerates the SMB machine-account credential in place
-    when it predates the current format. On an already-current system it must be a no-op:
-    the check passes, the domain stays healthy and the credential stays stamped. """
+    """ The heal leaves a current SMB machine account credential unchanged. The domain stays
+    healthy and the credential keeps its version stamp. """
+    keytab_hash = ssh('sha256sum /etc/ipa/smb.keytab')
+    call('directoryservices.connection.ipa_smb_heal_machine_account')
+    assert ssh('sha256sum /etc/ipa/smb.keytab') == keytab_hash
+
     call('directoryservices.health.check')
 
     st = call('directoryservices.status')

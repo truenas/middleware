@@ -103,6 +103,8 @@ def run_update(ds_service, old, data):
                 "datastore.update"
                 | "directoryservices.health.set_state"
                 | "etc.generate"
+                | "directoryservices.connection.sync_standby"
+                | "directoryservices.connection.restart_services"
                 | "directoryservices.restart_dependent_services"
             ):
                 return None

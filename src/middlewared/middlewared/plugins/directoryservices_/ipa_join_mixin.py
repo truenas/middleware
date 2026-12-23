@@ -6,17 +6,17 @@ import os
 import subprocess
 from tempfile import NamedTemporaryFile
 
-from middlewared.api.current import GroupGetGroupObj, NetworkConfigurationUpdate, PrivilegeCreate, ServiceOptions
+from middlewared.api.current import GroupGetGroupObj, NetworkConfigurationUpdate, PrivilegeCreate
 from middlewared.job import Job
 from middlewared.service_exception import CallError
 from middlewared.utils.directoryservices import ipa, ipa_constants
 from middlewared.utils.directoryservices.common import ds_config_to_fqdn
-from middlewared.utils.directoryservices.constants import DEF_SVC_OPTS, DSCredType, DSType
+from middlewared.utils.directoryservices.constants import DSCredType, DSType
 from middlewared.utils.directoryservices.ipactl_constants import (
     ExitCode,
     IpaOperation,
 )
-from middlewared.utils.directoryservices.krb5 import kerberos_ticket, ktutil_list_impl
+from middlewared.utils.directoryservices.krb5 import kerberos_ticket, keytab_is_current, ktutil_list_impl
 from middlewared.utils.directoryservices.krb5_error import KRB5ErrCode, KRB5Error
 from middlewared.utils.lang import undefined
 from middlewared.utils.netbios import NETBIOSNAME_MAX_LEN, validate_netbios_name
@@ -130,9 +130,7 @@ class IPAJoinMixin:
         for etc_file in DSType.IPA.etc_files:
             self.middleware.call_sync('etc.generate', etc_file)
 
-        self.call_sync2(
-            self.s.service.control, 'RESTART', 'sssd', ServiceOptions(**DEF_SVC_OPTS)
-        ).wait_sync(raise_error=True)
+        self.restart_services(DSType.IPA.value, True)
         self.middleware.call_sync('kerberos.start')
 
     def _ipa_insert_keytab(self, service: ipa_constants.IpaConfigName, keytab_data: str) -> None:
@@ -350,28 +348,32 @@ class IPAJoinMixin:
         self.middleware.call_sync('directoryservices.secrets.backup')
 
     def ipa_smb_heal_machine_account(self) -> None:
-        """ Regenerate the IPA SMB machine-account credential in place if it predates the
-        current credential format (for example a system joined by a build that wrote it
-        incorrectly). A no-op when the credential is already current or the IPA domain has
-        no SMB support. This uses the host credential only -- no administrator credential
-        is required. Invoked from the IPA health check, which raises an alert if it fails.
-        """
-        if self._ipa_smb_creds_need_resync():
+        """ Regenerate the IPA SMB machine account credential with the host credential if it is in an old format
+        or the IPA KDC no longer holds its key. """
+        # Regenerating on a standby would leave the active controller with a key that the KDC no longer holds.
+        if not self.middleware.call_sync('failover.is_single_master_node'):
+            return
+
+        config = self.middleware.call_sync('directoryservices.config')
+        if not (smb_domain := (config.get('configuration') or {}).get('smb_domain')):
+            return
+
+        version = self.middleware.call_sync('directoryservices.secrets.ipa_cred_version', smb_domain['name'])
+        if version < ipa_constants.IPA_SMB_CRED_VERSION or (
+            config['credential']['credential_type'] == DSCredType.KERBEROS_PRINCIPAL
+            and not keytab_is_current(ipa_constants.IPAPath.SMB_KEYTAB.path, config['credential']['principal'])
+        ):
             self.ipa_smb_recover_machine_account()
 
-    def _ipa_smb_creds_need_resync(self) -> bool:
-        """ Whether the IPA SMB machine-account credential predates the current credential
-        format and should be regenerated (for example a system joined by a build that wrote
-        it incorrectly). Returns False for IPA domains without SMB support. """
-        config = self.middleware.call_sync('directoryservices.config')
-        smb_domain = (config.get('configuration') or {}).get('smb_domain')
-        if not smb_domain:
-            return False
+    def ipa_smb_restore_local_secrets(self, domain_name: str) -> None:
+        """ Restore secrets.tdb from the database when it lacks the SMB domain `domain_name`. Every upgrade starts
+        with a new secrets.tdb. """
+        if self.middleware.call_sync('directoryservices.secrets.has_domain', domain_name):
+            return
 
-        version = self.middleware.call_sync(
-            'directoryservices.secrets.ipa_cred_version', smb_domain['name']
-        )
-        return version < ipa_constants.IPA_SMB_CRED_VERSION
+        if self.middleware.call_sync('directoryservices.secrets.restore'):
+            # The restored local SID can lag the configured one.
+            self._reconcile_standby_local_sid()
 
     def ipa_smb_recover_machine_account(self) -> None:
         """ Regenerate the SMB machine-account credential (KDC password, SMB keytab and
@@ -380,6 +382,9 @@ class IPAJoinMixin:
         credential, and it heals a machine account left inconsistent by a build that wrote
         the credential incorrectly. NFS is left untouched so its keytab is not needlessly
         rotated. """
+        if not self.middleware.call_sync('failover.is_single_master_node'):
+            raise CallError('The IPA SMB machine account can only be regenerated on the active storage controller.')
+
         self.logger.info('IPA domain: regenerating SMB machine account credentials')
 
         # smb.conf must reflect the current NetBIOS name before the SMB principal is
@@ -394,6 +399,13 @@ class IPAJoinMixin:
             self._ipa_insert_keytab(entry['keytab_type'], entry['keytab'])
             if entry['keytab_type'] is ipa_constants.IpaConfigName.IPA_SMB_KEYTAB:
                 self._ipa_configure_smb(None, entry['domain_info'][0], entry['password'])
+
+        if resp:
+            # smbd reads the key from the keytab files rather than from the database.
+            self.middleware.call_sync('etc.generate', 'ipa')
+            self.middleware.call_sync('etc.generate', 'kerberos')
+
+            self.sync_standby(DSType.IPA.value, True)
 
     @kerberos_ticket
     def ipa_get_smb_domain_info(self) -> dict | None:

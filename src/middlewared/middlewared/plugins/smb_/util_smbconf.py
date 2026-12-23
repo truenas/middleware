@@ -13,6 +13,7 @@ from middlewared.plugins.smb_.constants import SMBShareField as share_field
 from middlewared.plugins.smb_.util_param import AUX_PARAM_BLACKLIST
 from middlewared.plugins.smb_.utils import get_share_name
 from middlewared.utils.directoryservices.constants import DSType
+from middlewared.utils.directoryservices.ipa_constants import IPAPath
 from middlewared.utils.directoryservices.krb5_constants import SAMBA_KEYTAB_DIR
 from middlewared.utils.filesystem.acl import FS_ACL_Type, path_get_acltype
 from middlewared.utils.filter_list import compile_filters, compile_options
@@ -425,7 +426,7 @@ def generate_smb_conf_dict(
         'fruit:nfs_aces': False,
         'fruit:zero_file_id': False,
         'restrict anonymous': 0 if guest_enabled else 2,
-        'winbind request timeout': 60 if ds_type is DSType.AD else 2,
+        'winbind request timeout': 60 if ds_type in (DSType.AD, DSType.IPA) else 2,
         'passdb backend': f'tdbsam:{SMBPath.PASSDB_DIR.path}/passdb.tdb',
         'workgroup': smb_service_config['workgroup'],
         'netbios name': smb_service_config['netbiosname'],
@@ -636,7 +637,7 @@ def generate_smb_conf_dict(
         smbconf.update({
             'server role': 'member server',
             'kerberos method': 'dedicated keytab',
-            'dedicated keytab file': 'FILE:/etc/ipa/smb.keytab',
+            'dedicated keytab file': f'FILE:{IPAPath.SMB_KEYTAB.path}',
             'workgroup': domain_short,
             'realm': domain_name.upper(),
             f'idmap config {domain_short} : backend': 'sss',

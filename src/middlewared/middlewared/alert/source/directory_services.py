@@ -6,7 +6,7 @@ from typing import Any
 from middlewared.alert.base import Alert, AlertCategory, AlertClass, AlertClassConfig, AlertLevel, AlertSource
 from middlewared.alert.schedule import IntervalSchedule
 from middlewared.service_exception import CallError
-from middlewared.utils.directoryservices.constants import DSStatus
+from middlewared.utils.directoryservices.constants import DSStatus, DSType
 from middlewared.utils.directoryservices.health import (
     ADHealthError,
     DSHealthObj,
@@ -73,6 +73,16 @@ class DirectoryServiceDomainBindAlertSource(AlertSource):
         except Exception:
             # We shouldn't be raising other sorts of errors
             self.middleware.logger.error("Unexpected error while performing health check.", exc_info=True)
+
+        if DSHealthObj.dstype is DSType.IPA and DSHealthObj.status is DSStatus.HEALTHY:
+            try:
+                await self.middleware.call('directoryservices.connection.ipa_smb_heal_machine_account')
+            except Exception as e:
+                return Alert(DirectoryServiceBindAlert(err=(
+                    'Failed to check or regenerate the IPA SMB machine account credentials. SMB '
+                    'authentication against the IPA domain may not work until this is '
+                    f'resolved: {e}'
+                )))
 
         return None
 
