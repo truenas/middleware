@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import TypeAlias
 
@@ -93,8 +93,9 @@ class ExtraArgs:
 @dataclass(slots=True, kw_only=True)
 class QueryFiltersCallbackState:
     filters_compiled: _tf.CompiledFilters | None = None
-    """pre-compiled filters; drives child recursion and, when count_only is True,
-    per-item matching so we never accumulate a full list just to count it"""
+    """Pre-compiled filters for per-item matching when counting results."""
+    search_descendants: bool = False
+    """Search descendants for matches even when the caller omits children."""
     options_compiled: _tf.CompiledOptions | None = None
     count_only: bool = False
     """only count entries"""
@@ -875,16 +876,12 @@ def generic_query_callback(hdl, state: QueryFiltersCallbackState):
     Callback function for processing individual ZFS resources during iteration.
 
     This function is called for each ZFS resource during iteration and handles:
-    1. Early filtering using internal dataset and exact match checks
+    1. Filtering internal datasets
     2. Building complete resource information
     3. Adding snapshot count if requested
     4. Applying field selection if specified
     5. Adding results to flat array or building hierarchical structure
     6. Recursively processing children if requested
-
-    The function uses two focused filtering approaches:
-    - is_internal_dataset() for configurable system dataset filtering
-    - exact_match_filters_specified_and_did_not_match() for performance optimization
 
     Args:
         hdl: ZFS handle from truenas_pylibzfs for current resource
@@ -977,9 +974,7 @@ def generic_query_callback(hdl, state: QueryFiltersCallbackState):
                     curr_children.append(new_node)
                     curr_children = new_node["children"]
 
-    # Always recurse when we have filters, even if retrieve_children is False
-    # This ensures filtered queries can find child datasets
-    if state.extra.retrieve_children or state.filters_compiled is not None:
+    if state.extra.retrieve_children or state.search_descendants:
         hdl.iter_filesystems(callback=generic_query_callback, state=state)
 
     return True
@@ -1003,8 +998,37 @@ def _flatten_hierarchy(hierarchy):
     return flat_list
 
 
+def query_datasets(
+    lzh: "truenas_pylibzfs.libzfs_types.ZFS", filters: Sequence[object], state: QueryFiltersCallbackState
+) -> None:
+    match filters:
+        case [[("id" | "name"), "=", str(name)]]:
+            # The iterator never yields snapshots, bookmarks or hidden ZFS names.
+            if any(c in name for c in "@#$%"):
+                return
+
+            try:
+                hdl = lzh.open_resource(name=name)
+            except ValueError:
+                # The binding rejects embedded NULs and unpaired surrogates.
+                return
+            except truenas_pylibzfs.ZFSException as e:
+                if e.code in (
+                    truenas_pylibzfs.ZFSError.EZFS_NOENT,
+                    truenas_pylibzfs.ZFSError.EZFS_INVALIDNAME,
+                ):
+                    return
+                # Let the normal iterator handle inaccessible pools and other open failures.
+            else:
+                generic_query_callback(hdl, state)
+                return
+
+    state.search_descendants = state.filters_compiled is not None
+    lzh.iter_root_filesystems(callback=generic_query_callback, state=state)
+
+
 def generic_query(
-    rsrc_iterator: Callable,
+    lzh: "truenas_pylibzfs.libzfs_types.ZFS",
     filters_in: list,
     options_in: dict,
     extra: dict,
@@ -1025,7 +1049,7 @@ def generic_query(
     - API compatibility transformations to match current API format
 
     Args:
-        rsrc_iterator: Iterator function from truenas_pylibzfs (e.g., iter_root_filesystems)
+        lzh: Thread-local libzfs handle
         filters_in: List of filter expressions [["field", "operator", "value"], ...]
         options_in: Query options dict with keys like "get", "count", "order_by", etc.
         extra: Extra options dict with keys like "flat", "properties", "retrieve_children"
@@ -1065,8 +1089,7 @@ def generic_query(
         pool_special_cache={},
     )
 
-    # do iteration
-    rsrc_iterator(callback=generic_query_callback, state=state)
+    query_datasets(lzh, filters_in, state)
 
     if co.count:
         return state.count
