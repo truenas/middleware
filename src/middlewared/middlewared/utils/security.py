@@ -117,7 +117,10 @@ def shadow_parse_aging(
     outstr = ''
 
     # Special cases
-    if user.password_disabled or user.username == 'root':
+    if (
+        user.password_disabled or user.username == 'root' or
+        (user.builtin and user.unixhash.get_secret_value() == '*')
+    ):
         # NAS-135872, NAS-135863: Prevent a password disabled account from being
         # disabled due to password change requirements.
         #
@@ -125,6 +128,9 @@ def shadow_parse_aging(
         # This account is used internally for various purposes (in addition to
         # middleware, it is used by cronjobs). Breaking the root account will
         # basically kill replication, cloudsync, and HA.
+        #
+        # Built-in accounts without a password have nothing to change either. Forcing it makes PAM refuse them
+        # even when no password is involved, such as on middlewared.sock.
         return '::::::'
 
     # man (5) shadow "date of last password change"
