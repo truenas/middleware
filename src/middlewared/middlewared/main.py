@@ -159,7 +159,6 @@ from middlewared.plugins.sysctl import SysctlService
 from middlewared.plugins.system_advanced import SystemAdvancedService
 from middlewared.plugins.system_general import SystemGeneralService
 from middlewared.plugins.system_vendor import VendorService
-from middlewared.plugins.system_vendor.vendor import is_vendored
 from middlewared.plugins.truecommand import TruecommandService
 from middlewared.plugins.truenas import TrueNASService
 from middlewared.plugins.truenas_connect import TrueNASConnectService
@@ -175,6 +174,7 @@ from middlewared.plugins.webshare.sharing import SharingWebshareService
 from middlewared.plugins.zettarepl import ZettareplService
 from middlewared.plugins.zfs.resource import ZFSResourceService
 from middlewared.plugins.zfs.tier import ZfsTierService
+from middlewared.utils.vendor import is_vendored
 
 _SubHandler = typing.Callable[['Middleware', 'EventType', dict], typing.Awaitable[None]]
 SYSTEMD_EXTEND_USECS = 240000000  # 4mins in microseconds

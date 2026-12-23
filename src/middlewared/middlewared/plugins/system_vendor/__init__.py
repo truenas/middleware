@@ -1,8 +1,7 @@
 import json
 
 from middlewared.service import Service
-
-from . import vendor as _vendor
+from middlewared.utils import vendor as _vendor
 
 __all__ = ("VendorService",)
 
