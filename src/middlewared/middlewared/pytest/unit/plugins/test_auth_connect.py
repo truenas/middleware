@@ -18,7 +18,7 @@ async def connect(username, local):
     middleware = MagicMock()
     services = middleware.services
     middleware.role_manager = RoleManager(ROLES)
-    middleware.role_manager.register_method("tn_connect.config", ["TRUENAS_CONNECT_READ"])
+    middleware.role_manager.register_method("tn_connect.config", ["TRUENAS_CONNECT_READ", "TRUENAS_CONNECTD"])
     middleware.role_manager.register_method("tn_connect.update", ["TRUENAS_CONNECT_WRITE"])
 
     context = Mock(middleware=middleware)
@@ -52,7 +52,7 @@ async def test_connectd_gets_only_its_role():
     user, middleware = await connect("truenas-connectd", True)
 
     privilege = user["privilege"]
-    assert privilege.roles == {"TRUENAS_CONNECTD", "TRUENAS_CONNECT_READ", "NETWORK_GENERAL_READ"}
+    assert privilege.roles == {"TRUENAS_CONNECTD"}
     assert privilege.allowlist == [CONNECTD_METHOD]
     assert not privilege.web_shell
     assert not privilege.webui_access

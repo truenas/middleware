@@ -80,7 +80,7 @@ class DiscoveryLicenseReconcileDelegate(LicenseReconcileDelegate):
 
 async def setup(middleware):
     middleware.event_register(
-        'network.config', 'Sent on network configuration changes.', roles=['NETWORK_GENERAL_READ'],
+        'network.config', 'Sent on network configuration changes.', roles=['TRUENAS_CONNECTD'],
     )
 
     # Configure http proxy on startup and on network.config events

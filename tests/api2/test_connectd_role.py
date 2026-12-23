@@ -7,18 +7,20 @@ from middlewared.test.integration.utils import call, ssh
 MIDCLT = "sudo -u truenas-connectd midclt call"
 
 
-@pytest.mark.parametrize("event", ["network.config", "tn_connect.config"])
-def test_daemon_may_subscribe(event):
-    roles = json.loads(ssh(f"{MIDCLT} auth.me"))["privilege"]["roles"]
-    event_roles = call("privilege.dump_role_manager")["event_resources"][event]
+def test_role_grants_only_what_the_daemon_uses():
+    role_manager = call("privilege.dump_role_manager")
 
-    assert set(roles) & set(event_roles)
+    methods = {entry["resource"] for entry in role_manager["method_allowlists"]["TRUENAS_CONNECTD"]}
+    assert methods == {"network.configuration.config", "tn_connect.config"}
+
+    events = {entry["resource"] for entry in role_manager["event_allowlists"]["TRUENAS_CONNECTD"]}
+    assert events == {"network.config", "tn_connect.config"}
 
 
 def test_daemon_is_logged_in_with_only_its_role():
     privilege = json.loads(ssh(f"{MIDCLT} auth.me"))["privilege"]
 
-    assert set(privilege["roles"]) == {"TRUENAS_CONNECTD", "TRUENAS_CONNECT_READ", "NETWORK_GENERAL_READ"}
+    assert privilege["roles"] == ["TRUENAS_CONNECTD"]
     assert not privilege["webui_access"]
 
 
@@ -31,7 +33,7 @@ def test_daemon_may_call(method):
     "method",
     [
         "system.info",
-        "tn_connect.generate_claim_token",
+        "tn_connect.get_registration_uri",
         # Private, and returns the registration credential
         "tn_connect.connectd_render_data",
     ],
