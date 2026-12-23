@@ -6,10 +6,6 @@ a chassis tag, or a scsi_generic inquiry.
 Nothing here imports ``middlewared.service`` or
 ``middlewared.utils.entitlements``; entitlements depends on this package, so
 the reverse would be a cycle.
-
-``detect`` imports the single submodule
-``middlewared.plugins.enclosure_.ses_enclosures2``, whose transitive imports
-reach neither of those.
 """
 
 from __future__ import annotations
