@@ -1,7 +1,7 @@
 import asyncio
-import os
-import subprocess
-import time
+
+from truenas_pyenclosure.errors import JbofError, LoginError
+from truenas_pyenclosure.jbof import ShelfCapture
 
 from middlewared.alert.source.jbof import JBOFTearDownFailureAlert
 from middlewared.api import api_method
@@ -18,21 +18,10 @@ from middlewared.api.current import (
     JBOFUpdateArgs,
     JBOFUpdateResult,
 )
-from middlewared.plugins.jbof.redfish import InvalidCredentialsError, RedfishClient
-from middlewared.service import CallError, CRUDService, ValidationErrors, job, private
+from middlewared.service import CallError, CRUDService, ValidationErrors, private
 import middlewared.sqlalchemy as sa
 
-from .functions import (
-    decode_static_ip,
-    get_sys_class_nvme,
-    initiator_ip_from_jbof_static_ip,
-    initiator_static_ip,
-    jbof_static_ip,
-    jbof_static_ip_from_initiator_ip,
-    static_ip_netmask_int,
-    static_ip_netmask_str,
-    static_mtu,
-)
+from .functions import open_shelf, read_ports, read_shelf
 
 
 class JBOFModel(sa.Model):
@@ -64,15 +53,6 @@ class JBOFService(CRUDService):
         cli_private = True
         role_prefix = 'JBOF'
         entry = JBOFEntry
-
-    # Number of seconds we need to wait for a ES24N to start responding on
-    # a newly configured IP
-    JBOF_CONFIG_DELAY_SECS = 20
-
-    # Seconds between attempts to connect a JBOF's drives, when retrying. After a JBOF has been
-    # unreachable, the host's persistent controllers to it reconnect every 10 seconds, and nvme
-    # connect-all fails while the discovery controller is between attempts.
-    NVME_CONNECT_RETRY_SECS = 5
 
     @private
     async def add_index(self, data):
@@ -113,38 +93,31 @@ class JBOFService(CRUDService):
             if verrors:
                 return verrors, data
 
-        # Ensure redfish connects to mgmt1 (incl login)
-        mgmt_ip1 = data.get('mgmt_ip1')
-        if not RedfishClient.is_redfish(mgmt_ip1):
-            verrors.add(f"{schema_name}.mgmt_ip1", "Not a redfish management interface")
-        else:
-            redfish1 = RedfishClient(f'https://{mgmt_ip1}')
-            try:
-                redfish1.login(data['mgmt_username'], data['mgmt_password'])
-                RedfishClient.cache_set(mgmt_ip1, redfish1)
-            except InvalidCredentialsError:
-                verrors.add(f"{schema_name}.mgmt_username", "Invalid username or password")
+        # Ensure that the shelf answers at each mgmt IP (incl login)
+        shelf1, shelf2 = await self.read_mgmt_ips(data)
+        if isinstance(shelf1, LoginError):
+            verrors.add(f"{schema_name}.mgmt_username", "Invalid username or password")
+        elif isinstance(shelf2, LoginError):
+            verrors.add(f"{schema_name}.mgmt_ip2", "Invalid username or password")
+        for field, shelf in (("mgmt_ip1", shelf1), ("mgmt_ip2", shelf2)):
+            if isinstance(shelf, JbofError) and not isinstance(shelf, LoginError):
+                verrors.add(f"{schema_name}.{field}", f"Not a redfish management interface: {shelf}")
 
         # If mgmt_ip2 was supplied, ensure it matches to the same system as mgmt_ip1
-        mgmt_ip2 = data.get('mgmt_ip2')
-        if mgmt_ip2:
-            if not RedfishClient.is_redfish(mgmt_ip2):
-                verrors.add(f"{schema_name}.mgmt_ip2", "Not a redfish management interface")
-            else:
-                redfish2 = RedfishClient(f'https://{mgmt_ip2}')
-                if redfish1.product != redfish2.product:
-                    verrors.add(f"{schema_name}.mgmt_ip2", "Product does not match other IP address.")
-                if redfish1.uuid != redfish2.uuid:
-                    verrors.add(f"{schema_name}.mgmt_ip2", "UUID does not match other IP address.")
+        if isinstance(shelf1, ShelfCapture) and isinstance(shelf2, ShelfCapture):
+            if shelf1.model != shelf2.model:
+                verrors.add(f"{schema_name}.mgmt_ip2", "Product does not match other IP address.")
+            if shelf1.identifier != shelf2.identifier:
+                verrors.add(f"{schema_name}.mgmt_ip2", "UUID does not match other IP address.")
 
         # When adding a new JBOF - do we have a UUID clash?
-        if old is None:
+        if old is None and isinstance(shelf1, ShelfCapture):
             existing_uuids = [d['uuid'] for d in (await self.middleware.call('jbof.query', [], {'select': ['uuid']}))]
-            if redfish1.uuid in existing_uuids:
+            if shelf1.identifier in existing_uuids:
                 verrors.add(f"{schema_name}.mgmt_ip1", "Supplied JBOF already in database (UUID)")
             else:
                 # Inject UUID
-                data['uuid'] = redfish1.uuid
+                data['uuid'] = shelf1.identifier
 
         await self.add_index(data)
         return verrors, data
@@ -162,19 +135,16 @@ class JBOFService(CRUDService):
         verrors, data = await self.validate(data, 'jbof_create')
         verrors.check()
 
-        mgmt_ip = data['mgmt_ip1']
-        shelf_index = data['index']
-
         # Everything looks good so far.  Attempt to hardwire the dataplane.
         try:
-            await self.middleware.call('jbof.hardwire_dataplane', mgmt_ip, shelf_index, 'jbof_create.mgmt_ip1', verrors)
+            await self.middleware.call('jbof.hardwire_dataplane', data, 'jbof_create.mgmt_ip1', verrors)
             if verrors:
-                await self.middleware.call('jbof.unwire_dataplane', mgmt_ip, shelf_index)
+                await self.middleware.call('jbof.unwire_dataplane', data)
         except Exception as e:
             self.logger.error('Failed to add JBOF', exc_info=True)
             # Try a cleanup
             try:
-                await self.middleware.call('jbof.unwire_dataplane', mgmt_ip, shelf_index)
+                await self.middleware.call('jbof.unwire_dataplane', data)
             except Exception:
                 pass
             verrors.add('jbof_create.mgmt_ip1', f'Failed to add JBOF: {e}')
@@ -183,7 +153,7 @@ class JBOFService(CRUDService):
         # If the caller just supplied mgmt_ip1, let's fetch mgmt_ip2 to store in the DB
         if data.get('mgmt_ip2') in ['', None]:
             try:
-                if ip := await self.middleware.call('jbof.alt_mgmt_ip', mgmt_ip):
+                if ip := await self.middleware.call('jbof.alt_mgmt_ip', data):
                     data['mgmt_ip2'] = ip
                     self.logger.info('Detected additional JBOF mgmt IP %r', ip)
                 else:
@@ -212,10 +182,6 @@ class JBOFService(CRUDService):
             'datastore.update', self._config.datastore, id_, new,
             {'prefix': self._config.datastore_prefix})
 
-        # validate() has just cached a client for the new mgmt_ip1 that logged in
-        # with the new credentials, so keep that one.
-        await self.invalidate_redfish_clients(old, new, keep_mgmt_ip=new['mgmt_ip1'])
-
         return await self.get_instance(id_)
 
     @api_method(JBOFDeleteArgs, JBOFDeleteResult)
@@ -228,21 +194,21 @@ class JBOFService(CRUDService):
         data = await self.get_instance(id_)
 
         try:
-            await self.middleware.run_in_thread(self.ensure_redfish_client_cached, data)
+            await self.middleware.run_in_thread(read_ports, data)
         except Exception as e:
             if force:
-                # If we have lost communication with the redfish interface for any reason
+                # If we have lost communication with the shelf for any reason
                 # we might still want to proceed with removing the JBOF, even without tearing
                 # down the shelf configuration.  However, we wil still want to undo the
                 # host configuration.
-                self.logger.debug('Unable to ensure redfish client for JBOF %r. Forcing.', data['id'])
+                self.logger.debug('Unable to read the shelf of JBOF %r: %s. Forcing.', data['id'], e)
             else:
-                raise e
+                raise CallError(f'Unable to read the shelf: {e}') from e
 
         try:
-            await self.middleware.call('jbof.unwire_dataplane', data['mgmt_ip1'], data['index'])
+            await self.middleware.call('jbof.unwire_dataplane', data)
         except Exception:
-            self.logger.debug('Unable to unwire JBOF @%r', data['mgmt_ip1'])
+            self.logger.debug('Unable to unwire JBOF @%r', data['mgmt_ip1'], exc_info=True)
             await self.call2(self.s.alert.oneshot_create, JBOFTearDownFailureAlert())
 
         # Now delete the entry
@@ -275,21 +241,35 @@ class JBOFService(CRUDService):
         verrors.check()
 
     @private
-    def reported_uuid(self, jbof):
+    async def read_mgmt_ips(self, jbof):
+        """
+        Read the shelf at mgmt_ip1 and at mgmt_ip2 separately, because both must reach the same shelf.
+
+        Return what each one says about itself, or the reason why it cannot be read. The second one is None if there
+        is no mgmt_ip2.
+        """
+        mgmt_ips = [ip for ip in (jbof['mgmt_ip1'], jbof.get('mgmt_ip2')) if ip]
+        shelves = await asyncio.gather(*[self.middleware.run_in_thread(read_shelf, jbof, ip) for ip in mgmt_ips])
+        return shelves if len(shelves) == 2 else [*shelves, None]
+
+    @private
+    async def reported_uuid(self, jbof):
         """
         Return the UUID reported by the shelf at a JBOF's mgmt IPs.
 
-        Logs in to mgmt_ip1 with the stored credentials, and checks that mgmt_ip2 (if any)
-        reports the same product and UUID.
+        Logs in to mgmt_ip1 and mgmt_ip2 (if any) with the stored credentials, and checks that both report the same
+        product and UUID.
         """
-        redfish1 = RedfishClient(f'https://{jbof["mgmt_ip1"]}', jbof['mgmt_username'], jbof['mgmt_password'])
-        if mgmt_ip2 := jbof['mgmt_ip2']:
-            redfish2 = RedfishClient(f'https://{mgmt_ip2}')
-            if redfish1.product != redfish2.product:
-                raise CallError(f'{mgmt_ip2} reports a different product than {jbof["mgmt_ip1"]}')
-            if redfish1.uuid != redfish2.uuid:
-                raise CallError(f'{mgmt_ip2} reports a different UUID than {jbof["mgmt_ip1"]}')
-        return redfish1.uuid
+        shelf1, shelf2 = await self.read_mgmt_ips(jbof)
+        for shelf in (shelf1, shelf2):
+            if isinstance(shelf, JbofError):
+                raise shelf
+        if shelf2 is not None:
+            if shelf1.model != shelf2.model:
+                raise CallError(f'{jbof["mgmt_ip2"]} reports a different product than {jbof["mgmt_ip1"]}')
+            if shelf1.identifier != shelf2.identifier:
+                raise CallError(f'{jbof["mgmt_ip2"]} reports a different UUID than {jbof["mgmt_ip1"]}')
+        return shelf1.identifier
 
     @private
     async def refresh_uuids(self):
@@ -303,7 +283,7 @@ class JBOFService(CRUDService):
         """
         jbofs = await self.middleware.call('jbof.query')
         reported = await asyncio.gather(
-            *[self.middleware.run_in_thread(self.reported_uuid, jbof) for jbof in jbofs],
+            *[self.reported_uuid(jbof) for jbof in jbofs],
             return_exceptions=True,
         )
         errors = []
@@ -325,78 +305,23 @@ class JBOFService(CRUDService):
                 'datastore.update', self._config.datastore, jbof['id'], new,
                 {'prefix': self._config.datastore_prefix})
             self.logger.info('%s: UUID changed from %s to %s', name, jbof['uuid'], uuid)
-            await self.invalidate_redfish_clients(jbof, new)
 
             # The JBOF's enclosure id is its UUID, so a user's label for the enclosure moves with it.
             await self.middleware.call('enclosure.label.move', jbof['uuid'], uuid)
         return errors
 
     @private
-    def get_mgmt_ips(self, mgmt_ip):
-        redfish = RedfishClient.cache_get(mgmt_ip)
-        return redfish.mgmt_ips()
-
-    @private
-    def alt_mgmt_ip(self, mgmt_ip):
-        other_mgmt_ips = list(filter(lambda x: x != mgmt_ip, self.get_mgmt_ips(mgmt_ip)))
+    def alt_mgmt_ip(self, jbof):
+        """Return another mgmt IP that the shelf has, if it answers there."""
+        other_mgmt_ips = [ip for ip in open_shelf(jbof).management_addresses() if ip != jbof['mgmt_ip1']]
         for ip in other_mgmt_ips:
-            if RedfishClient.is_redfish(ip):
-                return ip
-        # If unable to talk to one, pick the first one.  Maybe connectivity will be restored later.
-        if len(other_mgmt_ips):
-            self.logger.info('Unable to validate connectivity to alternate JBOF mgmt IP %r', other_mgmt_ips[0])
-
-    @private
-    async def drop_redfish_clients(self, uuids, mgmt_ips):
-        """
-        Drop the cached redfish clients for these mgmt IPs on this controller.
-
-        `uuids` is not used here. The other controller needs it while it runs an older version, which also
-        keeps clients by UUID.
-        """
-        for mgmt_ip in mgmt_ips:
-            RedfishClient.cache_unset(mgmt_ip)
-
-    @private
-    async def invalidate_redfish_clients(self, old, new, keep_mgmt_ip=None):
-        """
-        Drop the cached redfish clients for a JBOF on both controllers if its mgmt IPs,
-        credentials or UUID have changed, so that they are recreated from the new config.
-
-        The client cached for `keep_mgmt_ip` on this controller is kept.
-        """
-        if all(old[k] == new[k] for k in ('mgmt_ip1', 'mgmt_ip2', 'mgmt_username', 'mgmt_password', 'uuid')):
-            return
-
-        uuids = list({old['uuid'], new['uuid']})
-        mgmt_ips = list({ip for ip in (old['mgmt_ip1'], old['mgmt_ip2'], new['mgmt_ip1'], new['mgmt_ip2']) if ip})
-        await self.drop_redfish_clients(uuids, [ip for ip in mgmt_ips if ip != keep_mgmt_ip])
-
-        if await self.middleware.call('failover.licensed'):
             try:
-                await self.middleware.call(
-                    'failover.call_remote', 'jbof.drop_redfish_clients', [uuids, mgmt_ips],
-                    {'raise_connect_error': False},
-                )
-            except CallError as e:
-                if e.errno != CallError.ENOMETHOD:
-                    self.logger.warning('Failed to drop redfish clients on remote node', exc_info=True)
-            except Exception:
-                self.logger.warning('Failed to drop redfish clients on remote node', exc_info=True)
-
-    @private
-    def ensure_redfish_client_cached(self, data):
-        """Synchronous function to ensure we have a redfish client in cache."""
-        mgmt_ip = data['mgmt_ip1']
-        username = data.get('mgmt_username')
-        password = data.get('mgmt_password')
-        try:
-            return RedfishClient.cache_get(mgmt_ip)
-        except KeyError:
-            # This could take a while to login, etc ... hence synchronous wrapper.
-            redfish = RedfishClient(f'https://{mgmt_ip}', username, password)
-            RedfishClient.cache_set(mgmt_ip, redfish)
-            return redfish
+                open_shelf(jbof | {'mgmt_ip1': ip, 'mgmt_ip2': None})
+                return ip
+            except JbofError:
+                continue
+        if other_mgmt_ips:
+            self.logger.info('Unable to validate connectivity to alternate JBOF mgmt IP %r', other_mgmt_ips[0])
 
     @api_method(JBOFLicensedArgs, JBOFLicensedResult, roles=['JBOF_READ'])
     async def licensed(self):
@@ -421,744 +346,6 @@ class JBOFService(CRUDService):
         for index in range(256):
             if index not in existing_indices:
                 return index
-
-    @private
-    async def hardwire_dataplane(self, mgmt_ip, shelf_index, schema, verrors):
-        """Hardware the dataplane interfaces of the specified JBOF.
-
-        Configure the data plane network interfaces on the JBOF to
-        previously determined subnets.
-
-        Then attempt to connect using all the available RDMA capable
-        interfaces.
-        """
-        await self.middleware.call('jbof.hardwire_shelf', mgmt_ip, shelf_index)
-        await self.middleware.call('jbof.hardwire_host', mgmt_ip, shelf_index, schema, verrors)
-        if not verrors:
-            # Some drives may be enumerated by the BMC but absent from the
-            # fabric's NVMe-oF discovery log on shelf attach. A per-slot
-            # Drive.Reset ForceOff -> On gets them re-registered. Detect
-            # (HA-aware: query both controllers' paths) and recover before
-            # attach_drives so the kernel sees the full drive set on each
-            # controller.
-            await self.middleware.call(
-                'jbof.recover_missing_drive_slots', mgmt_ip, shelf_index,
-            )
-            await self.middleware.call('jbof.attach_drives', schema, verrors)
-
-    @private
-    def fabric_interface_choices(self, mgmt_ip):
-        redfish = RedfishClient.cache_get(mgmt_ip)
-        return redfish.fabric_ethernet_interfaces()
-
-    @private
-    def fabric_interface_macs(self, mgmt_ip):
-        """Return a dict keyed by IP address where the value is the corresponding MAC address."""
-        redfish = RedfishClient.cache_get(mgmt_ip)
-        macs = {}
-        for uri in self.fabric_interface_choices(mgmt_ip):
-            netdata = redfish.get_uri(uri)
-            for address in netdata['IPv4Addresses']:
-                macs[address['Address']] = netdata['MACAddress']
-        return macs
-
-    @private
-    def hardwire_shelf(self, mgmt_ip, shelf_index):
-        redfish = RedfishClient.cache_get(mgmt_ip)
-        shelf_interfaces = redfish.fabric_ethernet_interfaces()
-
-        # Let's record the link status for each interface
-        up_before = set()
-        for uri in shelf_interfaces:
-            status = redfish.link_status(uri)
-            if status == 'LinkUp':
-                up_before.add(uri)
-
-        # Modify all the interfaces
-        for (eth_index, uri) in enumerate(shelf_interfaces):
-            address = jbof_static_ip(shelf_index, eth_index)
-            redfish.configure_fabric_interface(uri, address, static_ip_netmask_str(address), mtusize=static_mtu())
-
-        # Wait for all previously up interfaces to come up again
-        up_after = set()
-        retries = 0
-        while retries < JBOFService.JBOF_CONFIG_DELAY_SECS and up_before - up_after:
-            for uri in up_before:
-                if uri not in up_after:
-                    status = redfish.link_status(uri)
-                    if status == 'LinkUp':
-                        up_after.add(uri)
-            time.sleep(1)
-            retries += 1
-        if up_before - up_after:
-            self.logger.debug('Timed-out waiting for interfaces to come up')
-            # Allow this to continue as we still might manage to ping it.
-        else:
-            self.logger.debug('Configured JBOF #%r', shelf_index)
-
-    @private
-    async def hardwire_shelves(self):
-        """Apply the expected datapath IPs to all configured shelves, and return the failures."""
-        failures = []
-        jbofs = await self.middleware.call('jbof.query')
-        if jbofs:
-            exceptions = await asyncio.gather(
-                *[self.middleware.call('jbof.hardwire_shelf', jbof['mgmt_ip1'], jbof['index']) for jbof in jbofs],
-                return_exceptions=True
-            )
-            for jbof, exc in zip(jbofs, exceptions):
-                if isinstance(exc, Exception):
-                    failures.append(f'JBOF {jbof["description"]!r} ({jbof["mgmt_ip1"]}): failed to hardwire: {exc}')
-                else:
-                    self.logger.info('Successfully hardwired JBOF %r (index %r)', jbof['description'], jbof['index'])
-
-            if failures:
-                self.logger.error(f'Failure hardwiring JBOFs: {", ".join(failures)}')
-        return failures
-
-    @private
-    def unwire_shelf(self, mgmt_ip):
-        redfish = RedfishClient.cache_get(mgmt_ip)
-        for uri in redfish.fabric_ethernet_interfaces():
-            redfish.configure_fabric_interface(uri, '0.0.0.0', '255.255.255.0', True, mtusize=1500)
-
-    @private
-    async def hardwire_host(self, mgmt_ip, shelf_index, schema, verrors):
-        """Discover which direct links exist to the specified expansion shelf."""
-        # See how many interfaces are available on the expansion shelf
-        shelf_ip_to_mac = await self.middleware.call('jbof.fabric_interface_macs', mgmt_ip)
-
-        # Setup a dict with the expected IP pairs
-        shelf_ip_to_host_ip = {}
-        for idx, _ in enumerate((await self.middleware.call('jbof.fabric_interface_choices', mgmt_ip))):
-            shelf_ip_to_host_ip[jbof_static_ip(shelf_index, idx)] = initiator_static_ip(shelf_index, idx)
-
-        # Let's check that we have the expected hardwired IPs on the shelf
-        if set(shelf_ip_to_mac) != set(shelf_ip_to_host_ip):
-            # This should not happen
-            verrors.add(schema, 'JBOF does not have expected IPs.'
-                        f'Expected: {shelf_ip_to_host_ip}, has: {shelf_ip_to_mac}')
-            return
-
-        if await self.middleware.call('failover.licensed'):
-            # HA system
-            if not await self.middleware.call('failover.remote_connected'):
-                verrors.add(schema, 'Unable to contact other TrueNAS HA controller')
-                return
-
-            this_node = await self.middleware.call('failover.node')
-            if this_node == 'MANUAL':
-                verrors.add(schema, 'Unable to determine this controllers position in chassis')
-                return
-
-            # PLAT-1056: if any node fails to wire up after the first pass,
-            # parallel-reset both IOM fabric cards once and retry. The reset
-            # is hoisted to this level (and run a single time) so both HA
-            # nodes see the same fresh card state when they re-verify.
-            for outer_pass in (1, 2):
-                results = await asyncio.gather(
-                    *[self.hardwire_node(node, shelf_index, shelf_ip_to_mac) for node in ('A', 'B')]
-                )
-                if all(results) or outer_pass == 2:
-                    break
-                await self._reset_both_fabric_cards(mgmt_ip)
-            for (node, connected_shelf_ips) in zip(('A', 'B'), results):
-                if not connected_shelf_ips:
-                    # Failed to connect any IPs => error
-                    verrors.add(schema, f'Unable to communicate with the expansion shelf (node {node})')
-                    return
-                elif len(connected_shelf_ips) > 1:
-                    # Too many connections exist (currently do not support multipath)
-                    verrors.add(schema, f'Too many connections wired to the expansion shelf (node {node})')
-                    return
-                self.logger.debug('Configured node %r: %r', node, connected_shelf_ips)
-        else:
-            # PLAT-1056: same retry-with-reset pattern for the single-node case.
-            for outer_pass in (1, 2):
-                connected_shelf_ips = await self.hardwire_node('', shelf_index, shelf_ip_to_mac)
-                if connected_shelf_ips or outer_pass == 2:
-                    break
-                await self._reset_both_fabric_cards(mgmt_ip)
-            if not connected_shelf_ips:
-                # Failed to connect any IPs => error
-                verrors.add(schema, 'Unable to communicate with the expansion shelf')
-                return
-            elif len(connected_shelf_ips) > 1:
-                # Too many connections exist (currently do not support multipath)
-                verrors.add(schema, 'Too many connections wired to the expansion shelf')
-                return
-            self.logger.debug('Configured node: %r', connected_shelf_ips)
-
-    @private
-    def reset_fabric_card(self, mgmt_ip, iom_num):
-        """POST GracefulRestart to the fabric card on the given IOM.
-
-        Blocks until the BMC reports the restart has completed (~28s). Default
-        Redfish client timeout is 10s, so an explicit 90s timeout is used here.
-        Returns True on success, False on failure.
-        """
-        uri = f'/redfish/v1/Chassis/IOM{iom_num}/NetworkAdapters/1/Actions/Oem/VikingEnterpriseSolutions.Reset'
-        try:
-            r = RedfishClient.cache_get(mgmt_ip).post(
-                uri, data={'ResetType': 'GracefulRestart'}, timeout=90,
-            )
-        except Exception:
-            self.logger.warning(
-                'Failed to reset IOM%d fabric card', iom_num, exc_info=True,
-            )
-            return False
-        if not r.ok:
-            self.logger.warning(
-                'Reset IOM%d fabric card returned HTTP %d', iom_num, r.status_code,
-            )
-            return False
-        return True
-
-    @private
-    async def _reset_both_fabric_cards(self, mgmt_ip):
-        """Parallel GracefulRestart of both IOM fabric cards. Used by
-        hardwire_host to recover from PLAT-1056 between retry passes.
-
-        Empirically, BMCs return HTTP 200 from the GracefulRestart action
-        before the fabric data plane is fully ready to answer ARP / NDP.
-        Sleep 30s after the resets complete to let the data plane settle
-        before the caller retries hardwire_node.
-        """
-        self.logger.info('Resetting both IOM fabric cards and retrying')
-        await asyncio.gather(
-            self.middleware.call('jbof.reset_fabric_card', mgmt_ip, 1),
-            self.middleware.call('jbof.reset_fabric_card', mgmt_ip, 2),
-            return_exceptions=True,
-        )
-        await asyncio.sleep(30)
-
-    @private
-    def list_drive_slots_with_endpoints(self, mgmt_ip):
-        """Return {slot_id: NQN} for every Enabled drive the BMC reports.
-
-        Uses Redfish $expand to fetch the whole collection in a single GET.
-        """
-        try:
-            coll = RedfishClient.cache_get(mgmt_ip).get_uri(
-                '/redfish/v1/Chassis/2U24/Drives?$expand=.'
-            )
-        except Exception:
-            self.logger.warning('Could not list drives from BMC', exc_info=True)
-            return {}
-        result = {}
-        for drive in coll.get('Members', []):
-            if (drive.get('Status') or {}).get('State') != 'Enabled':
-                continue
-            slot_id = drive.get('Id')
-            endpoints = (drive.get('Links') or {}).get('Endpoints') or []
-            if endpoints and slot_id:
-                nqn = endpoints[0].get('@odata.id', '').rsplit('/', 1)[-1]
-                if nqn:
-                    result[slot_id] = nqn
-        return result
-
-    @private
-    def reset_drive_slot(self, mgmt_ip, slot_id, reset_type):
-        """POST Drive.Reset for a specific slot.
-
-        reset_type must be 'ForceOff' or 'On'. The BMC serializes ForceOff
-        requests at ~2.3s/slot regardless of issue order, so an explicit
-        timeout is required.
-        """
-        uri = f'/redfish/v1/Chassis/2U24/Drives/{slot_id}/Actions/Drive.Reset'
-        try:
-            r = RedfishClient.cache_get(mgmt_ip).post(
-                uri, data={'ResetType': reset_type}, timeout=60,
-            )
-        except Exception:
-            self.logger.warning(
-                'Drive.Reset %s on slot %s failed', reset_type, slot_id, exc_info=True,
-            )
-            return False
-        if not r.ok:
-            self.logger.warning(
-                'Drive.Reset %s on slot %s returned HTTP %d',
-                reset_type, slot_id, r.status_code,
-            )
-            return False
-        return True
-
-    @private
-    async def query_missing_drive_slots(self, mgmt_ip, jbof_ips):
-        """Run nvme discover from this host against each of the given fabric
-        IPs and return the sorted list of slot IDs whose NQN is missing from
-        at least one path's discovery log.
-
-        Each controller in an HA pair only has working RDMA routes to its own
-        configured initiator-IP set, so this method must be invoked separately
-        on each controller (locally + via failover.call_remote for the peer).
-        """
-        if isinstance(jbof_ips, str):
-            jbof_ips = [jbof_ips]
-        if not jbof_ips:
-            return []
-        expected = await self.middleware.run_in_thread(
-            self.list_drive_slots_with_endpoints, mgmt_ip,
-        )
-        if not expected:
-            return []
-        missing = set()
-        for ip in jbof_ips:
-            try:
-                proc = await asyncio.create_subprocess_exec(
-                    'nvme', 'discover', '-t', 'rdma', '-a', ip, '-s', '4420',
-                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-                )
-            except Exception:
-                self.logger.warning(
-                    'nvme discover against %s failed to spawn during drive recovery check',
-                    ip, exc_info=True,
-                )
-                continue
-            try:
-                out, _ = await asyncio.wait_for(proc.communicate(), timeout=30)
-            except asyncio.TimeoutError:
-                self.logger.warning(
-                    'nvme discover against %s timed out during drive recovery check', ip,
-                )
-                try:
-                    proc.kill()
-                    await proc.wait()
-                except ProcessLookupError:
-                    pass
-                continue
-            except Exception:
-                self.logger.warning(
-                    'nvme discover against %s failed during drive recovery check',
-                    ip, exc_info=True,
-                )
-                continue
-            advertised = set()
-            for line in out.decode(errors='replace').splitlines():
-                line = line.strip()
-                if line.startswith('subnqn:'):
-                    advertised.add(line.split(':', 1)[1].strip())
-            for slot, nqn in expected.items():
-                if nqn not in advertised:
-                    missing.add(slot)
-        return sorted(missing, key=lambda s: int(s) if s.isdigit() else s)
-
-    @private
-    async def recover_missing_drive_slots(self, mgmt_ip, shelf_index):
-        """If a drive is present in Redfish but its NQN is not advertised in
-        the fabric's NVMe-oF discovery log on ANY controller's path,
-        power-cycle the slot to get the fabric to re-register it.
-
-        HA-aware: queries discover from both controllers' configured RDMA
-        paths, unions the missing-NQN set, then issues Drive.Reset once per
-        slot (the reset is global and helps every path).
-
-        Returns the number of slots recovered.
-        """
-        # Local controller's jbof_ips
-        local_ips = []
-        for iface in await self.middleware.call('rdma.interface.query'):
-            val = decode_static_ip(iface['address'])
-            if val and val[0] == shelf_index:
-                local_ips.append(jbof_static_ip_from_initiator_ip(iface['address']))
-        missing = set(
-            await self.middleware.call('jbof.query_missing_drive_slots', mgmt_ip, local_ips)
-        )
-        # Remote controller's jbof_ips (HA)
-        if await self.middleware.call('failover.licensed'):
-            try:
-                remote_ifaces = await self.middleware.call(
-                    'failover.call_remote', 'rdma.interface.query',
-                )
-                remote_ips = []
-                for iface in remote_ifaces:
-                    val = decode_static_ip(iface['address'])
-                    if val and val[0] == shelf_index:
-                        remote_ips.append(jbof_static_ip_from_initiator_ip(iface['address']))
-                if remote_ips:
-                    remote_missing = await self.middleware.call(
-                        'failover.call_remote', 'jbof.query_missing_drive_slots',
-                        [mgmt_ip, remote_ips],
-                    )
-                    missing.update(remote_missing)
-            except CallError as e:
-                if e.errno != CallError.ENOMETHOD:
-                    self.logger.warning(
-                        'Failed to query missing drive slots on remote node', exc_info=True,
-                    )
-            except Exception:
-                self.logger.warning(
-                    'Failed to query missing drive slots on remote node', exc_info=True,
-                )
-        if not missing:
-            return 0
-        slots = sorted(missing, key=lambda s: int(s) if s.isdigit() else s)
-        self.logger.info(
-            'jbof: %d drive(s) absent from fabric NVMe-oF discovery on at '
-            'least one controller path (slots %s) — power-cycling to recover',
-            len(slots), ','.join(slots),
-        )
-        # BMC serializes ForceOff requests; issue sequentially.
-        forceoff_failed = []
-        on_failed = []
-        for slot in slots:
-            if not await self.middleware.call('jbof.reset_drive_slot', mgmt_ip, slot, 'ForceOff'):
-                forceoff_failed.append(slot)
-        for slot in slots:
-            if not await self.middleware.call('jbof.reset_drive_slot', mgmt_ip, slot, 'On'):
-                on_failed.append(slot)
-        # Let the fabric re-register the slots.
-        await asyncio.sleep(30)
-        failed_slots = sorted(
-            set(forceoff_failed) | set(on_failed),
-            key=lambda s: int(s) if s.isdigit() else s,
-        )
-        if failed_slots:
-            self.logger.warning(
-                'jbof: Drive.Reset failed on %d of %d slot(s): %s',
-                len(failed_slots), len(slots), ','.join(failed_slots),
-            )
-        return len(slots) - len(failed_slots)
-
-    @private
-    async def hardwire_node(self, node, shelf_index, shelf_ip_to_mac, skip_ips=[]):
-        localnode = not node or node == await self.middleware.call('failover.node')
-        # Next see what RDMA-capable links are available on the host
-        # Also setup a map for frequent use below
-        if localnode:
-            links = await self.middleware.call('rdma.get_link_choices')
-        else:
-            try:
-                links = await self.middleware.call('failover.call_remote', 'rdma.get_link_choices')
-            except CallError as e:
-                if e.errno != CallError.ENOMETHOD:
-                    raise
-                self.logger.warning('Cannot hardwire remote node')
-                return []
-
-        # First check to see if any interfaces that were previously configured
-        # for this shelf are no longer applicable (they might have been moved to
-        # a different port on the JBOF).
-        connected_shelf_ips = set()
-        dirty = False
-        configured_interfaces = await self.middleware.call('rdma.interface.query')
-        configured_interface_names = [interface['ifname'] for interface in configured_interfaces
-                                      if interface['node'] == node]
-        for interface in configured_interfaces:
-            if node and node != interface['node']:
-                continue
-            host_ip = interface['address']
-            shelf_ip = jbof_static_ip_from_initiator_ip(host_ip)
-            value = decode_static_ip(host_ip)
-            if value and value[0] == shelf_index:
-                # This is supposed to be connected to our shelf.  Check connectivity.
-                if await self.middleware.call('rdma.interface.ping', node, interface['ifname'],
-                                              shelf_ip, shelf_ip_to_mac[shelf_ip]):
-                    # This config looks good, keep it.
-                    connected_shelf_ips.add(shelf_ip)
-                    if node:
-                        self.logger.info(f'Validated existing link on node {node}: {host_ip} -> {shelf_ip}')
-                    else:
-                        self.logger.info(f'Validated existing link: {host_ip} -> {shelf_ip}')
-                else:
-                    self.logger.info('Removing RDMA interface that cannot connect to JBOF')
-                    await self.middleware.call('rdma.interface.delete', interface['id'])
-                    dirty = True
-        for shelf_ip in shelf_ip_to_mac:
-            if shelf_ip in connected_shelf_ips or shelf_ip in skip_ips:
-                continue
-            # Try each remaining interface
-            if dirty:
-                configured_interfaces = await self.middleware.call('rdma.interface.query')
-                configured_interface_names = [interface['ifname'] for interface in configured_interfaces
-                                              if interface['node'] == node]
-                dirty = False
-            for link in links:
-                ifname = link['rdma']
-                if ifname not in configured_interface_names:
-                    host_ip = initiator_ip_from_jbof_static_ip(shelf_ip)
-                    payload = {
-                        'ifname': ifname,
-                        'address': host_ip,
-                        'prefixlen': static_ip_netmask_int(),
-                        'mtu': static_mtu(),
-                        'check': {'ping_ip': shelf_ip,
-                                  'ping_mac': shelf_ip_to_mac[shelf_ip]}
-                    }
-                    if node:
-                        payload['node'] = node
-                    if await self.middleware.call('rdma.interface.create', payload):
-                        dirty = True
-                        connected_shelf_ips.add(shelf_ip)
-                        # break out of the ifname loop
-                        if node:
-                            self.logger.info(f'Created link on node {node}: {host_ip} -> {shelf_ip}')
-                        else:
-                            self.logger.info(f'Created link: {host_ip} -> {shelf_ip}')
-                        break
-        return list(connected_shelf_ips)
-
-    @private
-    async def attach_drives(self, schema, verrors, retries=0):
-        """
-        Attach drives from all configured JBOF expansion shelves.
-
-        A failed connect is tried again up to `retries` times, NVME_CONNECT_RETRY_SECS apart.
-        """
-        if await self.middleware.call('failover.licensed'):
-            # HA system
-            if not await self.middleware.call('failover.remote_connected'):
-                verrors.add(schema, 'Unable to contact other TrueNAS HA controller')
-                return
-
-            this_node = await self.middleware.call('failover.node')
-            if this_node == 'MANUAL':
-                verrors.add(schema, 'Unable to determine this controllers position in chassis')
-                return
-
-            await asyncio.gather(*[self.attach_drives_to_node(node, retries) for node in ('A', 'B')])
-        else:
-            await self.attach_drives_to_node('', retries)
-
-    @private
-    async def attach_drives_to_node(self, node, retries=0):
-        localnode = not node or node == await self.middleware.call('failover.node')
-        configured_interfaces = await self.middleware.call('rdma.interface.query')
-        for interface in configured_interfaces:
-            if interface['node'] != node:
-                continue
-            jbof_ip = jbof_static_ip_from_initiator_ip(interface['address'])
-            for attempt in range(retries + 1):
-                try:
-                    await self._nvme_connect_on_node(jbof_ip, localnode)
-                    break
-                except CallError:
-                    if attempt == retries:
-                        raise
-                    self.logger.info(
-                        '%s: failed to connect NVMe drives, retrying in %d seconds',
-                        jbof_ip, self.NVME_CONNECT_RETRY_SECS,
-                    )
-                    await asyncio.sleep(self.NVME_CONNECT_RETRY_SECS)
-
-    async def _nvme_connect_on_node(self, jbof_ip, localnode):
-        if localnode:
-            await self.middleware.call('jbof.nvme_connect', jbof_ip)
-        else:
-            try:
-                await self.middleware.call('failover.call_remote', 'jbof.nvme_connect', [jbof_ip])
-            except CallError as e:
-                if e.errno != CallError.ENOMETHOD:
-                    raise
-
-    @private
-    def nvme_connect(self, ip, nr_io_queues=16):
-        command = ['nvme', 'connect-all', '-t', 'rdma', '-a', ip, '--persistent', '-i', f'{nr_io_queues}']
-        ret = subprocess.run(command, capture_output=True)
-        if ret.returncode:
-            error = ret.stderr.decode() if ret.stderr else ret.stdout.decode()
-            if not error:
-                error = 'No error message reported'
-            self.logger.debug('Failed to execute command: %r with error: %r', " ".join(command), error)
-            raise CallError(f'Failed connect NVMe disks: {error}')
-        return True
-
-    @private
-    def nvme_disconnect(self, ips):
-        """Iterate through all nvme devices that have a transport protocol
-        of RDMA and disconnect from this host"""
-        nqns = []
-        for nvme, info in get_sys_class_nvme().items():
-            if info['transport_protocol'] == 'rdma' and any(ip == info['transport_address'] for ip in ips):
-                nqns.append(info['subsysnqn'])
-
-        len_nqns = len(nqns)
-        if len_nqns > 0:
-            self.logger.debug('Disconnecting %r NQNs', len_nqns)
-            command = ['nvme', 'disconnect', '-n', ','.join(nqns)]
-            ret = subprocess.run(command, capture_output=True)
-            if ret.returncode:
-                error = ret.stderr.decode() if ret.stderr else ret.stdout.decode()
-                if not error:
-                    error = 'No error message reported'
-                raise CallError(f'Failed disconnect NVMe disks: {error}')
-
-    @private
-    async def shelf_interface_count(self, mgmt_ip):
-        try:
-            return len(await self.middleware.call('jbof.fabric_interface_choices', mgmt_ip))
-        except Exception:
-            # Really only expect 4, but we'll over-estimate for now, as we check them anyway
-            return 6
-
-    @private
-    async def unwire_host(self, mgmt_ip, shelf_index):
-        """Unware the dataplane interfaces of the specified JBOF."""
-        possible_host_ips = []
-        possible_shelf_ips = []
-        shelf_interface_count = await self.shelf_interface_count(mgmt_ip)
-        # If shelf_interface_count is e.g. 4 then we want to iterate over [0,1,2,3]
-        for eth_index in range(shelf_interface_count):
-            possible_host_ips.append(initiator_static_ip(shelf_index, eth_index))
-            possible_shelf_ips.append(jbof_static_ip(shelf_index, eth_index))
-
-        # Disconnect NVMe disks
-        try:
-            if await self.middleware.call('failover.licensed'):
-                # HA system
-                try:
-                    await asyncio.gather(
-                        self.middleware.call('jbof.nvme_disconnect', possible_shelf_ips),
-                        self.middleware.call('failover.call_remote', 'jbof.nvme_disconnect', [possible_shelf_ips])
-                    )
-                except CallError as e:
-                    if e.errno != CallError.ENOMETHOD:
-                        raise
-                    # If other controller is not updated to include this method then nothing to tear down
-            else:
-                await self.middleware.call('jbof.nvme_disconnect', possible_shelf_ips)
-        except Exception:
-            # Log the exception, but continue to cleanup RDMA interfaces
-            self.logger.error('Failed to disconnect NVMe disks', exc_info=True)
-
-        # Disconnect interfaces
-        for interface in await self.middleware.call('rdma.interface.query', [['address', 'in', possible_host_ips]]):
-            await self.middleware.call('rdma.interface.delete', interface['id'])
-
-    @private
-    async def unwire_dataplane(self, mgmt_ip, shelf_index):
-        """Unware the dataplane interfaces of the specified JBOF."""
-        await self.middleware.call('jbof.unwire_host', mgmt_ip, shelf_index)
-        await self.middleware.call('jbof.unwire_shelf', mgmt_ip)
-
-    @private
-    async def configure(self):
-        interfaces = await self.middleware.call('rdma.interface.configure')
-
-        for interface in interfaces:
-            jbof_ip = jbof_static_ip_from_initiator_ip(interface['address'])
-            await self.middleware.call('jbof.nvme_connect', jbof_ip)
-
-    @private
-    async def configure_jbof(self, node, shelf_index):
-        """Bring up a particular previously-configured JBOF on this node."""
-        possible_host_ips = []
-        jbof_ips = []
-
-        # Seeing as we're just going to be using possible_host_ips to filter a DB query,
-        # don't bother checking with the JBOF for its shelf_interface_count ... just
-        # assume a ridiculously high number (12) instead, so we interate over [0,1,11]
-        shelf_interface_count = 12
-        for eth_index in range(shelf_interface_count):
-            possible_host_ips.append(initiator_static_ip(shelf_index, eth_index))
-
-        # First bring up the interfaces on this host
-        interfaces = await self.middleware.call('rdma.interface.query', [['address', 'in', possible_host_ips],
-                                                                         ['node', '=', node]])
-        for interface in interfaces:
-            await self.middleware.call('rdma.interface.local_configure_interface',
-                                       interface['ifname'],
-                                       interface['address'],
-                                       interface['prefixlen'],
-                                       interface['mtu'])
-            jbof_ips.append(jbof_static_ip_from_initiator_ip(interface['address']))
-            self.logger.debug(f'Configured {interface["address"]} for NVMe/RoCE')
-
-        # Next do the NVMe connect
-        # Include some retry code, but expect it won't get used.
-        retries = 5
-        while retries:
-            retries -= 1
-            # Note that we iterate over a COPY of jbof_ips so that we can remove items
-            for jbof_ip in jbof_ips[:]:
-                try:
-                    await self.middleware.call('jbof.nvme_connect', jbof_ip)
-                    jbof_ips.remove(jbof_ip)
-                    self.logger.debug(f'Connected NVMe/RoCE: {jbof_ip}')
-                except CallError:
-                    if retries:
-                        self.logger.info(f'Failed to connect to {jbof_ip}, will retry')
-                        await asyncio.sleep(1)
-                    else:
-                        raise
-            if not jbof_ips:
-                return
-
-    @private
-    def load_modules(self):
-        if not os.path.exists('/dev/nvme-fabrics'):
-            subprocess.run(['modprobe', 'nvme_rdma'])
-
-    @private
-    @job(lock='configure_job')
-    async def configure_job(self, job, reload_fenced=False):
-        """Bring up any previously configured JBOF NVMe/RoCE configuration.
-
-        Each JBOF will be brought up in parallel.
-
-        Result will be a dict with keys 'failed' (boolean) and 'message' (str).
-        """
-        job.set_progress(0, 'Configure RDMA interfaces')
-        failed = False
-
-        if await self.middleware.call('failover.licensed'):
-            node = await self.middleware.call('failover.node')
-        else:
-            node = ''
-
-        jbofs = await self.middleware.call('jbof.query')
-        if not jbofs:
-            err = 'No JBOFs need to be configured'
-            job.set_progress(100, err)
-            return {'failed': failed, 'message': err}
-
-        # Just in case this hasn't already been loaded.
-        await self.middleware.call('jbof.load_modules')
-
-        # Bring up the JBOFs in parallel.
-        exceptions = await asyncio.gather(
-            *[self.configure_jbof(node, jbof['index']) for jbof in jbofs],
-            return_exceptions=True
-        )
-        failures = []
-        for exc in exceptions:
-            if isinstance(exc, Exception):
-                failures.append(str(exc))
-
-        # Report progress so far.
-        if reload_fenced:
-            percent_available = 90
-        else:
-            percent_available = 100
-        if failures:
-            # We know all_count is > 0 because of the return above.
-            all_count = len(jbofs)
-            fail_count = len(failures)
-            percent = (percent_available * (all_count - fail_count)) // all_count
-            err = f'Failure connecting {fail_count} JBOFs: {", ".join(failures)}'
-            self.logger.error(err)
-            job.set_progress(percent, err)
-            failed = True
-        else:
-            percent = percent_available
-            err = 'Completed boot-time bring up of NVMe/RoCE'
-            job.set_progress(percent, err)
-
-        # Reload fenced if requested
-        if reload_fenced and (await self.middleware.call('failover.fenced.run_info'))['running']:
-            try:
-                await self.middleware.call('failover.fenced.signal', {'reload': True})
-                self.logger.debug('Reloaded fenced')
-                job.set_progress(percent + 10, err + ', reloaded fenced')
-            except Exception:
-                self.logger.error('Unhandled exception reloading fenced', exc_info=True)
-                job.set_progress(percent, err + ', failed to reload fenced')
-                failed = True
-        else:
-            job.set_progress(percent + 10, err)
-
-        # This gets returned as the job.result
-        return {'failed': failed, 'message': err}
 
 
 async def _clear_reboot_alerts(middleware, event_type, args):

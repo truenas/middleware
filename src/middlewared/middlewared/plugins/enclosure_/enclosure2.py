@@ -9,7 +9,7 @@ from threading import Lock
 from truenas_pyenclosure.bays import has_name
 from truenas_pyenclosure.errors import JbofError, LightRefusedError, NoLightError, NotFoundError
 from truenas_pyenclosure.identify import set_identify
-from truenas_pyenclosure.jbof import open_jbof, resolve_jbof
+from truenas_pyenclosure.jbof import resolve_jbof
 from truenas_pyenclosure.platforms import CONTROLLERS, JBODS, SesBays
 from truenas_pyenclosure.resolve import resolve
 from truenas_pyenclosure.snapshot import rdma_drives, take_snapshot
@@ -17,6 +17,7 @@ from truenas_pyipmi.errors import IpmiError
 
 from middlewared.api import api_method
 from middlewared.api.current import Enclosure2Entry, Enclosure2SetSlotStatusArgs, Enclosure2SetSlotStatusResult
+from middlewared.plugins.jbof.functions import open_shelf
 from middlewared.service import Service, filterable_api_method, private
 from middlewared.service_exception import CallError, ValidationError
 from middlewared.utils.filter_list import filter_list
@@ -34,16 +35,10 @@ SES_NAMES = frozenset(
 )
 
 
-def open_stored_jbof(jbof):
-    """Open the JBOF of a row of `jbof.query`. Nothing is kept, so a new password or address works at once."""
-    addresses = [ip for ip in (jbof['mgmt_ip1'], jbof['mgmt_ip2']) if ip]
-    return open_jbof(addresses, jbof['mgmt_username'], jbof['mgmt_password'])
-
-
 def set_jbof_light(jbof, slot, on):
     """Turn the identify light of a bay on or off. `jbof` is a row of `jbof.query`."""
     try:
-        open_stored_jbof(jbof).set_identify(slot, on=on)
+        open_shelf(jbof).set_identify(slot, on=on)
     except NotFoundError:
         raise ValidationError('enclosure2.set_slot_status', f'Slot {slot} not found in enclosure')
     except JbofError as e:
@@ -83,7 +78,7 @@ class Enclosure2Service(Service):
         """Return the entry of one JBOF, or None when it cannot be read."""
         uuid = jbof['uuid']
         try:
-            capture = open_stored_jbof(jbof).read()
+            capture = open_shelf(jbof).read()
             # The id is the stored UUID, because the user knows the JBOF by it. The JBOF can report a different one.
             enclosure = resolve_jbof(capture, rdma_drives(), identifier=uuid)
         except (JbofError, OSError) as e:

@@ -6,43 +6,19 @@ as its id, because the UI passes that id back to set drive identify LEDs. The en
 UUID the shelf reports, and the JBOF alert reports the mismatch.
 """
 
-from http.client import HTTPSConnection
 from unittest.mock import Mock
 
 import pytest
-from truenas_pyenclosure import redfish
 
 from middlewared.alert.source.jbof import JBOFAlertSource, JBOFUUIDMismatchAlert
 from middlewared.plugins.enclosure_.enclosure2 import Enclosure2Service
-from middlewared.plugins.jbof.redfish import RedfishClient
-from middlewared.pytest.unit.plugins.jbof.test_jbof_redfish_client_cache import Jbof
+from middlewared.pytest.unit.plugins.jbof.fake_jbof import SITE_PASSWORD, Jbofs, row_for
 from middlewared.service_exception import CallError, ValidationError
-from middlewared.test.integration.fake_servers.es24n.model import Shelf
-from middlewared.test.integration.fake_servers.es24n.server import FakeES24N
-
-# Not the fake's default, so that a config reset changes it.
-SITE_PASSWORD = "set-at-install"
-
-
-def connect_to_fake(address, port, **kwargs):
-    """Stand in for the connection of truenas_pyenclosure, which always uses port 443. The fake has another port."""
-    host, _, fake_port = address.partition(":")
-    return HTTPSConnection(host, int(fake_port), **kwargs)
-
-
-@pytest.fixture
-def fake(monkeypatch):
-    monkeypatch.setattr(redfish, "HTTPSConnection", connect_to_fake)
-    # Start from an empty cache and leave it that way.
-    monkeypatch.setattr(RedfishClient, "client_cache", {})
-    with FakeES24N(Shelf(drives=2)) as fake:
-        fake.shelf.set_password(SITE_PASSWORD)
-        yield fake
 
 
 @pytest.fixture
 def jbof(fake):
-    jbof = Jbof(fake, description="shelf 1")
+    jbof = Jbofs(row_for(fake))
     # So that only the JBOFs are read, and not the enclosures of the system that runs the test.
     jbof.middleware["truenas.is_ix_hardware"] = Mock(return_value=False)
     jbof.enclosure2 = Enclosure2Service(jbof.middleware)

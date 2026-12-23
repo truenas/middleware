@@ -5,8 +5,9 @@ import urllib.error
 import urllib.request
 
 import pytest
+from truenas_pyenclosure.errors import LoginError
+from truenas_pyenclosure.jbof import open_jbof
 
-from middlewared.plugins.jbof.redfish import InvalidCredentialsError, RedfishClient
 from middlewared.test.integration.fake_servers.es24n.control import ControlServer
 from middlewared.test.integration.fake_servers.es24n.model import DEFAULT_PASSWORD, Shelf
 from middlewared.test.integration.fake_servers.es24n.server import FakeES24N
@@ -18,6 +19,11 @@ def fake():
     with FakeES24N(shelf) as fake, ControlServer(shelf, ("127.0.0.1", 0)) as control:
         fake.control_url = control.url
         yield fake
+
+
+def read(fake, password):
+    """Read the shelf as middleware does."""
+    return open_jbof(fake.mgmt_ips[:1], "Admin", password).read()
 
 
 def control(fake, method, path, data=None):
@@ -58,9 +64,9 @@ def test_reset_changes_uuid_and_password_and_notifies(fake):
     assert state["ioms"]["IOM1"]["ports"]["1"]["dhcp"] is True
     assert changes == [fake.shelf]
     # Middleware sees the new identity and loses its credentials.
-    with pytest.raises(InvalidCredentialsError):
-        RedfishClient(fake.urls[0], "Admin", "set-by-test")
-    assert RedfishClient(fake.urls[0], "Admin", DEFAULT_PASSWORD).uuid == state["uuid"]
+    with pytest.raises(LoginError):
+        read(fake, "set-by-test")
+    assert read(fake, DEFAULT_PASSWORD).identifier == state["uuid"]
 
 
 def test_replace_changes_serial_and_nqns(fake):
@@ -103,7 +109,7 @@ def test_rejects_bad_requests(fake, method, path, data, expected):
 
 
 def test_requests_lists_redfish_traffic(fake):
-    RedfishClient(fake.urls[0], "Admin", "set-by-test")
+    read(fake, "set-by-test")
     status, body = control(fake, "GET", "/requests")
     assert status == 200
     assert ["IOM1", "GET", "/redfish/v1", 200] in body["requests"]
@@ -119,7 +125,7 @@ def test_failed_apply_is_reported(fake):
     assert status == 500
     assert "ip addr add: invalid prefix" in body["error"]
     # The Redfish service still answers, as a real shelf would.
-    assert RedfishClient(fake.urls[0], "Admin", "set-by-test").uuid == fake.shelf.uuid
+    assert read(fake, "set-by-test").identifier == fake.shelf.uuid
 
 
 def test_identities_differ_between_shelves_and_generations():

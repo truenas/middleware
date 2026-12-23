@@ -1,7 +1,37 @@
 import ipaddress
 from pathlib import Path
 
+from truenas_pyenclosure.errors import JbofError
+from truenas_pyenclosure.jbof import open_jbof
+
 from middlewared.utils.disks import RE_IS_PART
+
+
+def open_shelf(jbof):
+    """
+    Open the shelf of a JBOF, which is a row of `jbof.query` or a row that is not added yet.
+
+    Nothing is kept, so a new password or address works at once.
+    """
+    addresses = [ip for ip in (jbof['mgmt_ip1'], jbof.get('mgmt_ip2')) if ip]
+    return open_jbof(addresses, jbof['mgmt_username'], jbof['mgmt_password'])
+
+
+def read_ports(jbof):
+    """Return the data ports of the shelf. Their order is always the same, and it gives each port its static IP."""
+    return open_shelf(jbof).ports()
+
+
+def read_shelf(jbof, mgmt_ip):
+    """
+    Return what the shelf at one mgmt IP of a JBOF says about itself, or the reason why it cannot be read.
+
+    This also checks the username and the password.
+    """
+    try:
+        return open_jbof([mgmt_ip], jbof['mgmt_username'], jbof['mgmt_password']).read()
+    except JbofError as e:
+        return e
 
 
 def jbof_static_ip(shelf_index, eth_index):

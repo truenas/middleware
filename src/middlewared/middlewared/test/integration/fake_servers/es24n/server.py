@@ -4,7 +4,7 @@
 In a test::
 
     with FakeES24N(Shelf(drives=4)) as fake:
-        RedfishClient(fake.urls[0], 'Admin', fake.shelf.password)
+        open_jbof(fake.mgmt_ips, 'Admin', fake.shelf.password)
 
 From a shell (standard library and the ``openssl`` command only)::
 
@@ -106,8 +106,7 @@ class _Server(http.server.ThreadingHTTPServer):
 class FakeES24N:
     """Serve ``shelf`` on one address per IOM. Port 0 picks a free port.
 
-    ``urls`` and ``mgmt_ips`` (``host:port``, which middleware's Redfish clients accept as an IP)
-    are in IOM order.
+    ``urls`` and ``mgmt_ips`` (``host:port`` unless the port is 443) are in IOM order.
     """
 
     def __init__(self, shelf=None, addresses=(("127.0.0.1", 0), ("127.0.0.1", 0))):
