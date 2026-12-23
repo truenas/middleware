@@ -153,7 +153,7 @@ def build_commandline(context: ServiceContext, id_: int) -> Iterator[str]:
 def execute_rsync_task(context: ServiceContext, job: Job, id_: int) -> None:
     assert job.logs_fd is not None
     logs_fd = job.logs_fd
-    context.middleware.call_sync("network.general.will_perform_activity", "rsync")
+    context.call_sync2(context.s.network.general.will_perform_activity, "rsync")
 
     rsync = context.call_sync2(context.s.rsynctask.get_instance, id_)
     if rsync.locked:

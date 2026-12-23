@@ -122,7 +122,7 @@ def read_restart_settings() -> list[str] | None:
 
 
 async def activity_allowed(context: ServiceContext) -> bool:
-    allowed: bool = await context.middleware.call("network.general.can_perform_activity", NETWORK_ACTIVITY)
+    allowed: bool = await context.call2(context.s.network.general.can_perform_activity, NETWORK_ACTIVITY)
     return allowed
 
 

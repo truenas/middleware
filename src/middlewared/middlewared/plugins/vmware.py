@@ -257,7 +257,7 @@ class VMWareService(CRUDService):
         }
 
     def __get_datastores(self, data):
-        self.middleware.call_sync('network.general.will_perform_activity', 'vmware')
+        self.call_sync2(self.s.network.general.will_perform_activity, 'vmware')
 
         try:
             server_instance = self.connect(data)
@@ -357,7 +357,7 @@ class VMWareService(CRUDService):
         # all the snaps we created in the first place.
         vmsnapobjs = []
         for vmsnapobj in qs:
-            if not self.middleware.call_sync('network.general.can_perform_activity', 'vmware'):
+            if not self.call_sync2(self.s.network.general.can_perform_activity, 'vmware'):
                 self.set_vmsnapobj_state(vmsnapobj, {
                     "state": "BLOCKED",
                 })
@@ -446,7 +446,7 @@ class VMWareService(CRUDService):
 
     @private
     def snapshot_end(self, context):
-        self.middleware.call_sync('network.general.will_perform_activity', 'vmware')
+        self.call_sync2(self.s.network.general.will_perform_activity, 'vmware')
 
         vmsnapname = context["vmsnapname"]
 
@@ -642,4 +642,4 @@ class VMWareService(CRUDService):
 
 
 async def setup(middleware):
-    await middleware.call('network.general.register_activity', 'vmware', 'VMware Snapshots')
+    await middleware.call2(middleware.services.network.general.register_activity, 'vmware', 'VMware Snapshots')

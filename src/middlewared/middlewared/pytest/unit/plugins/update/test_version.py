@@ -78,7 +78,7 @@ release_manifest = {
 ])
 async def test_update_available_versions(trains_releases, result):
     middleware = Middleware()
-    middleware["network.general.will_perform_activity"] = Mock()
+    middleware.services.network.general.will_perform_activity = Mock()
     middleware["system.release_notes_url"] = Mock(side_effect=lambda version: f"https://truenas.com/{version}")
     middleware["system.version_short"] = Mock(return_value="24.10.1")
 

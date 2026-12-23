@@ -17,7 +17,7 @@ def get_smtp_server(
     timeout: int = 300,
     local_hostname: str | None = None,
 ) -> Generator[smtplib.SMTP, None, None]:
-    context.middleware.call_sync("network.general.will_perform_activity", "mail")
+    context.call_sync2(context.s.network.general.will_perform_activity, "mail")
 
     if local_hostname is None:
         local_hostname = context.middleware.call_sync("system.hostname")

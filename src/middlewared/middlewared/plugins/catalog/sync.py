@@ -52,7 +52,7 @@ async def update_popularity_cache(context: ServiceContext) -> None:
 
 
 async def update_git_repository(context: ServiceContext, location: str, repository: str, branch: str) -> None:
-    await context.middleware.call('network.general.will_perform_activity', 'catalog')
+    await context.call2(context.s.network.general.will_perform_activity, 'catalog')
     try:
         await context.to_thread(pull_clone_repository, repository, location, branch)
     except Exception:

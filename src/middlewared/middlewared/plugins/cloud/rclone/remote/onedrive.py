@@ -59,7 +59,7 @@ class OneDriveRcloneRemote(BaseRcloneRemote[OneDriveCredentialsModel]):
         """
         Lists all available drives and their types for given Microsoft OneDrive credentials.
         """
-        self.middleware.call_sync("network.general.will_perform_activity", "cloud_sync")
+        self.middleware.call_sync2(self.middleware.services.network.general.will_perform_activity, "cloud_sync")
 
         client_id = credentials.client_id.get_secret_value() or "b15665d9-eda6-4092-8539-0eec376afd59"
         client_secret = credentials.client_secret.get_secret_value() or "qtyfaBBYA403=unZUP40~_#"

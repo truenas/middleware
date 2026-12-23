@@ -28,7 +28,7 @@ POLLING_GAP_MINUTES = 5
 async def post_call(
     context: ServiceContext, options: dict[str, Any] | None = None, payload: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    if not await context.middleware.call('network.general.can_perform_activity', 'truecommand'):
+    if not await context.call2(context.s.network.general.can_perform_activity, 'truecommand'):
         return {'error': 'Network activity denied for TrueCommand service'}
 
     options = options or {}

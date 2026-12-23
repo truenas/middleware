@@ -22,7 +22,7 @@ def do_restore(
     destination_path: str,
     options: CloudBackupRestoreOptions,
 ) -> None:
-    context.middleware.call_sync("network.general.will_perform_activity", "cloud_backup")
+    context.call_sync2(context.s.network.general.will_perform_activity, "cloud_backup")
 
     verrors = ValidationErrors()
     context.middleware.run_coroutine(

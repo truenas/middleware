@@ -36,7 +36,7 @@ async def _start(middleware: Middleware, event_type: str | None = None, args: An
 
 
 async def setup(middleware: Middleware) -> None:
-    await middleware.call("network.general.register_activity", "usage", "Anonymous usage statistics")
+    await middleware.call2(middleware.services.network.general.register_activity, "usage", "Anonymous usage statistics")
     middleware.event_subscribe("system.ready", _start)
     if await middleware.call("system.ready"):
         await _start(middleware)

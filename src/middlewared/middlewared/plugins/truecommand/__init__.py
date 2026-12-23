@@ -87,7 +87,9 @@ async def _event_system_ready(middleware: Middleware, event_type: str, args: Any
 
 
 async def setup(middleware: Middleware) -> None:
-    await middleware.call('network.general.register_activity', 'truecommand', 'TrueCommand TrueNAS portal')
+    await middleware.call2(
+        middleware.services.network.general.register_activity, 'truecommand', 'TrueCommand TrueNAS portal'
+    )
 
     await middleware.call2(middleware.services.truecommand.config)
 

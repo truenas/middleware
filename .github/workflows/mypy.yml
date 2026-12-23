@@ -55,6 +55,7 @@ jobs:
             middlewared/plugins/mail/ \
             middlewared/plugins/nfs_/ \
             middlewared/plugins/network_configuration/ \
+            middlewared/plugins/network_general/ \
             middlewared/plugins/network_routes/ \
             middlewared/plugins/ntp/ \
             middlewared/plugins/pool/ \

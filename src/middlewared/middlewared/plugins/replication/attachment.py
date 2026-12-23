@@ -60,6 +60,6 @@ async def setup(middleware: Middleware) -> None:
     await middleware.call2(
         middleware.services.zfs.resource.register_attachment_delegate, ReplicationFSAttachmentDelegate(middleware)
     )
-    await middleware.call("network.general.register_activity", "replication", "Replication")
+    await middleware.call2(middleware.services.network.general.register_activity, "replication", "Replication")
 
     middleware.register_hook("zettarepl.state_change", on_zettarepl_state_changed)

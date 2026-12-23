@@ -34,7 +34,7 @@ class GMail:
     cached_token: tuple[str, str, float] = ("", "", 0.0)
 
     def send(self, context: ServiceContext, message: MIMEBase, config: MailEntry) -> None:
-        context.middleware.call_sync("network.general.will_perform_activity", "mail")
+        context.call_sync2(context.s.network.general.will_perform_activity, "mail")
 
         r = requests.post(
             SEND_URL,

@@ -98,4 +98,4 @@ class UpdateConfigPart(ConfigServicePart[UpdateEntry]):
 
 
 async def setup(middleware: Middleware) -> None:
-    await middleware.call('network.general.register_activity', 'update', 'Update')
+    await middleware.call2(middleware.services.network.general.register_activity, 'update', 'Update')

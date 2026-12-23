@@ -82,4 +82,4 @@ class DNSAuthenticatorService(GenericCRUDService[DNSAuthenticatorEntry]):
 
 
 async def setup(middleware: Middleware) -> None:
-    await middleware.call('network.general.register_activity', 'acme', 'ACME')
+    await middleware.call2(middleware.services.network.general.register_activity, 'acme', 'ACME')

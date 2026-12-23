@@ -1,10 +1,13 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Literal, overload
 
 from middlewared.api import api_method
 from middlewared.api.current import (
+    QueryFilters,
     QueryOptions,
+    QueryOptionsCount,
+    QueryOptionsGet,
     RouteIpv4gwReachableArgs,
     RouteIpv4gwReachableResult,
     RouteSystemRoutesItem,
@@ -36,9 +39,22 @@ class RouteService(Service):
         namespace_alias = "routes"
         cli_namespace = "network.route"
 
+    @overload
+    def system_routes(  # type: ignore[overload-overlap]
+        self, filters: QueryFilters, options: QueryOptionsCount
+    ) -> int: ...
+
+    @overload
+    def system_routes(  # type: ignore[overload-overlap]
+        self, filters: QueryFilters, options: QueryOptionsGet
+    ) -> RouteSystemRoutesItem: ...
+
+    @overload
+    def system_routes(self, filters: QueryFilters, options: QueryOptions) -> list[RouteSystemRoutesItem]: ...
+
     @filterable_api_method(item=RouteSystemRoutesItem, roles=["NETWORK_INTERFACE_READ"], check_annotations=True)
     def system_routes(
-        self, filters: list[Any], options: QueryOptions
+        self, filters: QueryFilters, options: QueryOptions
     ) -> list[RouteSystemRoutesItem] | RouteSystemRoutesItem | int:
         """Query IPv4 and IPv6 routes from the kernel's main routing table.
 

@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 
 def list_snapshots(context: ServiceContext, id_: int) -> list[CloudBackupSnapshot]:
-    context.middleware.call_sync("network.general.will_perform_activity", "cloud_backup")
+    context.call_sync2(context.s.network.general.will_perform_activity, "cloud_backup")
 
     entry = context.call_sync2(context.s.cloud_backup.get_instance, id_)
 
@@ -42,7 +42,7 @@ def list_snapshots(context: ServiceContext, id_: int) -> list[CloudBackupSnapsho
 def list_snapshot_directory(
     context: ServiceContext, id_: int, snapshot_id: str, path: str,
 ) -> list[CloudBackupSnapshotItem]:
-    context.middleware.call_sync("network.general.will_perform_activity", "cloud_backup")
+    context.call_sync2(context.s.network.general.will_perform_activity, "cloud_backup")
 
     entry = context.call_sync2(context.s.cloud_backup.get_instance, id_)
 
@@ -76,7 +76,7 @@ def list_snapshot_directory(
 
 
 def delete_snapshot(context: ServiceContext, job: Job, id_: int, snapshot_id: str) -> None:
-    context.middleware.call_sync("network.general.will_perform_activity", "cloud_backup")
+    context.call_sync2(context.s.network.general.will_perform_activity, "cloud_backup")
 
     entry = context.call_sync2(context.s.cloud_backup.get_instance, id_)
 

@@ -152,7 +152,7 @@ async def test_update_status(train_releases, result):
     middleware = Middleware()
     middleware["cache.get"] = Mock(return_value=False)
     middleware["failover.licensed"] = Mock(return_value=False)
-    middleware["network.general.will_perform_activity"] = Mock()
+    middleware.services.network.general.will_perform_activity = Mock()
     middleware["system.release_notes_url"] = Mock(return_value="<release notes url>")
     middleware["system.version_short"] = Mock(return_value=CURRENT_VERSION)
     middleware.services.update.config = Mock(return_value=CURRENT_CONFIG)

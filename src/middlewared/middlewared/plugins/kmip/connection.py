@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 @contextlib.contextmanager
 def kmip_connection(context: ServiceContext, data: dict[str, Any] | None = None) -> Iterator[ProxyKmipClient]:
-    context.middleware.call_sync('network.general.will_perform_activity', 'kmip')
+    context.call_sync2(context.s.network.general.will_perform_activity, 'kmip')
 
     data = data or {}
     mapping = {

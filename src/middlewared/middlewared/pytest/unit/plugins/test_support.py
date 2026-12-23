@@ -99,7 +99,7 @@ def refuse_outbound_connections(monkeypatch):
 def _service(column):
     m = Middleware()
     m.services.system.vendor.name = lambda *args: None
-    m["network.general.will_perform_activity"] = lambda *args: None
+    m.services.network.general.will_perform_activity = lambda *args: None
     m["system.dmidecode_info"] = lambda *args: {"system-serial-number": "TEST-000001"}
     checked = install_entitlements_for_column(m, LicenseFeature.SUPPORT, column)
     # Left as an auto-Mock this is truthy, so data['license_id'] becomes a Mock and json.dumps

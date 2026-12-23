@@ -163,7 +163,9 @@ async def setup(middleware: Middleware) -> None:
     for method in ('network.configuration.config', 'tn_connect.config'):
         middleware.role_manager.add_roles_to_method(method, ['TRUENAS_CONNECTD'])
 
-    await middleware.call('network.general.register_activity', NETWORK_ACTIVITY, 'TrueNAS Connect remote access')
+    await middleware.call2(
+        middleware.services.network.general.register_activity, NETWORK_ACTIVITY, 'TrueNAS Connect remote access'
+    )
     middleware.event_subscribe('system.ready', _event_system_ready)
     middleware.event_subscribe('ipaddress.change', update_ips)
     middleware.register_hook('system.general.post_update', on_general_config_update)

@@ -42,8 +42,8 @@ async def submit_if_due(service: Service) -> None:
 
     retries = FAILED_RETRIES
     while retries:
-        if not await middleware.call("failover.is_single_master_node") or not await middleware.call(
-            "network.general.can_perform_activity", "usage"
+        if not await middleware.call("failover.is_single_master_node") or not await service.call2(
+            service.s.network.general.can_perform_activity, "usage"
         ):
             break
 

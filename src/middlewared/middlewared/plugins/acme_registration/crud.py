@@ -132,7 +132,7 @@ class ACMERegistrationServicePart(CRUDServicePart[ACMERegistrationEntry]):
 
 
 def _get_directory(middleware: Middleware, acme_directory_uri: str) -> messages.Directory:
-    middleware.call_sync('network.general.will_perform_activity', 'acme')
+    middleware.call_sync2(middleware.services.network.general.will_perform_activity, 'acme')
 
     try:
         acme_directory_uri = acme_directory_uri.rstrip('/')
