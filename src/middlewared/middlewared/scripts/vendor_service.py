@@ -3,9 +3,8 @@ import shlex
 import subprocess
 import sys
 
-from middlewared.plugins.system_vendor.vendor import get_vendor
 from middlewared.utils.db import query_config_table
-from middlewared.utils.vendor import Vendors
+from middlewared.utils.vendor import Vendors, get_vendor
 
 
 def load_envvars(envvars_file: str):
