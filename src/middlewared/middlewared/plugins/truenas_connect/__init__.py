@@ -62,7 +62,7 @@ class TrueNASConnectService(GenericConfigService[TrueNASConnectEntry]):
             Event(
                 name='tn_connect.config',
                 description='Sent on TrueNAS Connect configuration changes',
-                roles=['TRUENAS_CONNECT_READ', 'TRUENAS_CONNECTD'],
+                roles=['TRUENAS_CONNECT_READ'],
                 models={'CHANGED': TrueNASConnectConfigChangedEvent},
             ),
         ]
@@ -159,10 +159,6 @@ class TrueNASConnectService(GenericConfigService[TrueNASConnectEntry]):
 
 
 async def setup(middleware: Middleware) -> None:
-    # `config` methods are generated with only their service's read role.
-    for method in ('network.configuration.config', 'tn_connect.config'):
-        middleware.role_manager.add_roles_to_method(method, ['TRUENAS_CONNECTD'])
-
     await middleware.call('network.general.register_activity', NETWORK_ACTIVITY, 'TrueNAS Connect remote access')
     middleware.event_subscribe('system.ready', _event_system_ready)
     middleware.event_subscribe('ipaddress.change', update_ips)

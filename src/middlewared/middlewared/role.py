@@ -134,8 +134,7 @@ ROLES = {
     'TRUENAS_CONNECT_READ': Role(),
     'TRUENAS_CONNECT_WRITE': Role(includes=['TRUENAS_CONNECT_READ'], stig=None),
     # Held only by truenas-connectd's session on the local socket (plugins/auth/connect.py), never by a privilege.
-    # It includes no other role: add it to each method and event the daemon uses.
-    'TRUENAS_CONNECTD': Role(stig=None),
+    'TRUENAS_CONNECTD': Role(includes=['TRUENAS_CONNECT_READ', 'NETWORK_GENERAL_READ'], stig=None),
 
     # Crypto roles
     'CERTIFICATE_READ': Role(),
