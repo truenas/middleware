@@ -120,7 +120,7 @@ def expect_status(ds: str):
     for i in range(10):
         status = call('truesearch.status')
         entry = next((d for d in status['datasets'] if d['dataset'] == ds), None)
-        if entry is not None and entry['state'] == 'READY' and entry['served']:
+        if entry is not None and entry['state'] == 'READY':
             return status, entry
 
         time.sleep(5)
@@ -177,7 +177,7 @@ def test_status_while_both_daemons_are_stopped(share):
         status = call('truesearch.status')
         assert (status['running'], status['index_bytes'], status['space_low']) == (False, None, None)
         entry = next(d for d in status['datasets'] if d['dataset'] == share['dataset'])
-        assert (entry['state'], entry['served'], entry['entries']) == ('STOPPED', False, None)
+        assert (entry['state'], entry['entries']) == ('STOPPED', None)
     finally:
         call('truesearch.configure')
 
@@ -201,13 +201,36 @@ def status_events(c) -> list[dict]:
 
 def test_status_event(share):
     status, _ = expect_status(share['dataset'])
-    subscribers = "ps -T -o comm= -p $(systemctl show -p MainPID --value truesearch-indexer) | grep -c '^tsi-sub-'"
+    subscribers = "ps -T -o comm= -p $(systemctl show -p MainPID --value {}) | grep -c '^{}-sub-'"
     with client() as c1, client() as c2:
         events1, events2 = status_events(c1), status_events(c2)
         wait_for(lambda: events1 and events2, 10)
         assert events1[0].keys() == status.keys()
-        # One indexer subscription serves both. The indexer lets a closed one go at its next status, within 30 s.
-        wait_for(lambda: ssh(subscribers, check=False).strip() == '1', 40)
+        # One subscription to each daemon serves both clients. A daemon drops a closed one within 30 s.
+        wait_for(lambda: ssh(subscribers.format('truesearch-indexer', 'tsi'), check=False).strip() == '1', 40)
+        wait_for(lambda: ssh(subscribers.format('truesearchd', 'tsd'), check=False).strip() == '1', 40)
+
+
+def test_status_event_follows_what_truesearchd_serves(share):
+    def state(value):
+        return lambda: bool(events) and any(
+            d['dataset'] == share['dataset'] and d['state'] == value for d in events[-1]['datasets']
+        )
+
+    expect_status(share['dataset'])
+    with client() as c:
+        events = status_events(c)
+        wait_for(state('READY'), 10)
+        # An idle indexer sends its status only every 30 s. These changes come from truesearchd.
+        try:
+            ssh('systemctl stop truesearchd')
+            wait_for(state('STOPPED'), 8)
+            ssh('systemctl start truesearchd')
+            wait_for(state('READY'), 8)
+        finally:
+            call('truesearch.configure')
+
+    expect_status(share['dataset'])
 
 
 def test_status_event_rejects_an_unknown_argument():
@@ -351,7 +374,8 @@ def test_an_encrypted_dataset_is_indexed_and_can_be_locked(share):
         # Both daemons release the dataset before the lock unmounts it. Its row is disabled, and its index stays.
         call('pool.dataset.lock', ds, job=True)
         try:
-            assert ds not in [d['dataset'] for d in call('truesearch.status')['datasets']]
+            entry = next(d for d in call('truesearch.status')['datasets'] if d['dataset'] == ds)
+            assert (entry['state'], entry['reason']) == ('UNAVAILABLE', 'The dataset is locked.')
             assert environments() == kept
         finally:
             call('pool.dataset.unlock', ds.split('/')[0], {

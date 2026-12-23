@@ -3,13 +3,16 @@ Tests of the pure functions of the TrueSearch plugin. The tests that go through 
 tests/api2/test_truesearch.py.
 """
 
+from dataclasses import replace
 from datetime import datetime, timezone
 from unittest.mock import Mock
 
 import pytest
 from truesearch_client.config import TargetRow
-from truesearch_client.control import IndexerStatus, IndexerTarget, UnindexedTarget
+from truesearch_client.control import DaemonStatus, IndexerStatus, IndexerTarget, UnindexedTarget
 
+from middlewared.api.base.handler.model_provider import ModuleModelProvider
+from middlewared.api.base.handler.version import APIVersion, APIVersionsAdapter
 from middlewared.api.current import TruesearchQuery
 import middlewared.plugins.truesearch as truesearch_plugin
 from middlewared.plugins.truesearch import DatasetInfo, TruesearchService, beneath, carried_rows
@@ -65,34 +68,72 @@ def test_a_time_is_not_rounded_into_the_next_second():
     ).replace(microsecond=999_999)
 
 
+ROW = TargetRow(id="ds1", dataset="tank/one", root="/mnt/tank/one")
+LOCKED = TargetRow(id="ds2", dataset="tank/locked", root="/mnt/tank/locked", enabled=False)
+IDLE = IndexerTarget(live=5, activity="idle", watching=False, last_full=1_794_256_799, last_dirs=0, queued=0, size=4096)
+SERVED = DaemonStatus(served=frozenset({"ds1"}))
+
+
+def indexer_with(**targets):
+    return IndexerStatus(index_bytes=0, free_bytes=0, space_low=False, targets=targets)
+
+
 @pytest.mark.parametrize(
-    "activity,state,reason",
+    "target,served,state,reason",
     [
-        ("idle", "READY", None),
-        ("starting", "INDEXING", None),
-        ("queued", "INDEXING", None),
-        ("building", "INDEXING", None),
-        ("full pass", "INDEXING", None),
-        ("directory pass", "INDEXING", None),
-        ("rebuild", "INDEXING", None),
-        ("an activity of a later indexer", "INDEXING", None),
-        ("waiting for its root", "UNAVAILABLE", "The dataset is not mounted at '/mnt/tank/one'."),
+        (replace(IDLE, activity="queued"), {"ds1"}, "READY", None),
+        (replace(IDLE, activity="building", last_full=0), set(), "INDEXING", None),
+        (None, set(), "INDEXING", None),
+        (IDLE, set(), "UNAVAILABLE", "truesearchd does not serve the index."),
+        (IDLE, None, "STOPPED", None),
+        (
+            replace(IDLE, activity="waiting for its root"),
+            {"ds1"},
+            "UNAVAILABLE",
+            "The dataset is not mounted at '/mnt/tank/one'.",
+        ),
     ],
 )
-def test_each_activity_has_a_state(activity, state, reason):
-    target = IndexerTarget(
-        live=5,
-        activity=activity,
-        watching=False,
-        last_full=0,
-        last_dirs=0,
-        queued=0,
-        size=4096,
-    )
-    indexer = IndexerStatus(index_bytes=0, free_bytes=0, space_low=False, targets={"ds1": target})
-    row = TargetRow(id="ds1", dataset="tank/one", root="/mnt/tank/one")
-    status = truesearch_plugin._dataset_status(row, indexer, set())
+def test_the_state_of_a_dataset(target, served, state, reason):
+    indexer = indexer_with() if target is None else indexer_with(ds1=target)
+    status = truesearch_plugin._dataset_status(ROW, indexer, served, False)
     assert (status.state, status.reason) == (state, reason)
+
+
+@pytest.mark.parametrize(
+    "indexer,daemon,running",
+    [
+        (replace(indexer_with(ds1=IDLE), draining=True), SERVED, False),
+        (indexer_with(ds1=IDLE), replace(SERVED, draining=True), True),
+    ],
+)
+def test_a_daemon_that_is_stopping_stops_the_dataset(indexer, daemon, running):
+    status = truesearch_plugin._status([ROW], indexer, daemon, lambda dataset: False)
+    assert (status.running, [d.state for d in status.datasets]) == (running, ["STOPPED"])
+
+
+# Locking the only dataset stops both daemons.
+@pytest.mark.parametrize("indexer,daemon", [(indexer_with(), SERVED), (None, None)])
+def test_a_locked_dataset_is_unavailable(indexer, daemon):
+    rows = [LOCKED, TargetRow(id="ds3", dataset="tank/off", root="/mnt/tank/off", enabled=False)]
+    status = truesearch_plugin._status(rows, indexer, daemon, {"tank/locked"}.__contains__)
+    assert [(d.dataset, d.state, d.reason) for d in status.datasets] == [
+        ("tank/locked", "UNAVAILABLE", "The dataset is locked.")
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_v27_0_0_caller_gets_served_only_for_ready():
+    adapter = APIVersionsAdapter(
+        [
+            APIVersion("v27.0.0", ModuleModelProvider("middlewared.api.v27_0_0")),
+            APIVersion("v27.1.0", ModuleModelProvider("middlewared.api.v27_1_0")),
+        ]
+    )
+    status = truesearch_plugin._status([ROW, LOCKED], indexer_with(ds1=IDLE), SERVED, {"tank/locked"}.__contains__)
+    adapted = await adapter.adapt({"result": status.model_dump()}, "TruesearchStatusResult", "v27.1.0", "v27.0.0")
+    datasets = adapted["result"]["datasets"]
+    assert [(d["served"], d["last_directory_pass"]) for d in datasets] == [(True, None), (False, None)]
 
 
 def test_a_row_that_the_indexer_does_not_run_is_unavailable():
@@ -100,7 +141,7 @@ def test_a_row_that_the_indexer_does_not_run_is_unavailable():
     targets = {"ds1": UnindexedTarget(why="its root is gone")}
     indexer = IndexerStatus(index_bytes=0, free_bytes=None, space_low=False, targets=targets)
     row = TargetRow(id="ds1", dataset="tank/one", root="/mnt/tank/one")
-    status = truesearch_plugin._dataset_status(row, indexer, set())
+    status = truesearch_plugin._dataset_status(row, indexer, None, False)
     assert (status.state, status.reason, status.entries, status.index_size) == (
         "UNAVAILABLE",
         "its root is gone",
