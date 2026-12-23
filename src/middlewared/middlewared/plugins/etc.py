@@ -248,9 +248,11 @@ class EtcService(Service):
         'truenas_connectd': EtcGroup(
             ctx=(CtxMethod(method='tn_connect.connectd_render_data'),),
             entries=(
-                # Holds the registration credential only while TrueNAS Connect is configured.
+                # Holds the registration credential only while TrueNAS Connect is configured. The group lets the daemon
+                # read it as its own user.
                 EtcEntry(
-                    renderer_type=RendererType.MAKO, path='truenas-connectd.conf', mode=0o600, checkpoint=None,
+                    renderer_type=RendererType.MAKO, path='truenas-connectd.conf', group='truenas-connectd', mode=0o640,
+                    checkpoint=None,
                 ),
             ),
         ),
