@@ -7,7 +7,7 @@ from truenas_pynetif.address.get_links import get_link, get_links
 from truenas_pynetif.address.netlink import netlink_route
 from truenas_pynetif.netlink import DeviceNotFound, LinkInfo
 
-from middlewared.plugins.interface.dhcp import dhcp_reload, dhcp_start
+from middlewared.plugins.interface.dhcp import dhcp_leases, dhcp_reload, dhcp_start
 from middlewared.service import ServiceContext
 
 from .addresses import configure_addresses_impl
@@ -269,3 +269,9 @@ async def _run_dhcp(ctx: ServiceContext, name: str, wait_dhcp: int | None) -> No
         await dhcp_start(name, wait=wait_dhcp)
     except Exception:
         ctx.logger.error("Failed to run DHCP for {}".format(name), exc_info=True)
+        return
+    if wait_dhcp is None:
+        return
+    lease = await ctx.to_thread(dhcp_leases, name)
+    if lease is None or lease.ip_address is None:
+        ctx.logger.info("DHCP wait of %ds on %s expired without a lease", wait_dhcp, name)
