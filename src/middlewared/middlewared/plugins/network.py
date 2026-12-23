@@ -6,7 +6,7 @@ from ipaddress import ip_address, ip_interface
 
 from middlewared.api import api_method
 from middlewared.common.license_reconcile import LicenseReconcileAction, LicenseReconcileDelegate
-from middlewared.plugins.interface.dhcp import dhcp_reload, dhcp_start
+from middlewared.plugins.interface.dhcp import dhcp_leases, dhcp_reload, dhcp_start
 from middlewared.api.current import (
     InterfaceEntry, InterfaceAvailableFecModesArgs, InterfaceAvailableFecModesResult,
     InterfaceBridgeMembersChoicesArgs, InterfaceBridgeMembersChoicesResult,
@@ -1787,6 +1787,12 @@ class InterfaceService(CRUDService):
             await dhcp_start(name, wait=wait_dhcp)
         except Exception:
             self.logger.error('Failed to run DHCP for {}'.format(name), exc_info=True)
+            return
+        if wait_dhcp is None:
+            return
+        lease = await self.middleware.run_in_thread(dhcp_leases, name)
+        if lease is None or lease.ip_address is None:
+            self.logger.info('DHCP wait of %ds on %s expired without a lease', wait_dhcp, name)
 
     @api_method(InterfaceIpInUseArgs, InterfaceIpInUseResult, roles=['NETWORK_INTERFACE_READ'])
     def ip_in_use(self, choices):
