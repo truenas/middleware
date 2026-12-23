@@ -315,14 +315,14 @@ class SMBService(ConfigService):
 
         if await self.middleware.call('failover.licensed'):
             master, backup, init = await self.middleware.call('failover.vip.get_states')
-            for master_iface in await self.middleware.call('interface.query', [["id", "in", master + backup]]):
-                for i in master_iface['failover_virtual_aliases']:
-                    choices[i['address']] = i['address']
+            for master_iface in await self.call2(self.s.interface.query, [["id", "in", master + backup]]):
+                for alias in master_iface.failover_virtual_aliases:
+                    choices[alias.address] = alias.address
 
             return choices
 
-        for i in await self.middleware.call('interface.ip_in_use'):
-            choices[i['address']] = i['address']
+        for ip in await self.call2(self.s.interface.ip_in_use):
+            choices[ip.address] = ip.address
 
         return choices
 
@@ -367,7 +367,7 @@ class SMBService(ConfigService):
         """
         while timeout >= 0:
             if any((
-                i['state']['link_state'] == 'LINK_STATE_UP' for i in await self.middleware.call('interface.query')
+                i.state.link_state == 'LINK_STATE_UP' for i in await self.call2(self.s.interface.query)
             )):
                 break
 
@@ -1974,8 +1974,8 @@ class SMBLicenseReconcileDelegate(LicenseReconcileDelegate):
 
 
 async def setup(middleware):
-    await middleware.call(
-        'interface.register_listen_delegate',
+    await middleware.call2(
+        middleware.services.interface.register_listen_delegate,
         SystemServiceListenMultipleDelegate(middleware, 'smb', 'bindip'),
     )
     # We need to ensure that required state directories exist in order to startup winbindd

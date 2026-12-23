@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import socket
+from typing import Any
 
 from truenas_pynetif.configure import (
     VlanConfig,
@@ -46,9 +47,7 @@ def configure_vlans_impl(
                 vlan["vlan_pint"],
             )
         except Exception:
-            ctx.logger.error(
-                "Error configuring VLAN %s", vlan["vlan_vint"], exc_info=True
-            )
+            ctx.logger.error("Error configuring VLAN %s", vlan["vlan_vint"], exc_info=True)
     return configured
 
 
@@ -56,7 +55,7 @@ def configure_vlan_impl(
     ctx: ServiceContext,
     sock: socket.socket,
     links: dict[str, LinkInfo],
-    vlan: dict,
+    vlan: dict[str, Any],
 ) -> None:
     """Configure a single VLAN interface.
 

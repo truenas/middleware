@@ -150,8 +150,8 @@ async def setup(middleware: Middleware) -> None:
         middleware.services.certificate.register_attachment_delegate,
         S3CertificateAttachment(middleware),
     )
-    await middleware.call(
-        "interface.register_listen_delegate",
+    await middleware.call2(
+        middleware.services.interface.register_listen_delegate,
         S3ListenDelegate(middleware, "s3", "listeners"),
     )
     await middleware.call2(

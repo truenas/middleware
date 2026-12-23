@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
+from middlewared.api.current import InterfaceIPInUseOptions
 from middlewared.plugins.truenas_connect.utils import TNC_CERT_PREFIX
 from middlewared.service import CallError
 
@@ -12,20 +13,20 @@ if TYPE_CHECKING:
 
 async def ui_address_choices(context: ServiceContext) -> dict[str, str]:
     return {
-        d["address"]: d["address"]
-        for d in await context.middleware.call(
-            "interface.ip_in_use",
-            {"ipv4": True, "ipv6": False, "any": True, "static": True},
+        d.address: d.address
+        for d in await context.call2(
+            context.s.interface.ip_in_use,
+            InterfaceIPInUseOptions(ipv4=True, ipv6=False, any=True, static=True),
         )
     }
 
 
 async def ui_v6address_choices(context: ServiceContext) -> dict[str, str]:
     return {
-        d["address"]: d["address"]
-        for d in await context.middleware.call(
-            "interface.ip_in_use",
-            {"ipv4": False, "ipv6": True, "any": True, "static": True},
+        d.address: d.address
+        for d in await context.call2(
+            context.s.interface.ip_in_use,
+            InterfaceIPInUseOptions(ipv4=False, ipv6=True, any=True, static=True),
         )
     }
 
@@ -84,9 +85,9 @@ async def local_url(context: ServiceContext) -> str:
 
 async def get_ui_urls(context: ServiceContext) -> list[str]:
     config = await context.call2(context.s.system.general.config)
-    kwargs = {}
+    options = InterfaceIPInUseOptions()
     if await context.middleware.call("failover.licensed"):
-        kwargs = {"static": True}
+        options = InterfaceIPInUseOptions(static=True)
 
     http_port = config.ui_port
 
@@ -98,11 +99,11 @@ async def get_ui_urls(context: ServiceContext) -> list[str]:
     all_ip6 = "::" in config.ui_v6address
 
     urls = set()
-    for i in await context.middleware.call("interface.ip_in_use", kwargs):
-        if i["type"] == "INET":
-            host = i["address"]
+    for i in await context.call2(context.s.interface.ip_in_use, options):
+        if i.type == "INET":
+            host = i.address
         else:
-            host = f"[{i['address']}]"
+            host = f"[{i.address}]"
 
         http_url = f"http://{host}"
         if http_port != 80:
@@ -115,10 +116,10 @@ async def get_ui_urls(context: ServiceContext) -> list[str]:
                 https_url += f":{https_port}"
 
         if (
-            (i["type"] == "INET" and all_ip4)
-            or (i["type"] == "INET6" and all_ip6)
-            or i["address"] in config.ui_address
-            or i["address"] in config.ui_v6address
+            (i.type == "INET" and all_ip4)
+            or (i.type == "INET6" and all_ip6)
+            or i.address in config.ui_address
+            or i.address in config.ui_v6address
         ):
             urls.add(http_url)
             if https_url:

@@ -5,7 +5,7 @@ import os
 from typing import TYPE_CHECKING, Any
 
 from middlewared.alert.source.webshare import WebshareStoppedAlert
-from middlewared.api.current import QueryOptions
+from middlewared.api.current import InterfaceIPInUseOptions, QueryOptions
 from middlewared.plugins.truenas_connect.utils import CONFIGURED_TNC_STATES
 from middlewared.service import ServiceContext
 from middlewared.utils.hardware import get_hardware_class
@@ -26,8 +26,8 @@ async def reload_webshare(context: CallMixin) -> None:
 
 async def bindip_choices(context: ServiceContext) -> dict[str, str]:
     return {
-        d['address']: d['address']
-        for d in await context.middleware.call('interface.ip_in_use', {'static': True})
+        d.address: d.address
+        for d in await context.call2(context.s.interface.ip_in_use, InterfaceIPInUseOptions(static=True))
     }
 
 

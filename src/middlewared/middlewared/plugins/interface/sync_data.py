@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 __all__ = ("SyncData",)
 
@@ -9,19 +10,19 @@ __all__ = ("SyncData",)
 class SyncData:
     """All database data needed for interface sync, queried once."""
 
-    interfaces: dict[str, dict] = field(default_factory=dict)
+    interfaces: dict[str, dict[str, Any]] = field(default_factory=dict)
     """Interface configs: {name: {"interface": {...}, "aliases": [...]}}"""
 
-    bonds: list[dict] = field(default_factory=list)
+    bonds: list[dict[str, Any]] = field(default_factory=list)
     """network.lagginterface records"""
 
-    bond_members: list[dict] = field(default_factory=list)
+    bond_members: list[dict[str, Any]] = field(default_factory=list)
     """network.lagginterfacemembers records"""
 
-    vlans: list[dict] = field(default_factory=list)
+    vlans: list[dict[str, Any]] = field(default_factory=list)
     """network.vlan records"""
 
-    bridges: list[dict] = field(default_factory=list)
+    bridges: list[dict[str, Any]] = field(default_factory=list)
     """network.bridge records"""
 
     node: str = ""
@@ -31,7 +32,7 @@ class SyncData:
         """Check if interface is a bond member (should skip MTU)."""
         return any(m["lagg_physnic"] == name for m in self.bond_members)
 
-    def get_bond_members_for(self, bond_id: int) -> list[dict]:
+    def get_bond_members_for(self, bond_id: int) -> list[dict[str, Any]]:
         """Get member records for a specific bond."""
         return [m for m in self.bond_members if m["lagg_interfacegroup"]["id"] == bond_id]
 

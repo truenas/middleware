@@ -119,7 +119,7 @@ class DNSService(Service):
             if interfaces:
                 interfaces = [i['int_interface'] for i in interfaces if i['int_dhcp']]
             else:
-                ignore = tuple(self.middleware.call_sync('interface.internal_interfaces'))
+                ignore = tuple(self.call_sync2(self.s.interface.internal_interfaces))
                 interfaces = list()
                 with netlink_route() as sock:
                     for ifname in get_links(sock):

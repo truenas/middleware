@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import ipaddress
 
-from middlewared.api.current import LXCConfigEntry, LXCConfigUpdate
+from middlewared.api.current import InterfaceIPInUseOptions, LXCConfigEntry, LXCConfigUpdate
 from middlewared.service import ConfigServicePart, ValidationErrors
 import middlewared.sqlalchemy as sa
 from middlewared.utils.network import system_ips_to_cidrs, validate_network_overlaps
@@ -64,7 +64,7 @@ class LXCConfigServicePart(ConfigServicePart[LXCConfigEntry]):
             if getattr(config, k) != getattr(old_config, k)
         }
         if changed_networks:
-            system_ips = await self.middleware.call("interface.ip_in_use", {"static": True})
+            system_ips = await self.call2(self.s.interface.ip_in_use, InterfaceIPInUseOptions(static=True))
             system_cidrs = system_ips_to_cidrs(system_ips)
             for k, net_str in changed_networks.items():
                 network = ipaddress.ip_network(net_str, strict=False)

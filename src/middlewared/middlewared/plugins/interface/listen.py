@@ -1,88 +1,69 @@
-from collections import namedtuple
-from itertools import zip_longest
+from __future__ import annotations
 
-from middlewared.api import api_method
-from middlewared.api.current import InterfaceServicesRestartedOnSyncArgs, InterfaceServicesRestartedOnSyncResult
-from middlewared.service import Service, private
+from typing import TYPE_CHECKING, Any, NamedTuple
 
-PreparedDelegate = namedtuple("PreparedDelegate", ["delegate", "state", "addresses"])
+from middlewared.common.listen import ListenDelegate
+from middlewared.service import ServiceContext
 
-PRE_SYNC_LISTEN_DELEGATES = []
-POST_ROLLBACK_LISTEN_DELEGATES = []
+if TYPE_CHECKING:
+    from middlewared.main import Middleware
 
 
-class InterfaceService(Service):
-
-    delegates = []
-
-    class Config:
-        namespace_alias = "interfaces"
-
-    @private
-    def register_listen_delegate(self, delegate):
-        self.delegates.append(delegate)
-
-    @api_method(
-        InterfaceServicesRestartedOnSyncArgs,
-        InterfaceServicesRestartedOnSyncResult,
-        roles=['NETWORK_INTERFACE_READ']
-    )
-    async def services_restarted_on_sync(self):
-        """
-        Returns which services will be set to listen on 0.0.0.0 (and, thus, restarted) on sync.
-
-        Example result::
-
-            [
-                // Samba service will be set ot listen on 0.0.0.0 and restarted because it was set up to listen on
-                // 192.168.0.1 which is being removed.
-                {"type": "SYSTEM_SERVICE", "service": "cifs", "ips": ["192.168.0.1"]},
-            ]
-        """
-        return [dict(await pd.delegate.repr(pd.state), ips=pd.addresses)
-                for pd in await self.listen_delegates_prepare()]
-
-    @private
-    async def listen_delegates_prepare(self):
-        original_datastores = await self.middleware.call("interface.get_original_datastores")
-        if not original_datastores:
-            return []
-
-        datastores = await self.middleware.call("interface.get_datastores")
-
-        old_addresses = self._collect_addresses(original_datastores)
-        addresses = self._collect_addresses(datastores)
-        gone_addresses = old_addresses - addresses
-
-        result = []
-        for delegate in self.delegates:
-            state = await delegate.get_listen_state(gone_addresses)
-            delegate_addresses = [address
-                                  for address in gone_addresses
-                                  if await delegate.listens_on(state, address)]
-            if delegate_addresses:
-                result.append(PreparedDelegate(delegate, state, delegate_addresses))
-
-        return result
-
-    def _collect_addresses(self, datastores):
-        addresses = set()
-        for iface, alias in zip_longest(datastores["interfaces"], datastores["alias"], fillvalue={}):
-            addresses.add(iface.get("int_address", ""))
-            addresses.add(iface.get("int_address_b", ""))
-            addresses.add(iface.get("int_vip", ""))
-            addresses.add(alias.get("alias_address", ""))
-            addresses.add(alias.get("alias_address_b", ""))
-            addresses.add(alias.get("alias_vip", ""))
-        addresses.discard("")
-        return addresses
+class PreparedDelegate(NamedTuple):
+    delegate: ListenDelegate[Any]
+    state: Any
+    addresses: list[str]
 
 
-async def interface_pre_sync(middleware):
-    PRE_SYNC_LISTEN_DELEGATES[:] = await middleware.call("interface.listen_delegates_prepare")
+PRE_SYNC_LISTEN_DELEGATES: list[PreparedDelegate] = []
+POST_ROLLBACK_LISTEN_DELEGATES: list[PreparedDelegate] = []
 
 
-async def interface_post_sync(middleware):
+async def listen_delegates_prepare(ctx: ServiceContext, delegates: list[ListenDelegate[Any]]) -> list[PreparedDelegate]:
+    """Return the delegates that listen on a removed address.
+
+    The pending interface changes remove the address.
+    """
+    original_datastores = await ctx.call2(ctx.s.interface.get_original_datastores)
+    if not original_datastores:
+        return []
+
+    datastores = await ctx.call2(ctx.s.interface.get_datastores)
+
+    old_addresses = collect_addresses(original_datastores)
+    addresses = collect_addresses(datastores)
+    gone_addresses = old_addresses - addresses
+
+    result = []
+    for delegate in delegates:
+        state = await delegate.get_listen_state(list(gone_addresses))
+        delegate_addresses = [address for address in gone_addresses if await delegate.listens_on(state, address)]
+        if delegate_addresses:
+            result.append(PreparedDelegate(delegate, state, delegate_addresses))
+
+    return result
+
+
+def collect_addresses(datastores: dict[str, Any]) -> set[str]:
+    addresses = set()
+    for iface in datastores["interfaces"]:
+        addresses.add(iface["int_address"])
+        addresses.add(iface["int_address_b"])
+        addresses.add(iface["int_vip"])
+    for alias in datastores["alias"]:
+        addresses.add(alias["alias_address"])
+        addresses.add(alias["alias_address_b"])
+        addresses.add(alias["alias_vip"])
+    addresses.discard("")
+    addresses.discard(None)
+    return addresses
+
+
+async def interface_pre_sync(middleware: Middleware) -> None:
+    PRE_SYNC_LISTEN_DELEGATES[:] = await middleware.call2(middleware.services.interface.listen_delegates_prepare)
+
+
+async def interface_post_sync(middleware: Middleware) -> None:
     if POST_ROLLBACK_LISTEN_DELEGATES:
         for pd in POST_ROLLBACK_LISTEN_DELEGATES:
             middleware.logger.info("Restoring listen IPs on delegate %r: %r", pd.delegate, pd.state)
@@ -92,16 +73,17 @@ async def interface_post_sync(middleware):
         return
 
     for pd in PRE_SYNC_LISTEN_DELEGATES:
-        middleware.logger.info("Resetting listen IPs on delegate %r because %r addresses were removed", pd.delegate,
-                               pd.addresses)
+        middleware.logger.info(
+            "Resetting listen IPs on delegate %r because %r addresses were removed", pd.delegate, pd.addresses
+        )
         middleware.create_task(pd.delegate.reset_listens(pd.state))
 
 
-async def interface_post_rollback(middleware):
+async def interface_post_rollback(middleware: Middleware) -> None:
     POST_ROLLBACK_LISTEN_DELEGATES[:] = PRE_SYNC_LISTEN_DELEGATES.copy()
 
 
-async def setup(middleware):
+async def setup(middleware: Middleware) -> None:
     middleware.register_hook("interface.pre_sync", interface_pre_sync, sync=True)
     middleware.register_hook("interface.post_sync", interface_post_sync, sync=True)
     middleware.register_hook("interface.post_rollback", interface_post_rollback, sync=True)

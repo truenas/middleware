@@ -7,6 +7,7 @@ import logging
 import os
 import socket
 import struct
+from typing import Iterator
 
 from middlewared.plugins.service.services.dbus_router import system_dbus
 
@@ -63,7 +64,7 @@ def _parse_env_block(data: bytes) -> dict[str, str]:
 
 
 @contextlib.contextmanager
-def _connect_dhcpcd(interface: str):
+def _connect_dhcpcd(interface: str) -> Iterator[socket.socket]:
     """Connect to the dhcpcd control socket for an interface."""
     sock_path = f"/run/dhcpcd/{interface}.sock"
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
@@ -104,9 +105,7 @@ async def dhcp_start(interface: str, wait: int | None = None) -> None:
     if wait is None:
         await system_dbus.call_unit_action(unit_name, "Start")
     else:
-        await system_dbus.call_unit_action_and_wait(
-            unit_name, "Start", timeout=min(120, max(5, wait))
-        )
+        await system_dbus.call_unit_action_and_wait(unit_name, "Start", timeout=min(120, max(5, wait)))
 
 
 def dhcp_status(interface: str) -> DHCPStatus:

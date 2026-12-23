@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import socket
+from typing import Any
 
 from truenas_pynetif.address.get_links import get_link
 from truenas_pynetif.configure import (
@@ -86,7 +87,7 @@ def configure_bridge_impl(
     ctx: ServiceContext,
     sock: socket.socket,
     links: dict[str, LinkInfo],
-    bridge: dict,
+    bridge: dict[str, Any],
 ) -> None:
     """Configure a single bridge interface.
 

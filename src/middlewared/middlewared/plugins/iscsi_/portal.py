@@ -97,14 +97,14 @@ class ISCSIPortalService(CRUDService):
         else:
             if await self.middleware.call('failover.licensed'):
                 # If ALUA is disabled, HA system should only offer Virtual IPs
-                for i in await self.middleware.call('interface.query'):
-                    for alias in i.get('failover_virtual_aliases') or []:
-                        choices[alias['address']] = alias['address']
+                for i in await self.call2(self.s.interface.query):
+                    for alias in i.failover_virtual_aliases:
+                        choices[alias.address] = alias.address
             else:
                 # Non-HA system should offer all addresses
-                for i in await self.middleware.call('interface.query'):
-                    for alias in i['aliases']:
-                        choices[alias['address']] = alias['address']
+                for i in await self.call2(self.s.interface.query):
+                    for alias in i.aliases:
+                        choices[alias.address] = alias.address
         return choices
 
     async def __validate(self, verrors, data, schema, old=None):

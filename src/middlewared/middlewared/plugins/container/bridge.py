@@ -36,8 +36,7 @@ async def bridge_choices(context: ServiceContext) -> dict[str, str]:
     # causing failover problems.
     if not await context.middleware.call("failover.licensed"):
         choices.update({
-            i["name"]: i["name"]
-            for i in await context.middleware.call("interface.query", [["type", "=", "BRIDGE"]])
+            i.name: i.name for i in await context.call2(context.s.interface.query, [["type", "=", "BRIDGE"]])
         })
 
     return choices

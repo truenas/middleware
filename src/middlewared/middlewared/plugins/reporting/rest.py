@@ -8,6 +8,7 @@ from pydantic import Field
 
 from middlewared.api import api_method
 from middlewared.api.base import BaseModel, NonEmptyString
+from middlewared.api.current import QueryOptions
 from middlewared.service import Service
 from middlewared.utils.cpu import cpu_info
 from middlewared.utils.disk_stats import get_disk_stats
@@ -74,7 +75,7 @@ class NetdataService(Service):
         return get_metrics_approximation(
             len(self.call_sync2(self.s.device.get_disk_serials)),
             cpu_info()['core_count'] or 0,
-            self.middleware.call_sync('interface.query', [], {'count': True}),
+            self.call_sync2(self.s.interface.query, [], QueryOptions(count=True)),
             len(query_imported_fast_impl()),
             self.middleware.call_sync('datastore.query', 'vm.vm', [], {'count': True}),
             len(glob.glob('/sys/fs/cgroup/**/*.service')),

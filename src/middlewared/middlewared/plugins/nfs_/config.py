@@ -1,6 +1,6 @@
 from typing import Any
 
-from middlewared.api.current import NFSEntry, NFSUpdate
+from middlewared.api.current import InterfaceIPInUseOptions, NFSEntry, NFSUpdate
 from middlewared.async_validators import validate_port
 from middlewared.plugins.rdma.constants import RDMAprotocols
 from middlewared.service import ServiceContext, SystemServicePart, ValidationError, ValidationErrors
@@ -32,8 +32,8 @@ class NFSModel(sa.Model):
 
 async def bindip_choices(context: ServiceContext) -> dict[str, str]:
     return {
-        entry["address"]: entry["address"]
-        for entry in await context.middleware.call("interface.ip_in_use", {"static": True})
+        entry.address: entry.address
+        for entry in await context.call2(context.s.interface.ip_in_use, InterfaceIPInUseOptions(static=True))
     }
 
 

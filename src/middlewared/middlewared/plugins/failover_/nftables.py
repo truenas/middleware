@@ -51,8 +51,8 @@ class NftablesService(Service):
                     # running MPIO for iSCSI which uses the non-VIP addresses of
                     # each controller on an HA system. We, obviously, dont want
                     # to block traffic there.
-                    if j['type'] == 'INET' and i == 'ip':
-                        rules.append(f'add rule {i} filter INPUT {i} daddr {j["address"]}/32 {drop}')
+                    if j.type == 'INET' and i == 'ip':
+                        rules.append(f'add rule {i} filter INPUT {i} daddr {j.address}/32 {drop}')
                         if data['replies']:
                             rules.append(f'add rule {i} filter OUTPUT {i} saddr {j["address"]}/32 {drop}')
                     elif j['type'] == 'INET6' and i == 'ip6':
@@ -108,8 +108,8 @@ class NftablesService(Service):
             return False
 
         vips = []
-        for i in self.middleware.call_sync('interface.query'):
-            for j in i.get('failover_virtual_aliases', []):
+        for i in self.call_sync2(self.s.interface.query):
+            for j in i.failover_virtual_aliases:
                 vips.append(j)
         if not vips:
             raise CallError('No VIP addresses detected on system')

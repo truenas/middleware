@@ -259,7 +259,7 @@ class NFSService(SystemServiceService[NFSEntry]):
 
 
 async def setup(middleware: Middleware) -> None:
-    await middleware.call(
-        "interface.register_listen_delegate",
+    await middleware.call2(
+        middleware.services.interface.register_listen_delegate,
         SystemServiceListenMultipleDelegate(middleware, "nfs", "bindip"),
     )

@@ -52,7 +52,7 @@ DEFAULTS = dict(id=1, enable_image_updates=True, nvidia=False, cidr_v6='fdd0::/6
 @pytest.mark.asyncio
 async def test_docker_registry_mirrors_validation(new_mirrors, old_mirrors, error_msgs):
     m = Middleware()
-    m['interface.ip_in_use'] = lambda *arg: []
+    m.services.interface.ip_in_use = lambda *arg: []
     install_entitlements_for_column(m, LicenseFeature.APPS, 'CE')
     svc_part = make_svc_part(m)
 

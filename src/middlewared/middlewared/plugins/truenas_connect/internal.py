@@ -11,7 +11,7 @@ from truenas_connect_utils.status import Status
 from truenas_connect_utils.urls import get_account_service_url
 
 from middlewared.alert.source.truenas_connect import TNCDisabledAutoUnconfiguredAlert
-from middlewared.api.current import TrueNASConnectEntry
+from middlewared.api.current import InterfaceIPInUseOptions, TrueNASConnectEntry
 from middlewared.service import CallError, ServiceContext
 
 from .request import auth_headers, tnc_request
@@ -151,9 +151,9 @@ async def handle_tnc_deregistration(context: ServiceContext) -> None:
 
 async def ha_vips(context: ServiceContext) -> list[str]:
     vips: list[str] = []
-    for interface in await context.middleware.call("interface.query"):
-        for vip_entry in interface.get("failover_virtual_aliases", []):
-            vips.append(vip_entry["address"])
+    for interface in await context.call2(context.s.interface.query):
+        for vip_entry in interface.failover_virtual_aliases:
+            vips.append(vip_entry.address)
     return vips
 
 
@@ -170,17 +170,17 @@ async def get_effective_ips(context: ServiceContext) -> list[str]:
 
     if "0.0.0.0" in config.ui_address:
         ips.extend(
-            ip["address"]
-            for ip in await context.middleware.call(
-                "interface.ip_in_use",
-                {
-                    "ipv4": True,
-                    "ipv6": False,
-                    "ipv6_link_local": False,
-                    "static": False,
-                    "loopback": False,
-                    "any": False,
-                },
+            ip.address
+            for ip in await context.call2(
+                context.s.interface.ip_in_use,
+                InterfaceIPInUseOptions(
+                    ipv4=True,
+                    ipv6=False,
+                    ipv6_link_local=False,
+                    static=False,
+                    loopback=False,
+                    any=False,
+                ),
             )
         )
     else:
@@ -188,17 +188,17 @@ async def get_effective_ips(context: ServiceContext) -> list[str]:
 
     if "::" in config.ui_v6address:
         ips.extend(
-            ip["address"]
-            for ip in await context.middleware.call(
-                "interface.ip_in_use",
-                {
-                    "ipv4": False,
-                    "ipv6": True,
-                    "ipv6_link_local": False,
-                    "static": False,
-                    "loopback": False,
-                    "any": False,
-                },
+            ip.address
+            for ip in await context.call2(
+                context.s.interface.ip_in_use,
+                InterfaceIPInUseOptions(
+                    ipv4=False,
+                    ipv6=True,
+                    ipv6_link_local=False,
+                    static=False,
+                    loopback=False,
+                    any=False,
+                ),
             )
         )
     else:

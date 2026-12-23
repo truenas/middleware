@@ -35,15 +35,15 @@ class NetworkGeneralService(Service):
             }
         """
         ips = defaultdict(lambda: defaultdict(list))
-        for iface in await self.middleware.call('interface.query'):
-            for alias in iface['state']['aliases']:
-                if alias['type'] == 'INET':
+        for iface in await self.call2(self.s.interface.query):
+            for alias in iface.state.aliases:
+                if alias.type == 'INET':
                     key = 'IPV4'
-                elif alias['type'] == 'INET6':
+                elif alias.type == 'INET6':
                     key = 'IPV6'
                 else:
                     continue
-                ips[iface['name']][key].append(f'{alias["address"]}/{alias["netmask"]}')
+                ips[iface.name][key].append(f'{alias.address}/{alias.netmask}')
 
         default_routes = dict()
         for route in await self.call2(self.s.route.system_routes, [('netmask', 'in', ['0.0.0.0', '::'])]):

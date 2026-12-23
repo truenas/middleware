@@ -46,7 +46,7 @@ class SSHService(SystemServiceService[SSHEntry]):
         """
         Available choices for the bindiface attribute of SSH service.
         """
-        return dict(self.middleware.call_sync("interface.choices"))
+        return dict(self.call_sync2(self.s.interface.choices))
 
     @api_method(SSHUpdateArgs, SSHUpdateResult, audit="Update SSH configuration", check_annotations=True)
     async def do_update(self, data: SSHUpdate) -> SSHEntry:
@@ -83,7 +83,7 @@ class SSHServicePortDelegate(ServicePortDelegate):
 
         addresses: list[str] = []
         if config.bindiface:
-            interfaces = await self.middleware.call("interface.query", [["name", "in", config.bindiface]])
+            interfaces = await self.call2(self.s.interface.query, [["name", "in", config.bindiface]])
             internal_ip = None
             if await self.middleware.call("failover.licensed"):
                 try:

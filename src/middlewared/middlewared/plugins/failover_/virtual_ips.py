@@ -33,8 +33,8 @@ class DetectVirtualIpStates(Service):
 
         masters, backups, offline = list(), list(), list()
         filters = [['id', 'in', failover_grp_ifaces]]
-        for i in await self.middleware.call('interface.query', filters):
-            if i['state'].get('link_state') != 'LINK_STATE_UP':
+        for i in await self.call2(self.s.interface.query, filters):
+            if i.state.link_state != 'LINK_STATE_UP':
                 # It's not common, but some users will configure interfaces
                 # for failover but they won't be online. In this scenario
                 # the interfaces will appear as "backup", but that's
@@ -70,18 +70,18 @@ class DetectVirtualIpStates(Service):
         masters, backups, offline = [], [], []
 
         if interfaces is None:
-            interfaces = await self.middleware.call('interface.query')
+            interfaces = await self.call2(self.s.interface.query)
 
-        int_ifaces = await self.middleware.call('interface.internal_interfaces')
-        for i in filter(lambda x: x['name'] not in int_ifaces and x['state']['vrrp_config'], interfaces):
-            if i['state']['link_state'] == 'LINK_STATE_UP':
-                vrrp_state = i['state']['vrrp_config'][0]['state']
+        int_ifaces = await self.call2(self.s.interface.internal_interfaces)
+        for i in filter(lambda x: x.name not in int_ifaces and x.state.vrrp_config, interfaces):
+            if i.state.link_state == 'LINK_STATE_UP':
+                vrrp_state = i.state.vrrp_config[0]['state']
                 if vrrp_state == 'MASTER':
-                    masters.append(i['name'])
+                    masters.append(i.name)
                 elif vrrp_state == 'BACKUP':
-                    backups.append(i['name'])
+                    backups.append(i.name)
             else:
-                offline.append(i['name'])
+                offline.append(i.name)
 
         return masters, backups, offline
 

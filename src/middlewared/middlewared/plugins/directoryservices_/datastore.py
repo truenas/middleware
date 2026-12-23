@@ -604,14 +604,14 @@ class DirectoryServices(ConfigService):
 
         if await self.middleware.call('failover.licensed'):
             master, backup, init = await self.middleware.call('failover.vip.get_states')
-            for master_iface in await self.middleware.call('interface.query', [["id", "in", master + backup]]):
-                for i in master_iface['failover_virtual_aliases']:
-                    choices[i['address']] = i['address']
+            for master_iface in await self.call2(self.s.interface.query, [["id", "in", master + backup]]):
+                for alias in master_iface.failover_virtual_aliases:
+                    choices[alias.address] = alias.address
 
             return choices
 
-        for i in await self.middleware.call('interface.ip_in_use'):
-            choices[i['address']] = i['address']
+        for ip in await self.call2(self.s.interface.ip_in_use):
+            choices[ip.address] = ip.address
 
         return choices
 

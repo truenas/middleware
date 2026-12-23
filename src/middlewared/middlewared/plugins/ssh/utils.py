@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 import ipaddress
-from typing import Any
+
+from middlewared.api.current import InterfaceEntry
 
 
 def listen_addresses(
-    interfaces: Iterable[dict[str, Any]], bindiface: list[str], internal_ip: str | None = None
+    interfaces: Iterable[InterfaceEntry], bindiface: list[str], internal_ip: str | None = None
 ) -> list[str]:
     """
     Return the addresses sshd listens on for the interfaces named in `bindiface`.
@@ -19,15 +20,15 @@ def listen_addresses(
     """
     addresses = []
     for iface in interfaces:
-        if iface["name"] not in bindiface:
+        if iface.name not in bindiface:
             continue
 
-        for alias in iface.get("state", {}).get("aliases", []):
-            if alias.get("type") in ("INET", "INET6") and alias.get("address"):
-                if ipaddress.ip_address(alias["address"]).is_link_local:
-                    addresses.append(f"{alias['address']}%{iface['name']}")
+        for alias in iface.state.aliases:
+            if alias.type in ("INET", "INET6") and alias.address:
+                if ipaddress.ip_address(alias.address).is_link_local:
+                    addresses.append(f"{alias.address}%{iface.name}")
                 else:
-                    addresses.append(alias["address"])
+                    addresses.append(alias.address)
 
     if addresses:
         addresses.insert(0, "127.0.0.1")

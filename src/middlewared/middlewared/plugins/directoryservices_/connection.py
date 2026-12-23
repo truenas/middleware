@@ -177,9 +177,9 @@ class DomainConnection(
         payload = []
         if self.middleware.call_sync('failover.licensed'):
             master, backup, init = self.middleware.call_sync('failover.vip.get_states')
-            for master_iface in self.middleware.call_sync('interface.query', [["id", "in", master + backup]]):
-                for i in master_iface['failover_virtual_aliases']:
-                    addr = ipaddress.ip_address(i['address'])
+            for master_iface in self.call_sync2(self.s.interface.query, [["id", "in", master + backup]]):
+                for alias in master_iface.failover_virtual_aliases:
+                    addr = ipaddress.ip_address(alias.address)
                     payload.append({
                         'command': cmd_type,
                         'name': fqdn,
@@ -188,8 +188,8 @@ class DomainConnection(
                         'type': 'A' if addr.version == 4 else 'AAAA'
                     })
         else:
-            for i in self.middleware.call_sync('interface.ip_in_use'):
-                addr = ipaddress.ip_address(i['address'])
+            for ip in self.call_sync2(self.s.interface.ip_in_use):
+                addr = ipaddress.ip_address(ip.address)
                 payload.append({
                     'command': cmd_type,
                     'name': fqdn,

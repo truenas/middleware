@@ -1,21 +1,14 @@
 import pytest
 
+from middlewared.api.current import InterfaceIPInUseItem
 from middlewared.plugins.docker.validation_utils import validate_address_pools
 from middlewared.service_exception import ValidationErrors
 
 IP_IN_USE = [
-    {
-        'type': 'INET',
-        'address': '172.20.0.33',
-        'netmask': 16,
-        'broadcast': '172.20.0.63'
-    },
-    {
-        "type": "INET6",
-        "address": "fe80::5054:ff:fe4f:bbbe",
-        "netmask": 64,
-        "broadcast": "fe80::ffff:ffff:ffff:ffff"
-    },
+    InterfaceIPInUseItem(type='INET', address='172.20.0.33', netmask=16, broadcast='172.20.0.63'),
+    InterfaceIPInUseItem(
+        type="INET6", address="fe80::5054:ff:fe4f:bbbe", netmask=64, broadcast="fe80::ffff:ffff:ffff:ffff"
+    ),
 
 ]
 

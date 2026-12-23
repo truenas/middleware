@@ -167,10 +167,11 @@
     failover_virtual_aliases = []
     if alua_enabled:
         listen_ip_choices = middleware.call_sync('iscsi.portal.listen_ip_choices')
-        for interface in middleware.call_sync('interface.query', [('failover_virtual_aliases', '!=', [])]):
-            for addr in interface['failover_virtual_aliases']:
-                if 'address' in addr:
-                    failover_virtual_aliases.append(addr['address'])
+        for interface in middleware.call_sync2(
+            middleware.services.interface.query, [('failover_virtual_aliases', '!=', [])]
+        ):
+            for addr in interface.failover_virtual_aliases:
+                failover_virtual_aliases.append(addr.address)
 
     standby_node_requires_reload = False
     fix_cluster_mode = []

@@ -14,6 +14,7 @@ from truenas_pylicensed.features import LicenseFeature
 from middlewared.alert.source.truenas_s3 import S3BucketDatasetMissingAlert
 from middlewared.api import api_method
 from middlewared.api.current import (
+    InterfaceIPInUseOptions,
     S3AccesskeyEntry,
     S3BindipChoicesArgs,
     S3BindipChoicesResult,
@@ -222,10 +223,11 @@ class S3ConfigPart(SystemServicePart[S3Entry]):
 
     async def bindip_choices(self) -> dict[str, str]:
         # static addresses, loopbacks and wildcards
-        choices = await self.middleware.call(
-            "interface.ip_in_use", {"static": True, "loopback": True, "any": True, "ipv4": True, "ipv6": True}
+        choices = await self.call2(
+            self.s.interface.ip_in_use,
+            InterfaceIPInUseOptions(static=True, loopback=True, any=True, ipv4=True, ipv6=True),
         )
-        return {d["address"]: d["address"] for d in choices}
+        return {d.address: d.address for d in choices}
 
     async def do_update(self, data: S3Update) -> S3Entry:
         old = await self.config()

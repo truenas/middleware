@@ -3,6 +3,7 @@ from __future__ import annotations
 import ipaddress
 import os
 import socket
+from typing import Any
 
 from truenas_pynetif.address.address import add_address, remove_address, replace_address
 from truenas_pynetif.address.constants import AddressFamily, IFFlags
@@ -20,7 +21,7 @@ from .sync_data import SyncData
 __all__ = ("configure_addresses_impl",)
 
 
-def _alias_to_addr(alias: dict) -> AddressInfo:
+def _alias_to_addr(alias: dict[str, Any]) -> AddressInfo:
     """Convert alias dict to AddressInfo."""
     ip = ipaddress.ip_interface(f"{alias['address']}/{alias['netmask']}")
     return AddressInfo(
@@ -36,7 +37,7 @@ def configure_addresses_impl(
     sock: socket.socket,
     links: dict[str, LinkInfo],
     name: str,
-    iface_config: dict,
+    iface_config: dict[str, Any],
     sync_data: SyncData,
 ) -> bool:
     """Configure IP addresses, MTU, and description for an interface.
@@ -67,9 +68,7 @@ def configure_addresses_impl(
     # Get currently configured addresses using
     # index to avoid name lookup syscall
     addrs_configured = {
-        addr
-        for addr in get_link_addresses(sock, index=link_index)
-        if addr.family != AddressFamily.LINK
+        addr for addr in get_link_addresses(sock, index=link_index) if addr.family != AddressFamily.LINK
     }
     # Order matters: when multiple IPv4s share a subnet, the kernel marks the
     # FIRST added as primary and pins the subnet's connected-route src to it
@@ -129,9 +128,7 @@ def configure_addresses_impl(
             alias_vip = alias["alias_vip"]
             alias_vips.append(alias_vip)
             netmask = "32" if alias["alias_version"] == 4 else "128"
-            addrs_database.setdefault(
-                _alias_to_addr({"address": alias_vip, "netmask": netmask})
-            )
+            addrs_database.setdefault(_alias_to_addr({"address": alias_vip, "netmask": netmask}))
 
     # Remove addresses not in database
     for addr in addrs_configured:
@@ -151,14 +148,10 @@ def configure_addresses_impl(
                 # other myriad of reasons. Just ignore it
                 pass
             except Exception as e:
-                ctx.logger.debug(
-                    "%s: unexpected error removing %s: %e", name, addr.address, e
-                )
+                ctx.logger.debug("%s: unexpected error removing %s: %e", name, addr.address, e)
 
         elif not data["int_dhcp"]:
-            ctx.logger.debug(
-                "%s: removing possible valid_lft and preferred_lft on %s", name, addr
-            )
+            ctx.logger.debug("%s: removing possible valid_lft and preferred_lft on %s", name, addr)
             replace_address(
                 sock,
                 addr.address,
@@ -174,11 +167,7 @@ def configure_addresses_impl(
     # routes on interfaces with "Autoconfigure IPv6" disabled (NAS-141208).
     # Use accept_ra=2 (not 1) so RAs are still honoured when IPv6 forwarding is
     # enabled (e.g. by Docker / VMs).
-    has_ipv6 = (
-        data["int_version"] == 6
-        or data["int_ipv6auto"]
-        or any(alias["alias_version"] == 6 for alias in aliases)
-    )
+    has_ipv6 = data["int_version"] == 6 or data["int_ipv6auto"] or any(alias["alias_version"] == 6 for alias in aliases)
     autoconf = "1" if has_ipv6 else "0"
     accept_ra = "2" if has_ipv6 else "0"
     ctx.call_sync2(ctx.s.tunable.set_sysctl, f"net.ipv6.conf.{name}.autoconf", autoconf)
@@ -213,13 +202,9 @@ def configure_addresses_impl(
     # on successful completion, so its presence means the network is up.
     if vip or alias_vips:
         if ctx.call_sync2(ctx.s.service.started, "keepalived"):
-            ctx.call_sync2(
-                ctx.s.service.control, "RELOAD", "keepalived"
-            ).wait_sync(raise_error=True)
+            ctx.call_sync2(ctx.s.service.control, "RELOAD", "keepalived").wait_sync(raise_error=True)
         elif os.path.exists(NETIF_COMPLETE_SENTINEL):
-            ctx.call_sync2(
-                ctx.s.service.control, "START", "keepalived"
-            ).wait_sync(raise_error=True)
+            ctx.call_sync2(ctx.s.service.control, "START", "keepalived").wait_sync(raise_error=True)
         # else: early boot call from ix-netif.service; keepalived will be
         # started later once network-online.target is satisfied.
 
@@ -246,9 +231,7 @@ def configure_addresses_impl(
         try:
             set_link_alias(sock, data["int_name"], index=link_index)
         except Exception:
-            ctx.logger.warning(
-                "Failed to set interface description on %s", name, exc_info=True
-            )
+            ctx.logger.warning("Failed to set interface description on %s", name, exc_info=True)
 
     # Return True if DHCP should be started
     return not status.running and data["int_dhcp"]

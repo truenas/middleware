@@ -1,6 +1,11 @@
 from __future__ import annotations
 
-from middlewared.api.current import VMDeviceIotypeChoices, VMDeviceNicAttachChoices
+from middlewared.api.current import (
+    InterfaceChoicesOptions,
+    InterfaceIPInUseOptions,
+    VMDeviceIotypeChoices,
+    VMDeviceNicAttachChoices,
+)
 from middlewared.service import ServiceContext
 
 
@@ -26,7 +31,9 @@ def iotype_choices() -> VMDeviceIotypeChoices:
 async def nic_attach_choices(context: ServiceContext) -> VMDeviceNicAttachChoices:
     bridge: list[str] = []
     macvlan: list[str] = []
-    for inf in await context.middleware.call('interface.choices', {'exclude': ['epair', 'tap', 'vnet']}):
+    for inf in await context.call2(
+        context.s.interface.choices, InterfaceChoicesOptions(exclude=['epair', 'tap', 'vnet'])
+    ):
         if inf.startswith('br'):
             bridge.append(inf)
         else:
@@ -36,7 +43,8 @@ async def nic_attach_choices(context: ServiceContext) -> VMDeviceNicAttachChoice
 
 async def bind_choices(context: ServiceContext) -> dict[str, str]:
     return {
-        d['address']: d['address'] for d in await context.middleware.call(
-            'interface.ip_in_use', {'static': True, 'any': True, 'loopback': True}
+        d.address: d.address
+        for d in await context.call2(
+            context.s.interface.ip_in_use, InterfaceIPInUseOptions(static=True, any=True, loopback=True)
         )
     }

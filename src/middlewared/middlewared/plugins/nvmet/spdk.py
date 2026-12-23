@@ -123,9 +123,9 @@ class NVMetSPDKService(Service):
         nics = []
         iface_filter = [['OR', [
             ['state.aliases.*.address', 'in', addresses],
-            ['state.failover_virtual_aliases.*.address', 'in', addresses]
+            ['failover_virtual_aliases.*.address', 'in', addresses]
         ]]]
-        interfaces = await self.middleware.call('interface.query', iface_filter)
+        interfaces = await self.call2(self.s.interface.query, iface_filter)
         for address in addresses:
             name = self._address_to_iface_name(address, interfaces)
             if not name:
@@ -136,12 +136,12 @@ class NVMetSPDKService(Service):
 
     def _address_to_iface_name(self, address, interfaces):
         for iface in interfaces:
-            for alias in iface.get('state', {}).get('aliases', []):
-                if alias.get('address') == address:
-                    return iface['name']
-            for alias in iface.get('state', {}).get('failover_virtual_aliases', []):
-                if alias.get('address') == address:
-                    return iface['name']
+            for alias in iface.state.aliases:
+                if alias.address == address:
+                    return iface.name
+            for alias in iface.failover_virtual_aliases:
+                if alias.address == address:
+                    return iface.name
 
     def nvmf_ready(self, cheap=False):
         return nvmf_ready(cheap)
