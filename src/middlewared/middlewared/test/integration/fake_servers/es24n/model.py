@@ -83,7 +83,6 @@ class MgmtInterface:
     hostname: str = ""
     fqdn: str = ""
     nameservers: list[str] = dataclasses.field(default_factory=lambda: ["127.0.0.1"])
-    ipv6_static: list[dict] = dataclasses.field(default_factory=list)
 
 
 @dataclasses.dataclass

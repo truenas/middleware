@@ -2,15 +2,17 @@
 #
 # Licensed under the terms of the TrueNAS Enterprise License Agreement
 # See the file LICENSE.IX for complete terms and conditions
+from concurrent.futures import ThreadPoolExecutor
 import errno
 from threading import Lock
 
 from truenas_pyenclosure.bays import has_name
-from truenas_pyenclosure.errors import LightRefusedError, NoLightError
+from truenas_pyenclosure.errors import JbofError, LightRefusedError, NoLightError, NotFoundError
 from truenas_pyenclosure.identify import set_identify
+from truenas_pyenclosure.jbof import open_jbof, resolve_jbof
 from truenas_pyenclosure.platforms import CONTROLLERS, JBODS, SesBays
 from truenas_pyenclosure.resolve import resolve
-from truenas_pyenclosure.snapshot import take_snapshot
+from truenas_pyenclosure.snapshot import rdma_drives, take_snapshot
 from truenas_pyipmi.errors import IpmiError
 
 from middlewared.api import api_method
@@ -19,9 +21,7 @@ from middlewared.service import Service, filterable_api_method, private
 from middlewared.service_exception import CallError, ValidationError
 from middlewared.utils.filter_list import filter_list
 
-from .enclosure_entry import make_entry
-from .jbof_enclosures import map_jbof
-from .jbof_enclosures import set_slot_status as _jbof_set_slot_status
+from .enclosure_entry import make_entry, make_jbof_entry
 
 # The lights of several bays can be in one register of the BMC, so only one light can change at a time.
 LIGHT_LOCK = Lock()
@@ -34,6 +34,22 @@ SES_NAMES = frozenset(
 )
 
 
+def open_stored_jbof(jbof):
+    """Open the JBOF of a row of `jbof.query`. Nothing is kept, so a new password or address works at once."""
+    addresses = [ip for ip in (jbof['mgmt_ip1'], jbof['mgmt_ip2']) if ip]
+    return open_jbof(addresses, jbof['mgmt_username'], jbof['mgmt_password'])
+
+
+def set_jbof_light(jbof, slot, on):
+    """Turn the identify light of a bay on or off. `jbof` is a row of `jbof.query`."""
+    try:
+        open_stored_jbof(jbof).set_identify(slot, on=on)
+    except NotFoundError:
+        raise ValidationError('enclosure2.set_slot_status', f'Slot {slot} not found in enclosure')
+    except JbofError as e:
+        raise CallError(f'Failed to change the light of slot {slot}: {e}') from e
+
+
 class Enclosure2Service(Service):
 
     class Config:
@@ -42,7 +58,14 @@ class Enclosure2Service(Service):
     # Clients ask for the enclosures all the time, so each problem is logged only when it is new
     logged_problems: frozenset[str] = frozenset()
 
-    def _read_enclosures(self):
+    def __init__(self, middleware):
+        super().__init__(middleware)
+        # The kind of the error that was logged last for each JBOF. Its text is not always the same, because the two
+        # controllers of a JBOF can answer in any order.
+        self.logged_jbof_errors = {}
+
+    @private
+    def read_enclosures(self):
         """Return the enclosures of this system without the JBOFs, and the product name in DMI."""
         snapshot = take_snapshot()
         system = resolve(snapshot)
@@ -56,14 +79,30 @@ class Enclosure2Service(Service):
         return system.enclosures, snapshot.product_name
 
     @private
-    async def map_jbof(self, jbof_qry=None):
-        """This method serves as an endpoint to easily be able to test
-        the JBOF mapping logic specifically without having to call enclosure2.query
-        which includes the head-unit and all other attached JBO{D/F}s.
-        """
-        if jbof_qry is None:
-            jbof_qry = await self.middleware.call('jbof.query')
-        return await map_jbof(jbof_qry)
+    def read_jbof(self, jbof):
+        """Return the entry of one JBOF, or None when it cannot be read."""
+        uuid = jbof['uuid']
+        try:
+            capture = open_stored_jbof(jbof).read()
+            # The id is the stored UUID, because the user knows the JBOF by it. The JBOF can report a different one.
+            enclosure = resolve_jbof(capture, rdma_drives(), identifier=uuid)
+        except (JbofError, OSError) as e:
+            if self.logged_jbof_errors.get(uuid) is not type(e):
+                self.logger.warning('Failed to read JBOF %r: %s', jbof['description'], e)
+            self.logged_jbof_errors[uuid] = type(e)
+            return None
+        self.logged_jbof_errors.pop(uuid, None)
+        return make_jbof_entry(enclosure, capture.identifier)
+
+    @private
+    def map_jbof(self, jbofs=None):
+        """Return the entries of the JBOFs that can be read. The JBOF alert compares them with `jbof.query`."""
+        if jbofs is None:
+            jbofs = self.middleware.call_sync('jbof.query')
+        if not jbofs:
+            return []
+        with ThreadPoolExecutor(len(jbofs)) as executor:
+            return [entry for entry in executor.map(self.read_jbof, jbofs) if entry is not None]
 
     @api_method(Enclosure2SetSlotStatusArgs, Enclosure2SetSlotStatusResult, roles=['ENCLOSURE_WRITE'])
     def set_slot_status(self, data):
@@ -71,14 +110,13 @@ class Enclosure2Service(Service):
         enclosure_id, slot = data['enclosure_id'], data['slot']
         enclosures = ()
         if self.middleware.call_sync('truenas.is_ix_hardware'):
-            enclosures, _ = self._read_enclosures()
+            enclosures, _ = self.read_enclosures()
 
         enclosure = next((i for i in enclosures if i.identifier == enclosure_id), None)
         if enclosure is None:
-            if any(i['id'] == enclosure_id for i in self.middleware.call_sync('enclosure2.map_jbof')):
-                return self.middleware.call_sync(
-                    'enclosure2.jbof_set_slot_status', enclosure_id, slot, data['status']
-                )
+            for jbof in self.middleware.call_sync('jbof.query'):
+                if jbof['uuid'] == enclosure_id:
+                    return set_jbof_light(jbof, slot, data['status'] == 'ON')
             raise ValidationError('enclosure2.set_slot_status', f'Enclosure with id: {enclosure_id} not found')
 
         bay = next((i for i in enclosure.bays if i.number == slot), None)
@@ -100,10 +138,6 @@ class Enclosure2Service(Service):
             raise CallError(
                 f'Failed to change the light of slot {slot}: {e}', getattr(e, 'errno', None) or errno.EFAULT
             ) from e
-
-    @private
-    async def jbof_set_slot_status(self, ident, slot, status):
-        return await _jbof_set_slot_status(ident, slot, status)
 
     @filterable_api_method(roles=['ENCLOSURE_READ'], item=Enclosure2Entry)
     def query(self, filters, options):
@@ -143,9 +177,9 @@ class Enclosure2Service(Service):
             # this feature is only available on hardware that ix sells
             return []
 
-        enclosures, product_name = self._read_enclosures()
+        enclosures, product_name = self.read_enclosures()
         entries = [make_entry(i, product_name) for i in enclosures]
-        entries.extend(i for i in self.middleware.call_sync('enclosure2.map_jbof') if not i.pop('should_ignore'))
+        entries.extend(self.map_jbof())
 
         # this is a user-provided string to label the enclosures, if the user hasn't
         # provided a label then we'll fill in the info with whatever is in the "name" key

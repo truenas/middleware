@@ -444,7 +444,6 @@ jbof_data_one = [
      'rackmount': True,
      'rear_slots': 0,
      'sg': None,
-     'should_ignore': False,
      'status': ['OK'],
      'top_loaded': False}]
 

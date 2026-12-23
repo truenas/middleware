@@ -1,15 +1,10 @@
 import asyncio
-import ipaddress
 import os
 import subprocess
 import time
-from typing import Literal
-
-from pydantic import Field, field_validator
 
 from middlewared.alert.source.jbof import JBOFTearDownFailureAlert
 from middlewared.api import api_method
-from middlewared.api.base import BaseModel, IPv4Address, IPv6Address, IPvAnyAddress, NotRequired
 from middlewared.api.current import (
     JBOFCreateArgs,
     JBOFCreateResult,
@@ -23,7 +18,7 @@ from middlewared.api.current import (
     JBOFUpdateArgs,
     JBOFUpdateResult,
 )
-from middlewared.plugins.jbof.redfish import AsyncRedfishClient, InvalidCredentialsError, RedfishClient
+from middlewared.plugins.jbof.redfish import InvalidCredentialsError, RedfishClient
 from middlewared.service import CallError, CRUDService, ValidationErrors, job, private
 import middlewared.sqlalchemy as sa
 
@@ -38,50 +33,6 @@ from .functions import (
     static_ip_netmask_str,
     static_mtu,
 )
-
-
-class StaticIPv4Address(BaseModel):
-    address: IPv4Address = NotRequired
-    netmask: str = NotRequired
-    gateway: IPv4Address = NotRequired
-
-    @field_validator('netmask')
-    @classmethod
-    def validate_netmask(cls, value: str) -> str:
-        if value.isdigit():
-            raise ValueError('Please specify expanded netmask, e.g. 255.255.255.128')
-
-        try:
-            ipaddress.ip_network(f'1.1.1.1/{value}', strict=False)
-        except ValueError:
-            raise ValueError('Not a valid netmask')
-
-
-class StaticIPv6Address(BaseModel):
-    address: IPv6Address = NotRequired
-    prefixlen: int = Field(ge=1, le=64, default=NotRequired)
-
-
-class JBOFSetMgmtIPIOMNetwork(BaseModel):
-    dhcp: bool = NotRequired
-    fqdn: str = NotRequired
-    hostname: str = NotRequired
-    ipv4_static_addresses: list[StaticIPv4Address] | None = None
-    ipv6_static_addresses: list[StaticIPv6Address] | None = None
-    nameservers: list[IPvAnyAddress] | None = None
-
-
-class JBOFSetMgmtIPArgs(BaseModel):
-    id: int
-    iom: Literal['IOM1', 'IOM2']
-    iom_network: JBOFSetMgmtIPIOMNetwork = Field(default_factory=JBOFSetMgmtIPIOMNetwork)
-    ethindex: int = 1
-    force: bool = False
-    check: bool = True
-
-
-class JBOFSetMgmtIPResult(BaseModel):
-    result: None
 
 
 class JBOFModel(sa.Model):
@@ -397,15 +348,14 @@ class JBOFService(CRUDService):
 
     @private
     async def drop_redfish_clients(self, uuids, mgmt_ips):
-        """Drop the cached redfish clients for these JBOF UUIDs and mgmt IPs on this controller."""
+        """
+        Drop the cached redfish clients for these mgmt IPs on this controller.
+
+        `uuids` is not used here. The other controller needs it while it runs an older version, which also
+        keeps clients by UUID.
+        """
         for mgmt_ip in mgmt_ips:
             RedfishClient.cache_unset(mgmt_ip)
-        for uuid in uuids:
-            if rclient := AsyncRedfishClient.cache_unset(uuid):
-                try:
-                    await rclient.close()
-                except Exception:
-                    self.logger.debug('Failed to close redfish client for JBOF %r', uuid, exc_info=True)
 
     @private
     async def invalidate_redfish_clients(self, old, new, keep_mgmt_ip=None):
@@ -464,134 +414,6 @@ class JBOFService(CRUDService):
                     result += quantity
 
         return result
-
-    @api_method(JBOFSetMgmtIPArgs, JBOFSetMgmtIPResult, private=True)
-    def set_mgmt_ip(self, id_, iom, data, ethindex, force, check):
-        """Change the mamagement IP for a particular IOM"""
-        # Fetch the existing JBOF config
-        config = self.get_instance__sync(id_)
-        config_mgmt_ips = set([config['mgmt_ip1'], config['mgmt_ip2']])
-
-        redfish = self.ensure_redfish_client_cached(config)
-        old_iom_mgmt_ips = set(redfish.iom_mgmt_ips(iom))
-
-        if not check:
-            if data.get('dhcp'):
-                raise CallError('Can not bypass check when setting DHCP')
-            try:
-                new_static_ip = data.get('ipv4_static_addresses', [])[0]['address']
-            except Exception:
-                raise CallError('Can not determine new static IP')
-
-            if config['mgmt_ip1'] in old_iom_mgmt_ips:
-                ip_to_update = 'mgmt_ip1'
-            elif config['mgmt_ip2'] in old_iom_mgmt_ips:
-                ip_to_update = 'mgmt_ip2'
-            else:
-                raise CallError('Can not determine whether updating mgmt_ip1 or mgmt_ip2')
-
-        if not force:
-            # Do we need to switch redfish to the other IOM
-            if redfish.mgmt_ip() in old_iom_mgmt_ips:
-                other_iom = 'IOM2' if iom == 'IOM1' else 'IOM1'
-                for mgmt_ip in redfish.iom_mgmt_ips(other_iom):
-                    if mgmt_ip in config_mgmt_ips:
-                        redfish = self.ensure_redfish_client_cached({'mgmt_ip1': mgmt_ip,
-                                                                     'mgmt_username': config['mgmt_username'],
-                                                                     'mgmt_password': config['mgmt_password']})
-                        break
-
-            if redfish.mgmt_ip() in redfish.iom_mgmt_ips(iom):
-                raise CallError('Can not modify IOM network config thru same IOM')
-
-        # Read the existing config via redfish
-        uri = f'/redfish/v1/Managers/{iom}/EthernetInterfaces/{ethindex}'
-        r = redfish.get(uri)
-        if not r.ok:
-            raise CallError('Unable to read existing network configuration of {iom}/{ethindex}')
-        orig_net_config = r.json()
-
-        newdata = {}
-        olddata = {}
-        if (dhcp := data.get('dhcp')) is not None:
-            newdata.update({'DHCPv4': {'DHCPEnabled': dhcp}})
-            olddata.update({'DHCPv4': orig_net_config['DHCPv4']})
-        if (fqdn := data.get('fqdn')) is not None:
-            newdata.update({'FQDN': fqdn})
-            olddata.update({'FQDN': orig_net_config['FQDN']})
-        if (hostname := data.get('hostname')) is not None:
-            newdata.update({'HostName': hostname})
-            olddata.update({'HostName': orig_net_config['HostName']})
-        if (ipv4_static_addresses := data.get('ipv4_static_addresses')) is not None:
-            newitems = []
-            for item in ipv4_static_addresses:
-                newitems.append({'Address': item['address'], 'Gateway': item['gateway'], 'SubnetMask': item['netmask']})
-            newdata.update({'IPv4StaticAddresses': newitems})
-            olddata.update({'IPv4StaticAddresses': orig_net_config['IPv4StaticAddresses']})
-        if (ipv6_static_addresses := data.get('ipv6_static_addresses')) is not None:
-            newitems = []
-            for item in ipv6_static_addresses:
-                newitems.append({'Address': item['address'], 'PrefixLength': item['prefixlen']})
-            newdata.update({'IPv6StaticAddresses': newitems})
-            olddata.update({'IPv6StaticAddresses': orig_net_config['IPv6StaticAddresses']})
-        if (nameservers := data.get('nameservers')) is not None:
-            newdata.update({'NameServers': nameservers})
-            olddata.update({'NameServers': orig_net_config['NameServers']})
-
-        try:
-            removed_active = False
-            added_active = False
-            redfish.post(uri, data=newdata)
-            # Give a few seconds for the changes to take effect
-            time.sleep(10)
-            if check:
-                new_iom_mgmt_ips = set(redfish.iom_mgmt_ips(iom))
-                if old_iom_mgmt_ips != new_iom_mgmt_ips:
-                    # IPs have changed.
-                    # 1. Was the IP that changed on one of the stored mgmt_ips
-                    for removed_ip in old_iom_mgmt_ips - new_iom_mgmt_ips:
-                        if removed_ip in config_mgmt_ips:
-                            removed_active = True
-                            break
-                    if removed_active:
-                        for added_ip in new_iom_mgmt_ips - old_iom_mgmt_ips:
-                            if RedfishClient.is_redfish(added_ip):
-                                added_active = True
-                                break
-                        if not added_active:
-                            raise CallError(f'Unable to access redfish IP on {iom}')
-                        # Update the config to reflect the new IP
-                        if removed_ip == config['mgmt_ip1']:
-                            self.middleware.call_sync(
-                                'jbof.update', config['id'], {'mgmt_ip1': added_ip}
-                            )
-                        else:
-                            self.middleware.call_sync(
-                                'jbof.update', config['id'], {'mgmt_ip2': added_ip}
-                            )
-                else:
-                    # IPs did not change, still want to test connectivity
-                    for ip in config_mgmt_ips:
-                        if ip in old_iom_mgmt_ips:
-                            if not RedfishClient.is_redfish(ip):
-                                raise CallError(f'Unable to access redfish IP {ip}')
-            else:
-                # check is False ... don't attempt to communicate with the new IP
-                # just update the database.
-                new = config.copy()
-                new.update({ip_to_update: new_static_ip})
-                self.middleware.call_sync(
-                    'datastore.update', self._config.datastore, config['id'], new,
-                    {'prefix': self._config.datastore_prefix}
-                )
-                self.middleware.call_sync('jbof.invalidate_redfish_clients', config, new)
-        except Exception as e:
-            self.logger.error(f'Unable to modify mgmt ip for {iom}/{ethindex}', exc_info=True)
-            try:
-                redfish.post(uri, data=olddata)
-            except Exception:
-                self.logger.error(f'Unable to restore original mgmt ip for {iom}/{ethindex}', exc_info=True)
-            raise e
 
     @private
     async def next_index(self):

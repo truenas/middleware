@@ -105,10 +105,7 @@ class RedfishService:
             (r"/Chassis/2U24/Sensors/(?P<sensor>[^/]+)", {"GET": self.get_sensor}),
             (r"/Managers", {"GET": self.get_managers}),
             (r"/Managers/(?P<target>IOM[12])/EthernetInterfaces", {"GET": self.get_mgmt_interfaces}),
-            (
-                r"/Managers/(?P<target>IOM[12])/EthernetInterfaces/1",
-                {"GET": self.get_mgmt_interface, "POST": self.set_mgmt_interface, "PATCH": self.set_mgmt_interface},
-            ),
+            (r"/Managers/(?P<target>IOM[12])/EthernetInterfaces/1", {"GET": self.get_mgmt_interface}),
             (
                 r"/Chassis/(?P<target>IOM[12])/NetworkAdapters/1/NetworkDeviceFunctions",
                 {"GET": self.get_network_device_functions},
@@ -620,27 +617,6 @@ class RedfishService:
 
     def get_mgmt_interface(self, iom, target, expand=None):
         self._unsupported_expand(f"{ROOT}/Managers/{target}/EthernetInterfaces/1", expand)
-        return self._mgmt_interface(target)
-
-    def set_mgmt_interface(self, iom, target, data):
-        """What ``jbof.set_mgmt_ip`` sends. Changing the address does not move the listening socket."""
-        uri = f"{ROOT}/Managers/{target}/EthernetInterfaces/1"
-        self._check_keys(
-            uri, data, ["DHCPv4", "FQDN", "HostName", "IPv4StaticAddresses", "IPv6StaticAddresses", "NameServers"]
-        )
-        mgmt = self.shelf.iom(target).mgmt
-        if "DHCPv4" in data:
-            mgmt.dhcp = _bool(uri, data["DHCPv4"], "DHCPEnabled")
-        if "IPv4StaticAddresses" in data:
-            mgmt.address, mgmt.gateway, mgmt.netmask = _ipv4_static(uri, data["IPv4StaticAddresses"])
-        if "IPv6StaticAddresses" in data:
-            mgmt.ipv6_static = list(data["IPv6StaticAddresses"])
-        if "FQDN" in data:
-            mgmt.fqdn = data["FQDN"]
-        if "HostName" in data:
-            mgmt.hostname = data["HostName"]
-        if "NameServers" in data:
-            mgmt.nameservers = list(data["NameServers"])
         return self._mgmt_interface(target)
 
     # Fabric
