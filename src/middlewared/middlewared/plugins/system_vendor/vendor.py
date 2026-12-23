@@ -1,17 +1,9 @@
 import json
-import os
 
 from middlewared.api import api_method
 from middlewared.api.base import BaseModel
 from middlewared.service import Service
-
-
-SENTINEL_FILE_PATH = '/data/.vendor'
-
-
-def get_vendor() -> str | None:
-    with open(SENTINEL_FILE_PATH, 'r') as file:
-        return json.load(file).get('name') or None  # Don't return an empty string.
+from middlewared.utils.vendor import SENTINEL_FILE_PATH, get_vendor, is_vendored, remove_vendor_file
 
 
 class VendorNameArgs(BaseModel):
@@ -58,7 +50,7 @@ class VendorService(Service):
     @api_method(UnvendorArgs, UnvendorResult, private=True)
     def unvendor(self):
         try:
-            os.remove(SENTINEL_FILE_PATH)
+            remove_vendor_file()
         except FileNotFoundError:
             pass
         except Exception:
@@ -68,4 +60,4 @@ class VendorService(Service):
 
     @api_method(IsVendoredArgs, IsVendoredResult, private=True)
     def is_vendored(self):
-        return os.path.isfile(SENTINEL_FILE_PATH)
+        return is_vendored()

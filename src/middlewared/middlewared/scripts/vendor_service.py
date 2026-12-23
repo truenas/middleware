@@ -1,11 +1,10 @@
 import hashlib
 import shlex
 import subprocess
-import sys
+import traceback
 
-from middlewared.plugins.system_vendor.vendor import get_vendor
 from middlewared.utils.db import query_config_table
-from middlewared.utils.vendor import Vendors
+from middlewared.utils.vendor import Vendors, get_vendor, is_vendored
 
 
 def load_envvars(envvars_file: str):
@@ -83,13 +82,12 @@ def start_hexos_websocat():
     ])
 
 
-def main():
-    if get_vendor() == Vendors.HEXOS:
-        start_hexos_websocat()
-
-
-if __name__ == "__main__":
+def main() -> int:
+    if not is_vendored():
+        return 0
     try:
-        main()
-    finally:
-        sys.exit(0)  # Never fail
+        if get_vendor() == Vendors.HEXOS:
+            start_hexos_websocat()
+    except Exception:
+        traceback.print_exc()
+    return 0
