@@ -1116,6 +1116,8 @@ class TestFibreChannelHardwareReplace(AbstractFibreChannel, AlertMixin):
     @pytest.mark.dependency(depends=['fc_replace_baseline'])
     def test_replace(self, fc_hosts):
         self.clear_alert()
+        # NPIV configured on fc0 should survive the rewire
+        call('fc.fc_host.update', fc_hosts[0]['id'], {'npiv': 2})
         # Add another dual-port HBA to each controller
         with remock_ports([NODE_A_2, NODE_A_3], [NODE_B_2, NODE_B_3]):
             # Normally changing the hardware would have required rebooting the controllers, which
@@ -1125,10 +1127,10 @@ class TestFibreChannelHardwareReplace(AbstractFibreChannel, AlertMixin):
             fc_hosts = sorted(call('fc.fc_host.query'), key=lambda d: d['alias'])
             assert len(fc_hosts) == 2
             if ha:
-                assert_fc_host(fc_hosts[0], 'fc0', NODE_A_2_WWPN, NODE_B_2_WWPN, 0)
+                assert_fc_host(fc_hosts[0], 'fc0', NODE_A_2_WWPN, NODE_B_2_WWPN, 2)
                 assert_fc_host(fc_hosts[1], 'fc1', NODE_A_3_WWPN, NODE_B_3_WWPN, 0)
             else:
-                assert_fc_host(fc_hosts[0], 'fc0', NODE_A_2_WWPN, None, 0)
+                assert_fc_host(fc_hosts[0], 'fc0', NODE_A_2_WWPN, None, 2)
                 assert_fc_host(fc_hosts[1], 'fc1', NODE_A_3_WWPN, None, 0)
             self.assert_alert_count(1)
         self.clear_alert()
