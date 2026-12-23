@@ -1,0 +1,17 @@
+name: pre-merge
+
+on:
+  pull_request:
+  merge_group:
+
+jobs:
+  alembic-heads:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/truenas/middleware:master
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the alembic revision graph has one head
+        run: |
+          cd src/middlewared
+          PYTHONPATH=. python3 -m middlewared.test.linter.alembic_heads
