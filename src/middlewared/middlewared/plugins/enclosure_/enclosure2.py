@@ -40,6 +40,16 @@ def open_stored_jbof(jbof):
     return open_jbof(addresses, jbof['mgmt_username'], jbof['mgmt_password'])
 
 
+def set_jbof_light(jbof, slot, on):
+    """Turn the identify light of a bay on or off. `jbof` is a row of `jbof.query`."""
+    try:
+        open_stored_jbof(jbof).set_identify(slot, on=on)
+    except NotFoundError:
+        raise ValidationError('enclosure2.set_slot_status', f'Slot {slot} not found in enclosure')
+    except JbofError as e:
+        raise CallError(f'Failed to change the light of slot {slot}: {e}') from e
+
+
 class Enclosure2Service(Service):
 
     class Config:
@@ -54,7 +64,8 @@ class Enclosure2Service(Service):
         # controllers of a JBOF can answer in any order.
         self.logged_jbof_errors = {}
 
-    def _read_enclosures(self):
+    @private
+    def read_enclosures(self):
         """Return the enclosures of this system without the JBOFs, and the product name in DMI."""
         snapshot = take_snapshot()
         system = resolve(snapshot)
@@ -67,7 +78,8 @@ class Enclosure2Service(Service):
         self.logged_problems = problems
         return system.enclosures, snapshot.product_name
 
-    def _read_jbof(self, jbof):
+    @private
+    def read_jbof(self, jbof):
         """Return the entry of one JBOF, or None when it cannot be read."""
         uuid = jbof['uuid']
         try:
@@ -90,15 +102,7 @@ class Enclosure2Service(Service):
         if not jbofs:
             return []
         with ThreadPoolExecutor(len(jbofs)) as executor:
-            return [entry for entry in executor.map(self._read_jbof, jbofs) if entry is not None]
-
-    def _set_jbof_light(self, jbof, slot, on):
-        try:
-            open_stored_jbof(jbof).set_identify(slot, on=on)
-        except NotFoundError:
-            raise ValidationError('enclosure2.set_slot_status', f'Slot {slot} not found in enclosure')
-        except JbofError as e:
-            raise CallError(f'Failed to change the light of slot {slot}: {e}') from e
+            return [entry for entry in executor.map(self.read_jbof, jbofs) if entry is not None]
 
     @api_method(Enclosure2SetSlotStatusArgs, Enclosure2SetSlotStatusResult, roles=['ENCLOSURE_WRITE'])
     def set_slot_status(self, data):
@@ -106,13 +110,13 @@ class Enclosure2Service(Service):
         enclosure_id, slot = data['enclosure_id'], data['slot']
         enclosures = ()
         if self.middleware.call_sync('truenas.is_ix_hardware'):
-            enclosures, _ = self._read_enclosures()
+            enclosures, _ = self.read_enclosures()
 
         enclosure = next((i for i in enclosures if i.identifier == enclosure_id), None)
         if enclosure is None:
             for jbof in self.middleware.call_sync('jbof.query'):
                 if jbof['uuid'] == enclosure_id:
-                    return self._set_jbof_light(jbof, slot, data['status'] == 'ON')
+                    return set_jbof_light(jbof, slot, data['status'] == 'ON')
             raise ValidationError('enclosure2.set_slot_status', f'Enclosure with id: {enclosure_id} not found')
 
         bay = next((i for i in enclosure.bays if i.number == slot), None)
@@ -173,7 +177,7 @@ class Enclosure2Service(Service):
             # this feature is only available on hardware that ix sells
             return []
 
-        enclosures, product_name = self._read_enclosures()
+        enclosures, product_name = self.read_enclosures()
         entries = [make_entry(i, product_name) for i in enclosures]
         entries.extend(self.map_jbof())
 
