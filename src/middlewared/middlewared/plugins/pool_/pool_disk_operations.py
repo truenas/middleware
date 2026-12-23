@@ -65,16 +65,14 @@ class PoolService(Service):
 
         disk = None
         if found[1]['path']:
-            disk = await self.middleware.call(
-                'disk.label_to_disk', found[1]['path'].replace('/dev/', '')
-            )
+            disk = await self.call2(self.s.disk.label_to_disk, found[1]['path'].replace('/dev/', ''))
 
         audit_callback(f'{", ".join(get_disk_paths(found[1]))} from {pool["name"]!r} pool')
 
         await self.middleware.call('zfs.pool.detach', pool['name'], found[1]['guid'])
 
         if disk and options['wipe']:
-            wipe_job = await self.middleware.call('disk.wipe', disk, 'QUICK')
+            wipe_job = await self.call2(self.s.disk.wipe, disk, 'QUICK')
             await wipe_job.wait()
             if wipe_job.error:
                 raise CallError(f'Failed to wipe disk {disk}: {wipe_job.error}')
@@ -205,9 +203,7 @@ class PoolService(Service):
         job.set_progress(70, 'Wiping disks')
         disks_to_wipe = set()
         for disk_path in disk_paths:
-            disk = await self.middleware.call(
-                'disk.label_to_disk', disk_path.replace('/dev/', '')
-            )
+            disk = await self.call2(self.s.disk.label_to_disk, disk_path.replace('/dev/', ''))
             if disk:
                 disks_to_wipe.add(disk)
 
@@ -216,7 +212,7 @@ class PoolService(Service):
         for retry in itertools.count(1):
             wipe_jobs = []
             for disk in disks_to_wipe:
-                wipe_job = await self.middleware.call('disk.wipe', disk, 'QUICK', False, job_silent=True)
+                wipe_job = await self.call2(self.s.disk.wipe, disk, 'QUICK', False, job_silent=True)
                 wipe_jobs.append((disk, wipe_job))
 
             disks_errors = {}

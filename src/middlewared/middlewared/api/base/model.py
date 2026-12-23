@@ -79,11 +79,16 @@ def _not_required_serializer(  # type: ignore[no-untyped-def]
     self: "BaseModel",
     serializer: core_schema.SerializerFunctionWrapHandler,
 ):
-    """Exclude all fields that are set to `NotRequired`."""
+    """Exclude all fields that are set to `NotRequired` or `undefined`.
+
+    A query result item is a `ForUpdateMetaclass` subclass of its entry, so every field that the query
+    did not fill holds `undefined`. The result model declares the entry type, and pydantic serializes the
+    item with this serializer.
+    """
     return {
         k: v
         for k, v in serializer(self).items()
-        if v is not NotRequired
+        if v is not NotRequired and v is not undefined
     }
 
 

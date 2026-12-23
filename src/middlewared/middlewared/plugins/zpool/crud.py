@@ -3,6 +3,7 @@ from typing import Any
 
 from middlewared.api import Event, api_method
 from middlewared.api.current import (
+    QueryOptions,
     ZPoolEntry,
     ZPoolQueryAddedEvent,
     ZPoolQueryArgs,
@@ -81,12 +82,12 @@ class ZPoolService(Service):
                     sed_enabled = self.middleware.call_sync("system.sed_enabled")
                     locked_sed_disks = set()
                     if sed_enabled:
-                        for disk in self.middleware.call_sync(
-                            "disk.query",
+                        for disk in self.call_sync2(
+                            self.s.disk.query,
                             [["sed_status", "=", "LOCKED"]],
-                            {"extra": {"sed_status": True}},
+                            QueryOptions(extra={"sed_status": True}),
                         ):
-                            locked_sed_disks.add(disk["name"])
+                            locked_sed_disks.add(disk.name)
                     sed_cache.update(
                         {
                             "sed_enabled": sed_enabled,

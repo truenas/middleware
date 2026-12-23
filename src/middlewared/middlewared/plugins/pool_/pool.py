@@ -16,8 +16,10 @@ from middlewared.api.current import (
     PoolUpdateResult,
     PoolValidateNameArgs,
     PoolValidateNameResult,
+    QueryOptions,
     ZFSResourceSetArgsData,
 )
+from middlewared.plugins.disk.resize import DiskResizeDisk
 from middlewared.plugins.zfs.encryption_keys import resolve_key_options
 from middlewared.plugins.zfs_.validation_utils import validate_pool_name
 from middlewared.service import CallError, CRUDService, ValidationErrors, job, private
@@ -222,9 +224,11 @@ class PoolService(CRUDService):
             # is actually an all sed based pool
             if all_sed_pool and not sed_cache:
                 sed_enabled = await self.middleware.call('system.sed_enabled')
-                locked_sed_disks = {disk['name'] for disk in await self.middleware.call('disk.query', [
-                    ['sed_status', '=', 'LOCKED']
-                ], {'extra': {'sed_status': True}})} if sed_enabled else set()
+                locked_sed_disks = set()
+                if sed_enabled:
+                    locked_sed_disks = {disk.name for disk in await self.call2(
+                        self.s.disk.query, [['sed_status', '=', 'LOCKED']], QueryOptions(extra={'sed_status': True}),
+                    )}
                 sed_cache.update({
                     'sed_enabled': sed_enabled,
                     'locked_sed_disks': locked_sed_disks,
@@ -306,7 +310,7 @@ class PoolService(CRUDService):
                 if leaf['type'] != 'DISK' or leaf['status'] != 'ONLINE' or not leaf.get('device'):
                     continue
 
-                if (size := await self.middleware.call('disk.get_dev_size', leaf['device'])) is not None:
+                if (size := await self.call2(self.s.disk.get_dev_size, leaf['device'])) is not None:
                     member_sizes.append(size)
 
             if member_sizes:
@@ -314,7 +318,7 @@ class PoolService(CRUDService):
 
         for vdev in new_topology.get('data') or []:
             vdev_sizes.append(min([
-                await self.middleware.call('disk.get_data_partition_size', disk) for disk in vdev['disks']
+                await self.call2(self.s.disk.get_data_partition_size, disk) for disk in vdev['disks']
             ]))
 
         return max(vdev_sizes, default=None)
@@ -338,13 +342,14 @@ class PoolService(CRUDService):
         disks, vdevs = await self.__convert_topology_to_vdevs(data['topology'])
         verrors.add_child(
             schema_name,
-            await self.middleware.call('disk.check_disks_availability', list(disks),
-                                       data.get('allow_duplicate_serials', False)),
+            await self.call2(
+                self.s.disk.check_disks_availability, list(disks), data.get('allow_duplicate_serials', False),
+            ),
         )
         verrors.check()
 
         disks_cache = dict()
-        for i in await self.middleware.call('disk.get_disks'):
+        for i in await self.call2(self.s.disk.get_disks):
             disks_cache[i.name] = {'size': i.size_bytes}
 
         min_data_size = min([
@@ -380,8 +385,8 @@ class PoolService(CRUDService):
         # We will now try to configure SED disks (if any) automatically
         if validate_all_sed:
             # We will only want to do SED magic on zpool create if consumer has explicitly set that flag
-            await self.middleware.call(
-                'disk.setup_sed_disks_for_pool', list(disks), f'{schema_name}.topology', validate_all_sed
+            await self.call2(
+                self.s.disk.setup_sed_disks_for_pool, list(disks), f'{schema_name}.topology', validate_all_sed
             )
 
         return disks, vdevs
@@ -605,10 +610,12 @@ class PoolService(CRUDService):
                 raise CallError(err)
 
         if osize := (await self.call2(self.s.system.advanced.config)).overprovision:
-            if log_disks := {disk: osize
-                             for disk in sum([vdev['disks'] for vdev in data['topology'].get('log', [])], [])}:
+            if log_disks := [
+                DiskResizeDisk(name=disk, size=osize)
+                for disk in sum([vdev['disks'] for vdev in data['topology'].get('log', [])], [])
+            ]:
                 # will log errors if there are any so it won't crash here (this matches CORE behavior)
-                await (await self.middleware.call('disk.resize', log_disks, True)).wait()
+                await (await self.call2(self.s.disk.resize, log_disks, True)).wait()
 
         await self.middleware.call('pool.format_disks', job, disks, 0, 30)
 

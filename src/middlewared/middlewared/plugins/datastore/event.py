@@ -1,6 +1,8 @@
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 
+from pydantic import BaseModel
+
 from middlewared.service import Service
 
 
@@ -31,12 +33,12 @@ class DatastoreService(Service):
                 options,
                 "ADDED",
                 id=row[options["prefix"] + options["id"]],
-                fields=await self._fields(options, row),
+                fields=(await self._fields(options, row))[0],
             )
 
     async def send_update_events(self, datastore, id_):
         for options in self.events[datastore]:
-            fields = await self._fields(options, {options["prefix"] + options["id"]: id_}, False)
+            fields = await self._fields(options, {options["prefix"] + options["id"]: id_})
             if not fields:
                 # It is possible the row in question got deleted with the update
                 # event still pending, in this case we skip sending update event
@@ -53,16 +55,21 @@ class DatastoreService(Service):
         for options in self.events[datastore]:
             await self._send_event(options, "REMOVED", id=id_)
 
-    async def _fields(self, options, row, get=True):
-        query_options = {"get": get}
+    async def _fields(self, options, row):
+        query_options = {}
         if options.get("extra"):
             query_options["extra"] = options["extra"]
 
-        return await self.middleware.call(
+        fields = []
+        for result in await self.middleware.call(
             f"{options['plugin']}.query",
             [[options["id"], "=", row[options["prefix"] + options["id"]]]],
             query_options,
-        )
+        ):
+            if isinstance(result, BaseModel):
+                result = result.model_dump()
+            fields.append(result)
+        return fields
 
     async def _send_event(self, options, type_, **kwargs):
         if options["process_event"]:

@@ -233,7 +233,7 @@ class SMARTAlertSource(ThreadedAlertSource):
     def check_sync(self) -> list[Alert[Any]]:
         alerts: list[Alert[Any]] = list()
         is_ha_capable = self.middleware.call_sync("system.is_ha_capable")
-        for disk in self.middleware.call_sync("disk.get_disks"):
+        for disk in self.call_sync2(self.s.disk.get_disks):
             if "pmem" in disk.name:
                 continue
 
@@ -249,14 +249,14 @@ class SMARTAlertSource(ThreadedAlertSource):
                         Alert(SMARTUncorrectedErrorsAlert(
                             ue=parsed.uncorrected_errors,
                             name=disk.name,
-                            serial=disk.serial,
+                            serial=disk.serial or "<unknown>",
                         ))
                     )
                 if parsed.smart_testfail:
                     alerts.append(
                         Alert(SMARTFailedSelfTestAlert(
                             name=disk.name,
-                            serial=disk.serial,
+                            serial=disk.serial or "<unknown>",
                         ))
                     )
 

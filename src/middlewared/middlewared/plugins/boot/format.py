@@ -22,22 +22,22 @@ if TYPE_CHECKING:
 
 
 async def legacy_schema(context: ServiceContext, disk: str) -> Literal["BIOS_ONLY", "EFI_ONLY"] | None:
-    partitions = await context.middleware.call("disk.list_partitions", disk)
+    partitions = await context.call2(context.s.disk.list_partitions, disk)
     swap_types = [
         "516e7cb5-6ecf-11d6-8ff8-00022d09712b",  # used by freebsd
         "0657fd6d-a4ab-43c4-84e5-0933c84b4f4f",  # used by linux
     ]
-    partitions_without_swap = [p for p in partitions if p["partition_type"] not in swap_types]
-    if get_boot_type() == "EFI" and len(partitions_without_swap) == 2 and partitions[0]["size"] == 524288:
+    partitions_without_swap = [p for p in partitions if p.partition_type not in swap_types]
+    if get_boot_type() == "EFI" and len(partitions_without_swap) == 2 and partitions[0].size == 524288:
         return "BIOS_ONLY"
-    elif len(partitions_without_swap) == 2 and partitions[0]["size"] == 272629760:
+    elif len(partitions_without_swap) == 2 and partitions[0].size == 272629760:
         return "EFI_ONLY"
     return None
 
 
 async def format_disk(context: ServiceContext, dev: str, options: BootFormatOptions) -> None:
     """Format a given disk ``dev`` using the appropriate partition layout."""
-    wipe_job = await context.middleware.call("disk.wipe", dev, "QUICK")
+    wipe_job = await context.call2(context.s.disk.wipe, dev, "QUICK")
     await wipe_job.wait()
     if wipe_job.error:
         raise CallError(wipe_job.error)
@@ -130,7 +130,7 @@ async def install_loader(context: ServiceContext, dev: str) -> None:
     if schema == "BIOS_ONLY":
         return
 
-    partition = await context.middleware.call("disk.get_partition_for_disk", dev, efi_partition_number)
+    partition = await context.call2(context.s.disk.get_partition_for_disk, dev, efi_partition_number)
     await run("mkdosfs", "-F", "32", "-s", "1", "-n", "EFI", f"/dev/{partition}")
     with tempfile.TemporaryDirectory() as tmpdirname:
         efi_dir = os.path.join(tmpdirname, "efi")

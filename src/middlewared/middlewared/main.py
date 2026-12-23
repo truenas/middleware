@@ -120,6 +120,7 @@ from middlewared.plugins.container import ContainerService
 from middlewared.plugins.container.lxc import LXCConfigService
 from middlewared.plugins.cron import CronJobService
 from middlewared.plugins.device import DeviceService
+from middlewared.plugins.disk import DiskService
 from middlewared.plugins.dns_client import DNSClientService
 from middlewared.plugins.docker import DockerService
 from middlewared.plugins.filesystem_.compatibility import FilesystemCompatibilityService
@@ -313,6 +314,7 @@ class ServiceContainer(BaseServiceContainer):
         self.container = ContainerService(middleware)
         self.cronjob = CronJobService(middleware)
         self.device = DeviceService(middleware)
+        self.disk = DiskService(middleware)
         self.dnsclient = DNSClientService(middleware)
         self.docker = DockerService(middleware)
         self.filesystem = FilesystemServicesContainer(middleware)

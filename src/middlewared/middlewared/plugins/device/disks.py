@@ -10,7 +10,7 @@ from truenas_pydisk.info import cached_rotation_rate, is_disk, join_serial_lunid
 from truenas_pydisk.scsi import read_rotation_rate
 
 from middlewared.api.current import DeviceDisk, DeviceDiskPartition
-from middlewared.plugins.disk_.disk_info import get_partition_size_info
+from middlewared.plugins.disk.partitions import get_partition_size_info
 from middlewared.utils.disks import get_disk_lunid_from_block_device, get_disk_serial_from_block_device
 
 if TYPE_CHECKING:
@@ -85,7 +85,7 @@ def get_disk_partitions(context: ServiceContext, dev: Any) -> list[DeviceDiskPar
     parent = dev.sys_name
     for i in filter(lambda x: all(x.get(k) for k in keys), dev.children):
         part_num = int(i["ID_PART_ENTRY_NUMBER"])
-        part_name = context.middleware.call_sync("disk.get_partition_for_disk", parent, part_num)
+        part_name = context.call_sync2(context.s.disk.get_partition_for_disk, parent, part_num)
         pinfo = get_partition_size_info(parent, int(i["ID_PART_ENTRY_OFFSET"]), int(i["ID_PART_ENTRY_SIZE"]))
         encrypted_provider = None
         for attr in filter(lambda x: x.startswith("holders/md"), i.attributes.available_attributes):

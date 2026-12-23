@@ -123,10 +123,10 @@ async def _sed(context: ServiceContext) -> bool:
     # Both fields are stripped from a disk unless `passwords` is asked for, and the filter then
     # cannot match at all.
     return bool(
-        await context.middleware.call(
-            "disk.query",
+        await context.call2(
+            context.s.disk.query,
             [["OR", [["passwd", "!=", ""], ["kmip_uid", "!=", None]]]],
-            {"count": True, "extra": {"passwords": True}},
+            QueryOptions(count=True, extra={"passwords": True}),
         )
     )
 

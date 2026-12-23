@@ -37,25 +37,27 @@ async def attach(context: ServiceContext, job: Job, dev: str, options: BootAttac
     if not options.expand:
         # Lets try to find out the size of the current ZFS or FreeBSD-ZFS (upgraded TrueNAS CORE installation)
         # partition so the new partition is not bigger, preventing size mismatch if one of them fail later on.
-        zfs_part = await context.middleware.call(
-            "disk.get_partition_with_uuids",
+        zfs_part = await context.call2(
+            context.s.disk.get_partition_with_uuids,
             disks[0],
             list(valid_zfs_partition_uuids()),
         )
         if zfs_part:
-            size = zfs_part["size"]
+            size = zfs_part.size
 
     schema = await legacy_schema(context, disks[0])
     await format_disk(context, dev, BootFormatOptions(size=size, legacy_schema=schema))
 
     pool = (await context.middleware.call("zpool.query_impl", {"pool_names": [boot_pool_name], "topology": True}))[0]
     boot_vdev = pool["topology"]["data"][0]
-    zfs_dev_part = await context.middleware.call("disk.get_partition", dev)
+    zfs_dev_part = await context.call2(context.s.disk.get_partition, dev)
+    if zfs_dev_part is None:
+        raise CallError(f"No ZFS partition found on {dev}")
     extend_pool_job = await context.middleware.call(
         "zfs.pool.extend",
         boot_pool_name,
         None,
-        [{"target": boot_vdev["guid"], "type": "DISK", "path": f"/dev/{zfs_dev_part['name']}"}],
+        [{"target": boot_vdev["guid"], "type": "DISK", "path": f"/dev/{zfs_dev_part.name}"}],
     )
 
     await install_loader(context, dev)
@@ -64,7 +66,7 @@ async def attach(context: ServiceContext, job: Job, dev: str, options: BootAttac
 
     # If the user is upgrading his disks, let's set expand to True to make sure that we
     # register the new disks capacity which increase the size of the pool
-    await context.middleware.call("zfs.pool.online", boot_pool_name, zfs_dev_part["name"], True)
+    await context.middleware.call("zfs.pool.online", boot_pool_name, zfs_dev_part.name, True)
     await context.call2(context.s.boot.update_initramfs, BootUpdateInitramfsOptions())
 
 
@@ -85,8 +87,10 @@ async def replace(context: ServiceContext, job: Job, label: str, dev: str) -> No
     await format_disk(context, dev, BootFormatOptions(legacy_schema=schema))
 
     job.set_progress(0, f"Replacing {label} with {dev}")
-    zfs_dev_part = await context.middleware.call("disk.get_partition", dev)
-    await context.middleware.call("zfs.pool.replace", boot_pool_name, label, zfs_dev_part["name"])
+    zfs_dev_part = await context.call2(context.s.disk.get_partition, dev)
+    if zfs_dev_part is None:
+        raise CallError(f"No ZFS partition found on {dev}")
+    await context.middleware.call("zfs.pool.replace", boot_pool_name, label, zfs_dev_part.name)
 
     # We need to wait for pool resilver after replacing a device, otherwise grub might
     # fail with `unknown filesystem` error
@@ -132,27 +136,31 @@ async def expand(context: ServiceContext) -> None:
 
 
 async def expand_device(context: ServiceContext, device: str) -> None:
-    disk = await context.middleware.call("disk.get_disk_from_partition", device)
+    disk = await context.call2(context.s.disk.get_disk_from_partition, device)
+    if disk is None:
+        raise CallError(f"{device} is not a partition")
 
-    partitions = await context.middleware.call("disk.list_partitions", disk)
+    partitions = await context.call2(context.s.disk.list_partitions, disk)
     if len(partitions) != 3:
         raise CallError(f"Expected 3 partitions, found {len(partitions)}")
 
-    if partitions[-1]["name"] != device:
+    if partitions[-1].name != device:
         raise CallError(f"{device} is not the last partition")
 
-    if partitions[-1]["partition_number"] != 3:
+    if partitions[-1].partition_number != 3:
         raise CallError(f"{device} is not 3rd partition")
 
-    if partitions[-1]["start_sector"] != partitions[-2]["end_sector"] + 1:
+    if partitions[-1].start_sector != partitions[-2].end_sector + 1:
         raise CallError(f"{device} does not immediately follow the 2nd partition")
 
-    disk_size = await context.middleware.call("disk.get_dev_size", disk)
-    if partitions[-1]["end"] > disk_size / 1.1:
+    disk_size = await context.call2(context.s.disk.get_dev_size, disk)
+    if disk_size is None:
+        raise CallError(f"Unable to determine the size of {disk}")
+    if partitions[-1].end > disk_size / 1.1:
         return
 
     context.logger.info(
-        "Resizing boot pool partition %r from %r (disk_size = %r)", device, partitions[-1]["end"], disk_size
+        "Resizing boot pool partition %r from %r (disk_size = %r)", device, partitions[-1].end, disk_size
     )
     await context.to_thread(grow_disk_partition, disk, 3)
     await run("zpool", "online", "-e", "boot-pool", device, encoding="utf-8", errors="ignore")

@@ -43,19 +43,22 @@ def global_password(password):
 
 
 def mocked_sed_disk(disk, status, passwd=""):
+    entry = {
+        **disk,
+        "sed": True,
+        "sed_status": status,
+        "sed_min_password_length": 0,
+        "passwd": passwd,
+        "kmip_uid": None,
+        "real_name": disk["name"],
+    }
     return mock(
         "disk.query",
-        return_value=[
-            {
-                **disk,
-                "sed": True,
-                "sed_status": status,
-                "sed_min_password_length": 0,
-                "passwd": passwd,
-                "kmip_uid": None,
-                "real_name": disk["name"],
-            }
-        ],
+        f"""
+        def mock(self, *args):
+            from middlewared.api.current import DiskEntry
+            return [DiskEntry(**{entry!r})]
+    """,
     )
 
 

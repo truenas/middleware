@@ -147,14 +147,14 @@ def test_query_pools(disk):
 def test_copy_settings(disk):
     call("disk.update", disk["identifier"], {"description": "", "hddstandby": "ALWAYS ON", "advpowermgmt": "DISABLED"})
 
-    old = {"description": "Copied description", "hddstandby": "20", "advpowermgmt": "64", "serial": "ignored"}
-    call("disk.copy_settings", old, {"identifier": disk["identifier"]}, False, False)
+    old = {**disk, "description": "Copied description", "hddstandby": "20", "advpowermgmt": "64", "serial": "ignored"}
+    call("disk.copy_settings", old, disk["identifier"], False, False)
     unchanged = call("disk.get_instance", disk["identifier"])
     assert unchanged["description"] == ""
     assert unchanged["hddstandby"] == "ALWAYS ON"
     assert unchanged["advpowermgmt"] == "DISABLED"
 
-    call("disk.copy_settings", old, {"identifier": disk["identifier"]}, True, True)
+    call("disk.copy_settings", old, disk["identifier"], True, True)
     copied = call("disk.get_instance", disk["identifier"])
     assert copied["description"] == "Copied description"
     assert copied["hddstandby"] == "20"
@@ -179,7 +179,7 @@ def test_configure_power_management():
         """
         async def mock(self, dev, disk=None):
             with open("/tmp/power_management", "a") as f:
-                f.write(f"{dev} {disk['name']}\\n")
+                f.write(f"{dev} {disk.name}\\n")
     """,
     ):
         ssh("truncate -s 0 /tmp/power_management")

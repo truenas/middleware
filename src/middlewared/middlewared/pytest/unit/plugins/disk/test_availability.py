@@ -3,8 +3,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from middlewared.plugins.disk_.availability import DiskService
+from middlewared.plugins.disk.availability import check_disks_availability
 from middlewared.pytest.unit.middleware import Middleware
+from middlewared.service import ServiceContext
 
 
 @dataclass(kw_only=True)
@@ -26,7 +27,7 @@ class FauxDisk:
 @pytest.mark.asyncio
 async def test__disk_service__check_disks_availability(disks, allow_duplicate_serials, errors):
     m = Middleware()
-    m["disk.get_disks"] = AsyncMock(return_value=[
+    m.services.disk.get_disks = AsyncMock(return_value=[
         FauxDisk(**{"name": "sda", "serial": "1", "lunid": None}),
         FauxDisk(**{"name": "sdb", "serial": "2", "lunid": "0"}),
         FauxDisk(**{"name": "sdc", "serial": "2", "lunid": "1"}),
@@ -35,18 +36,18 @@ async def test__disk_service__check_disks_availability(disks, allow_duplicate_se
         FauxDisk(**{"name": "sdf", "serial": " EVEN WORSE USB DRIVE ", "lunid": None}),
         FauxDisk(**{"name": "sdg", "serial": " EVEN WORSE USB DRIVE ", "lunid": None}),
     ])
-    m["disk.get_reserved"] = AsyncMock(return_value=["sdb", "sde"])
-    verrors = await DiskService(m).check_disks_availability(disks, allow_duplicate_serials)
+    m.services.disk.get_reserved = AsyncMock(return_value=["sdb", "sde"])
+    verrors = await check_disks_availability(ServiceContext(m, m.logger), disks, allow_duplicate_serials)
     assert [e.errmsg for e in verrors.errors] == errors
 
 
 @pytest.mark.asyncio
 async def test__disk_service__check_disks_availability__only_requested_disks():
     m = Middleware()
-    m["disk.get_disks"] = AsyncMock(return_value=[
+    m.services.disk.get_disks = AsyncMock(return_value=[
         FauxDisk(**{"name": "sda", "serial": " BAD USB DRIVE ", "lunid": None}),
         FauxDisk(**{"name": "sdb", "serial": " BAD USB DRIVE ", "lunid": None}),
         FauxDisk(**{"name": "sdc", "serial": "1", "lunid": "0"}),
     ])
-    m["disk.get_reserved"] = AsyncMock(return_value=["sda", "sdb"])
-    assert not await DiskService(m).check_disks_availability(["sdc"], False)
+    m.services.disk.get_reserved = AsyncMock(return_value=["sda", "sdb"])
+    assert not await check_disks_availability(ServiceContext(m, m.logger), ["sdc"], False)

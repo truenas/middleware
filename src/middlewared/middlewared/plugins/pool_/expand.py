@@ -2,11 +2,20 @@ import logging
 import os
 
 from middlewared.api import api_method
-from middlewared.api.current import PoolExpandArgs, PoolExpandResult
-from middlewared.service import Service, job, private
+from middlewared.api.base import BaseModel
+from middlewared.api.current import DiskPartitionEntry, PoolExpandArgs, PoolExpandResult
+from middlewared.service import Service, job
 from middlewared.utils.disks import grow_disk_partition
 
 logger = logging.getLogger(__name__)
+
+
+class PoolExpandPartitionArgs(BaseModel):
+    part_data: DiskPartitionEntry
+
+
+class PoolExpandPartitionResult(BaseModel):
+    result: None
 
 
 class PoolService(Service):
@@ -18,7 +27,7 @@ class PoolService(Service):
         Expand pool to fit all available disk space.
         """
         pool = await self.middleware.call('pool.get_instance', id_)
-        all_partitions = {p['name']: p for p in await self.middleware.call('disk.list_all_partitions')}
+        all_partitions = {p.name: p for p in await self.call2(self.s.disk.list_all_partitions)}
         vdevs = []
         for vdev in sum(pool['topology'].values(), []):
             if vdev['status'] != 'ONLINE':
@@ -37,11 +46,11 @@ class PoolService(Service):
                 part_data = all_partitions.get(child['device'])
                 if not part_data:
                     skip_vdev = f'Unable to find partition data for {child["device"]}'
-                elif not part_data['partition_number']:
+                elif not part_data.partition_number:
                     skip_vdev = f'Could not parse partition number from {child["device"]}'
-                elif part_data['disk'] != child['disk']:
+                elif part_data.disk != child['disk']:
                     skip_vdev = f'Retrieved partition data for device {child["device"]} ' \
-                                f'({part_data["disk"]}) does not match with disk ' \
+                                f'({part_data.disk}) does not match with disk ' \
                                 f'reported by ZFS ({child["disk"]})'
                 if skip_vdev:
                     break
@@ -69,28 +78,28 @@ class PoolService(Service):
                 ):
                     await self.middleware.call('zfs.pool.online', pool['name'], c_vd['guid'], True)
 
-    @private
-    async def expand_partition(self, part_data):
-        size = await self.middleware.call('disk.get_data_partition_size', part_data['disk'], part_data['start'])
-        if size <= part_data['size']:
+    @api_method(PoolExpandPartitionArgs, PoolExpandPartitionResult, private=True, check_annotations=True)
+    async def expand_partition(self, part_data: DiskPartitionEntry) -> None:
+        size = await self.call2(self.s.disk.get_data_partition_size, part_data.disk, part_data.start)
+        if size <= part_data.size:
             return
 
         # Wipe potential conflicting ZFS label
         wipe_size = 1024 ** 2
-        wipe_start = part_data['start'] + size - wipe_size
-        if wipe_start < part_data['end']:
+        wipe_start = part_data.start + size - wipe_size
+        if wipe_start < part_data.end:
             return
 
         def wipe_label():
-            with open(os.path.join('/dev', part_data['disk']), 'r+b') as f:
+            with open(os.path.join('/dev', part_data.disk), 'r+b') as f:
                 f.seek(wipe_start)
                 f.write(b'0' * wipe_size)
 
         await self.middleware.run_in_thread(wipe_label)
 
         await self.middleware.run_in_thread(
-            grow_disk_partition, part_data['disk'], part_data['partition_number'], size
+            grow_disk_partition, part_data.disk, part_data.partition_number, size
         )
         # The kernel sends no uevent when a partition is resized, so udev keeps the old size until it probes again
-        await self.call2(self.s.device.trigger_udev_events, part_data['path'])
+        await self.call2(self.s.device.trigger_udev_events, part_data.path)
         await self.call2(self.s.device.settle_udev_events)

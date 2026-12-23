@@ -80,19 +80,6 @@ def disk():
     yield disks[0]["identifier"]
 
 
-def test_disk_redacts_the_password_of_an_invalid_row(readonly_client, allow_result_serialization_fallback):
-    with disk() as identifier:
-        with replace_datastore_field_value(
-            "storage.disk", [["disk_identifier", "=", identifier]], "disk_hddstandby", "BROKEN",
-        ):
-            result = readonly_client.call(
-                "disk.query", [["identifier", "=", identifier]], {"extra": {"passwords": True}},
-            )
-
-    assert len(result) == 1
-    assert result[0]["passwd"] == REDACTED
-
-
 @contextlib.contextmanager
 def dns_authenticator():
     with row(

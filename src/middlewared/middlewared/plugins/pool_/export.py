@@ -179,9 +179,7 @@ class PoolService(Service):
             ]
 
             async def unlabel(disk):
-                wipe_job = await self.middleware.call(
-                    'disk.wipe', disk, 'QUICK', False
-                )
+                wipe_job = await self.call2(self.s.disk.wipe, disk, 'QUICK', False)
                 await wipe_job.wait()
                 if wipe_job.error:
                     self.logger.warning('Failed to wipe disk %r: {%r}', disk, wipe_job.error)
@@ -197,7 +195,7 @@ class PoolService(Service):
                     self.logger.warning('Failed to retaste disks on standby controller', exc_info=True)
 
             job.set_progress(85, 'Syncing disk changes')
-            djob = await self.middleware.call('disk.sync_all')
+            djob = await self.call2(self.s.disk.sync_all)
             await djob.wait()
             if djob.error:
                 self.logger.warning('Failed syncing all disks: %r', djob.error)

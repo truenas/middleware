@@ -2,7 +2,7 @@ import stat
 
 import pytest
 
-from middlewared.plugins.disk_.disk_info import DiskService
+from middlewared.plugins.disk.partitions import label_to_dev
 
 
 @pytest.mark.parametrize("label,dev,block_devices,symlinks", [
@@ -35,4 +35,4 @@ def test_label_to_dev(fs, label, dev, block_devices, symlinks):
     for source, target in symlinks:
         fs.create_symlink(source, target)
 
-    assert DiskService(None).label_to_dev(label) == dev
+    assert label_to_dev(label) == dev

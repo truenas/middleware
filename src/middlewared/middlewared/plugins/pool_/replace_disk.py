@@ -1,16 +1,23 @@
 import errno
 
 from middlewared.api import api_method
-from middlewared.api.current import PoolReplaceArgs, PoolReplaceResult
+from middlewared.api.current import (
+    DiskDetailsEntry,
+    DiskDetailsUsedUnused,
+    PoolReplaceArgs,
+    PoolReplaceResult,
+    QueryOptions,
+)
 from middlewared.service import Service, ValidationErrors, job
 from middlewared.service_exception import MatchNotFound
 from middlewared.utils.service.entitlement import validate_sed_license
 
 
-def find_disk_from_identifier(disks, ident):
-    for v in disks.values():
-        for info in filter(lambda x: x['identifier'] == ident, v):
+def find_disk_from_identifier(disks: DiskDetailsUsedUnused, ident: str) -> DiskDetailsEntry | None:
+    for info in disks.used + disks.unused:
+        if info.identifier == ident:
             return info
+    return None
 
 
 class PoolService(Service):
@@ -35,25 +42,25 @@ class PoolService(Service):
         """
         pool = await self.middleware.call('pool.get_instance', oid)
         verrors = ValidationErrors()
-        disk = find_disk_from_identifier(await self.middleware.call('disk.details'), options['disk'])
+        disk = find_disk_from_identifier(await self.call2(self.s.disk.details), options['disk'])
         if disk is None:
             verrors.add('options.disk', f'Disk {options["disk"]!r} not found.', errno.ENOENT)
         verrors.check()
 
-        if disk['imported_zpool'] is not None:
+        if disk.imported_zpool is not None:
             verrors.add(
                 'options.disk',
-                f'Disk {options["disk"]!r} is in use by zpool {disk["imported_zpool"]!r}.',
+                f'Disk {options["disk"]!r} is in use by zpool {disk.imported_zpool!r}.',
                 errno.EBUSY
             )
         elif not options['force']:
             msg = ' Force must be specified.'
-            if disk['exported_zpool'] is not None:
+            if disk.exported_zpool is not None:
                 verrors.add(
                     'options.force',
-                    f'Disk {options["disk"]!r} is associated to exported zpool {disk["exported_zpool"]!r}.{msg}'
+                    f'Disk {options["disk"]!r} is associated to exported zpool {disk.exported_zpool!r}.{msg}'
                 )
-            elif not await self.middleware.call('disk.check_clean', disk['devname']):
+            elif not await self.call2(self.s.disk.check_clean, disk.devname):
                 verrors.add(
                     'options.force',
                     f'Disk {options["disk"]!r} is not clean, partitions were found.{msg}'
@@ -67,7 +74,7 @@ class PoolService(Service):
         if pool['all_sed']:
             await validate_sed_license(self.middleware, verrors, 'options.disk')
 
-        if pool['all_sed'] and not disk['sed']:
+        if pool['all_sed'] and not disk.sed:
             verrors.add(
                 'options.disk',
                 'Replacement should be a SED disk in a SED pool.'
@@ -77,7 +84,7 @@ class PoolService(Service):
 
         if pool['all_sed']:
             # Let's run some magic to ensure that if a SED disk is being added, it gets handled appropriately
-            await self.middleware.call('disk.setup_sed_disks_for_pool', [disk['devname']], 'options.disk')
+            await self.call2(self.s.disk.setup_sed_disks_for_pool, [disk.devname], 'options.disk')
 
         sibling_sizes = []
         for vdev in found[2]:
@@ -89,13 +96,13 @@ class PoolService(Service):
                 continue
 
             if vdev.get('device'):
-                size = await self.middleware.call('disk.get_dev_size', vdev['device'])
+                size = await self.call2(self.s.disk.get_dev_size, vdev['device'])
                 if size is not None:
                     sibling_sizes.append(size)
 
         vdev = []
         await self.middleware.call('pool.format_disks', job, {
-            disk['devname']: {
+            disk.devname: {
                 'vdev': vdev,
                 'size': min(sibling_sizes) if sibling_sizes else None,
             },
@@ -110,14 +117,16 @@ class PoolService(Service):
 
         if options['preserve_settings']:
             try:
-                old_disk = await self.middleware.call(
-                    'disk.query',
+                old_disk = await self.call2(
+                    self.s.disk.query,
                     [['zfs_guid', '=', options['label']]],
-                    {'extra': {'include_expired': True}, 'get': True},
+                    QueryOptions(extra={'include_expired': True}, get=True),
                 )
                 job.set_progress(98, 'Copying old disk settings to new')
-                await self.middleware.call('disk.copy_settings', old_disk, disk, options['preserve_settings'],
-                                           options['preserve_description'])
+                await self.call2(
+                    self.s.disk.copy_settings, old_disk, disk.identifier, options['preserve_settings'],
+                    options['preserve_description'],
+                )
             except MatchNotFound:
                 pass
 
