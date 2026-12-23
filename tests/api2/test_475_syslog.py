@@ -220,6 +220,23 @@ def test_remote_syslog_function(erase_syslogservers):
         assert check_syslog(remote_log, "In a coal mine", remote=True, timeout=20)
 
 
+@pytest.mark.parametrize('host,sni', [
+    ('127.0.0.1', False),
+    ('[::1]', False),
+    ('localhost', True),
+])
+def test_remote_syslog_tls_sni(erase_syslogservers, host, sni):
+    """
+    TLS destinations send SNI for a host name, so a TLS proxy that routes by name
+    can forward them. They don't send it for an IP address, which SNI can't carry.
+    """
+    call('system.advanced.update', {"syslogservers": [{"host": f"{host}:5140", "transport": "TLS"}]})
+
+    conf = ssh('grep -A10 "destination loghost" /etc/syslog-ng/syslog-ng.conf')
+    assert ('sni(yes)' in conf) is sni
+    check_syslog_state()
+
+
 @pytest.mark.parametrize('testing', ['TLS transport', 'Mutual TLS'])
 def test_remote_syslog_with_TLS(tls_cert, testing):
     """

@@ -1,4 +1,6 @@
 <%
+import ipaddress
+
 from middlewared.logger import DEFAULT_SYSLOG_PATH, NGINX_LOG_PATH, ALL_LOG_FILES, AUDIT_HANDLER_LOGFILE
 
 logger = middleware.logger
@@ -35,6 +37,14 @@ def generate_syslog_remote_destination(server, d_name):
         # Both mutual and one-way TLS require this
         remotelog_stanza += '    tls(\n'
         remotelog_stanza += '      ca-file("/etc/ssl/certs/ca-certificates.crt")\n'
+
+        # Send the server name (SNI) so a TLS proxy that routes by name can forward the connection.
+        # syslog-ng sends the host exactly as configured, and SNI must not carry an IP address
+        # (RFC 6066), so only send it for host names.
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            remotelog_stanza += '      sni(yes)\n'
 
         if cert_id is not None:
             # Mutual TLS
