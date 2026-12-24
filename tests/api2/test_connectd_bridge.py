@@ -1,0 +1,152 @@
+import json
+import shlex
+
+import pytest
+
+from middlewared.test.integration.assets.account import unprivileged_user
+from middlewared.test.integration.utils import ssh
+from middlewared.test.integration.utils.audit import expect_audit_log
+
+SOCKET = "/run/middleware/middlewared-connectd.sock"
+HEADERS = {
+    "X-Connectd-Session": "session-1",
+    "X-Connectd-Key-Id": "key-1",
+    "X-Connectd-Client-Addr": "203.0.113.7",
+    "X-Connectd-Path-Addr": "198.51.100.5",
+}
+# Runs on the NAS. Makes the calls over one connection, as truenas-connectd does for a data channel, and prints the
+# replies and the close code, if middleware closes it.
+CLIENT = """
+import asyncio, json, sys
+import aiohttp
+
+async def main(path, headers, calls):
+    replies = []
+    async with aiohttp.ClientSession(connector=aiohttp.UnixConnector(path)) as session:
+        async with session.ws_connect("http://localhost/api/current", headers=headers) as ws:
+            for id_, (method, params) in enumerate(calls):
+                try:
+                    await ws.send_json({"jsonrpc": "2.0", "id": id_, "method": method, "params": params})
+                except ConnectionError:
+                    break
+                async for msg in ws:
+                    reply = msg.json()
+                    if reply.get("id") == id_:
+                        replies.append(reply)
+                        break
+                else:
+                    break
+        print(json.dumps({"replies": replies, "close_code": ws.close_code}))
+
+asyncio.run(main(*json.loads(sys.argv[1])))
+"""
+
+
+def bridge(calls, headers=HEADERS, user="truenas-connectd"):
+    args = json.dumps([SOCKET, headers, calls])
+    return json.loads(ssh(f"sudo -u {user} python3 -c {shlex.quote(CLIENT)} {shlex.quote(args)}"))
+
+
+def login(username, password):
+    return ["auth.login_ex", [{"mechanism": "PASSWORD_PLAIN", "username": username, "password": password}]]
+
+
+def test_socket_belongs_to_the_daemon():
+    assert ssh(f"stat -c '%U:%G %a' {SOCKET}").strip() == "truenas-connectd:truenas-connectd 600"
+
+
+def test_client_is_not_logged_in_automatically():
+    # Unlike the daemon itself on middlewared.sock
+    (reply,) = bridge([["auth.me", []]])["replies"]
+
+    assert reply["error"]["data"]["errname"] == "ENOTAUTHENTICATED"
+
+
+@pytest.mark.parametrize(
+    "headers,user",
+    [
+        ({}, "truenas-connectd"),
+        ({k: v for k, v in HEADERS.items() if k != "X-Connectd-Key-Id"}, "truenas-connectd"),
+        (HEADERS | {"X-Connectd-Client-Addr": "invalid"}, "truenas-connectd"),
+        # root can open the socket whatever its permissions are
+        (HEADERS, "root"),
+    ],
+)
+def test_unidentified_client_is_refused(headers, user):
+    assert bridge([["core.ping", []]], headers, user)["replies"] == []
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        HEADERS,
+        HEADERS | {"X-Connectd-Client-Addr": "2001:db8::7"},
+        # The daemon doesn't always know the addresses
+        {k: v for k, v in HEADERS.items() if not k.endswith("Addr")},
+    ],
+)
+def test_client_logs_in_with_its_own_credentials(headers):
+    with unprivileged_user(
+        username="connectd_bridge",
+        group_name="connectd_bridge",
+        privilege_name="connectd_bridge",
+        web_shell=False,
+        roles=["AUTH_SESSIONS_READ"],
+    ) as user:
+        logged_in, me, sessions = bridge(
+            [
+                login(user.username, user.password),
+                ["auth.me", []],
+                ["auth.sessions", [[["current", "=", True]], {"get": True}]],
+            ],
+            headers,
+        )["replies"]
+
+        assert logged_in["result"]["response_type"] == "SUCCESS"
+        assert me["result"]["pw_name"] == user.username
+        addr = headers.get("X-Connectd-Client-Addr", "unknown address")
+        assert sessions["result"]["origin"] == f"{addr} via TrueNAS Connect (session=session-1 key=key-1)"
+        assert sessions["result"]["secure_transport"]
+
+
+@pytest.mark.parametrize(
+    "headers,address,path_addr",
+    [
+        (HEADERS, "203.0.113.7", "198.51.100.5"),
+        ({k: v for k, v in HEADERS.items() if not k.endswith("Addr")}, "0.0.0.0", None),
+    ],
+)
+def test_login_is_audited_with_the_remote_session(headers, address, path_addr):
+    with expect_audit_log(
+        [
+            {
+                "event": "AUTHENTICATION",
+                "address": address,
+                "success": False,
+                "service_data": {
+                    "vers": {"major": 0, "minor": 1},
+                    "origin": headers.get("X-Connectd-Client-Addr"),
+                    "protocol": "WEBSOCKET",
+                    "credentials": None,
+                    "connectd": {"session_id": "session-1", "key_id": "key-1", "path_addr": path_addr},
+                },
+            }
+        ],
+        include_logins=True,
+    ):
+        bridge([login("connectd_bridge", "invalid")], headers)
+
+
+def test_ui_allowlist_refuses_remote_sessions():
+    # Not even with an address in the allowlist: it is only what TrueNAS Connect reported. This changes the setting
+    # without reloading nginx, so other clients are not cut off.
+    allowlist = ["203.0.113.0/24", "198.51.100.0/24"]
+    try:
+        ssh(f"midclt call system.general.update {shlex.quote(json.dumps({'ui_allowlist': allowlist}))}")
+        ssh("midclt call system.general.update_ui_allowlist")
+        result = bridge([["core.ping", []]])
+    finally:
+        ssh("midclt call system.general.update '{\"ui_allowlist\": []}'")
+        ssh("midclt call system.general.update_ui_allowlist")
+
+    assert result == {"replies": [], "close_code": 1008}

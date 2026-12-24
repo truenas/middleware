@@ -6,7 +6,7 @@ from collections import defaultdict
 import concurrent.futures
 import concurrent.futures.thread
 import contextlib
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 import errno
 import functools
 import inspect
@@ -56,12 +56,20 @@ from .pylibvirt import create_pylibvirt_domains_manager
 from .role import ROLES, RoleManager
 from .service_container import BaseServiceContainer
 from .service_exception import CallError, ErrnoMixin
-from .utils import MIDDLEWARE_NGINX_SOCK, MIDDLEWARE_RUN_DIR, MIDDLEWARE_STARTED_SENTINEL_PATH, sw_version
+from .utils import (
+    CONNECTD_USERNAME,
+    MIDDLEWARE_CONNECTD_SOCK,
+    MIDDLEWARE_NGINX_SOCK,
+    MIDDLEWARE_RUN_DIR,
+    MIDDLEWARE_STARTED_SENTINEL_PATH,
+    sw_version,
+)
 from .utils.audit import audit_username_from_session
 from .utils.debug import get_threads_stacks
 from .utils.lang import undefined
 from .utils.limits import MsgSizeError, MsgSizeLimit, parse_message
 from .utils.mock import coerce_mock_result, get_mock_return_model, mock_args_match
+from .utils.nss.nss_common import NssModule
 from .utils.nss.pwd import getpwnam
 from .utils.plugins import LoadPluginsMixin
 from .utils.prctl import set_cmdline, set_name
@@ -1364,9 +1372,13 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
         """
         remote_addr, origin = "127.0.0.1", None
         if app is not None and app.origin is not None:
-            origin = app.origin.repr
-            if app.origin.is_tcp_ip_family:
-                remote_addr = origin
+            if app.origin.connectd is not None and app.origin.rem_addr is None:
+                # truenas-connectd doesn't always know the client's address, but an audit entry must have one
+                remote_addr = "0.0.0.0"
+            else:
+                origin = app.origin.repr
+                if app.origin.is_tcp_ip_family:
+                    remote_addr = origin
 
         credentials = None
         if app.authenticated_credentials:
@@ -1382,6 +1394,9 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
             "protocol": "WEBSOCKET" if app.websocket else "REST",
             "credentials": credentials,
         }
+        if app.origin is not None and app.origin.connectd is not None:
+            svc_data_dict["connectd"] = asdict(app.origin.connectd)
+
         audit_dict = {
             "TNAUDIT": {
                 "aid": str(uuid.uuid4()),
@@ -2082,6 +2097,17 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
         www_data = getpwnam('www-data')
         os.chown(MIDDLEWARE_NGINX_SOCK, www_data.pw_uid, www_data.pw_gid)
         os.chmod(MIDDLEWARE_NGINX_SOCK, 0o600)
+
+        # Private socket that truenas-connectd bridges remote access sessions over. Its connections are remote clients
+        # too, described by the X-Connectd-* headers.
+        try:
+            connectd = getpwnam(CONNECTD_USERNAME, NssModule.FILES.name)
+        except KeyError:
+            self.logger.error('%s user does not exist, remote access will not work', CONNECTD_USERNAME)
+        else:
+            await self.site_manager.add_site(web.UnixSite, MIDDLEWARE_CONNECTD_SOCK)
+            os.chown(MIDDLEWARE_CONNECTD_SOCK, connectd.pw_uid, connectd.pw_gid)
+            os.chmod(MIDDLEWARE_CONNECTD_SOCK, 0o600)
 
         self.logger.debug('Accepting connections')
         self._console_write('loading completed\n')

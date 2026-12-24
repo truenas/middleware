@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from ipaddress import ip_address
+import logging
 import socket
 from socket import AF_INET, AF_INET6, AF_UNIX, SO_PEERCRED, SOL_SOCKET
 from struct import calcsize, unpack
@@ -10,17 +11,33 @@ from typing import TYPE_CHECKING
 from aiohttp.web import Request
 from truenas_pynetif.diag import get_inet_diag, netlink_diag
 
-from . import MIDDLEWARE_NGINX_SOCK
+from . import CONNECTD_USERNAME, MIDDLEWARE_CONNECTD_SOCK, MIDDLEWARE_NGINX_SOCK
 from .auth import AUID_UNSET, get_login_uid
+from .nss.nss_common import NssModule
+from .nss.pwd import getpwnam
 
 if TYPE_CHECKING:
     from middlewared.api.base.server.app import App
 
 
-__all__ = ('ConnectionOrigin', 'is_external_call')
+__all__ = ('ConnectdSession', 'ConnectionOrigin', 'is_external_call')
+
+logger = logging.getLogger(__name__)
 
 HA_HEARTBEAT_IPS = ('169.254.10.1', '169.254.10.2')
 UIDS_TO_CHECK = (33, 0)
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
+class ConnectdSession:
+    """The remote access session that truenas-connectd bridges a connection for"""
+    session_id: str
+    """The WebRTC session. Each of its data channels is a connection of its own"""
+    key_id: str
+    """The enrolled client key that opened the session. truenas-connectd has verified its signature"""
+    path_addr: str | None
+    """The address at the other end of the WebRTC path: the client's, or the TURN server's if the session is
+    relayed"""
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -55,6 +72,10 @@ class ConnectionOrigin:
     created by an interactive shell session"""
     ssl: bool = False
     """Nginx reports that https was used for connection"""
+    connectd: ConnectdSession | None = None
+    """Set if truenas-connectd bridges this connection for a remote client. `rem_addr` is then the address that
+    TrueNAS Connect reported for the client, if any. It is good for display and audit, but must never grant access.
+    There are no ports and no local address."""
 
     @classmethod
     def create(cls, request: Request) -> ConnectionOrigin | None:
@@ -76,6 +97,10 @@ class ConnectionOrigin:
                     return get_tcp_ip_info(sock, request)
 
                 pid, uid, gid = unpack("3i", sock.getsockopt(SOL_SOCKET, SO_PEERCRED, calcsize("3i")))
+                if sock.getsockname() == MIDDLEWARE_CONNECTD_SOCK:
+                    # Also remote clients: they must log in like any other.
+                    return get_connectd_info(uid, request)
+
                 login_uid = get_login_uid(pid)
                 return cls(
                     family=sock.family,
@@ -95,7 +120,12 @@ class ConnectionOrigin:
             return None
 
     def __str__(self) -> str:
-        if self.is_unix_family:
+        if self.connectd is not None:
+            return (
+                f"{self.rem_addr or 'unknown address'} via TrueNAS Connect "
+                f"(session={self.connectd.session_id} key={self.connectd.key_id})"
+            )
+        elif self.is_unix_family:
             return f"UNIX socket (pid={self.pid} uid={self.uid} gid={self.gid})"
         elif self.family == AF_INET:
             return f"{self.rem_addr}:{self.rem_port}"
@@ -104,7 +134,13 @@ class ConnectionOrigin:
         return ""
 
     def match(self, origin: "ConnectionOrigin") -> bool:
-        if self.is_unix_family:
+        if self.connectd is not None or origin.connectd is not None:
+            # The key is verified and the address is not.
+            return (
+                self.connectd is not None and origin.connectd is not None and
+                self.connectd.key_id == origin.connectd.key_id
+            )
+        elif self.is_unix_family:
             return self.uid == origin.uid and self.gid == origin.gid
         else:
             return self.rem_addr == origin.rem_addr
@@ -161,6 +197,10 @@ class ConnectionOrigin:
         Secure in this case means AF_UNIX, loopback connection, or
         transport is encrypted."""
 
+        if self.connectd is not None:
+            # WebRTC is encrypted between the client and truenas-connectd, even through a TURN server.
+            return True
+
         if self.ssl or self.is_unix_family or self.is_ha_connection:
             return True
 
@@ -202,6 +242,38 @@ class ConnectionOrigin:
                 ppids.add(pid)
 
         return ppids
+
+
+def get_connectd_info(uid: int, request: Request) -> ConnectionOrigin | None:
+    """Origin of a connection on the truenas-connectd socket, or `None` to refuse it.
+
+    This is the only place that reads the X-Connectd-* headers. On any other socket they mean nothing."""
+    if uid != getpwnam(CONNECTD_USERNAME, NssModule.FILES.name).pw_uid:
+        # The socket's permissions let only truenas-connectd and root connect, and root has no business here.
+        logger.warning("Refused a connection on the truenas-connectd socket from uid %d", uid)
+        return None
+
+    session_id = request.headers.get("X-Connectd-Session")
+    key_id = request.headers.get("X-Connectd-Key-Id")
+    if not session_id or not key_id:
+        logger.warning("Refused a truenas-connectd connection without a session or key")
+        return None
+
+    # truenas-connectd leaves out an address that it doesn't know.
+    rem_addr = request.headers.get("X-Connectd-Client-Addr")
+    path_addr = request.headers.get("X-Connectd-Path-Addr")
+    try:
+        for addr in filter(None, (rem_addr, path_addr)):
+            ip_address(addr)
+    except ValueError as e:
+        logger.warning("Refused a truenas-connectd connection with an invalid address: %s", e)
+        return None
+
+    return ConnectionOrigin(
+        family=AF_INET6 if rem_addr and ":" in rem_addr else AF_INET,
+        rem_addr=rem_addr,
+        connectd=ConnectdSession(session_id=session_id, key_id=key_id, path_addr=path_addr),
+    )
 
 
 def get_tcp_ip_info(

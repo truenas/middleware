@@ -169,7 +169,7 @@ async def setup(middleware: Middleware) -> None:
     middleware.event_subscribe('system.ready', _event_system_ready)
     middleware.event_subscribe('ipaddress.change', update_ips)
     middleware.register_hook('system.general.post_update', on_general_config_update)
-    # truenas-connectd follows TrueNAS Connect's configuration. HttpService keeps its bridge in step with nginx.
+    # truenas-connectd follows TrueNAS Connect's configuration.
     middleware.event_subscribe('tn_connect.config', on_tnc_config_change)
     await middleware.call2(
         middleware.services.certificate.register_attachment_delegate,

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import asdict
 import enum
 from json import dumps
 import os
@@ -110,18 +111,20 @@ class UserPamAuthenticator(TrueNASUserPamAuthenticator[UserPamAuthenticatorPassw
                 }
             }
         elif origin.family == AF_INET or origin.family == AF_INET6:
+            extra: dict[str, Any] = {'secure_transport': origin.secure_transport}
+            if origin.connectd is not None:
+                extra['connectd'] = asdict(origin.connectd)
+
             session_data = {
                 'origin_family': 'AF_INET' if origin.family == AF_INET else 'AF_INET6',
                 'origin': {
-                    'loc_addr': str(origin.loc_addr),
+                    'loc_addr': origin.loc_addr,
                     'loc_port': origin.loc_port,
-                    'rem_addr': str(origin.rem_addr),
+                    'rem_addr': origin.rem_addr,
                     'rem_port': origin.rem_port,
                     'ssl': origin.ssl
                 },
-                'extra': {
-                    'secure_transport': origin.secure_transport
-                }
+                'extra': extra
             }
 
         return session_data
