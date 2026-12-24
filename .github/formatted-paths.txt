@@ -30,4 +30,3 @@ src/middlewared/middlewared/plugins/system_general
 src/middlewared/middlewared/plugins/system_vendor
 src/middlewared/middlewared/plugins/test
 src/middlewared/middlewared/plugins/usage
-src/middlewared/middlewared/plugins/vmware_
