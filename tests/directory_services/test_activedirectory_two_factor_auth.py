@@ -9,8 +9,15 @@ what these tests exercise; the local side lives in tests/api2/test_account_2fa.p
 import pytest
 
 from middlewared.service_exception import CallError
-from middlewared.test.integration.assets.directory_service import directoryservice
-from middlewared.test.integration.utils import call
+from middlewared.test.integration.assets.directory_service import directoryservice, get_directory_services_account
+from middlewared.test.integration.assets.entitlements import entitled
+from middlewared.test.integration.assets.privilege import privilege
+from middlewared.test.integration.assets.two_factor_auth import (
+    enabled_twofactor_auth,
+    get_2fa_totp_token,
+    get_user_secret_sid,
+)
+from middlewared.test.integration.utils import call, client
 
 
 def twofactor_records(sid):
@@ -38,6 +45,16 @@ def ad_user():
         finally:
             # the row is keyed by SID, so it would outlive the domain membership
             delete_twofactor_records(entry["sid"])
+
+
+@pytest.fixture(scope="function")
+def ds_auth():
+    with entitled("DIRECTORY_SERVICES_AUTH"):
+        call("system.general.update", {"ds_auth": True})
+        try:
+            yield
+        finally:
+            call("system.general.update", {"ds_auth": False})
 
 
 def test_twofactor_config_without_record(ad_user):
@@ -116,3 +133,41 @@ def test_unset_2fa_secret(ad_user):
     assert len(records) == 1, records
     assert records[0]["secret"] is None
     assert call("user.twofactor_config", ad_user["username"])["secret_configured"] is False
+
+
+def test_login_with_ad_otp(ad_user, ds_auth):
+    """Validate AD account can use 2FA"""
+    delete_twofactor_records(ad_user["sid"])
+    account = get_directory_services_account("ACTIVEDIRECTORY")
+    query = [["username", "=", ad_user["username"]]]
+
+    with enabled_twofactor_auth():
+        assert call("user.query", query, {"get": True})["twofactor_auth_configured"] is False
+
+        call("user.renew_2fa_secret", ad_user["username"], {"interval": 60})
+        assert call("user.query", query, {"get": True})["twofactor_auth_configured"] is True
+
+        user_secret = get_user_secret_sid(ad_user["sid"])
+        assert user_secret["secret"] is not None
+
+        # The join only makes a best-effort attempt to grant privileges to Domain Admins
+        with privilege({
+            "name": "AD 2FA privilege",
+            "local_groups": [],
+            "ds_groups": [account.user_obj["pw_gid"]],
+            "roles": ["READONLY_ADMIN"],
+            "web_shell": False,
+        }):
+            with client(auth=None) as c:
+                resp = c.call("auth.login_ex", {
+                    "mechanism": "PASSWORD_PLAIN",
+                    "username": ad_user["username"],
+                    "password": account.password,
+                })
+                assert resp["response_type"] == "OTP_REQUIRED"
+
+                resp = c.call("auth.login_ex_continue", {
+                    "mechanism": "OTP_TOKEN",
+                    "otp_token": get_2fa_totp_token(user_secret),
+                })
+                assert resp["response_type"] == "SUCCESS"
