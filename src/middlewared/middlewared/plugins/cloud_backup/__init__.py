@@ -177,5 +177,5 @@ async def setup(middleware: Middleware) -> None:
     await middleware.call2(
         middleware.services.zfs.resource.register_attachment_delegate, CloudBackupFSAttachmentDelegate(middleware)
     )
-    await middleware.call("network.general.register_activity", "cloud_backup", "Cloud backup")
+    await middleware.call2(middleware.services.network.general.register_activity, "cloud_backup", "Cloud backup")
     await middleware.call2(middleware.services.cloud_backup.persist_task_state_on_job_complete)

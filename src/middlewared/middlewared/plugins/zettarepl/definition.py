@@ -174,7 +174,7 @@ async def replication_task_definition(
             raise HoldReplicationTaskException(reason)
 
     if replication_task["transport"] != "LOCAL":
-        if not await context.middleware.call("network.general.can_perform_activity", "replication"):
+        if not await context.call2(context.s.network.general.can_perform_activity, "replication"):
             raise HoldReplicationTaskException("Replication network activity is disabled")
 
     try:

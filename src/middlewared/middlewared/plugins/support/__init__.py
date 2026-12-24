@@ -151,4 +151,4 @@ class SupportService(GenericConfigService[SupportEntry]):
 
 
 async def setup(middleware: Middleware) -> None:
-    await middleware.call("network.general.register_activity", "support", "Support")
+    await middleware.call2(middleware.services.network.general.register_activity, "support", "Support")

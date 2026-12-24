@@ -22,7 +22,7 @@ def issue_certificate(
     context: ServiceContext, job: Job[Any], progress: int,
     data: dict[str, Any], csr_data: dict[str, Any],
 ) -> messages.OrderResource:
-    context.middleware.call_sync('network.general.will_perform_activity', 'acme')
+    context.call_sync2(context.s.network.general.will_perform_activity, 'acme')
     verrors = ValidationErrors()
 
     domains: list[Any] = context.call_sync2(context.s.certificate.get_domain_names, csr_data['id'])

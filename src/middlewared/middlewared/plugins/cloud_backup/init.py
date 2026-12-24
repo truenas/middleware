@@ -12,7 +12,7 @@ class IncorrectPassword(CallError):
 
 
 def ensure_initialized(context: ServiceContext, entry: CloudBackupEntry, credentials: CredentialsEntry) -> None:
-    context.middleware.call_sync("network.general.will_perform_activity", "cloud_backup")
+    context.call_sync2(context.s.network.general.will_perform_activity, "cloud_backup")
 
     attrs = entry.attributes.model_dump()
     if "bucket" in attrs:
@@ -36,7 +36,7 @@ def ensure_initialized(context: ServiceContext, entry: CloudBackupEntry, credent
 
 
 def is_initialized(context: ServiceContext, restic_config: ResticConfig) -> bool:
-    context.middleware.call_sync("network.general.will_perform_activity", "cloud_backup")
+    context.call_sync2(context.s.network.general.will_perform_activity, "cloud_backup")
 
     try:
         subprocess.run(
@@ -60,7 +60,7 @@ def is_initialized(context: ServiceContext, restic_config: ResticConfig) -> bool
 
 
 def init(context: ServiceContext, entry: CloudBackupEntry, credentials: CredentialsEntry) -> None:
-    context.middleware.call_sync("network.general.will_perform_activity", "cloud_backup")
+    context.call_sync2(context.s.network.general.will_perform_activity, "cloud_backup")
 
     restic_config = get_restic_config(entry, credentials)
 

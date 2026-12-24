@@ -184,7 +184,7 @@ def rclone(
     credentials: CredentialsEntry,
     dry_run: bool,
 ) -> None:
-    middleware.call_sync("network.general.will_perform_activity", "cloud_sync")
+    middleware.call_sync2(middleware.services.network.general.will_perform_activity, "cloud_sync")
 
     # The rclone args/env are flat text, so work off plaintext dumps; the typed models flow into `RcloneConfig`.
     task = cloud_sync.model_dump(expose_secrets=True)
@@ -542,7 +542,7 @@ def ls(
     cloud_sync: CloudSyncListDirectory | None,
     path: str,
 ) -> list[dict[str, Any]]:
-    middleware.call_sync("network.general.will_perform_activity", "cloud_sync")
+    middleware.call_sync2(middleware.services.network.general.will_perform_activity, "cloud_sync")
 
     decrypt_filenames = cloud_sync is not None and cloud_sync.encryption and cloud_sync.filename_encryption
     with RcloneConfig(credentials, cloud_sync) as rclone_config:

@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 
 def verify(service: CredentialsService, provider: CloudCredentialProvider) -> CredentialsVerifyData:
-    service.middleware.call_sync("network.general.will_perform_activity", "cloud_sync")
+    service.call_sync2(service.s.network.general.will_perform_activity, "cloud_sync")
 
     # No task, just the provider credential to validate.
     with RcloneConfig(provider) as config:

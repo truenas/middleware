@@ -58,8 +58,8 @@ class NetworkConfigurationConfigServicePart(ConfigServicePart[NetworkConfigurati
             "nameserver3": "",
             "hosts": await self.to_thread(read_etc_hosts_file),
         }
-        summary = await self.middleware.call("network.general.summary")
-        for default_route in summary["default_routes"]:
+        summary = await self.call2(self.s.network.general.summary)
+        for default_route in summary.default_routes:
             try:
                 ipaddress.IPv4Address(default_route)
             except ValueError:
@@ -68,7 +68,7 @@ class NetworkConfigurationConfigServicePart(ConfigServicePart[NetworkConfigurati
             else:
                 if not data["state"]["ipv4gateway"]:
                     data["state"]["ipv4gateway"] = default_route
-        for i, nameserver in enumerate(summary["nameservers"][:3]):
+        for i, nameserver in enumerate(summary.nameservers[:3]):
             data["state"][f"nameserver{i + 1}"] = nameserver
 
         return data

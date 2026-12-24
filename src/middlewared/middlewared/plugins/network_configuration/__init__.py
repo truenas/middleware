@@ -55,8 +55,7 @@ class NetworkConfigurationService(GenericConfigService[NetworkConfigurationEntry
         """
         Returns allowed/forbidden network activity choices.
         """
-        choices: list[list[str]] = await self.middleware.call("network.general.activity_choices")
-        return choices
+        return await self.call2(self.s.network.general.activity_choices)
 
     @private
     async def toggle_announcement(self) -> None:

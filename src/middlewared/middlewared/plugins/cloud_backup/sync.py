@@ -43,7 +43,7 @@ def restic_backup(
     rate_limit: int | None = None,
 ) -> None:
     middleware = context.middleware
-    middleware.call_sync("network.general.will_perform_activity", "cloud_backup")
+    context.call_sync2(context.s.network.general.will_perform_activity, "cloud_backup")
 
     snapshot = None
     clone = None

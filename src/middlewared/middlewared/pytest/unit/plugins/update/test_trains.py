@@ -33,7 +33,7 @@ from middlewared.pytest.unit.middleware import Middleware
 ])
 async def test_update_get_trains(manifest, trains, result):
     middleware = Middleware()
-    middleware["network.general.will_perform_activity"] = AsyncMock()
+    middleware.services.network.general.will_perform_activity = AsyncMock()
 
     with patch('middlewared.plugins.update_.trains.fetch', new=AsyncMock(return_value=trains)), \
          patch('middlewared.plugins.update_.trains.get_manifest_file', return_value=manifest):

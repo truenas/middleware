@@ -48,7 +48,7 @@ async def get_zettarepl_shell(
     ssh_credentials: int | None,
 ) -> AsyncIterator[Shell]:
     if transport != "LOCAL":
-        await context.middleware.call("network.general.will_perform_activity", "replication")
+        await context.call2(context.s.network.general.will_perform_activity, "replication")
 
     if transport == "SSH+NETCAT":
         # There is no difference shell-wise, but `define_transport` for `SSH+NETCAT` will fail if we don't

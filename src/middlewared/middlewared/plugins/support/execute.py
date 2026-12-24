@@ -54,7 +54,7 @@ async def post(url: str, data: str, timeout: int = INTERNET_TIMEOUT) -> Any:
 
 
 async def similar_issues(context: ServiceContext, query: str) -> list[SupportSimilarIssue]:
-    await context.middleware.call("network.general.will_perform_activity", "support")
+    await context.call2(context.s.network.general.will_perform_activity, "support")
 
     data = await post(
         f"https://{ADDRESS}/freenas/api/v1.0/similar_issues",
@@ -76,7 +76,7 @@ async def new_ticket(
     if vendor:
         raise CallError(f"Support is not available for this product ({vendor})", errno.EINVAL)
 
-    await context.middleware.call("network.general.will_perform_activity", "support")
+    await context.call2(context.s.network.general.will_perform_activity, "support")
 
     job.set_progress(1, "Gathering data")
 
@@ -210,7 +210,7 @@ async def new_ticket(
 
 
 def attach_ticket(context: ServiceContext, job: Job, data: SupportAttachTicket) -> None:
-    context.middleware.call_sync("network.general.will_perform_activity", "support")
+    context.call_sync2(context.s.network.general.will_perform_activity, "support")
 
     entitled = context.call_sync2(context.s.truenas.entitlements.check, LicenseFeature.SUPPORT).entitled
     sw_name = "truenas" if entitled else "freenas"

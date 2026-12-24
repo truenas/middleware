@@ -148,7 +148,7 @@ async def __event_system_ready(middleware: Middleware, event_type: str, args: An
 
 
 async def setup(middleware: Middleware) -> None:
-    await middleware.call('network.general.register_activity', 'kmip', 'KMIP')
+    await middleware.call2(middleware.services.network.general.register_activity, 'kmip', 'KMIP')
     middleware.event_subscribe('system.ready', __event_system_ready)
     if await middleware.call('system.ready'):
         await initialize_kmip_keys(middleware)

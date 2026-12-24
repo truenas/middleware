@@ -66,7 +66,7 @@ def get_manifest_file() -> UpdateManifest:
 
 
 async def fetch(context: ServiceContext, url: str) -> Any:
-    await context.middleware.call('network.general.will_perform_activity', 'update')
+    await context.call2(context.s.network.general.will_perform_activity, 'update')
 
     async with ClientSession(**_opts) as client:  # type: ignore[arg-type]
         try:
@@ -180,7 +180,7 @@ async def release_notes(context: ServiceContext, train: str, filename: str) -> s
     :param filename: filename of the update file (from the release manifest)
     :return: release notes or `null` if not available.
     """
-    await context.middleware.call('network.general.will_perform_activity', 'update')
+    await context.call2(context.s.network.general.will_perform_activity, 'update')
 
     for key, (notes, expires_at) in list(_release_notes_cache.items()):
         if time.monotonic() > expires_at:

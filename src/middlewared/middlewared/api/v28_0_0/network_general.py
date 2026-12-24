@@ -1,9 +1,11 @@
 from pydantic import Field
 
-from middlewared.api.base import BaseModel, IPvAnyAddress, NotRequired, single_argument_result
+from middlewared.api.base import BaseModel, IPvAnyAddress, NotRequired
 
 __all__ = [
+    "NetworkGeneralSummary",
     "NetworkGeneralSummaryArgs",
+    "NetworkGeneralSummaryIP",
     "NetworkGeneralSummaryResult",
 ]
 
@@ -17,10 +19,13 @@ class NetworkGeneralSummaryArgs(BaseModel):
     pass
 
 
-@single_argument_result
-class NetworkGeneralSummaryResult(BaseModel):
+class NetworkGeneralSummary(BaseModel):
     ips: dict[str, NetworkGeneralSummaryIP] = Field(
         description="Object mapping interface names to their IP address information.",
     )
     default_routes: list[IPvAnyAddress] = Field(description="Array of default gateway addresses.")
     nameservers: list[IPvAnyAddress] = Field(description="Array of configured DNS server addresses.")
+
+
+class NetworkGeneralSummaryResult(BaseModel):
+    result: NetworkGeneralSummary

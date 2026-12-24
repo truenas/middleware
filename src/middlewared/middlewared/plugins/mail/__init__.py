@@ -96,4 +96,4 @@ class MailService(GenericConfigService[MailEntry]):
 
 
 async def setup(middleware: Middleware) -> None:
-    await middleware.call("network.general.register_activity", "mail", "Mail")
+    await middleware.call2(middleware.services.network.general.register_activity, "mail", "Mail")

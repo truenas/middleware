@@ -37,7 +37,7 @@ def rootfs_filter(member: tarfile.TarInfo, dest_path: str) -> tarfile.TarInfo:
 
 
 async def query_registry_images(context: ServiceContext) -> dict[str, typing.Any]:
-    await context.middleware.call('network.general.will_perform_activity', 'container')
+    await context.call2(context.s.network.general.will_perform_activity, 'container')
 
     try:
         async with _session() as session, session.get(f"{REGISTRY_URL}/v1/images.json") as resp:

@@ -145,4 +145,6 @@ class CatalogService(GenericConfigService[CatalogEntry]):
 
 
 async def setup(middleware: Middleware) -> None:
-    await middleware.call('network.general.register_activity', 'catalog', 'Catalog(s) information')
+    await middleware.call2(
+        middleware.services.network.general.register_activity, 'catalog', 'Catalog(s) information'
+    )

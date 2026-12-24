@@ -46,7 +46,7 @@ def download_update(
         raise CallError('Another update download is currently being performed.')
 
     try:
-        context.middleware.call_sync('network.general.will_perform_activity', 'update')
+        context.call_sync2(context.s.network.general.will_perform_activity, 'update')
 
         job.set_progress(0, "Retrieving update manifest")
 
@@ -73,12 +73,14 @@ def download_update(
         else:
             raise CallError('`train` and `version` must either both be `null` or both be non-`null`')
 
+        download_version: str = version
+
         try:
             def set_progress(progress: float, description: str) -> None:
                 job.set_progress(progress * progress_proportion, description)
                 context.run_coroutine(set_update_download_progress(context, UpdateDownloadProgress(
                     description=description,
-                    version=version,
+                    version=download_version,
                     percent=progress * 100,
                 ), update_status))
 
