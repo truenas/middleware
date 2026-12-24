@@ -1,6 +1,6 @@
 <%
     import os
-    from middlewared.plugins.snmp_.utils_snmp_user import SNMPSystem
+    from middlewared.plugins.snmp.utils_snmp_user import SNMPSystem
     from middlewared.utils.hardware import HardwareClass, get_hardware_class
     system_user = SNMPSystem.SYSTEM_USER['name']
     uname = os.uname()
