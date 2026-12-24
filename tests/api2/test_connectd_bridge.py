@@ -1,11 +1,11 @@
 import json
 import shlex
-import time
 
 import pytest
 
 from middlewared.test.integration.assets.account import unprivileged_user
-from middlewared.test.integration.utils import call, ssh
+from middlewared.test.integration.utils import ssh
+from middlewared.test.integration.utils.audit import expect_audit_log
 
 SOCKET = "/run/middleware/middlewared-connectd.sock"
 HEADERS = {
@@ -117,25 +117,24 @@ def test_client_logs_in_with_its_own_credentials(headers):
     ],
 )
 def test_login_is_audited_with_the_remote_session(headers, address, path_addr):
-    username = f"connectd_bridge_{time.monotonic_ns()}"
-    bridge([login(username, "invalid")], headers)
-    time.sleep(5)  # The audit log is written with a delay
-
-    entries = call(
-        "audit.query",
-        {
-            "services": ["MIDDLEWARE"],
-            "query-filters": [["event", "=", "AUTHENTICATION"], ["success", "=", False], ["address", "=", address]],
-            "query-options": {"order_by": ["-message_timestamp"], "limit": 10},
-        },
-    )
-    (entry,) = [e for e in entries if e["event_data"]["credentials"]["credentials_data"].get("username") == username]
-
-    assert entry["service_data"]["connectd"] == {
-        "session_id": "session-1",
-        "key_id": "key-1",
-        "path_addr": path_addr,
-    }
+    with expect_audit_log(
+        [
+            {
+                "event": "AUTHENTICATION",
+                "address": address,
+                "success": False,
+                "service_data": {
+                    "vers": {"major": 0, "minor": 1},
+                    "origin": headers.get("X-Connectd-Client-Addr"),
+                    "protocol": "WEBSOCKET",
+                    "credentials": None,
+                    "connectd": {"session_id": "session-1", "key_id": "key-1", "path_addr": path_addr},
+                },
+            }
+        ],
+        include_logins=True,
+    ):
+        bridge([login("connectd_bridge", "invalid")], headers)
 
 
 def test_ui_allowlist_refuses_remote_sessions():
