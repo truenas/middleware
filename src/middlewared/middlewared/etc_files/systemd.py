@@ -1,16 +1,21 @@
 import json
+from typing import TYPE_CHECKING
 
 from truenas_os_pyutils.io import atomic_write
 
 from middlewared.plugins.service.services.dbus_router import system_dbus
 
+if TYPE_CHECKING:
+    from middlewared.main import Middleware
+    from middlewared.plugins.etc import EtcService
 
-async def render(service, middleware):
+
+async def render(service: 'EtcService', middleware: 'Middleware') -> None:
     services_enabled = {}
-    for service in await middleware.call("datastore.query", "services.services", [], {"prefix": "srv_"}):
-        enabled_units = await middleware.call2(middleware.services.service.systemd_enabled_units, service["service"])
-        for unit in await middleware.call2(middleware.services.service.systemd_units, service["service"]):
-            services_enabled[unit] = service["enable"] and unit in enabled_units
+    for row in await middleware.call("datastore.query", "services.services", [], {"prefix": "srv_"}):
+        enabled_units = await middleware.call2(middleware.services.service.systemd_enabled_units, row["service"])
+        for unit in await middleware.call2(middleware.services.service.systemd_units, row["service"]):
+            services_enabled[unit] = row["enable"] and unit in enabled_units
 
     for unit, enable in services_enabled.items():
         state = await system_dbus.get_unit_file_state(unit)

@@ -15,6 +15,7 @@ from middlewared.api.base import (
 )
 
 __all__ = [
+    "SyslogServer",
     "SystemAdvancedEntry",
     "SystemAdvancedGetGpuPciChoicesArgs",
     "SystemAdvancedGetGpuPciChoicesResult",

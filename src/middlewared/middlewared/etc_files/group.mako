@@ -1,17 +1,19 @@
 <%
+    from middlewared.api.current import GroupEntry
+
     users_map = {
         i.id: i
         for i in render_ctx['user.query']
     }
 
-    def get_usernames(group):
+    def get_usernames(group: GroupEntry) -> str:
         return ','.join([
             users_map[i].username
             for i in group.users
             if i in users_map and users_map[i].group['id'] != group.id
         ])
 
-    def order_groups():
+    def order_groups() -> list[GroupEntry]:
         groups = []
         filtered = sorted(render_ctx['group.query'], key=lambda group: (not group.builtin, group.gid, group.group))
         idx = 0

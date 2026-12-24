@@ -123,10 +123,13 @@ jobs:
             middlewared/etc_files/exports.mako \
             middlewared/etc_files/fstab.mako \
             middlewared/etc_files/ftpusers.mako \
+            middlewared/etc_files/group.mako \
             middlewared/etc_files/hosts.mako \
             middlewared/etc_files/idmapd.conf.mako \
             middlewared/etc_files/initiators.allow.mako \
             middlewared/etc_files/initiators.deny.mako \
+            middlewared/etc_files/keepalived.conf.mako \
+            middlewared/etc_files/local/nginx/nginx.conf.mako \
             middlewared/etc_files/local/nut \
             middlewared/etc_files/local/openldap \
             middlewared/etc_files/local/smb4.conf.mako \
@@ -135,6 +138,7 @@ jobs:
             middlewared/etc_files/local/sudoers.mako \
             middlewared/etc_files/local/users.oath.mako \
             middlewared/etc_files/login_banner.mako \
+            middlewared/etc_files/master.passwd.mako \
             middlewared/etc_files/motd.mako \
             middlewared/etc_files/netdata \
             middlewared/etc_files/nfs.conf.mako \
@@ -145,14 +149,45 @@ jobs:
             middlewared/etc_files/scst.direct.mako \
             middlewared/etc_files/scst.env.mako \
             middlewared/etc_files/security \
+            middlewared/etc_files/shadow.mako \
+            middlewared/etc_files/sssd \
             middlewared/etc_files/subgid.mako \
             middlewared/etc_files/subuid.mako \
             middlewared/etc_files/sysctl.d \
             middlewared/etc_files/syslog-ng/conf.d/tnaudit.conf.mako \
             middlewared/etc_files/syslog-ng/conf.d/tndestinations.conf.mako \
+            middlewared/etc_files/syslog-ng/conf.d/tnfilters.conf.mako \
+            middlewared/etc_files/syslog-ng/syslog-ng.conf.mako \
             middlewared/etc_files/truenas_s3 \
+            middlewared/etc_files/truenas-connectd.conf.mako \
             middlewared/etc_files/truenas_smbhad.conf.mako \
             middlewared/etc_files/wireguard \
+            --follow-imports silent \
+            --strict
+
+      - name: mypy etc_files scripts
+        run: |
+          cd src/middlewared
+          PYTHONPATH=. mypy \
+            middlewared/etc_files/docker/config.json.py \
+            middlewared/etc_files/docker/daemon.json.py \
+            middlewared/etc_files/fips.py \
+            middlewared/etc_files/fstab_configure.py \
+            middlewared/etc_files/grub.py \
+            middlewared/etc_files/hostname.py \
+            middlewared/etc_files/libvirt.py \
+            middlewared/etc_files/localtime_config.py \
+            middlewared/etc_files/systemd.py \
+            middlewared/etc_files/truenas_nvdimm.py \
+            middlewared/etc_files/truenas_zfstierd.py \
+            middlewared/etc_files/udev.py \
+            middlewared/etc_files/webshare-auth/config.json.py \
+            middlewared/etc_files/webshare/config.json.py \
+            --follow-imports silent \
+            --strict
+          # webshare-link/config.json.py and webshare-auth/config.json.py both map to module "config.json"
+          PYTHONPATH=. mypy \
+            middlewared/etc_files/webshare-link/config.json.py \
             --follow-imports silent \
             --strict
 

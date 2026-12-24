@@ -19,6 +19,7 @@ from middlewared.api.base import (
 __all__ = [
     "FecModeName",
     "InterfaceEntry",
+    "InterfaceEntryAlias",
     "InterfaceChoicesOptions",
     "InterfaceCommitOptions",
     "InterfaceCreate",

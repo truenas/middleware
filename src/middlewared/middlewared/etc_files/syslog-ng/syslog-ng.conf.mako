@@ -1,4 +1,5 @@
 <%
+from middlewared.api.current import SyslogServer
 from middlewared.logger import DEFAULT_SYSLOG_PATH, NGINX_LOG_PATH, ALL_LOG_FILES, AUDIT_HANDLER_LOGFILE
 
 logger = middleware.logger
@@ -8,7 +9,7 @@ logger = middleware.logger
 syslog_template = 'template("${MESSAGE}\\n")'
 
 
-def generate_syslog_remote_destination(server, d_name):
+def generate_syslog_remote_destination(server: SyslogServer, d_name: str) -> str:
     address = server.host
     transport = server.transport.lower()
 

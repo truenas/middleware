@@ -1,5 +1,6 @@
 import contextlib
 import os
+from typing import TYPE_CHECKING
 
 from middlewared.alert.source.timezone import TimezoneNotAvailableAlert
 from middlewared.plugins.system_general.timezone import (
@@ -8,10 +9,15 @@ from middlewared.plugins.system_general.timezone import (
     timezone_is_available,
 )
 
+if TYPE_CHECKING:
+    from middlewared.main import Middleware
+    from middlewared.plugins.etc import EtcService
+
+
 DEFAULT_TZ = "America/Los_Angeles"
 
 
-def localtime_configuration(middleware):
+def localtime_configuration(middleware: 'Middleware') -> None:
     system_config = middleware.call_sync2(middleware.services.system.general.config)
     configured_tz = system_config.timezone or DEFAULT_TZ
 
@@ -41,5 +47,5 @@ def localtime_configuration(middleware):
     os.symlink(os.path.join("..", "usr", "share", "zoneinfo", target_tz), "/etc/localtime")
 
 
-def render(service, middleware):
+def render(service: 'EtcService', middleware: 'Middleware') -> None:
     localtime_configuration(middleware)
