@@ -22,7 +22,7 @@ src/middlewared/middlewared/plugins/network_configuration
 src/middlewared/middlewared/plugins/network_routes
 src/middlewared/middlewared/plugins/pool
 src/middlewared/middlewared/plugins/post_install.py
-src/middlewared/middlewared/plugins/rate_limit
+src/middlewared/middlewared/plugins/rate_limit.py
 src/middlewared/middlewared/plugins/snmp
 src/middlewared/middlewared/plugins/ssh
 src/middlewared/middlewared/plugins/support
