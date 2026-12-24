@@ -154,7 +154,7 @@ class TrueNASConnectService(GenericConfigService[TrueNASConnectEntry]):
         """
         Client keys that may open remote access sessions.
 
-        Users without the `TRUENAS_CONNECT_READ` role only see the keys of their own account.
+        Users without the ``TRUENAS_CONNECT_READ`` role only see the keys of their own account.
         """
         return await enrolled_keys_impl(self.context, app)
 
@@ -167,7 +167,7 @@ class TrueNASConnectService(GenericConfigService[TrueNASConnectEntry]):
         """
         Allow a client to open remote access sessions with its key.
 
-        Every user may enroll keys for their own account. Another account requires the `TRUENAS_CONNECT_WRITE` role.
+        Every user may enroll keys for their own account. Another account requires the ``TRUENAS_CONNECT_WRITE`` role.
         The client still has to log in to the account in each session. This can't be called over a remote access
         session.
         """
@@ -182,7 +182,7 @@ class TrueNASConnectService(GenericConfigService[TrueNASConnectEntry]):
         """
         Remove a client key and close its remote access sessions.
 
-        Users without the `TRUENAS_CONNECT_WRITE` role can only revoke the keys of their own account.
+        Users without the ``TRUENAS_CONNECT_WRITE`` role can only revoke the keys of their own account.
         """
         await revoke_key_impl(self.context, app, key_id)
 
@@ -195,7 +195,7 @@ class TrueNASConnectService(GenericConfigService[TrueNASConnectEntry]):
         """
         Sign a message of truenas-connectd with the system key.
 
-        Only for truenas-connectd. Anything but this system's `hello` and `link.answer` messages is refused.
+        Only for truenas-connectd. Anything but this system's ``hello`` and ``link.answer`` messages is refused.
         """
         return await sign_impl(self.context, data.payload)
 
