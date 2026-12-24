@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from middlewared.plugins.device_ import netlink_events
-from middlewared.plugins.device_.netlink_events import (
+from middlewared.plugins.device import netlink_events
+from middlewared.plugins.device.netlink_events import (
     IFA_ADDRESS,
     IFA_CACHEINFO,
     IFA_LABEL,

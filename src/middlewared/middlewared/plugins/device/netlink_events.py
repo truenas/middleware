@@ -1,12 +1,19 @@
+from __future__ import annotations
+
 import asyncio
+from collections.abc import Iterator
 import dataclasses
 import select
 import socket
 import struct
 import time
+import typing
 
 from middlewared.plugins.service.services.dbus_router import system_dbus
 from middlewared.utils.threading import start_daemon_thread
+
+if typing.TYPE_CHECKING:
+    from middlewared.main import Middleware
 
 IX_VEND_LOCK = asyncio.Lock()
 # True while a restart is waiting on the lock. Requests arriving in that
@@ -78,10 +85,10 @@ class IfAddrMessage:
     flags: int
     scope: int
     index: int
-    attributes: dict
+    attributes: dict[int, bytes]
 
 
-def parse_netlink_message(data):
+def parse_netlink_message(data: bytes) -> NetlinkMessage:
     """Parse netlink message header"""
     expected_size = 16
     if len(data) < expected_size:
@@ -90,18 +97,16 @@ def parse_netlink_message(data):
     # struct nlmsghdr
     length, msg_type, flags, seq, pid = struct.unpack("IHHII", data[:expected_size])
     payload = data[expected_size:length] if length > 16 else b""
-    return NetlinkMessage(
-        length=length, type=msg_type, flags=flags, seq=seq, pid=pid, payload=payload
-    )
+    return NetlinkMessage(length=length, type=msg_type, flags=flags, seq=seq, pid=pid, payload=payload)
 
 
-def _parse_attributes(data):
+def _parse_attributes(data: bytes) -> dict[int, bytes]:
     """Parse rtattr structures"""
     attrs = {}
     offset = 0
     while offset + 4 <= len(data):
         # struct rtattr: length (2 bytes), type (2 bytes)
-        attr_len, attr_type = struct.unpack("HH", data[offset:offset + 4])
+        attr_len, attr_type = struct.unpack("HH", data[offset : offset + 4])
         if attr_len < 4:
             break
 
@@ -109,7 +114,7 @@ def _parse_attributes(data):
         if offset + attr_len > len(data):
             break
 
-        payload = data[offset + 4:offset + attr_len]
+        payload = data[offset + 4 : offset + attr_len]
         attrs[attr_type] = payload
 
         # Move to next attribute (align to 4 bytes)
@@ -117,7 +122,7 @@ def _parse_attributes(data):
     return attrs
 
 
-def parse_ifaddr_message(data, start_offset=0, end_offset=None):
+def parse_ifaddr_message(data: bytes, start_offset: int = 0, end_offset: int | None = None) -> IfAddrMessage:
     """Parse ifaddrmsg structure"""
     if end_offset is None:
         end_offset = len(data)
@@ -138,7 +143,7 @@ def parse_ifaddr_message(data, start_offset=0, end_offset=None):
     )
 
 
-def format_address(family, addr_data):
+def format_address(family: int, addr_data: bytes) -> str:
     """Format IP address from binary data"""
     if family == socket.AF_INET and len(addr_data) == 4:
         return socket.inet_ntop(socket.AF_INET, addr_data)
@@ -148,7 +153,9 @@ def format_address(family, addr_data):
         return addr_data.hex()
 
 
-def send_netlink_request(sock, msg_type, family=socket.AF_UNSPEC, interface_index=0):
+def send_netlink_request(
+    sock: socket.socket, msg_type: int, family: int = socket.AF_UNSPEC, interface_index: int = 0
+) -> int:
     """Send a netlink request using existing socket"""
     # Build netlink message
     if msg_type == RTM_GETLINK:
@@ -172,9 +179,9 @@ def send_netlink_request(sock, msg_type, family=socket.AF_UNSPEC, interface_inde
     return nlh_seq
 
 
-def receive_netlink_response(sock, expected_seq=None):
+def receive_netlink_response(sock: socket.socket, expected_seq: int | None = None) -> list[tuple[int, bytes]]:
     """Receive and parse netlink response"""
-    messages = []
+    messages: list[tuple[int, bytes]] = []
     while True:
         data = sock.recv(65536)
         offset = 0
@@ -192,7 +199,7 @@ def receive_netlink_response(sock, expected_seq=None):
                 return messages
             elif msg.type == NLMSG_ERROR:
                 # Check for errors
-                error_code = struct.unpack("i", data[offset + 16:offset + 20])[0]
+                error_code = struct.unpack("i", data[offset + 16 : offset + 20])[0]
                 if error_code != 0:
                     raise Exception(f"Netlink error: {error_code}")
                 offset += msg.length
@@ -207,7 +214,7 @@ def receive_netlink_response(sock, expected_seq=None):
     return messages
 
 
-def parse_netlink_attributes(data, offset):
+def parse_netlink_attributes(data: bytes, offset: int) -> dict[int, bytes]:
     """Parse netlink attributes from data starting at offset"""
     attrs = {}
     while offset < len(data):
@@ -215,13 +222,13 @@ def parse_netlink_attributes(data, offset):
             break
 
         # Parse attribute header (rta_len, rta_type)
-        rta_len, rta_type = struct.unpack("HH", data[offset:offset + 4])
+        rta_len, rta_type = struct.unpack("HH", data[offset : offset + 4])
 
         if rta_len < 4 or offset + rta_len > len(data):
             break
 
         # Extract attribute data
-        attr_data = data[offset + 4:offset + rta_len]
+        attr_data = data[offset + 4 : offset + rta_len]
         attrs[rta_type] = attr_data
 
         # Move to next attribute (align to 4 bytes)
@@ -229,7 +236,7 @@ def parse_netlink_attributes(data, offset):
     return attrs
 
 
-def get_interface_addresses(sock, interface_index):
+def get_interface_addresses(sock: socket.socket, interface_index: int) -> list[str]:
     """Get all IP addresses for a specific interface using existing netlink socket"""
     try:
         addresses = []
@@ -262,7 +269,7 @@ def get_interface_addresses(sock, interface_index):
         return []
 
 
-def get_interface_name(sock, index):
+def get_interface_name(sock: socket.socket, index: int) -> str | None:
     """Get interface name from index via netlink"""
     try:
         seq = send_netlink_request(sock, RTM_GETLINK, socket.AF_UNSPEC, 0)
@@ -282,7 +289,9 @@ def get_interface_name(sock, index):
     return None
 
 
-def create_address_event(sock, msg_type, ifa_msg, ip_addr, if_name):
+def create_address_event(
+    sock: socket.socket, msg_type: int, ifa_msg: IfAddrMessage, ip_addr: str, if_name: str | None
+) -> dict[str, typing.Any]:
     """Create event data dictionary for IP address changes"""
     if ifa_msg.family == socket.AF_INET:
         family = "inet"
@@ -317,7 +326,7 @@ def create_address_event(sock, msg_type, ifa_msg, ip_addr, if_name):
     return event_data
 
 
-def is_address_refresh(msg_type, ifa_msg):
+def is_address_refresh(msg_type: int, ifa_msg: IfAddrMessage) -> bool:
     """Return True when the kernel re-announced an already existing address.
 
     The kernel emits RTM_NEWADDR not only when an address is added but also
@@ -337,10 +346,10 @@ def is_address_refresh(msg_type, ifa_msg):
 
     # struct ifa_cacheinfo is four u32s (prefered, valid, cstamp, tstamp)
     cstamp, tstamp = struct.unpack("II", cacheinfo[8:16])
-    return tstamp != cstamp
+    return bool(tstamp != cstamp)
 
 
-def process_netlink_data(sock, data):
+def process_netlink_data(sock: socket.socket, data: bytes) -> Iterator[dict[str, typing.Any]]:
     """Process netlink data and yield IP address change events"""
     offset = 0
     while offset < len(data):
@@ -359,9 +368,7 @@ def process_netlink_data(sock, data):
                     # Get interface name from IFA_LABEL attribute or fallback to netlink query
                     if_name = None
                     if IFA_LABEL in ifa_msg.attributes:
-                        if_name = (
-                            ifa_msg.attributes[IFA_LABEL].rstrip(b"\x00").decode("utf-8")
-                        )
+                        if_name = ifa_msg.attributes[IFA_LABEL].rstrip(b"\x00").decode("utf-8")
                     else:
                         if_name = get_interface_name(sock, ifa_msg.index)
 
@@ -377,9 +384,7 @@ def process_netlink_data(sock, data):
                         ip_addr = format_address(ifa_msg.family, addr)
 
                     if ip_addr:
-                        yield create_address_event(
-                            sock, msg.type, ifa_msg, ip_addr, if_name
-                        )
+                        yield create_address_event(sock, msg.type, ifa_msg, ip_addr, if_name)
 
             # Move to next message
             offset += (msg.length + 3) & ~3  # Align to 4 bytes
@@ -391,7 +396,7 @@ def process_netlink_data(sock, data):
             break
 
 
-def netlink_events(middleware):
+def netlink_events(middleware: Middleware) -> None:
     """Monitor netlink events for IP address changes"""
     sock = None
     poller = None
@@ -399,7 +404,7 @@ def netlink_events(middleware):
     max_retries = 10
     while True:
         try:
-            if sock is None:
+            if sock is None or poller is None:
                 # Create netlink socket
                 sock = socket.socket(AF_NETLINK, socket.SOCK_RAW, NETLINK_ROUTE)
 
@@ -410,9 +415,7 @@ def netlink_events(middleware):
                 # Bind to groups
                 sock.bind((0, groups))
                 retry_count = 0  # Reset retry count on successful socket creation
-                middleware.logger.trace(
-                    "Netlink socket created successfully for IP address monitoring"
-                )
+                middleware.logger.trace("Netlink socket created successfully for IP address monitoring")
                 # Create poller for the new socket
                 poller = select.poll()
                 poller.register(sock, select.POLLIN)
@@ -424,9 +427,7 @@ def netlink_events(middleware):
 
                 # Process netlink data and send events
                 for event_data in process_netlink_data(sock, data):
-                    middleware.send_event(
-                        "ipaddress.change", "CHANGED", fields=event_data
-                    )
+                    middleware.send_event("ipaddress.change", "CHANGED", fields=event_data)
         except Exception:
             middleware.logger.error("Netlink monitoring failed", exc_info=True)
 
@@ -450,7 +451,7 @@ def netlink_events(middleware):
             time.sleep(5)  # Wait before retry
 
 
-async def _systemctl_restart_ixvendor(middleware):
+async def _systemctl_restart_ixvendor(middleware: Middleware) -> None:
     global _restart_queued
 
     if _restart_queued:
@@ -465,15 +466,13 @@ async def _systemctl_restart_ixvendor(middleware):
             await system_dbus.call_unit_action_and_wait("ix-vendor.service", "Restart")
 
 
-async def _restart_vendor_service(middleware, event_type, args):
+async def _restart_vendor_service(middleware: Middleware, event_type: str, args: typing.Any) -> None:
     middleware.create_task(_systemctl_restart_ixvendor(middleware))
 
 
-def setup(middleware):
+def setup(middleware: Middleware) -> None:
     # Register the IP address change event
-    middleware.event_register(
-        "ipaddress.change", "Sent when IP addresses change on a NIC", private=True
-    )
+    middleware.event_register("ipaddress.change", "Sent when IP addresses change on a NIC", private=True)
     middleware.event_subscribe("ipaddress.change", _restart_vendor_service)
     # Start the netlink monitoring daemon thread
     start_daemon_thread(name="netlink_events", target=netlink_events, args=(middleware,))
