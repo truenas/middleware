@@ -1,9 +1,15 @@
+from typing import TYPE_CHECKING
+
 from truenas_pylicensed.features import LicenseFeature
 from truenas_zfstierd_common.configfile import ZFSTierdGlobalConfig, generate_config
 
+if TYPE_CHECKING:
+    from middlewared.main import Middleware
+    from middlewared.plugins.etc import EtcService
 
-def render(service, middleware):
-    config = middleware.call_sync("zfs.tier.config")
+
+def render(service: 'EtcService', middleware: 'Middleware') -> bytes:
+    config = middleware.call_sync2(middleware.services.zfs.tier.config)
     entitled = middleware.call_sync2(
         middleware.services.truenas.entitlements.check, LicenseFeature.ZFSTIER
     ).entitled

@@ -1,11 +1,16 @@
 import json
 import os
+from typing import TYPE_CHECKING
 
 from middlewared.plugins.etc import FileShouldNotExist
 from middlewared.utils.webshare import WEBSHARE_BULK_DOWNLOAD_PATH, WEBSHARE_PATH
 
+if TYPE_CHECKING:
+    from middlewared.main import Middleware
+    from middlewared.plugins.etc import EtcService
 
-def render(service, middleware):
+
+def render(service: 'EtcService', middleware: 'Middleware') -> str:
     if not os.path.exists(WEBSHARE_PATH):
         raise FileShouldNotExist()
 

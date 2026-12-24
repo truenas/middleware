@@ -1,7 +1,12 @@
 import pathlib
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from middlewared.main import Middleware
+    from middlewared.plugins.etc import EtcService
 
 
-def render(service, middleware):
+def render(service: 'EtcService', middleware: 'Middleware') -> None:
     path = pathlib.Path("/etc/udev/rules.d")
 
     for f in path.iterdir():

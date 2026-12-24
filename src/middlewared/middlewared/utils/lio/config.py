@@ -1181,7 +1181,7 @@ def _wait_for_iscsi_threads(timeout: float = 10.0) -> None:
         time.sleep(0.1)
 
 
-def teardown_lio_config():
+def teardown_lio_config() -> None:
     """Remove all LIO configfs state.
 
     Deletion order mirrors the creation order in write_lio_config: targets

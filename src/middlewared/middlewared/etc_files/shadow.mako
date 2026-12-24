@@ -1,5 +1,6 @@
 <%
     from middlewared.alert.source.security import AllAdminAccountsExpiredAlert
+    from middlewared.api.current import UserEntry
     from middlewared.utils.security import shadow_parse_aging
 
     sec = render_ctx['system.security.config']
@@ -34,7 +35,7 @@
             middleware.call_sync2(middleware.services.alert.oneshot_create, AllAdminAccountsExpiredAlert())
             max_age_overrides = set([user.username for user in password_full_admin_users])
 
-    def get_passwd(entry):
+    def get_passwd(entry: UserEntry) -> str | None:
         if entry.username == 'root' and root_always_enabled:
             return entry.unixhash.get_secret_value()
         if entry.password_disabled:

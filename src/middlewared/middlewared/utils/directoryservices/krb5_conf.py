@@ -202,7 +202,7 @@ def parse_krb_aux_params(
 
 
 class KRB5Conf():
-    def __init__(self):
+    def __init__(self) -> None:
         self.libdefaults = {}  # settings used by KRB5 library
         self.appdefaults = {}  # settings used by some KRB5 applications
         self.realms = {}  # realm-specific settings
@@ -442,7 +442,7 @@ class KRB5Conf():
 
         return kconf + '\n'
 
-    def generate(self):
+    def generate(self) -> str:
         """
         Generate krb5.conf file and return as string
         """

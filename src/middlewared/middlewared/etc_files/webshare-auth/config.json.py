@@ -1,11 +1,16 @@
 import json
 import os
+from typing import TYPE_CHECKING
 
 from middlewared.plugins.etc import FileShouldNotExist
 from middlewared.utils.webshare import WEBSHARE_BULK_DOWNLOAD_PATH, WEBSHARE_GROUP, WEBSHARE_PATH
 
+if TYPE_CHECKING:
+    from middlewared.main import Middleware
+    from middlewared.plugins.etc import EtcService
 
-def render(service, middleware):
+
+def render(service: 'EtcService', middleware: 'Middleware') -> str:
     if not os.path.exists(WEBSHARE_PATH):
         raise FileShouldNotExist()
 
@@ -63,7 +68,7 @@ def render(service, middleware):
             "rp_name": rp_name,
             "rp_display_name": rp_name,
             "rp_id": "truenas.direct",
-            "rp_origins": middleware.call_sync("webshare.urls"),
+            "rp_origins": middleware.call_sync2(middleware.services.webshare.urls),
             "timeout": 60000,
             "rate_limit": {
                 "max_attempts_per_hour": 10,

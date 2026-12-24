@@ -2,8 +2,10 @@
     import ipaddress
     import os
     import re
+    from typing import TypedDict
 
     from middlewared.alert.source.certificates import WebUiCertificateSetupFailedAlert
+    from middlewared.api.current import CertificateEntry, VMDisplayDevice
     from middlewared.logger import NGINX_LOG_PATH
     from middlewared.plugins.certificate.dhparam import DHPARAM_PEM_PATH
     from middlewared.plugins.truenas_connect.utils import ALLOWED_ORIGIN_RE
@@ -44,7 +46,7 @@
             [["id", "=", general_settings.ui_certificate.get_secret_value()]],
         )
         if cert_list:
-            cert = cert_list[0].model_dump(expose_secrets=True)
+            cert = cert_list[0]
 
     x_frame_options: str = general_settings.ui_x_frame_options
     if x_frame_options == 'ALLOW_ALL':
@@ -64,7 +66,7 @@
     # Let's verify that required SSL support in the backend is complete by middlewared
     if not cert or middleware.call_sync2(
         middleware.services.certificate.cert_services_validation,
-        cert['id'], 'nginx.certificate', False,
+        cert.id, 'nginx.certificate', False,
     ):
         ssl_configuration = False
         middleware.call_sync2(middleware.services.alert.oneshot_create, WebUiCertificateSetupFailedAlert())
@@ -85,8 +87,12 @@
         disabled_ciphers = ':!SHA1:!SHA256:!SHA384'
     else:
         disabled_ciphers = ''
-    display_device_path = middleware.call_sync('vm.get_vm_display_nginx_route')
-    display_devices = middleware.call_sync('vm.device.query', [['attributes.dtype', '=', 'DISPLAY']])
+    display_device_path = middleware.call_sync2(middleware.services.vm.get_vm_display_nginx_route)
+    display_devices = [
+        (device.id, device.attributes)
+        for device in middleware.call_sync2(middleware.services.vm.device.query, [['attributes.dtype', '=', 'DISPLAY']])
+        if isinstance(device.attributes, VMDisplayDevice)
+    ]
 
     tn_connect_config = middleware.call_sync2(middleware.services.tn_connect.config)
     has_tn_connect = tn_connect_config.certificate is not None
@@ -94,15 +100,22 @@
     tnc_allowed_origins = [o for o in tn_connect_config.allowed_origins if ALLOWED_ORIGIN_RE.fullmatch(o)]
     try:
         tnc_basename = middleware.call_sync2(middleware.services.tn_connect.hostname.basename_from_cert)
-        tnc_cert = middleware.call_sync2(
-            middleware.services.certificate.get_instance, tn_connect_config.certificate,
-        ).model_dump(expose_secrets=True) if tn_connect_config.certificate else None
+        tnc_cert = None
+        if tn_connect_config.certificate:
+            tnc_cert = middleware.call_sync2(
+                middleware.services.certificate.get_instance, tn_connect_config.certificate,
+            )
     except Exception:
         # This should not happen but better safe then sorry as we don't want to disrupt nginx configuration
         tnc_basename = tnc_cert = None
         middleware.logger.exception('Failed to retrieve TNC certificate information')
 
-    servers = []
+    class NginxServer(TypedDict):
+        name: str
+        cert: CertificateEntry | None
+        default_server: bool
+
+    servers: list[NginxServer] = []
     if tnc_cert and tnc_basename:
         servers.append({
             'name': tnc_basename,
@@ -236,8 +249,8 @@ http {
     % endfor
 
         http2 on;
-        ssl_certificate        "${server['cert']['certificate_path']}";
-        ssl_certificate_key    "${server['cert']['privatekey_path']}";
+        ssl_certificate        "${server['cert'].certificate_path}";
+        ssl_certificate_key    "${server['cert'].privatekey_path}";
         ssl_dhparam "${DHPARAM_PEM_PATH}";
         ssl_session_timeout    120m;
         ssl_session_cache      shared:ssl:16m;
@@ -247,7 +260,7 @@ http {
 
         ## If oscsp stapling is a must in cert extensions, we should make sure nginx respects that
         ## and handles clients accordingly.
-        % if 'Tlsfeature' in server['cert']['extensions']:
+        % if 'Tlsfeature' in server['cert'].extensions:
         ssl_stapling on;
         ssl_stapling_verify on;
         % endif
@@ -292,12 +305,12 @@ ${spaces}gzip off;
             rewrite ^.* /ui/ redirect;
         }
 
-% for device in display_devices:
-        location ${display_device_path}/${device.id} {
-    % if ":" in device.attributes.bind:
-            proxy_pass http://[${device.attributes.bind}]:${device.attributes.web_port}/;
+% for device_id, display in display_devices:
+        location ${display_device_path}/${device_id} {
+    % if ":" in display.bind:
+            proxy_pass http://[${display.bind}]:${display.web_port}/;
     % else:
-            proxy_pass http://${device.attributes.bind}:${device.attributes.web_port}/;
+            proxy_pass http://${display.bind}:${display.web_port}/;
     % endif
             proxy_http_version 1.1;
             proxy_set_header X-Real-Remote-Addr $remote_addr;
