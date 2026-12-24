@@ -18,6 +18,7 @@ from truenas_connect_utils.config import get_account_id_and_system_id
 from middlewared.service_exception import CallError
 
 from .internal import config_internal
+from .system_key import ensure_system_key
 from .utils import CONFIGURED_TNC_STATES
 
 if typing.TYPE_CHECKING:
@@ -146,6 +147,8 @@ async def sync(context: ServiceContext) -> None:
         # Removes the file, and the credential with it.
         await context.middleware.call("etc.generate", ETC_GROUP)
         return
+
+    await ensure_system_key(context)
 
     if not (await context.call2(context.s.service.get_state, SERVICE)).running:
         # Starting the service writes the configuration.

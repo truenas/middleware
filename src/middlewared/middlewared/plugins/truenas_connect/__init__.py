@@ -5,6 +5,14 @@ from typing import TYPE_CHECKING, Any
 from middlewared.api import Event, api_method
 from middlewared.api.current import (
     TrueNASConnectConfigChangedEvent,
+    TrueNASConnectEnrolledKey,
+    TrueNASConnectEnrolledKeysArgs,
+    TrueNASConnectEnrolledKeysChangedEvent,
+    TrueNASConnectEnrolledKeysResult,
+    TrueNASConnectEnrollKey,
+    TrueNASConnectEnrollKeyArgs,
+    TrueNASConnectEnrollKeyResponse,
+    TrueNASConnectEnrollKeyResult,
     TrueNASConnectEntry,
     TrueNASConnectGenerateClaimTokenArgs,
     TrueNASConnectGenerateClaimTokenResult,
@@ -12,6 +20,12 @@ from middlewared.api.current import (
     TrueNASConnectGetRegistrationUriResult,
     TrueNASConnectIpsWithHostnamesArgs,
     TrueNASConnectIpsWithHostnamesResult,
+    TrueNASConnectRevokeKeyArgs,
+    TrueNASConnectRevokeKeyResult,
+    TrueNASConnectSign,
+    TrueNASConnectSignArgs,
+    TrueNASConnectSignResponse,
+    TrueNASConnectSignResult,
     TrueNASConnectUpdate,
     TrueNASConnectUpdateArgs,
     TrueNASConnectUpdateResult,
@@ -29,6 +43,13 @@ from .connectd import (
     connectd_sync_impl,
     on_tnc_config_change,
 )
+from .enrolled_keys import (
+    enroll_key_impl,
+    enrolled_keys_impl,
+    remote_login_error_impl,
+    revoke_key_impl,
+    revoke_user_keys_impl,
+)
 from .finalize_registration import finalize_registration_impl
 from .heartbeat import heartbeat_start_impl
 from .hostname import TNCHostnameService, ips_with_hostnames_impl, on_general_config_update, update_ips
@@ -41,8 +62,10 @@ from .private_models import (
 )
 from .register import generate_claim_token_impl, get_registration_uri_impl
 from .state import state_check_impl
+from .system_key import sign_impl
 
 if TYPE_CHECKING:
+    from middlewared.api.base.server.app import App
     from middlewared.job import Job
     from middlewared.main import Middleware
 
@@ -64,6 +87,12 @@ class TrueNASConnectService(GenericConfigService[TrueNASConnectEntry]):
                 description='Sent on TrueNAS Connect configuration changes',
                 roles=['TRUENAS_CONNECT_READ', 'TRUENAS_CONNECTD'],
                 models={'CHANGED': TrueNASConnectConfigChangedEvent},
+            ),
+            Event(
+                name='tn_connect.enrolled_keys',
+                description='Sent when a remote access client key is enrolled or revoked',
+                roles=['TRUENAS_CONNECT_READ', 'TRUENAS_CONNECTD'],
+                models={'CHANGED': TrueNASConnectEnrolledKeysChangedEvent},
             ),
         ]
 
@@ -118,11 +147,72 @@ class TrueNASConnectService(GenericConfigService[TrueNASConnectEntry]):
         return await ips_with_hostnames_impl(self.context)
 
     @api_method(
+        TrueNASConnectEnrolledKeysArgs, TrueNASConnectEnrolledKeysResult,
+        authorization_required=False, pass_app=True, check_annotations=True,
+    )
+    async def enrolled_keys(self, app: App) -> list[TrueNASConnectEnrolledKey]:
+        """
+        Client keys that may open remote access sessions.
+
+        Users without the ``TRUENAS_CONNECT_READ`` role only see the keys of their own account.
+        """
+        return await enrolled_keys_impl(self.context, app)
+
+    @api_method(
+        TrueNASConnectEnrollKeyArgs, TrueNASConnectEnrollKeyResult,
+        authorization_required=False, pass_app=True, check_annotations=True,
+        audit='TrueNAS Connect: Enroll client key', audit_extended=lambda data: data['name'],
+    )
+    async def enroll_key(self, app: App, data: TrueNASConnectEnrollKey) -> TrueNASConnectEnrollKeyResponse:
+        """
+        Allow a client to open remote access sessions with its key.
+
+        Every user may enroll keys for their own account. Another account requires the ``TRUENAS_CONNECT_WRITE`` role.
+        The client still has to log in to the account in each session. This can't be called over a remote access
+        session.
+        """
+        return await enroll_key_impl(self.context, app, data)
+
+    @api_method(
+        TrueNASConnectRevokeKeyArgs, TrueNASConnectRevokeKeyResult,
+        authorization_required=False, pass_app=True, check_annotations=True,
+        audit='TrueNAS Connect: Revoke client key', audit_extended=lambda key_id: key_id,
+    )
+    async def revoke_key(self, app: App, key_id: str) -> None:
+        """
+        Remove a client key and close its remote access sessions.
+
+        Users without the ``TRUENAS_CONNECT_WRITE`` role can only revoke the keys of their own account.
+        """
+        await revoke_key_impl(self.context, app, key_id)
+
+    @api_method(
+        TrueNASConnectSignArgs, TrueNASConnectSignResult,
+        roles=['TRUENAS_CONNECTD'], cli_private=True, check_annotations=True,
+        audit='TrueNAS Connect: Sign remote access message',
+    )
+    async def sign(self, data: TrueNASConnectSign) -> TrueNASConnectSignResponse:
+        """
+        Sign a message of truenas-connectd with the system key.
+
+        Only for truenas-connectd. Anything but this system's ``hello`` and ``link.answer`` messages is refused.
+        """
+        return await sign_impl(self.context, data.payload)
+
+    @api_method(
         TrueNASConnectUpdateEnvironmentArgs, TrueNASConnectUpdateEnvironmentResult,
         private=True, check_annotations=True,
     )
     async def update_environment(self, data: TrueNASConnectUpdateEnvironment) -> TrueNASConnectEntry:
         return await self._svc_part.update_environment(data)
+
+    @private
+    async def revoke_user_keys(self, uid: int) -> None:
+        return await revoke_user_keys_impl(self.context, uid)
+
+    @private
+    async def remote_login_error(self, key_id: str, username: str | None) -> str | None:
+        return await remote_login_error_impl(self.context, key_id, username)
 
     @private
     async def post_install_process(self, post_install_config: dict[str, Any] | None) -> None:

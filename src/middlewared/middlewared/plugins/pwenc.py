@@ -35,6 +35,9 @@ class PWEncService(Service):
             ('services_ups', 'ups_monpwd', ''),
             ('system_email', 'em_pass', ''),
             ('system_certificate', 'cert_domains_authenticators', 'NULL'),
+            # A new key is created when it is needed.
+            ('truenas_connect', 'system_private_key', 'NULL'),
+            ('truenas_connect', 'system_public_key', 'NULL'),
             # The following removes all DS-related config and disables directory services
             ('services_cifs', 'cifs_srv_secrets', 'NULL'),
             ('directoryservices', 'enable', '0'),
@@ -49,6 +52,8 @@ class PWEncService(Service):
             self.middleware.call_sync('datastore.sql', f'UPDATE {table} SET {field} = {value}')
 
         self.middleware.call_sync('datastore.sql', 'DELETE FROM directoryservice_kerberoskeytab')
+        # Remote access clients have to enroll again to get the system's new key.
+        self.middleware.call_sync('datastore.sql', 'DELETE FROM truenas_connect_enrolled_key')
         self.middleware.call_sync('datastore.sql', 'DELETE FROM tasks_cloud_backup')
         self.middleware.call_sync('datastore.sql', 'DELETE FROM tasks_cloudsync')
         self.middleware.call_sync('datastore.sql', 'DELETE FROM system_cloudcredentials')
