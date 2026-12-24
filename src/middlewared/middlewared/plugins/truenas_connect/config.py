@@ -54,6 +54,10 @@ class TrueNASConnectModel(sa.Model):
     api_base_url = sa.Column(sa.String(255), nullable=False, default="https://api.truenasconnect.net/")
     last_heartbeat_failure_datetime = sa.Column(sa.String(255), nullable=True, default=None)
     allowed_origins = sa.Column(sa.JSON(list), default=[])
+    remote_access_enabled = sa.Column(sa.Boolean(), default=False, nullable=False)
+    kill_switch_engaged = sa.Column(sa.Boolean(), default=False, nullable=False)
+    system_private_key = sa.Column(sa.EncryptedText(), default=None, nullable=True)
+    system_public_key = sa.Column(sa.String(255), default=None, nullable=True)
 
 
 class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
@@ -63,6 +67,7 @@ class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
     async def extend(self, data: dict[str, Any]) -> dict[str, Any]:
         data["status_reason"] = Status[data["status"]].value
         data.pop("jwt_token", None)
+        data.pop("system_private_key", None)
         if data["certificate"]:
             data["certificate"] = data["certificate"]["id"]
 
@@ -77,11 +82,18 @@ class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
         old = await self.config()
         new = old.updated(data)
 
-        await self._validate(new)
+        # Not for the other fields: the kill switch has to work whatever state the system is in.
+        if data.enabled is True:
+            await self._validate(new)
+        if data.remote_access_enabled is True and not new.enabled:
+            verrors = ValidationErrors()
+            verrors.add(
+                "tn_connect_update.remote_access_enabled", "TrueNAS Connect must be enabled to allow remote access"
+            )
+            verrors.check()
 
-        db_payload: dict[str, Any] = {
-            "enabled": new.enabled,
-        }
+        # Only what was given, so that a concurrent update of another field, such as the kill switch, isn't undone.
+        db_payload = data.model_dump(exclude_unset=True)
         tnc_disabled = False
 
         if old.enabled is False and new.enabled is True:
@@ -98,7 +110,8 @@ class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
             db_payload.update(get_unset_payload())
             tnc_disabled = True
 
-        await self.middleware.call("datastore.update", DATASTORE, old.id, db_payload)
+        if db_payload:
+            await self.middleware.call("datastore.update", DATASTORE, old.id, db_payload)
 
         if tnc_disabled:
             await remove_tnc_license(self)

@@ -162,6 +162,9 @@ them:
 * A token created with `match_origin` can be used by any session of the same key, and by no other origin
 * Calls made before logging in, such as login attempts, are rate limited by key
 
+An API login on this socket is refused, like one with wrong credentials, unless remote access is on
+(`tn_connect.config`) and the key is enrolled for the account (`tn_connect.enroll_key`).
+
 
 Adding a new authentication mechanism
 *************************************
