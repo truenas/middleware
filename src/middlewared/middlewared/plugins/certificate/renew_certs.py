@@ -9,6 +9,7 @@ from middlewared.service import ServiceContext
 from middlewared.utils.time_utils import utc_now
 
 if TYPE_CHECKING:
+    from middlewared.api.current import CertificateEntry
     from middlewared.job import Job
 
 
@@ -19,8 +20,9 @@ def renew_certs(context: ServiceContext, job: Job) -> None:
         # So on master event, we will try to renew certs
         return
 
-    if system_cert := context.call_sync2(context.s.system.general.config).ui_certificate.get_secret_value():
-        system_cert = context.call_sync2(context.s.certificate.get_instance, system_cert)
+    system_cert: CertificateEntry | None = None
+    if ui_cert_id := context.call_sync2(context.s.system.general.config).ui_certificate.get_secret_value():
+        system_cert = context.call_sync2(context.s.certificate.get_instance, ui_cert_id)
 
     system_cert_ids = []
     tnc_config = context.call_sync2(context.s.tn_connect.config)
