@@ -4,7 +4,7 @@ import subprocess
 from typing import Any
 
 from middlewared.api.current import QueryOptions, SNMPEntry, SNMPUpdate
-from middlewared.plugins.snmp_.utils_snmp_user import (
+from middlewared.plugins.snmp.utils_snmp_user import (
     SNMPSystem,
     _add_system_user,
     add_snmp_user,
