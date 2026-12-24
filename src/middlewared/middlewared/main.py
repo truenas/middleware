@@ -147,6 +147,7 @@ from middlewared.plugins.pool.resilver import PoolResilverService
 from middlewared.plugins.ports import PortService
 from middlewared.plugins.post_install import PostInstallService
 from middlewared.plugins.pwenc import PWEncService
+from middlewared.plugins.rate_limit import RateLimitService
 from middlewared.plugins.replication import ReplicationService
 from middlewared.plugins.reporting import ReportingService
 from middlewared.plugins.rsync import RsyncTaskService
@@ -271,6 +272,12 @@ class PoolServicesContainer(BaseServiceContainer):
         self.snapshottask = PeriodicSnapshotTaskService(middleware)
 
 
+class RateServicesContainer(BaseServiceContainer):
+    def __init__(self, middleware: "Middleware"):
+        super().__init__(middleware)
+        self.limit = RateLimitService(middleware)
+
+
 class SharingServicesContainer(BaseServiceContainer):
     def __init__(self, middleware: "Middleware"):
         super().__init__(middleware)
@@ -338,6 +345,7 @@ class ServiceContainer(BaseServiceContainer):
         self.postinstall = PostInstallService(middleware)
         self.privilege = PrivilegeService(middleware)
         self.pwenc = PWEncService(middleware)
+        self.rate = RateServicesContainer(middleware)
         self.replication = ReplicationService(middleware)
         self.reporting = ReportingService(middleware)
         self.route = RouteService(middleware)
