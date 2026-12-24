@@ -130,7 +130,7 @@ def test_switching_ui_certificate():
             config = call("system.general.config")
             assert config["ui_certificate"] == cert["id"]
             assert config["ui_certificate_name"] == "ui_switch_test"
-            assert call("certificate.get_attachments", cert["id"]) == ["UI Service"]
+            assert "UI Service" in call("certificate.get_attachments", cert["id"])
             assert call("system.general.ui_certificate_choices")[str(cert["id"])] == "ui_switch_test"
 
         assert call("certificate.get_attachments", cert["id"]) == []

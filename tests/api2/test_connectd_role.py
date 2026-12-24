@@ -20,7 +20,7 @@ def test_role_grants_only_what_the_daemon_uses():
 def test_daemon_is_logged_in_with_only_its_role():
     privilege = json.loads(ssh(f"{MIDCLT} auth.me"))["privilege"]
 
-    assert privilege["roles"] == ["TRUENAS_CONNECTD"]
+    assert privilege["roles"] == {"$set": ["TRUENAS_CONNECTD"]}
     assert not privilege["webui_access"]
 
 
