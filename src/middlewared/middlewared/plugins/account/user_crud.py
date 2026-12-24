@@ -866,6 +866,7 @@ class UserServicePart(CRUDServicePart[UserEntry]):
             self.middleware.call_sync("datastore.delete", "account.bsdusers_webui_attribute", attributes[0]["id"])
 
         self.middleware.call_sync("datastore.delete", "account.bsdusers", id_)
+        self.call_sync2(self.s.tn_connect.revoke_user_keys, entry.uid)
         self.call_sync2(self.s.service.control, "RELOAD", "ssh").wait_sync(raise_error=True)
         reset_tally(entry.username)
         self.call_sync2(self.s.service.control, "RELOAD", "user").wait_sync(raise_error=True)

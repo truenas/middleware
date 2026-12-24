@@ -161,6 +161,9 @@ them:
 * If a UI allowlist is set, remote access sessions are refused
 * A token created with `match_origin` can be used by any session of the same key, and by no other origin
 
+An API login on this socket is refused, like one with wrong credentials, unless remote access is on
+(`tn_connect.config`) and the key is enrolled for the account (`tn_connect.enroll_key`).
+
 
 Adding a new authentication mechanism
 *************************************

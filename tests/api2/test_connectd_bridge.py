@@ -4,7 +4,8 @@ import time
 
 import pytest
 
-from middlewared.test.integration.assets.account import unprivileged_user
+from middlewared.test.integration.assets.account import unprivileged_user, user as create_user
+from middlewared.test.integration.assets.truenas_connect import client_key, enrolled_key, remote_access
 from middlewared.test.integration.utils import call, ssh
 
 SOCKET = "/run/middleware/middlewared-connectd.sock"
@@ -51,6 +52,23 @@ def login(username, password):
     return ["auth.login_ex", [{"mechanism": "PASSWORD_PLAIN", "username": username, "password": password}]]
 
 
+@pytest.fixture(scope="module")
+def user():
+    with unprivileged_user(
+        username="connectd_bridge",
+        group_name="connectd_bridge",
+        privilege_name="connectd_bridge",
+        web_shell=False,
+        roles=["AUTH_SESSIONS_READ"],
+    ) as user:
+        yield user
+
+
+def login_response(user, key_id):
+    (reply,) = bridge([login(user.username, user.password)], HEADERS | {"X-Connectd-Key-Id": key_id})["replies"]
+    return reply["result"]["response_type"]
+
+
 def test_socket_belongs_to_the_daemon():
     assert ssh(f"stat -c '%U:%G %a' {SOCKET}").strip() == "truenas-connectd:truenas-connectd 600"
 
@@ -85,14 +103,9 @@ def test_unidentified_client_is_refused(headers, user):
         {k: v for k, v in HEADERS.items() if not k.endswith("Addr")},
     ],
 )
-def test_client_logs_in_with_its_own_credentials(headers):
-    with unprivileged_user(
-        username="connectd_bridge",
-        group_name="connectd_bridge",
-        privilege_name="connectd_bridge",
-        web_shell=False,
-        roles=["AUTH_SESSIONS_READ"],
-    ) as user:
+def test_client_logs_in_with_its_own_credentials(user, headers):
+    with remote_access(), enrolled_key(user.username) as key:
+        headers = headers | {"X-Connectd-Key-Id": key["key_id"]}
         logged_in, me, sessions = bridge(
             [
                 login(user.username, user.password),
@@ -105,8 +118,57 @@ def test_client_logs_in_with_its_own_credentials(headers):
         assert logged_in["result"]["response_type"] == "SUCCESS"
         assert me["result"]["pw_name"] == user.username
         addr = headers.get("X-Connectd-Client-Addr", "unknown address")
-        assert sessions["result"]["origin"] == f"{addr} via TrueNAS Connect (session=session-1 key=key-1)"
+        assert sessions["result"]["origin"] == f"{addr} via TrueNAS Connect (session=session-1 key={key['key_id']})"
         assert sessions["result"]["secure_transport"]
+
+
+def test_key_only_logs_in_to_its_account(user):
+    with remote_access():
+        assert login_response(user, client_key()["key_id"]) == "AUTH_ERR"
+
+        with enrolled_key("root") as key:
+            assert login_response(user, key["key_id"]) == "AUTH_ERR"
+
+        with enrolled_key(user.username) as key:
+            assert login_response(user, key["key_id"]) == "SUCCESS"
+        # Revoked
+        assert login_response(user, key["key_id"]) == "AUTH_ERR"
+
+
+def test_key_does_not_reveal_passwords_of_other_accounts():
+    # The right password of a user without API access gets another reply than a wrong one, except here.
+    data = {
+        "username": "connectd_noapi",
+        "full_name": "connectd_noapi",
+        "group_create": True,
+        "password": "right-password",
+        "smb": False,
+    }
+    with remote_access(), enrolled_key("root") as key, create_user(data):
+        for password in ("right-password", "wrong-password"):
+            (reply,) = bridge([login("connectd_noapi", password)], HEADERS | {"X-Connectd-Key-Id": key["key_id"]})[
+                "replies"
+            ]
+            assert reply["result"]["response_type"] == "AUTH_ERR"
+
+
+@pytest.mark.parametrize("settings", [{"remote_access_enabled": False}, {"kill_switch_engaged": True}])
+def test_nobody_logs_in_while_remote_access_is_off(user, settings):
+    with remote_access(**settings), enrolled_key(user.username) as key:
+        assert login_response(user, key["key_id"]) == "AUTH_ERR"
+
+
+def test_key_is_not_enrolled_over_a_remote_session(user):
+    with remote_access(), enrolled_key(user.username) as key:
+        _, enrolled = bridge(
+            [
+                login(user.username, user.password),
+                ["tn_connect.enroll_key", [{"name": "remote", "public_key": client_key()["public_key"]}]],
+            ],
+            HEADERS | {"X-Connectd-Key-Id": key["key_id"]},
+        )["replies"]
+
+    assert enrolled["error"]["data"]["errname"] == "EPERM"
 
 
 @pytest.mark.parametrize(

@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import Field
@@ -23,6 +24,21 @@ __all__ = [
     "TrueNASConnectConfigChangedEvent",
     "TrueNASConnectIpsWithHostnamesArgs",
     "TrueNASConnectIpsWithHostnamesResult",
+    "TrueNASConnectSign",
+    "TrueNASConnectSignArgs",
+    "TrueNASConnectSignature",
+    "TrueNASConnectSignResponse",
+    "TrueNASConnectSignResult",
+    "TrueNASConnectEnrolledKey",
+    "TrueNASConnectEnrolledKeysArgs",
+    "TrueNASConnectEnrolledKeysResult",
+    "TrueNASConnectEnrolledKeysChangedEvent",
+    "TrueNASConnectEnrollKey",
+    "TrueNASConnectEnrollKeyArgs",
+    "TrueNASConnectEnrollKeyResponse",
+    "TrueNASConnectEnrollKeyResult",
+    "TrueNASConnectRevokeKeyArgs",
+    "TrueNASConnectRevokeKeyResult",
 ]
 
 
@@ -66,10 +82,33 @@ class TrueNASConnectEntry(BaseModel):
             "Datetime of when the current heartbeat failure streak began. Null if heartbeat is not currently failing."
         ),
     )
+    remote_access_enabled: bool = Field(
+        description=(
+            "Whether clients with an enrolled key may open remote access sessions through TrueNAS Connect. Turning it "
+            "off closes the open sessions. It is turned off when TrueNAS Connect is disabled."
+        ),
+    )
+    kill_switch_engaged: bool = Field(
+        description=(
+            "Whether remote access is blocked, whatever `remote_access_enabled` is. Engaging it closes the open "
+            "sessions, and it stays engaged until it is cleared here."
+        ),
+    )
+    system_public_key: str | None = Field(
+        description=(
+            "Public key with which remote access clients verify that they are connected to this system. It is an "
+            "uncompressed P-384 point in base64, or `null` until TrueNAS Connect is configured or the first client key "
+            "is enrolled."
+        ),
+    )
 
 
 class TrueNASConnectUpdate(BaseModel, metaclass=ForUpdateMetaclass):
     enabled: bool = Field(description="Whether to enable the TrueNAS Connect service.")
+    remote_access_enabled: bool = Field(
+        description="Whether to allow remote access sessions. TrueNAS Connect must be enabled.",
+    )
+    kill_switch_engaged: bool = Field(description="Whether to block remote access until this is cleared.")
 
 
 class TrueNASConnectUpdateArgs(BaseModel):
@@ -110,3 +149,89 @@ class TrueNASConnectIpsWithHostnamesArgs(BaseModel):
 
 class TrueNASConnectIpsWithHostnamesResult(BaseModel):
     result: dict[str, str]
+
+
+class TrueNASConnectSign(BaseModel):
+    payload: LongNonEmptyString = Field(
+        description="A `hello` or `link.answer` payload of the truenas-connectd protocol, in base64.",
+    )
+
+
+class TrueNASConnectSignArgs(BaseModel):
+    tn_connect_sign: TrueNASConnectSign = Field(description="What to sign.")
+
+
+class TrueNASConnectSignature(BaseModel):
+    alg: Literal["ecdsa-p384-sha384"] = Field(description="Signature algorithm.")
+    sig: NonEmptyString = Field(description="The signature's `r` and `s`, 48 bytes each, in base64.")
+
+
+class TrueNASConnectSignResponse(BaseModel):
+    sigs: list[TrueNASConnectSignature] = Field(description="One signature for each algorithm of the system key.")
+
+
+class TrueNASConnectSignResult(BaseModel):
+    result: TrueNASConnectSignResponse = Field(description="Signatures over the payload.")
+
+
+class TrueNASConnectEnrolledKey(BaseModel):
+    key_id: NonEmptyString = Field(description="Identifier of the key, derived from the public key.")
+    public_key: NonEmptyString = Field(description="The client's public key: an uncompressed P-384 point in base64.")
+    name: NonEmptyString = Field(description="Name of the client.")
+    account: NonEmptyString = Field(description="The only account that sessions opened with this key may log in to.")
+    created_at: datetime = Field(description="When the key was enrolled.")
+    revoked: bool = Field(description="Always `false`, because a revoked key is removed from the list.")
+
+
+class TrueNASConnectEnrolledKeysArgs(BaseModel):
+    pass
+
+
+class TrueNASConnectEnrolledKeysResult(BaseModel):
+    result: list[TrueNASConnectEnrolledKey] = Field(description="Enrolled client keys.")
+
+
+class TrueNASConnectEnrolledKeysChanged(BaseModel):
+    keys: list[TrueNASConnectEnrolledKey] = Field(description="All enrolled client keys, after the change.")
+
+
+class TrueNASConnectEnrolledKeysChangedEvent(BaseModel):
+    fields: TrueNASConnectEnrolledKeysChanged = Field(description="Event data.")
+
+
+class TrueNASConnectEnrollKey(BaseModel):
+    name: NonEmptyString = Field(max_length=200, description="Name of the client, to recognize it in the list.")
+    public_key: NonEmptyString = Field(description="The client's public key: an uncompressed P-384 point in base64.")
+    account: NonEmptyString | None = Field(
+        default=None,
+        description=(
+            "The only account that sessions opened with this key may log in to. `null` for the account that is logged "
+            "in. Only an administrator may choose another account."
+        ),
+    )
+
+
+class TrueNASConnectEnrollKeyArgs(BaseModel):
+    tn_connect_enroll_key: TrueNASConnectEnrollKey = Field(description="The client key to enroll.")
+
+
+class TrueNASConnectEnrollKeyResponse(BaseModel):
+    key_id: NonEmptyString = Field(description="Identifier of the enrolled key.")
+    system_public_key: NonEmptyString = Field(
+        description=(
+            "The system's public key, an uncompressed P-384 point in base64. The client must keep it to verify that "
+            "its remote access sessions are with this system."
+        ),
+    )
+
+
+class TrueNASConnectEnrollKeyResult(BaseModel):
+    result: TrueNASConnectEnrollKeyResponse = Field(description="What the client needs to open sessions.")
+
+
+class TrueNASConnectRevokeKeyArgs(BaseModel):
+    key_id: NonEmptyString = Field(description="Identifier of the key to revoke.")
+
+
+class TrueNASConnectRevokeKeyResult(BaseModel):
+    result: None = Field(description="Returns `null` when the key is revoked.")
