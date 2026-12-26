@@ -26,6 +26,7 @@ from middlewared.plugins.service.services.all import all_services
 from middlewared.service import Service, job
 from middlewared.service_exception import CallError
 from middlewared.utils.boot.pool import BOOT_POOL_NAME_VALID
+from middlewared.utils.tdb import sysdataset_tdb_files_closed
 from middlewared.utils.zfs import query_imported_fast_impl
 
 logger = logging.getLogger('failover')
@@ -290,12 +291,13 @@ class FailoverEventsService(Service):
         # as possible, we simply attempt every export here and let that caller's
         # re-check be the single authoritative gate -- no need to gate on pool
         # status or to sleep-to-force-reboot from in here.
-        for vol in volumes:
-            try:
-                self.middleware.call_sync('zfs.pool.export', vol['name'], {'force': True})
-                logger.info('Exported %r', vol['name'])
-            except Exception:
-                logger.error('Error exporting %r', vol['name'], exc_info=True)
+        with sysdataset_tdb_files_closed():
+            for vol in volumes:
+                try:
+                    self.middleware.call_sync('zfs.pool.export', vol['name'], {'force': True})
+                    logger.info('Exported %r', vol['name'])
+                except Exception:
+                    logger.error('Error exporting %r', vol['name'], exc_info=True)
 
     def generate_failover_data(self):
 
