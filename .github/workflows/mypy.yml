@@ -178,6 +178,7 @@ jobs:
             middlewared/etc_files/libvirt.py \
             middlewared/etc_files/localtime_config.py \
             middlewared/etc_files/systemd.py \
+            middlewared/etc_files/truenas_metrics.py \
             middlewared/etc_files/truenas_nvdimm.py \
             middlewared/etc_files/truenas_zfstierd.py \
             middlewared/etc_files/udev.py \

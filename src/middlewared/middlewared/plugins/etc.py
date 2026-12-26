@@ -237,6 +237,14 @@ class EtcService(Service):
         'truenas_nvdimm': EtcGroup(entries=(
             EtcEntry(renderer_type=RendererType.PY, path='truenas_nvdimm', checkpoint=Checkpoint.POST_INIT),
         )),
+        'truenas_metrics': EtcGroup(entries=(
+            EtcEntry(
+                renderer_type=RendererType.PY,
+                path='truenas_metrics.json',
+                local_path='truenas_metrics',
+                checkpoint=None,
+            ),
+        )),
         'truenas_zfstierd': EtcGroup(entries=(
             EtcEntry(
                 renderer_type=RendererType.PY,

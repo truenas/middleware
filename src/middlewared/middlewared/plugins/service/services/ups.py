@@ -37,8 +37,6 @@ class UPSService(SimpleService):
         await self._unit_action("Start")
 
     async def after_start(self) -> None:
-        # Restart netdata to pick up UPS config changes
-        await (await self.call2(self.s.service.control, 'RESTART', 'netdata')).wait(raise_error=True)
         # Reconfigure discovery (add nut service)
         await (
             await self.call2(self.s.service.control, 'RELOAD', 'discovery', ServiceOptions(ha_propagate=False))

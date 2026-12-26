@@ -1099,7 +1099,7 @@ class SystemDatasetService(ConfigService):
         # the system dataset so any service that could potentially open
         # a file descriptor underneath /var/log will no longer need to be
         # stopped/restarted to allow the system dataset to migrate
-        restart = ['netdata', 'truenas_zfstierd']
+        restart = ['truenas_metrics', 'truenas_zfstierd']
         if self.call_sync2(self.s.service.started, 'nfs'):
             restart.append('nfs')
         if self.call_sync2(self.s.service.started, 'open-vm-tools'):
@@ -1120,7 +1120,10 @@ class SystemDatasetService(ConfigService):
             finished = True
         finally:
             for svc in reversed(restart):
-                self.call_sync2(self.s.service.control, 'START', svc).wait_sync(raise_error=True)
+                # A changed setting can start truenas_metrics again during a move. It then has the old dataset open, and
+                # a START would do nothing.
+                verb = 'RESTART' if svc == 'truenas_metrics' else 'START'
+                self.call_sync2(self.s.service.control, verb, svc).wait_sync(raise_error=True)
             if truesearch and not finished:
                 self.call_sync2(self.s.truesearch.configure)
 

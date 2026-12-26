@@ -91,6 +91,9 @@ class FailoverEventsService(Service):
     # that fenced on the other node waits
     ZPOOL_SYNC_TIMEOUT = 4  # seconds
     SMB_MARK_TIMEOUT = 2  # seconds
+    # time limit for the stop of truenas_metrics before the export. It normally
+    # stops in less than 1 second
+    METRICS_STOP_TIMEOUT = 5  # seconds
 
     async def service_action(self, service, timeout, verb):
         logger.info('%s %s', verb, service)
@@ -830,7 +833,7 @@ class FailoverEventsService(Service):
         logger.info('Done restarting remaining services')
 
         logger.info('Restarting reporting metrics')
-        self.run_call('service.control', 'RESTART', 'netdata', job=True)
+        self.run_call('service.control', 'RESTART', 'truenas_metrics', job=True)
         logger.info('Done restarting reporting metrics')
 
         # Regenerate /etc/truenas_zfstierd.conf and restart the tier daemon. The
@@ -918,6 +921,26 @@ class FailoverEventsService(Service):
 
         return self.FAILOVER_RESULT
 
+    def stop_metrics(self):
+        """
+        Stop truenas_metrics, which keeps its database open on the system dataset. The pool of that dataset
+        cannot be exported before the daemon has stopped. An error or a slow stop is logged and does not hold
+        up the failover.
+        """
+        logger.info('Stopping reporting metrics')
+        try:
+            # The timeout is not an option of `service.control`, because that one does not count the time that
+            # the job waits for its lock.
+            self.run_call('service.control', 'STOP', 'truenas_metrics', self.HA_PROPAGATE).wait_sync(
+                timeout=self.METRICS_STOP_TIMEOUT, raise_error=True,
+            )
+        except TimeoutError:
+            logger.error('truenas_metrics: did not stop in %d seconds', self.METRICS_STOP_TIMEOUT)
+        except Exception:
+            logger.error('truenas_metrics: failed to stop', exc_info=True)
+        else:
+            logger.info('Done stopping reporting metrics')
+
     @job(lock=FAILOVER_LOCK_NAME, read_roles=['READONLY_ADMIN'])
     def vrrp_backup(self, job, fobj, ifname, event):
 
@@ -968,10 +991,7 @@ class FailoverEventsService(Service):
         stop_container_thread = threading.Thread(target=self.stop_containers, name='failover_stop_containers')
         stop_container_thread.start()
 
-        # We stop netdata before exporting pools because otherwise we might have erroneous stuff
-        # getting logged and causing spam
-        logger.info('Stopping reporting metrics')
-        self.run_call('service.control', 'STOP', 'netdata', self.HA_PROPAGATE, job=True)
+        self.stop_metrics()
 
         # With SMB stateful failover, also block SMB replies, so the SMB durable
         # handles can be marked as synced after the pool sync below.

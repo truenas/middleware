@@ -41,11 +41,7 @@ class ReportingExportsServicePart(CRUDServicePart[ReportingExportsEntry]):
 
     async def do_create(self, data: ReportingExportsCreate) -> ReportingExportsEntry:
         await self.validate(data, "reporting_exporter_create")
-        entry = await self._create(data.model_dump())
-        if data.enabled:
-            # Only restart if this is enabled
-            await self._restart_netdata()
-        return entry
+        return await self._create(data.model_dump())
 
     async def do_update(self, id_: int, data: ReportingExporterUpdate) -> ReportingExportsEntry:
         old = await self.get_instance(id_)
@@ -53,14 +49,11 @@ class ReportingExportsServicePart(CRUDServicePart[ReportingExportsEntry]):
         await self.validate(new, "reporting_exporter_update", old)
         payload = new.model_dump()
         payload.pop("id", None)
-        entry = await self._update(id_, payload)
-        await self._restart_netdata()
-        return entry
+        return await self._update(id_, payload)
 
     async def do_delete(self, id_: int) -> None:
         await self.get_instance(id_)
         await self._delete(id_)
-        await self._restart_netdata()
 
     def exporter_schemas(self) -> list[ReportingExporterSchema]:
         return [
@@ -87,6 +80,3 @@ class ReportingExportsServicePart(CRUDServicePart[ReportingExportsEntry]):
             verrors.extend(ve)
 
         verrors.check()
-
-    async def _restart_netdata(self) -> None:
-        await (await self.call2(self.s.service.control, "RESTART", "netdata")).wait(raise_error=True)
