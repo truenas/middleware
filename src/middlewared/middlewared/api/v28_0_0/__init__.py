@@ -67,6 +67,7 @@ from .kerberos import *
 from .keychain import *
 from .kmip import *
 from .mail import *
+from .metrics import *
 from .network_configuration import *
 from .network_general import *
 from .nfs import *

@@ -145,6 +145,7 @@ from middlewared.plugins.keychain import KeychainCredentialService
 from middlewared.plugins.keyvalue import KeyValueService
 from middlewared.plugins.kmip import KMIPService
 from middlewared.plugins.mail import MailService
+from middlewared.plugins.metrics import MetricsService
 from middlewared.plugins.network_configuration import NetworkConfigurationService
 from middlewared.plugins.network_general import NetworkGeneralService
 from middlewared.plugins.network_routes import RouteService, StaticRouteService
@@ -345,6 +346,7 @@ class ServiceContainer(BaseServiceContainer):
         self.kmip = KMIPService(middleware)
         self.lxc = LXCConfigService(middleware)
         self.mail = MailService(middleware)
+        self.metrics = MetricsService(middleware)
         self.mseries = MseriesServicesContainer(middleware)
         self.network = NetworkServicesContainer(middleware)
         self.nfs = NFSService(middleware)

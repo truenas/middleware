@@ -833,6 +833,7 @@ class FailoverEventsService(Service):
         logger.info('Done restarting remaining services')
 
         logger.info('Restarting reporting metrics')
+        self.run_call('metrics.open_queries', 'FAILOVER')
         self.run_call('service.control', 'RESTART', 'truenas_metrics', job=True)
         logger.info('Done restarting reporting metrics')
 
@@ -923,12 +924,13 @@ class FailoverEventsService(Service):
 
     def stop_metrics(self):
         """
-        Stop truenas_metrics, which keeps its database open on the system dataset. The pool of that dataset
-        cannot be exported before the daemon has stopped. An error or a slow stop is logged and does not hold
-        up the failover.
+        Stop truenas_metrics and the metrics queries, which keep the database open on the system dataset. The pool
+        of that dataset cannot be exported before all of them have stopped. An error or a slow stop is logged and
+        does not hold up the failover.
         """
         logger.info('Stopping reporting metrics')
         try:
+            self.run_call('metrics.close_queries', 'FAILOVER')
             # The timeout is not an option of `service.control`, because that one does not count the time that
             # the job waits for its lock.
             self.run_call('service.control', 'STOP', 'truenas_metrics', self.HA_PROPAGATE).wait_sync(

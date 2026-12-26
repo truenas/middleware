@@ -233,6 +233,9 @@ session when ``system.security`` has ``enable_gpos_stig=true``.
    * - Mail
      - ``MAIL_WRITE``
      -
+   * - Metrics
+     - ``METRICS_READ``, ``METRICS_WRITE``
+     -
    * - Network
      - ``NETWORK_GENERAL_READ``, ``NETWORK_GENERAL_WRITE``,
        ``NETWORK_INTERFACE_READ``, ``NETWORK_INTERFACE_WRITE``
@@ -251,7 +254,7 @@ session when ``system.security`` has ``enable_gpos_stig=true``.
      -
    * - Reporting
      - ``REPORTING_READ``, ``REPORTING_WRITE``
-     -
+     - Each includes the ``METRICS_*`` role of the same kind
    * - Services
      - ``SERVICE_READ``, ``SERVICE_WRITE``
      -

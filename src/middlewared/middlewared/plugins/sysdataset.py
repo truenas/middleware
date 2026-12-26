@@ -1111,6 +1111,7 @@ class SystemDatasetService(ConfigService):
         finished = False
 
         try:
+            self.call_sync2(self.s.metrics.close_queries, 'SYSTEM_DATASET')
             for svc in restart:
                 self.call_sync2(self.s.service.control, 'STOP', svc).wait_sync(raise_error=True)
             if truesearch:
@@ -1119,6 +1120,7 @@ class SystemDatasetService(ConfigService):
             yield
             finished = True
         finally:
+            self.call_sync2(self.s.metrics.open_queries, 'SYSTEM_DATASET')
             for svc in reversed(restart):
                 # A changed setting can start truenas_metrics again during a move. It then has the old dataset open, and
                 # a START would do nothing.

@@ -54,6 +54,7 @@ jobs:
             middlewared/plugins/kmip/ \
             middlewared/plugins/keychain/ \
             middlewared/plugins/mail/ \
+            middlewared/plugins/metrics/ \
             middlewared/plugins/nfs_/ \
             middlewared/plugins/network_configuration/ \
             middlewared/plugins/network_general/ \
