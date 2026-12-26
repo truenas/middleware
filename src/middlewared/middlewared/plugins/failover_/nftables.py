@@ -54,11 +54,11 @@ class NftablesService(Service):
                     if j.type == 'INET' and i == 'ip':
                         rules.append(f'add rule {i} filter INPUT {i} daddr {j.address}/32 {drop}')
                         if data['replies']:
-                            rules.append(f'add rule {i} filter OUTPUT {i} saddr {j["address"]}/32 {drop}')
-                    elif j['type'] == 'INET6' and i == 'ip6':
-                        rules.append(f'add rule {i} filter INPUT {i} daddr {j["address"]}/128 {drop}')
+                            rules.append(f'add rule {i} filter OUTPUT {i} saddr {j.address}/32 {drop}')
+                    elif j.type == 'INET6' and i == 'ip6':
+                        rules.append(f'add rule {i} filter INPUT {i} daddr {j.address}/128 {drop}')
                         if data['replies']:
-                            rules.append(f'add rule {i} filter OUTPUT {i} saddr {j["address"]}/128 {drop}')
+                            rules.append(f'add rule {i} filter OUTPUT {i} saddr {j.address}/128 {drop}')
 
             if i == 'ip':
                 v4 = rules
