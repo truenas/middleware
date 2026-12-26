@@ -12,6 +12,10 @@ __all__ = [
     "MetricsHistory",
     "MetricsListArgs",
     "MetricsListResult",
+    "MetricsLive",
+    "MetricsLiveEntity",
+    "MetricsLiveEventSourceArgs",
+    "MetricsLiveEventSourceEvent",
     "MetricsQuery",
     "MetricsQueryArgs",
     "MetricsQueryResult",
@@ -141,3 +145,41 @@ class MetricsHistory(BaseModel):
 
 class MetricsQueryResult(BaseModel):
     result: MetricsHistory = Field(description="The history in the time range.")
+
+
+class MetricsLiveEventSourceArgs(BaseModel):
+    collector: NonEmptyString = Field(description="Name of a collector, such as `disk`.")
+    entities: list[NonEmptyString] | None = Field(
+        default=None,
+        description="Keys of the entities. `null` for all entities that are in the system.",
+    )
+    fields: list[NonEmptyString] = Field(
+        min_length=1,
+        description="Names of the fields. The ones of the kind `peak` are only in the history.",
+    )
+    interval: int = Field(default=1, ge=1, le=300, description="Seconds between two events.")
+
+
+class MetricsLiveEntity(BaseModel):
+    key: str = Field(description="Key of the entity.")
+    name: str | None = Field(
+        description="Current name. `null` for an unknown key and for an entity that is not in the system.",
+    )
+    fields: dict[str, int | None] = Field(
+        description="The value of each field. `null` when the kernel does not have it.",
+    )
+    reset: bool = Field(
+        description=(
+            "Whether the totals of this entity started again since the event before. There is then no rate between the "
+            "two events."
+        ),
+    )
+
+
+class MetricsLive(BaseModel):
+    ts: float = Field(description="Time of the values in seconds since the epoch.")
+    entities: list[MetricsLiveEntity] = Field(description="The values of each entity.")
+
+
+class MetricsLiveEventSourceEvent(BaseModel):
+    result: MetricsLive = Field(description="The current values.")

@@ -17,6 +17,7 @@ from middlewared.api.current import (
 )
 from middlewared.service import ValidationErrors
 
+from .collectors import find_collector
 from .gate import QueryGate
 
 __all__ = ("DiskNames", "list_collectors", "query_history")
@@ -82,13 +83,7 @@ def list_collectors(gate: QueryGate, disk_names: DiskNames) -> list[MetricsColle
 
 def query_history(gate: QueryGate, disk_names: DiskNames, query: MetricsQuery) -> MetricsHistory:
     verrors = ValidationErrors()
-    collector = next((spec for spec in COLLECTORS if spec.name == query.collector), None)
-    if collector is None:
-        verrors.add("query.collector", f"{query.collector} is not a collector")
-    else:
-        known = {field.name for field in collector.fields} | {peak.name for peak in collector.peaks}
-        if unknown := sorted(set(query.fields) - known):
-            verrors.add("query.fields", f"{collector.name} has no field {', '.join(unknown)}")
+    collector = find_collector(verrors, "query.", query.collector, query.fields, peaks=True)
     if query.end < query.start:
         verrors.add("query.end", "The end is before the start")
     verrors.check()

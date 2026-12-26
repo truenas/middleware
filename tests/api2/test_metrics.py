@@ -3,12 +3,14 @@
 from contextlib import contextmanager
 import errno
 import json
+import queue
 import threading
 import time
 
 import pytest
 
 from middlewared.service_exception import CallError, ValidationErrors
+from middlewared.test.integration.assets.account import unprivileged_user_client
 from middlewared.test.integration.assets.roles import common_checks
 from middlewared.test.integration.utils import call, client, poll, pool, ssh
 
@@ -84,12 +86,33 @@ def running_queries():
         thread.join()
 
 
+def pool_disk_keys():
+    topology = call("pool.query", [["name", "=", pool]], {"get": True})["topology"]
+    names = [device["disk"] for device in call("pool.flatten_topology", topology) if device["type"] == "DISK"]
+    keys = [entity["key"] for entity in collectors()["disk"]["entities"] if entity["name"] in names]
+    assert len(keys) == len(names)
+    return keys
+
+
+@contextmanager
+def live(**kwargs):
+    """Subscribe to metrics.live and give the function that returns the next event."""
+    events = queue.Queue()
+    with client() as c:
+        name = f"metrics.live:{json.dumps(kwargs)}"
+        c.subscribe(name, lambda event_type, **message: events.put(message["fields"]), sync=True)
+        yield lambda: events.get(timeout=30)
+
+
 def test_service_control():
     assert call("service.started", SERVICE)
 
     assert call("service.control", "STOP", SERVICE, job=True)
     try:
         assert not call("service.started", SERVICE)
+        # The current values come from the kernel and not from the daemon
+        with live(collector="cpu", fields=["idle"]) as next_event:
+            assert next_event()["entities"]
     finally:
         assert call("service.control", "START", SERVICE, job=True)
     assert call("service.started", SERVICE)
@@ -165,11 +188,7 @@ def test_query_without_entities():
 
 
 def test_query_shows_the_writes_of_a_disk():
-    topology = call("pool.query", [["name", "=", pool]], {"get": True})["topology"]
-    names = [device["disk"] for device in call("pool.flatten_topology", topology) if device["type"] == "DISK"]
-    keys = [entity["key"] for entity in collectors()["disk"]["entities"] if entity["name"] in names]
-    assert len(keys) == len(names)
-
+    keys = pool_disk_keys()
     file = f"/mnt/{pool}/test_metrics"
     restart()
     start = newest_sample()
@@ -211,6 +230,94 @@ def test_invalid_query(change, attribute):
     with pytest.raises(ValidationErrors) as error:
         call("metrics.query", cpu_query(int(time.time())) | change)
     assert [e.attribute for e in error.value.errors] == [attribute]
+
+
+def test_live():
+    # iowait can go down, and nothing in the test needs the others
+    fields = ["user", "system", "idle"]
+    columns = [1, 3, 4]
+
+    def kernel():
+        values = ssh("head -n 1 /proc/stat").split()
+        return [int(values[column]) for column in columns]
+
+    before = kernel()
+    with live(collector="cpu", entities=["cpu"], fields=fields) as next_event:
+        events = [next_event() for _ in range(3)]
+    after = kernel()
+
+    seconds = [new["ts"] - old["ts"] for old, new in zip(events, events[1:])]
+    assert all(0.9 < value < 3 for value in seconds), seconds
+    assert abs(events[-1]["ts"] - float(ssh("date +%s.%N"))) < 30
+    rows = [before]
+    for event in events:
+        [entity] = event["entities"]
+        assert (entity["key"], entity["name"], entity["reset"]) == ("cpu", "cpu", False)
+        rows.append([entity["fields"][field] for field in fields])
+    rows.append(after)
+    for values in zip(*rows):
+        assert list(values) == sorted(values)
+
+
+@pytest.mark.parametrize("name", ["cpu", "disk", "net"])
+def test_live_without_entities(name):
+    collector = collectors()[name]
+    fields = [field["name"] for field in collector["fields"] if field["kind"] != "peak"]
+    with live(collector=name, fields=fields) as next_event:
+        entities = next_event()["entities"]
+
+    assert [{"key": entity["key"], "name": entity["name"]} for entity in entities] == [
+        entity for entity in collector["entities"] if entity["name"] is not None
+    ]
+    for entity in entities:
+        assert list(entity["fields"]) == fields
+
+
+def test_live_shows_the_writes_of_a_disk():
+    file = f"/mnt/{pool}/test_metrics"
+
+    def written(event):
+        return sum(entity["fields"]["wr_sectors"] for entity in event["entities"]) * 512
+
+    with live(collector="disk", entities=pool_disk_keys(), fields=["wr_sectors"]) as next_event:
+        first = written(next_event())
+        try:
+            ssh(f"dd if=/dev/urandom of={file} bs=1M count=200 conv=fsync")
+        finally:
+            ssh(f"rm -f {file}")
+        end = time.time()
+        while (event := next_event())["ts"] < end:
+            pass
+    assert written(event) - first >= 200 * MIB
+
+
+def test_live_unknown_entity():
+    with live(collector="cpu", entities=["cpu-canary", "cpu0"], fields=["idle"]) as next_event:
+        unknown, known = next_event()["entities"]
+
+    assert unknown == {"key": "cpu-canary", "name": None, "fields": {"idle": None}, "reset": False}
+    assert known["key"] == "cpu0"
+    assert known["fields"]["idle"] is not None
+
+
+@pytest.mark.parametrize(
+    "change,attribute",
+    [
+        ({"collector": "canary"}, "collector"),
+        ({"fields": ["user", "canary"]}, "fields"),
+        ({"fields": ["busy_peak"]}, "fields"),
+        ({"fields": []}, "fields"),
+        ({"interval": 0}, "interval"),
+        ({"interval": 301}, "interval"),
+    ],
+)
+def test_invalid_live(change, attribute):
+    name = f"metrics.live:{json.dumps({'collector': 'cpu', 'fields': ['user']} | change)}"
+    with client() as c:
+        payload = c.event_payload()
+        c.subscribe(name, lambda *args, **kwargs: None, payload)
+        assert payload["event"].wait(30)
+    assert payload["error"].startswith(f"[EINVAL] {attribute}: ")
 
 
 def test_update():
@@ -268,6 +375,18 @@ def test_read_roles(unprivileged_user_fixture, role):
 @pytest.mark.parametrize("method", ["metrics.config", "metrics.list", "metrics.query"])
 def test_read_without_role(unprivileged_user_fixture, method):
     common_checks(unprivileged_user_fixture, method, "DISK_READ", False)
+
+
+@pytest.mark.parametrize("role,valid", [("METRICS_READ", True), ("REPORTING_READ", True), ("DISK_READ", False)])
+def test_live_roles(role, valid):
+    with unprivileged_user_client([role]) as c:
+        name = 'metrics.live:{"collector": "cpu", "fields": ["idle"]}'
+        if valid:
+            c.subscribe(name, lambda *args, **kwargs: None)
+        else:
+            with pytest.raises(CallError) as error:
+                c.subscribe(name, lambda *args, **kwargs: None)
+            assert error.value.errno == errno.EACCES
 
 
 @pytest.mark.parametrize(

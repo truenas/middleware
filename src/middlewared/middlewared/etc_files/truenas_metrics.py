@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from truenas_pymetrics.config import Config, dump_config
 
 from middlewared.plugins.etc import FileShouldNotExist
-from middlewared.plugins.interface.internal_ifaces import bmc_shared_interfaces
+from middlewared.plugins.metrics.collectors import ignored_interfaces
 
 if TYPE_CHECKING:
     from middlewared.main import Middleware
@@ -15,16 +15,11 @@ if TYPE_CHECKING:
 def render(service: EtcService, middleware: Middleware) -> str:
     try:
         node = middleware.call_sync("failover.node")
-        # interface.internal_interfaces also has the RDMA ports to ES24N shelves, and their traffic must be recorded
-        ignored = (
-            *middleware.call_sync("failover.internal_interface.detect"),
-            *bmc_shared_interfaces(middleware.call_sync2(middleware.services.truenas.get_chassis_hardware)),
-        )
         limits = middleware.call_sync2(middleware.services.metrics.config)
         return dump_config(
             Config(
                 controller="" if node == "MANUAL" else node,
-                ignore_interfaces=ignored,
+                ignore_interfaces=ignored_interfaces(middleware),
                 keep_fine_days=limits.keep_fine_days,
                 keep_5m_days=limits.keep_5m_days,
                 keep_1h_days=limits.keep_1h_days,

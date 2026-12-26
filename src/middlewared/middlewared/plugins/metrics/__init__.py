@@ -22,6 +22,7 @@ from middlewared.service import GenericConfigService, private
 from .config import MetricsConfigServicePart
 from .gate import GateReason, QueryGate
 from .history import DiskNames, list_collectors, query_history
+from .live import MetricsLiveEventSource
 
 if TYPE_CHECKING:
     from middlewared.main import Middleware
@@ -33,6 +34,9 @@ class MetricsService(GenericConfigService[MetricsEntry]):
     class Config:
         cli_namespace = "system.metrics"
         entry = MetricsEntry
+        event_sources = {
+            "metrics.live": MetricsLiveEventSource,
+        }
         generic = True
         role_prefix = "METRICS"
 
@@ -79,7 +83,8 @@ class MetricsService(GenericConfigService[MetricsEntry]):
         Read the recorded history of one collector. The names and the keys come from :method:`metrics.list`.
 
         The answer has the values of the kernel and no rates. The points are as close together as ``points`` and the
-        age of the samples allow. New samples are saved once a minute, so the newest point can be 1 minute old.
+        age of the samples allow. New samples are saved once a minute, so the newest point can be 1 minute old. The
+        event ``metrics.live`` has the current values.
 
         For a field of the kind ``total``, the rate between two points is the difference of the values divided by the
         difference of the times. It is exact for any two points. There is no rate between two points when:
