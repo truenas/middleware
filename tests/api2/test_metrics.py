@@ -45,6 +45,13 @@ def start_time():
     return int(ssh(f"systemctl show -p ExecMainStartTimestamp --value --timestamp=unix {SERVICE}").strip().lstrip("@"))
 
 
+def longest_gap(start):
+    """The most seconds between two samples since `start`."""
+    result = call("metrics.query", cpu_query(int(time.time()), entities=["cpu"], start=start))
+    times = [ts for ts, value in zip(result["ts"], result["entities"][0]["fields"]["idle"]) if value is not None]
+    return max(after - before for before, after in zip(times, times[1:]))
+
+
 def wait_for_first_sample():
     # The daemon commits the first sample after its start, and then only once a minute.
     started = start_time()
@@ -420,6 +427,8 @@ def test_history_survives_a_system_dataset_move():
             assert start_time() > before
             wait_for_first_sample()
             assert call("metrics.query", query) == history
+            # The daemon commits once a minute and when it stops, so its last commit is in the last step of the copy
+            assert longest_gap(int(time.time()) - 120) < 30
     finally:
         if call("systemdataset.config")["pool"] != pool:
             call("systemdataset.update", {"pool": pool}, job=True)
