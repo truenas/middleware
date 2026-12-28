@@ -104,6 +104,20 @@ async def current_version_profile(context: ServiceContext) -> str:
     return current_release.profile
 
 
+async def default_profile(context: ServiceContext) -> str:
+    """The profile to save on a system that has none: the running release's, limited to those it may use."""
+    release_profile = UpdateProfiles[await current_version_profile(context)]
+    entitlement = await context.call2(context.s.truenas.entitlements.check, LicenseFeature.MISSION_CRITICAL)
+    if not entitlement.entitled:
+        return min(release_profile, UpdateProfiles.GENERAL).name
+
+    if release_profile is UpdateProfiles.DEVELOPER:
+        # Nightly and internal builds never match a higher profile.
+        return release_profile.name
+
+    return max(release_profile, UpdateProfiles.GENERAL).name
+
+
 async def post_license_update(
     middleware: Middleware,
     had_license: bool,
