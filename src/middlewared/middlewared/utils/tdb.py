@@ -5,8 +5,9 @@ from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass
 import enum
+import errno
 import os
-from threading import RLock
+from threading import Event, RLock
 from typing import Any, Literal, overload
 
 import tdb
@@ -23,6 +24,8 @@ MUTEX_LOCKING = 4096
 TDB_LOCKS: defaultdict[str, RLock] = defaultdict(RLock)
 TDBOptions = namedtuple('TDBOptions', ['backend', 'data_type'])
 TDB_HANDLES: dict[str, 'TDBHandle'] = {}
+# Set while no TDB file on the system dataset may be opened
+SYSDATASET_TDB_BLOCKED = Event()
 
 
 class TDBPathType(enum.Enum):
@@ -414,6 +417,9 @@ def get_tdb_handle(name: str, tdb_options: TDBOptions) -> Generator[TDBHandle]:
     """ Open handle on TDB file under a threading lock """
     lock = TDB_LOCKS[name]
     with lock:
+        if SYSDATASET_TDB_BLOCKED.is_set() and name.startswith(SYSDATASET_PATH):
+            raise FileNotFoundError(errno.ENOENT, 'The system dataset is being released', name)
+
         if (entry := TDB_HANDLES.get(name)) is None:
             entry = TDB_HANDLES.setdefault(name, TDBHandle(name, tdb_options))
 
@@ -433,10 +439,25 @@ def close_sysdataset_tdb_handles() -> None:
     Some samba / winbind-related TDB files are located in system dataset
     This method provides machanism to close them when moving system dataset path
     """
-    for tdb_file in list(TDB_HANDLES.keys()):
+    # A file that is being opened has a lock but no handle yet
+    for tdb_file in list(TDB_LOCKS.keys()):
         if not tdb_file.startswith(SYSDATASET_PATH):
             continue
 
         with TDB_LOCKS[tdb_file]:
-            entry = TDB_HANDLES[tdb_file]
-            entry.close()
+            if (entry := TDB_HANDLES.get(tdb_file)) is not None:
+                entry.close()
+
+
+@contextmanager
+def sysdataset_tdb_files_closed() -> Generator[None]:
+    """
+    Close the TDB files on the system dataset and prevent that they are opened again.
+    A pool cannot be exported while a file on it is open, and a lookup can open one at any time.
+    """
+    SYSDATASET_TDB_BLOCKED.set()
+    try:
+        close_sysdataset_tdb_handles()
+        yield
+    finally:
+        SYSDATASET_TDB_BLOCKED.clear()
