@@ -8,7 +8,17 @@ __all__ = [
     "MetricsCollector",
     "MetricsEntity",
     "MetricsEntry",
+    "MetricsExportersCreate",
+    "MetricsExportersCreateArgs",
+    "MetricsExportersCreateResult",
+    "MetricsExportersDeleteArgs",
+    "MetricsExportersDeleteResult",
+    "MetricsExportersEntry",
+    "MetricsExportersUpdate",
+    "MetricsExportersUpdateArgs",
+    "MetricsExportersUpdateResult",
     "MetricsField",
+    "MetricsGraphiteExporter",
     "MetricsHistory",
     "MetricsListArgs",
     "MetricsListResult",
@@ -183,3 +193,72 @@ class MetricsLive(BaseModel):
 
 class MetricsLiveEventSourceEvent(BaseModel):
     result: MetricsLive = Field(description="The current values.")
+
+
+class MetricsGraphiteExporter(BaseModel):
+    exporter_type: Literal["GRAPHITE"] = Field(description="Send the metrics to a Graphite server over TCP.")
+    destination_ip: NonEmptyString = Field(description="IP address or hostname of the Graphite server.")
+    destination_port: int = Field(
+        default=2003,
+        ge=1,
+        le=65535,
+        description="Port of the Graphite server for the plaintext protocol.",
+    )
+    prefix: str = Field(default="truenas", description="Start of the path of each metric. It can be empty.")
+    namespace: NonEmptyString = Field(
+        description=(
+            "Second part of the path of each metric, such as the hostname. The complete path is "
+            "`<prefix>.<namespace>.<collector>.<entity>.<field>`."
+        ),
+    )
+
+
+class MetricsExportersEntry(BaseModel):
+    id: int = Field(description="Unique identifier of the exporter.")
+    name: NonEmptyString = Field(description="Unique name of the exporter.")
+    enabled: bool = Field(default=True, description="Whether the exporter sends metrics.")
+    interval: Literal[5, 10, 15, 20, 30, 60, 300] = Field(
+        default=60,
+        description=(
+            "Seconds between two values of the same metric. Samples with a longer interval are sent each time they are "
+            "new. For Graphite, use the interval at which the server stores the values."
+        ),
+    )
+    collectors: list[NonEmptyString] = Field(
+        default=[],
+        description="Names of the collectors to send, from `metrics.list`. An empty list sends all of them.",
+    )
+    attributes: MetricsGraphiteExporter = Field(description="Settings that depend on the type of the exporter.")
+
+
+class MetricsExportersCreate(MetricsExportersEntry):
+    id: Excluded = excluded_field()
+
+
+class MetricsExportersCreateArgs(BaseModel):
+    metrics_exporter_create: MetricsExportersCreate = Field(description="Configuration of the new exporter.")
+
+
+class MetricsExportersCreateResult(BaseModel):
+    result: MetricsExportersEntry = Field(description="The new exporter.")
+
+
+class MetricsExportersUpdate(MetricsExportersEntry, metaclass=ForUpdateMetaclass):
+    id: Excluded = excluded_field()
+
+
+class MetricsExportersUpdateArgs(BaseModel):
+    id: int = Field(description="ID of the exporter to update.")
+    metrics_exporter_update: MetricsExportersUpdate = Field(description="Updated configuration of the exporter.")
+
+
+class MetricsExportersUpdateResult(BaseModel):
+    result: MetricsExportersEntry = Field(description="The updated exporter.")
+
+
+class MetricsExportersDeleteArgs(BaseModel):
+    id: int = Field(description="ID of the exporter to delete.")
+
+
+class MetricsExportersDeleteResult(BaseModel):
+    result: Literal[True] = Field(description="Always `true` when the exporter was deleted.")

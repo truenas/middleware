@@ -6,6 +6,7 @@ from truenas_pymetrics.config import Config, dump_config
 
 from middlewared.plugins.etc import FileShouldNotExist
 from middlewared.plugins.metrics.collectors import ignored_interfaces
+from middlewared.plugins.metrics.exporters import exporter_config
 
 if TYPE_CHECKING:
     from middlewared.main import Middleware
@@ -16,6 +17,7 @@ def render(service: EtcService, middleware: Middleware) -> str:
     try:
         node = middleware.call_sync("failover.node")
         limits = middleware.call_sync2(middleware.services.metrics.config)
+        exporters = middleware.call_sync2(middleware.services.metrics.exporters.query, [["enabled", "=", True]])
         return dump_config(
             Config(
                 controller="" if node == "MANUAL" else node,
@@ -23,6 +25,7 @@ def render(service: EtcService, middleware: Middleware) -> str:
                 keep_fine_days=limits.keep_fine_days,
                 keep_5m_days=limits.keep_5m_days,
                 keep_1h_days=limits.keep_1h_days,
+                exporters=tuple(exporter_config(exporter) for exporter in exporters),
             )
         )
     except Exception:

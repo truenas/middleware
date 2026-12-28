@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from middlewared.api.current import MetricsEntry, MetricsUpdate
-from middlewared.service import CallError, ConfigServicePart
+from middlewared.service import ConfigServicePart
 import middlewared.sqlalchemy as sa
+
+from .daemon import restart_daemon
 
 
 class MetricsModel(sa.Model):
@@ -23,8 +25,5 @@ class MetricsConfigServicePart(ConfigServicePart[MetricsEntry]):
         new = old.updated(data)
         if new != old:
             await self._update(new)
-            # The daemon reads its configuration only when it starts
-            restart = await self.call2(self.s.service.control, "RESTART", "truenas_metrics")
-            if not await restart.wait(raise_error=True):
-                raise CallError("The metrics service failed to restart", CallError.ESERVICESTARTFAILURE)
+            await restart_daemon(self)
         return await self.config()

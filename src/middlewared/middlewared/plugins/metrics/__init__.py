@@ -20,6 +20,7 @@ from middlewared.api.current import (
 from middlewared.service import GenericConfigService, private
 
 from .config import MetricsConfigServicePart
+from .exporters import MetricsExportersService
 from .gate import GateReason, QueryGate
 from .history import list_collectors, query_history
 from .live import MetricsLiveEventSource
@@ -43,6 +44,7 @@ class MetricsService(GenericConfigService[MetricsEntry]):
 
     def __init__(self, middleware: Middleware) -> None:
         super().__init__(middleware)
+        self.exporters = MetricsExportersService(middleware)
         self._svc_part = MetricsConfigServicePart(self.context)
         self._gate = QueryGate(self.logger)
         self._entity_names = EntityNames(middleware)
