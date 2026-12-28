@@ -24,6 +24,8 @@ __all__ = ("DiskNames", "list_collectors", "query_history")
 
 # The most values that one query can have
 MAX_VALUES = 500_000
+# The collectors whose entities are disks
+DISK_COLLECTORS = ("disk", "disk_temperature")
 # How often the identities of the disks are read, in seconds. The daemon also commits a new disk only once a minute.
 DISK_REFRESH = 60.0
 # How long to wait for the identities of disks without a unique serial, in seconds
@@ -50,7 +52,7 @@ class DiskNames:
 
 
 def current_name(collector: CollectorSpec, key: str, stored: str | None, disks: dict[str, str]) -> str | None:
-    return disks.get(key) if collector.name == "disk" else stored
+    return disks.get(key) if collector.name in DISK_COLLECTORS else stored
 
 
 def collector_fields(collector: CollectorSpec) -> list[MetricsField]:
@@ -89,7 +91,7 @@ def query_history(gate: QueryGate, disk_names: DiskNames, query: MetricsQuery) -
     verrors.check()
     assert collector is not None
 
-    disks = disk_names.current() if collector.name == "disk" else {}
+    disks = disk_names.current() if collector.name in DISK_COLLECTORS else {}
     try:
         with gate.reader() as reader:
             result = reader.query(

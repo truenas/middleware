@@ -32,6 +32,13 @@ while position < len(answer):
         print((length - 4) // 8)
     position += (length + 3) & ~3
 """
+# Prints the name and the temperature of each disk that has a sensor.
+TEMPERATURES = """
+for file in $(ls -d /sys/block/*/device/hwmon*/temp1_input /sys/block/*/device/hwmon/hwmon*/temp1_input 2>/dev/null); do
+    name=${file#/sys/block/}
+    echo ${name%%/*} $(cat $file)
+done
+"""
 MIB = 1024 * 1024
 
 
@@ -176,7 +183,9 @@ def test_list():
     assert {name: collector["interval"] for name, collector in found.items()} == {
         "arc": 60,
         "cpu": 5,
+        "cpu_temperature": 60,
         "disk": 5,
+        "disk_temperature": 300,
         "memory": 5,
         "net": 5,
         "pool_usage": 300,
@@ -269,6 +278,50 @@ def test_pool_usage():
     assert abs(used + available - size) < size / 100
 
 
+def test_disk_temperature():
+    # A row is due each 5 minutes
+    newest = poll(
+        lambda: sql("SELECT max(ts) FROM disk_temperature_5m")[0],
+        condition=lambda ts: ts != "",
+        timeout=310,
+        message="disk_temperature_5m has no rows",
+    )
+    end = int(newest)
+    query = {"collector": "disk_temperature", "fields": ["temperature"], "start": end, "end": end}
+    stored = {
+        entity["name"]: entity["fields"]["temperature"][0]
+        for entity in call("metrics.query", query)["entities"]
+        if entity["name"] is not None
+    }
+    # Virtual disks have no sensor
+    kernel = {name: None for name in stored}
+    for line in ssh(TEMPERATURES).splitlines():
+        name, value = line.split()
+        kernel[name] = int(value)
+
+    assert stored.keys() == {disk["name"] for disk in call("disk.query")}
+    assert {name for name, value in stored.items() if value is None} == {
+        name for name, value in kernel.items() if value is None
+    }
+    assert all(abs(value - kernel[name]) <= 10_000 for name, value in stored.items() if value is not None)
+
+
+def test_cpu_temperature():
+    sensors = {"coretemp", "k10temp"} & set(ssh("cat /sys/class/hwmon/hwmon*/name || true").split())
+    if not sensors:
+        # Virtual machines have no sensor
+        assert collectors()["cpu_temperature"]["entities"] == []
+        return
+
+    with live(collector="cpu_temperature", fields=["temperature"]) as next_event:
+        entities = next_event()["entities"]
+    values = [entity["fields"]["temperature"] for entity in entities]
+
+    assert [entity["key"] for entity in entities] == [entity["key"] for entity in collectors()["cpu"]["entities"]]
+    assert all(0 < value < 120_000 for value in values)
+    assert min(values[1:]) <= values[0] <= max(values[1:])
+
+
 def test_query_without_entities():
     end = newest_sample()
     result = call("metrics.query", cpu_query(end, points=10))
@@ -353,7 +406,7 @@ def test_live():
         assert list(values) == sorted(values)
 
 
-@pytest.mark.parametrize("name", ["arc", "cpu", "disk", "memory", "net", "system"])
+@pytest.mark.parametrize("name", ["arc", "cpu", "cpu_temperature", "disk", "memory", "net", "system"])
 def test_live_without_entities(name):
     collector = collectors()[name]
     # The name of an event is too short for all fields of the ARC
@@ -399,7 +452,8 @@ def test_live_unknown_entity():
     "change,attribute",
     [
         ({"collector": "canary"}, "collector"),
-        # The read of a pool can block
+        # These reads can wait for the disks
+        ({"collector": "disk_temperature", "fields": ["temperature"]}, "collector"),
         ({"collector": "pool_usage", "fields": ["used"]}, "collector"),
         ({"fields": ["user", "canary"]}, "fields"),
         ({"fields": ["busy_peak"]}, "fields"),

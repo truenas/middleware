@@ -67,7 +67,7 @@ class MetricsLiveEventSource(EventSource[MetricsLiveEventSourceArgs]):
     event before when ``reset`` is ``true``. A client can also use the last point of ``metrics.query`` as the event
     before, but not for the fields of a disk with the unit ``ms`` and not for ``intr`` of the collector ``system``.
 
-    ``pool_usage`` is only in ``metrics.query``, because its read can wait for the disks of a pool.
+    ``pool_usage`` and ``disk_temperature`` are only in ``metrics.query``, because their reads can wait for the disks.
 
     The name of an event can have at most 1,024 characters, which is enough for the keys of about 15 disks. Leave out
     ``entities`` to get more. The collector ``arc`` has more fields than one name can have, so use a second subscription
