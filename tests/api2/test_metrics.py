@@ -174,10 +174,12 @@ def test_list():
     assert disks.keys() == {disk["name"] for disk in call("disk.query")}
 
     assert {name: collector["interval"] for name, collector in found.items()} == {
+        "arc": 60,
         "cpu": 5,
         "disk": 5,
         "memory": 5,
         "net": 5,
+        "pool_usage": 300,
         "system": 60,
     }
     for name, collector in found.items():
@@ -200,11 +202,13 @@ def test_the_kernel_has_no_values_without_a_field():
     assert int(ssh(f"python3 -c '{LINK_COUNTERS}'")) == len(counters)
     names = {"".join(filter(str.isalnum, line.split(":")[0])).lower() for line in ssh("cat /proc/meminfo").splitlines()}
     assert names - {name.replace("_", "") for name in fields["memory"]} == set()
+    assert ssh("awk 'NR > 2 {print $1}' /proc/spl/kstat/zfs/arcstats").split() == fields["arc"]
 
 
 @pytest.mark.parametrize(
     "name,fields,table,step",
     [
+        ("arc", ["hits", "misses", "size"], "arc_1m", 60),
         ("cpu", ["user", "system", "idle"], "cpu_5s", 5),
         ("memory", ["mem_total", "mem_available", "dirty"], "memory_5s", 5),
         ("system", ["load1", "threads", "uptime", "intr"], "system_1m", 60),
@@ -231,6 +235,38 @@ def test_query_gives_the_stored_values(name, fields, table, step):
         f"SELECT ts, {', '.join(fields)} FROM {table} JOIN entities USING (entity_id) "
         f"WHERE kind = '{name}' AND key = '{name}' AND ts BETWEEN {end - 600} AND {end} ORDER BY ts"
     )
+
+
+def test_query_all_fields_of_the_arc():
+    fields = [field["name"] for field in collectors()["arc"]["fields"]]
+    end = int(time.time())
+    query = {"collector": "arc", "fields": fields, "start": end - 600, "end": end}
+    [entity] = call("metrics.query", query)["entities"]
+
+    assert list(entity["fields"]) == fields
+
+
+def test_pool_usage():
+    # A row is due each 5 minutes
+    newest = poll(
+        lambda: sql("SELECT max(ts) FROM pool_usage_5m")[0],
+        condition=lambda ts: ts != "",
+        timeout=310,
+        message="pool_usage_5m has no rows",
+    )
+    end = int(newest)
+    guid = ssh(f"zpool get -Hp -o value guid {pool}").strip()
+    query = {"collector": "pool_usage", "entities": [guid], "fields": ["used", "available"], "start": end, "end": end}
+    [entity] = call("metrics.query", query)["entities"]
+    used, available = (entity["fields"][field][0] for field in ("used", "available"))
+    size = sum(map(int, ssh(f"zfs list -Hp -d 0 -o used,avail {pool}").split()))
+
+    assert {call("boot.pool_name"), pool} <= {entity["name"] for entity in collectors()["pool_usage"]["entities"]}
+    assert entity["name"] == pool
+    assert used > 0
+    assert available > 0
+    # Both values can change after the read, and their sum stays about the same
+    assert abs(used + available - size) < size / 100
 
 
 def test_query_without_entities():
@@ -317,10 +353,11 @@ def test_live():
         assert list(values) == sorted(values)
 
 
-@pytest.mark.parametrize("name", ["cpu", "disk", "memory", "net", "system"])
+@pytest.mark.parametrize("name", ["arc", "cpu", "disk", "memory", "net", "system"])
 def test_live_without_entities(name):
     collector = collectors()[name]
-    fields = [field["name"] for field in collector["fields"] if field["kind"] != "peak"]
+    # The name of an event is too short for all fields of the ARC
+    fields = [field["name"] for field in collector["fields"] if field["kind"] != "peak"][:50]
     with live(collector=name, fields=fields) as next_event:
         entities = next_event()["entities"]
 
@@ -362,6 +399,8 @@ def test_live_unknown_entity():
     "change,attribute",
     [
         ({"collector": "canary"}, "collector"),
+        # The read of a pool can block
+        ({"collector": "pool_usage", "fields": ["used"]}, "collector"),
         ({"fields": ["user", "canary"]}, "fields"),
         ({"fields": ["busy_peak"]}, "fields"),
         ({"fields": []}, "fields"),
