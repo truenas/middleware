@@ -4,7 +4,7 @@ import shlex
 import pytest
 
 from middlewared.test.integration.assets.account import unprivileged_user
-from middlewared.test.integration.utils import ssh
+from middlewared.test.integration.utils import call, ssh
 from middlewared.test.integration.utils.audit import expect_audit_log
 
 SOCKET = "/run/middleware/middlewared-connectd.sock"
@@ -135,6 +135,25 @@ def test_login_is_audited_with_the_remote_session(headers, address, path_addr):
         include_logins=True,
     ):
         bridge([login("connectd_bridge", "invalid")], headers)
+
+
+def test_client_is_rate_limited_by_key():
+    call("rate.limit.cache_clear")
+    boot_id = ["system.boot_id", []]
+    headers = HEADERS | {"X-Connectd-Key-Id": "key-rate-limit"}
+
+    replies = bridge([boot_id] * 20, headers)["replies"]
+    assert len(replies) == 20
+    assert not any("error" in reply for reply in replies)
+
+    # A new session from another address doesn't get around it
+    headers |= {"X-Connectd-Session": "session-2", "X-Connectd-Client-Addr": "203.0.113.8"}
+    (reply,) = bridge([boot_id], headers)["replies"]
+    assert reply["error"]["data"]["errname"] == "EBUSY"
+
+    # Another key has a limit of its own
+    (reply,) = bridge([boot_id], headers | {"X-Connectd-Key-Id": "key-other"})["replies"]
+    assert "error" not in reply
 
 
 def test_ui_allowlist_refuses_remote_sessions():

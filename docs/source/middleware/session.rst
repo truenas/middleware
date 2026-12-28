@@ -160,6 +160,7 @@ them:
 
 * If a UI allowlist is set, remote access sessions are refused
 * A token created with `match_origin` can be used by any session of the same key, and by no other origin
+* Calls made before logging in, such as login attempts, are rate limited by key
 
 
 Adding a new authentication mechanism
