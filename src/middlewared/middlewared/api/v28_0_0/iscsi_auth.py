@@ -23,19 +23,31 @@ class iSCSITargetAuthCredentialEntry(BaseModel):
             "iSCSI Authorized Accesses."
         ),
     )
-    user: str = Field(description="Username for iSCSI CHAP authentication.")
+    user: str = Field(
+        description=(
+            "Username for iSCSI CHAP authentication. Must not be empty or contain whitespace, control characters "
+            r'or any of `#=;"\{}`.'
+        ),
+    )
     secret: Secret[str] = Field(
-        description="Password/secret for iSCSI CHAP authentication. Must be 12-16 characters.",
+        description=(
+            "Password/secret for iSCSI CHAP authentication. Must be 12-16 characters and must not contain "
+            r'whitespace, control characters or any of `#=;"\{}`.'
+        ),
     )
     peeruser: str = Field(
         default="",
-        description="Username for mutual CHAP authentication or empty string if not configured.",
+        description=(
+            "Username for mutual CHAP authentication or empty string if not configured. Must not contain whitespace, "
+            r'control characters or any of `#=;"\{}`.'
+        ),
     )
     peersecret: Secret[str] = Field(
         default="",
         description=(
             "Password/secret for mutual CHAP authentication, or empty string if not configured. Must be 12-16 "
-            "characters when set and must differ from `secret`."
+            "characters when set, must differ from `secret` and must not contain whitespace, control characters "
+            r'or any of `#=;"\{}`.'
         ),
     )
     discovery_auth: IscsiAuthType = Field(

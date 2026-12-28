@@ -16,10 +16,9 @@ from middlewared.api.current import (
 )
 from middlewared.service import CallError, CRUDService, ValidationErrors, private
 import middlewared.sqlalchemy as sa
+from middlewared.utils.iscsi.chap import has_whitespace_or_control, invalid_characters
 
 from .utils import IscsiAuthType
-
-INVALID_CHARACTERS = '#'
 
 
 def _auth_summary(data):
@@ -71,6 +70,7 @@ class iSCSITargetAuthCredentialService(CRUDService):
         )
 
         await self.middleware.call('iscsi.auth.recalc_mutual_chap_alert', orig_peerusers)
+        await self.call2(self.s.alert.alert_source_clear_run, 'ISCSIAuthSecret')
         await self._service_change('iscsitarget', 'reload')
 
         return await self.get_instance(data['id'])
@@ -170,12 +170,16 @@ class iSCSITargetAuthCredentialService(CRUDService):
                 f'{schema_name}.{fieldname}',
                 f'{title} must be between 12 and 16 characters.'
             )
-        if secret != secret.strip():
+        self._validate_characters(secret, fieldname, title, schema_name, verrors)
+
+    @private
+    def _validate_characters(self, value, fieldname, title, schema_name, verrors):
+        if has_whitespace_or_control(value):
             verrors.add(
                 f'{schema_name}.{fieldname}',
-                f'{title} contains leading or trailing space.'
+                f'{title} contains whitespace or control characters.'
             )
-        if bad_chars := [ch for ch in INVALID_CHARACTERS if ch in secret]:
+        if bad_chars := invalid_characters(value):
             verrors.add(
                 f'{schema_name}.{fieldname}',
                 f'{title} contains invalid characters: {",".join(bad_chars)}'
@@ -183,6 +187,7 @@ class iSCSITargetAuthCredentialService(CRUDService):
 
     @private
     async def validate(self, data, schema_name, verrors, discovery_auth_mutual_chap_count):
+        user = data.get('user', '')
         secret = data.get('secret')
         peer_secret = data.get('peersecret')
         peer_user = data.get('peeruser', '')
@@ -194,9 +199,13 @@ class iSCSITargetAuthCredentialService(CRUDService):
                 'The peer user is required if you set a peer secret.'
             )
 
+        if not user:
+            verrors.add(f'{schema_name}.user', 'The user is required.')
+        self._validate_characters(user, 'user', 'User', schema_name, verrors)
         self._validate_secret(secret, 'secret', 'Secret', schema_name, verrors)
 
         if peer_user:
+            self._validate_characters(peer_user, 'peeruser', 'Peer User', schema_name, verrors)
             if not peer_secret:
                 verrors.add(
                     f'{schema_name}.peersecret',

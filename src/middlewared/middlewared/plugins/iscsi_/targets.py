@@ -141,6 +141,8 @@ class iSCSITargetService(CRUDService):
             await self.middleware.call('datastore.delete', self._config.datastore, pk)
             raise e
 
+        await self.call2(self.s.alert.alert_source_clear_run, 'ISCSIAuthSecret')
+
         # First process the local (MASTER) config
         await self._service_change('iscsitarget', 'reload', options={'ha_propagate': False})
 
@@ -348,6 +350,7 @@ class iSCSITargetService(CRUDService):
         )
 
         await self.__save_groups(id_, groups, oldgroups)
+        await self.call2(self.s.alert.alert_source_clear_run, 'ISCSIAuthSecret')
 
         if remove_fcport:
             await self.__remove_target_fcport(id_)
@@ -424,6 +427,7 @@ class iSCSITargetService(CRUDService):
             'datastore.delete', 'services.iscsitargetgroups', [['iscsi_target', '=', id_]]
         )
         rv = await self.middleware.call('datastore.delete', self._config.datastore, id_)
+        await self.call2(self.s.alert.alert_source_clear_run, 'ISCSIAuthSecret')
 
         # If HA and ALUA is operating, handle BACKUP first
         if await self.middleware.call('iscsi.alua.should_operate_on_standby'):
