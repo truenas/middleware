@@ -178,7 +178,12 @@ class TrueNASConnectEnrolledKey(BaseModel):
     name: NonEmptyString = Field(description="Name of the client.")
     account: NonEmptyString = Field(description="The only account that sessions opened with this key may log in to.")
     created_at: datetime = Field(description="When the key was enrolled.")
-    revoked: bool = Field(description="Always `false`, because a revoked key is removed from the list.")
+    revoked: bool = Field(
+        description=(
+            "Whether the key can't be used because its account is locked. It can be used again once the account is "
+            "unlocked. Keys that were revoked with `tn_connect.revoke_key` are not in the list."
+        ),
+    )
 
 
 class TrueNASConnectEnrolledKeysArgs(BaseModel):

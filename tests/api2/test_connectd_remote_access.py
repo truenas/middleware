@@ -219,24 +219,35 @@ def test_deleting_a_group_revokes_the_keys_of_its_deleted_users():
     assert call("datastore.query", "truenas_connect.enrolled_key", [["key_id", "=", key["key_id"]]]) == []
 
 
-def test_locking_a_user_revokes_their_keys():
-    with unprivileged_user(
-        username="connectd_locked",
-        group_name="connectd_locked",
-        privilege_name="connectd_locked",
-        web_shell=False,
-        roles=["SYSTEM_GENERAL_READ"],
-    ) as u:
-        with enrolled_key(u.username) as key:
-            user = call("user.query", [["username", "=", u.username]], {"get": True})
-            call("user.update", user["id"], {"locked": True})
-            assert key["key_id"] not in {k["key_id"] for k in call("tn_connect.enrolled_keys")}
+def test_keys_of_a_locked_user_cant_be_used():
+    def login_error():
+        return call("tn_connect.remote_login_error", key["key_id"], name)
 
-        with pytest.raises(ValidationErrors, match="locked"):
-            call(
-                "tn_connect.enroll_key",
-                {"name": "phone", "public_key": client_key()["public_key"], "account": u.username},
-            )
+    name = "connectd_locked"
+    with (
+        remote_access(),
+        unprivileged_user(
+            username=name,
+            group_name=name,
+            privilege_name=name,
+            web_shell=False,
+            roles=["SYSTEM_GENERAL_READ"],
+        ),
+        enrolled_key(name) as key,
+        client() as c,
+    ):
+        events = []
+        c.subscribe("tn_connect.enrolled_keys", lambda mtype, **message: events.append(message), sync=True)
+        user = call("user.query", [["username", "=", name]], {"get": True})
+        assert login_error() is None
+        call("user.update", user["id"], {"locked": True})
+        assert login_error() == "The account is locked"
+        call("user.update", user["id"], {"locked": False})
+        assert login_error() is None
+        c.call("core.ping")
+
+    revoked = [k["revoked"] for event in events for k in event["fields"]["keys"] if k["key_id"] == key["key_id"]]
+    assert revoked == [True, False]
 
 
 def test_deregistration_replaces_the_system_key_and_revokes_all_keys():

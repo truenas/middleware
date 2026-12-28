@@ -84,6 +84,12 @@ async def row_account(context: ServiceContext, row: dict[str, Any]) -> str:
 
 
 async def all_keys(context: ServiceContext) -> list[TrueNASConnectEnrolledKey]:
+    locked = {
+        user["uid"]
+        for user in await context.middleware.call(
+            "datastore.query", "account.bsdusers", [["locked", "=", True]], {"prefix": "bsdusr_"}
+        )
+    }
     return [
         TrueNASConnectEnrolledKey(
             key_id=row["key_id"],
@@ -91,7 +97,8 @@ async def all_keys(context: ServiceContext) -> list[TrueNASConnectEnrolledKey]:
             name=row["name"],
             account=await row_account(context, row),
             created_at=row["created_at"],
-            revoked=False,
+            # truenas-connectd refuses the key and closes its sessions until the account is unlocked.
+            revoked=row["uid"] in locked,
         )
         for row in await context.middleware.call("datastore.query", KEYS_DATASTORE, [], {"order_by": ["id"]})
     ]
@@ -149,11 +156,6 @@ async def enroll_key_impl(
         else:
             if not await context.call2(context.s.privilege.roles_for_user, account):
                 verrors.add("tn_connect_enroll_key.account", "User has no API access")
-            if await context.middleware.call(
-                "datastore.query", "account.bsdusers", [["uid", "=", uid], ["locked", "=", True]], {"prefix": "bsdusr_"}
-            ):
-                # Locking the account revoked its keys, but doesn't close the sessions that it already has.
-                verrors.add("tn_connect_enroll_key.account", "User is locked")
             if len(await context.middleware.call("datastore.query", KEYS_DATASTORE, [["uid", "=", uid]])) >= (
                 MAX_KEYS_PER_ACCOUNT
             ):
@@ -201,6 +203,12 @@ async def revoke_user_keys_impl(context: ServiceContext, uid: int) -> None:
     await revoke_keys(context, [["uid", "=", uid]])
 
 
+async def user_updated_impl(context: ServiceContext, uid: int) -> None:
+    """Announce the keys of a user that may have been locked or unlocked."""
+    if await context.middleware.call("datastore.query", KEYS_DATASTORE, [["uid", "=", uid]]):
+        await send_keys_changed(context)
+
+
 async def revoke_all_keys_impl(context: ServiceContext) -> None:
     await revoke_keys(context, [])
 
@@ -221,6 +229,8 @@ async def remote_login_error_impl(context: ServiceContext, id_: str, username: s
 
     for key in await all_keys(context):
         if key.key_id == id_:
-            return None if key.account == username else "The client key is enrolled for another account"
+            if key.account != username:
+                return "The client key is enrolled for another account"
+            return "The account is locked" if key.revoked else None
 
     return "The client key is not enrolled"

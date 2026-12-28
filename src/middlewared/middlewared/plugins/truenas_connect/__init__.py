@@ -50,6 +50,7 @@ from .enrolled_keys import (
     revoke_all_keys_impl,
     revoke_key_impl,
     revoke_user_keys_impl,
+    user_updated_impl,
 )
 from .finalize_registration import finalize_registration_impl
 from .heartbeat import heartbeat_start_impl
@@ -210,6 +211,10 @@ class TrueNASConnectService(GenericConfigService[TrueNASConnectEntry]):
     @private
     async def revoke_user_keys(self, uid: int) -> None:
         return await revoke_user_keys_impl(self.context, uid)
+
+    @private
+    async def user_updated(self, uid: int) -> None:
+        return await user_updated_impl(self.context, uid)
 
     @private
     async def revoke_all_keys(self) -> None:
