@@ -11,6 +11,7 @@ from middlewared.alert.base import (
     OneShotAlertClass,
 )
 from middlewared.alert.schedule import CrontabSchedule
+from middlewared.alert.shared_context import SharedContext
 from middlewared.utils import security
 
 
@@ -67,7 +68,7 @@ class SecurityLocalUserAccountExpirationAlertSource(AlertSource):
     run_on_backup_node = False
     applies_to = None  # deliberately unconstrained: narrowing it would silence the admin-lockout recovery
 
-    async def check(self) -> list[Alert[Any]]:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]]:
         sec = await self.middleware.call2(self.middleware.services.system.security.config)
         max_pw_age = sec.max_password_age
         if not max_pw_age:

@@ -4,6 +4,7 @@ from unittest.mock import Mock
 import pytest
 
 from middlewared.alert.base import Alert
+from middlewared.alert.shared_context import SharedContext
 from middlewared.alert.source.jbof import (
     JBOFAlertSource,
     JBOFElementCriticalAlert,
@@ -455,7 +456,7 @@ async def test__jbof_redfish_comm_alert():
     m['enclosure2.map_jbof'] = Mock(return_value=[])
 
     jas = JBOFAlertSource(m)
-    alerts = await jas.check()
+    alerts = await jas.check(SharedContext())
     assert len(alerts) == 1, alerts
     alert = alerts[0]
     assert alert == Alert(JBOFRedfishCommAlert(**jbof1_id_dict))
@@ -469,7 +470,7 @@ async def test__jbof_no_alert():
     m['enclosure2.map_jbof'] = Mock(return_value=jbof_data_one)
 
     jas = JBOFAlertSource(m)
-    alerts = await jas.check()
+    alerts = await jas.check(SharedContext())
     assert len(alerts) == 0, alerts
 
 
@@ -485,7 +486,7 @@ async def test__jbof_uuid_mismatch():
     m['enclosure2.map_jbof'] = Mock(return_value=data)
 
     jas = JBOFAlertSource(m)
-    alerts = await jas.check()
+    alerts = await jas.check(SharedContext())
     assert len(alerts) == 1, alerts
     alert = alerts[0]
     assert alert == Alert(JBOFUUIDMismatchAlert(reported=uuid2, configured=uuid1, **jbof1_id_dict))
@@ -504,7 +505,7 @@ async def test__jbof_invalid_data():
     m['enclosure2.map_jbof'] = Mock(return_value=data)
 
     jas = JBOFAlertSource(m)
-    alerts = await jas.check()
+    alerts = await jas.check(SharedContext())
     assert len(alerts) == 1, alerts
     alert = alerts[0]
     assert isinstance(alert.instance, JBOFInvalidDataAlert)
@@ -525,7 +526,7 @@ async def test__jbof_psu_critical():
     m['enclosure2.map_jbof'] = Mock(return_value=data)
 
     jas = JBOFAlertSource(m)
-    alerts = await jas.check()
+    alerts = await jas.check(SharedContext())
     assert len(alerts) == 1, alerts
     alert = alerts[0]
     assert isinstance(alert.instance, JBOFElementCriticalAlert)
@@ -546,7 +547,7 @@ async def test__jbof_fan_noncritical():
     m['enclosure2.map_jbof'] = Mock(return_value=data)
 
     jas = JBOFAlertSource(m)
-    alerts = await jas.check()
+    alerts = await jas.check(SharedContext())
     assert len(alerts) == 1, alerts
     alert = alerts[0]
     assert isinstance(alert.instance, JBOFElementWarningAlert)
@@ -567,7 +568,7 @@ async def test__jbof_temp_sensor_critical():
     m['enclosure2.map_jbof'] = Mock(return_value=data)
 
     jas = JBOFAlertSource(m)
-    alerts = await jas.check()
+    alerts = await jas.check(SharedContext())
     assert len(alerts) == 1, alerts
     alert = alerts[0]
     assert isinstance(alert.instance, JBOFElementCriticalAlert)
@@ -588,7 +589,7 @@ async def test__jbof_volt_sensor_critical():
     m['enclosure2.map_jbof'] = Mock(return_value=data)
 
     jas = JBOFAlertSource(m)
-    alerts = await jas.check()
+    alerts = await jas.check(SharedContext())
     assert len(alerts) == 1, alerts
     alert = alerts[0]
     assert isinstance(alert.instance, JBOFElementCriticalAlert)

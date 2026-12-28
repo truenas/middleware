@@ -20,6 +20,7 @@ from middlewared.alert.base import (
     UnavailableException,
 )
 from middlewared.alert.schedule import IntervalSchedule
+from middlewared.alert.shared_context import SharedContext
 
 if TYPE_CHECKING:
     from middlewared.plugins.hardware.m_series_nvdimm import NvdimmInfo
@@ -192,7 +193,7 @@ class NVDIMMAndBIOSAlertSource(ThreadedAlertSource):
             alerts.append(Alert(OldBiosVersionAlert()))
             old_bios_alert_already_generated = True
 
-    def check_sync(self) -> list[Alert[Any]]:
+    def check_sync(self, shared_context: SharedContext) -> list[Alert[Any]]:
         alerts: list[Alert[Any]] = []
         sys = ("TRUENAS-M40", "TRUENAS-M50", "TRUENAS-M60")
         if self.call_sync2(self.s.truenas.get_chassis_hardware).startswith(sys):

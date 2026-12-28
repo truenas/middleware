@@ -11,6 +11,7 @@ from middlewared.alert.base import (
     AlertSource,
     IntervalSchedule,
 )
+from middlewared.alert.shared_context import SharedContext
 from middlewared.api.current import UserGetUserObj
 from middlewared.plugins.account.constants import ADMIN_UID
 from middlewared.service_exception import MatchNotFound
@@ -37,7 +38,7 @@ class AdminUserAlertSource(AlertSource):
     schedule = IntervalSchedule(timedelta(hours=24))
     run_on_backup_node = False
 
-    async def check(self) -> list[Alert[Any]] | Alert[Any] | None:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]] | Alert[Any] | None:
         try:
             admin = await self.middleware.call(
                 "datastore.query",

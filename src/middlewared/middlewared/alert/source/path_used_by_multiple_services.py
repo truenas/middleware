@@ -4,6 +4,7 @@ from typing import Any
 
 from middlewared.alert.base import Alert, AlertCategory, AlertClass, AlertClassConfig, AlertLevel, AlertSource
 from middlewared.alert.schedule import IntervalSchedule
+from middlewared.alert.shared_context import SharedContext
 
 
 @dataclass(kw_only=True)
@@ -31,7 +32,7 @@ class PathUsedByMultipleServicesAlertSource(AlertSource):
     schedule = IntervalSchedule(timedelta(days=1))
     run_on_backup_node = False
 
-    async def check(self) -> list[Alert[Any]]:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]]:
         conflicts = await self.call2(self.s.filesystem.compatibility.conflicts)
         return [
             Alert(PathUsedByMultipleServicesAlert(path=path, consumers=consumers))

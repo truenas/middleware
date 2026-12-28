@@ -12,6 +12,7 @@ from middlewared.alert.base import (
     NonDataclassAlertClass,
 )
 from middlewared.alert.schedule import IntervalSchedule
+from middlewared.alert.shared_context import SharedContext
 from middlewared.api.current import InterfaceIPInUseOptions
 from middlewared.plugins.iscsi_.auth import INVALID_CHARACTERS
 
@@ -28,7 +29,7 @@ class ISCSIPortalIPAlert(NonDataclassAlertClass[str], AlertClass):
 class ISCSIPortalIPAlertSource(AlertSource):
     schedule = IntervalSchedule(timedelta(minutes=60))
 
-    async def check(self) -> Alert[ISCSIPortalIPAlert] | None:
+    async def check(self, shared_context: SharedContext) -> Alert[ISCSIPortalIPAlert] | None:
         try:
             started = await self.call2(self.s.service.started, 'iscsitarget')
         except Exception:
@@ -111,7 +112,7 @@ class ISCSIAuthSecretAlertSource(AlertSource):
     schedule = IntervalSchedule(timedelta(hours=24))
     run_on_backup_node = False
 
-    async def check(self) -> list[Alert[Any]]:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]]:
         alerts: list[Alert[Any]] = []
 
         private_to_public = {

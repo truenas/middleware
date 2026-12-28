@@ -12,6 +12,7 @@ from middlewared.alert.base import (
     OneShotAlertClass,
 )
 from middlewared.alert.schedule import CrontabSchedule
+from middlewared.alert.shared_context import SharedContext
 from middlewared.service_exception import ValidationErrors
 
 AUDIT_MAX_QUERY_ENTRIES = 1000
@@ -89,7 +90,7 @@ class SMBLegacyProtocolAlertSource(AlertSource):
     schedule = CrontabSchedule(hour=1)  # every 24 hours
     run_on_backup_node = False
 
-    async def check(self) -> Alert[Any] | None:
+    async def check(self, shared_context: SharedContext) -> Alert[Any] | None:
         if not await self.call2(self.s.service.started, 'cifs'):
             return None
 
@@ -126,7 +127,7 @@ class NTLMv1AuthenticationAlertSource(AlertSource):
     schedule = CrontabSchedule(hour=0)  # every 24 hours
     run_on_backup_node = False
 
-    async def check(self) -> Alert[Any] | None:
+    async def check(self, shared_context: SharedContext) -> Alert[Any] | None:
         if not await self.call2(self.s.service.started, 'cifs'):
             return None
 
@@ -175,7 +176,7 @@ class SMBPathAlertSource(AlertSource):
 
         return ', '.join(errors)
 
-    async def check(self) -> Alert[Any] | None:
+    async def check(self, shared_context: SharedContext) -> Alert[Any] | None:
         verrors = ValidationErrors()
 
         for share in await self.middleware.call('sharing.smb.query', [['enabled', '=', True], ['locked', '=', False]]):

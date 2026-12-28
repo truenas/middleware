@@ -4,6 +4,7 @@ from typing import Any
 import pytest
 
 from middlewared.alert.base import UnavailableException
+from middlewared.alert.shared_context import SharedContext
 from middlewared.alert.source.mseries_nvdimm_and_bios import (
     NVDIMMAlert,
     NVDIMMAndBIOSAlertSource,
@@ -118,4 +119,4 @@ def test_failed_nvdimm_read_keeps_previous_alerts():
     m.services.mseries.nvdimm.info.side_effect = OSError(errno.EINVAL, "Invalid argument")
 
     with pytest.raises(UnavailableException):
-        NVDIMMAndBIOSAlertSource(m).check_sync()
+        NVDIMMAndBIOSAlertSource(m).check_sync(SharedContext())

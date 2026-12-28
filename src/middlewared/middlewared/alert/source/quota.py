@@ -8,6 +8,7 @@ from truenas_os_pyutils.mount import iter_mountinfo
 
 from middlewared.alert.base import Alert, AlertCategory, AlertClass, AlertClassConfig, AlertLevel, ThreadedAlertSource
 from middlewared.alert.schedule import IntervalSchedule
+from middlewared.alert.shared_context import SharedContext
 from middlewared.api.current import MailSendMessage, UserGetUserObj, ZFSResourceQuery
 from middlewared.plugins.zfs.normalization import USER_PROP_RENAME_DICT
 from middlewared.plugins.zfs_.utils import TNUserProp
@@ -69,7 +70,7 @@ class QuotaAlertSource(ThreadedAlertSource):
             # not crash here
             return 0
 
-    def check_sync(self) -> list[Alert[Any]]:
+    def check_sync(self, shared_context: SharedContext) -> list[Alert[Any]]:
         alerts: list[Alert[Any]] = []
         hostname = self.middleware.call_sync("system.hostname")
         mntinfo = list(iter_mountinfo())

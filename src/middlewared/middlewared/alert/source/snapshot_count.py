@@ -3,6 +3,7 @@ from typing import Any
 
 from middlewared.alert.base import Alert, AlertCategory, AlertClass, AlertClassConfig, AlertLevel, AlertSource
 from middlewared.alert.schedule import CrontabSchedule
+from middlewared.alert.shared_context import SharedContext
 from middlewared.api.current import ZFSResourceSnapshotCountQuery
 from middlewared.utils.path import FSLocation, path_location
 
@@ -87,7 +88,7 @@ class SnapshotCountAlertSource(AlertSource):
 
         return to_alert
 
-    async def check(self) -> list[Alert[Any]]:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]]:
         snapshot_counts = await self.middleware.call2(
             self.middleware.services.zfs.resource.snapshot.count_impl, ZFSResourceSnapshotCountQuery(recursive=True),
         )

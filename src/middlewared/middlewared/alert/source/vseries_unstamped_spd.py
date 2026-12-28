@@ -15,6 +15,7 @@ from middlewared.alert.base import (
     AlertLevel,
     AlertSource,
 )
+from middlewared.alert.shared_context import SharedContext
 from middlewared.utils.version import parse_major_minor_version
 
 
@@ -38,7 +39,7 @@ class VSeriesUnstampedSPDAlert(AlertClass):
 class VSeriesUnstampedSPDAlertSource(AlertSource):
     applies_to = TRUENAS_HARDWARE
 
-    async def check(self) -> list[Alert[Any]]:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]]:
         """Fire on V-Series when the DMI Type 1 Version field isn't a strict
         "<major>.<minor>" string.
 

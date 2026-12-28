@@ -14,6 +14,7 @@ from middlewared.alert.base import (
     ThreadedAlertSource,
 )
 from middlewared.alert.schedule import IntervalSchedule
+from middlewared.alert.shared_context import SharedContext
 from middlewared.plugins.zfs.utils import special_vdev_thresholds
 
 
@@ -159,7 +160,7 @@ class TierJobAlertSource(ThreadedAlertSource):
         super().__init__(middleware)
         self._job_alerts_cache = _JobAlertsCache()
 
-    def check_sync(self) -> list[Alert[Any]]:
+    def check_sync(self, shared_context: SharedContext) -> list[Alert[Any]]:
         config = self.call_sync2(self.s.zfs.tier.config)
         if not config.enabled:
             # Drop the cache: tier info baked into cached COMPLETE alerts
@@ -168,7 +169,7 @@ class TierJobAlertSource(ThreadedAlertSource):
             return []
 
         warning_pct, critical_pct = special_vdev_thresholds(config)
-        return self._check_jobs() + self._check_special_vdev_usage(warning_pct, critical_pct)
+        return self._check_jobs() + self._check_special_vdev_usage(shared_context, warning_pct, critical_pct)
 
     def _check_jobs(self) -> list[Alert[Any]]:
         error_jobs = []
@@ -234,9 +235,11 @@ class TierJobAlertSource(ThreadedAlertSource):
         self._job_alerts_cache.store(error_jobs, complete_jobs, alerts)
         return alerts
 
-    def _check_special_vdev_usage(self, warning_pct: int, critical_pct: int) -> list[Alert[Any]]:
+    def _check_special_vdev_usage(
+        self, shared_context: SharedContext, warning_pct: int, critical_pct: int
+    ) -> list[Alert[Any]]:
         alerts: list[Alert[Any]] = []
-        for pool in self.shared_context.get_pools(self.middleware):
+        for pool in shared_context.get_pools(self.middleware):
             props = pool.get("properties") or {}
             usable_prop = props.get("class_special_usable") or {}
             used_prop = props.get("class_special_used") or {}

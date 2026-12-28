@@ -13,6 +13,7 @@ from middlewared.alert.base import (
     OneShotAlertClass,
 )
 from middlewared.alert.schedule import IntervalSchedule
+from middlewared.alert.shared_context import SharedContext
 
 log = logging.getLogger("audit_check_alertmod")
 
@@ -74,7 +75,7 @@ class AuditServiceHealthAlertSource(AlertSource):
     schedule = IntervalSchedule(timedelta(minutes=20))
     run_on_backup_node = False
 
-    async def check(self) -> Alert[AuditServiceHealthAlert] | None:
+    async def check(self, shared_context: SharedContext) -> Alert[AuditServiceHealthAlert] | None:
         try:
             await self.middleware.call(
                 'audit.query', {

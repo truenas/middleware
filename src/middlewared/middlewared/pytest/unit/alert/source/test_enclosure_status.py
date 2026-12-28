@@ -3,6 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from middlewared.alert.shared_context import SharedContext
 from middlewared.alert.source.enclosure_status import (
     EnclosureHealthyAlert,
     EnclosureStatusAlertSource,
@@ -55,7 +56,7 @@ async def test__enc_all_healthy_single():
     m["enclosure2.query"] = Mock(return_value=[enc])
 
     source = EnclosureStatusAlertSource(m)
-    alerts = await source.check()
+    alerts = await source.check(SharedContext())
 
     assert len(alerts) == 1
     assert isinstance(alerts[0].instance, EnclosureHealthyAlert)
@@ -90,8 +91,8 @@ async def test__enc_bad_element_removes_correct_enclosure_from_healthy():
     # Run the checker 5 times so the bad element count reaches the
     # threshold (count >= 5) that triggers the unhealthy alert path.
     for _ in range(4):
-        await source.check()
-    alerts = await source.check()
+        await source.check(SharedContext())
+    alerts = await source.check(SharedContext())
 
     healthy_args = [a.instance.args() for a in alerts if isinstance(a.instance, EnclosureHealthyAlert)]
     unhealthy_alerts = [a for a in alerts if isinstance(a.instance, EnclosureUnhealthyAlert)]
@@ -122,7 +123,7 @@ async def test__enc_bad_element_under_threshold_all_healthy():
 
     source = EnclosureStatusAlertSource(m)
     # First probe – count will be 1, under the threshold of 5
-    alerts = await source.check()
+    alerts = await source.check(SharedContext())
 
     healthy_alerts = [a for a in alerts if isinstance(a.instance, EnclosureHealthyAlert)]
     unhealthy_alerts = [a for a in alerts if isinstance(a.instance, EnclosureUnhealthyAlert)]

@@ -8,6 +8,7 @@ from middlewared.alert.base import (
     AlertLevel,
     AlertSource,
 )
+from middlewared.alert.shared_context import SharedContext
 
 
 class SyslogNgAlert(AlertClass):
@@ -20,7 +21,7 @@ class SyslogNgAlert(AlertClass):
 
 
 class SyslogNgAlertSource(AlertSource):
-    async def check(self) -> list[Alert[Any]] | Alert[Any] | None:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]] | Alert[Any] | None:
         if await self.call2(self.s.service.started, "syslogd"):
             return None
 

@@ -8,6 +8,7 @@ from typing import Any
 
 from middlewared.alert.applicability import APPLIANCE_OR_HA_LICENSED, HA_LICENSED
 from middlewared.alert.base import Alert, AlertCategory, AlertClass, AlertClassConfig, AlertLevel, AlertSource
+from middlewared.alert.shared_context import SharedContext
 
 TITLE = 'Disks Missing On '
 TEXT = 'Disks with serial %(serials)s present on '
@@ -47,7 +48,7 @@ class FailoverDisksAlertSource(AlertSource):
     require_stable_peer = True
     run_on_backup_node = False
 
-    async def check(self) -> list[Alert[Any]]:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]]:
         if (md := await self.middleware.call('failover.mismatch_disks')):
             if md['missing_remote']:
                 return [Alert(

@@ -9,6 +9,7 @@ from typing import Any
 from middlewared.alert.applicability import HA_LICENSED, TRUENAS_HARDWARE, TRUENAS_OR_MINI_HARDWARE
 from middlewared.alert.base import Alert, AlertCategory, AlertClass, AlertClassConfig, AlertLevel, AlertSource
 from middlewared.alert.schedule import CrontabSchedule
+from middlewared.alert.shared_context import SharedContext
 from middlewared.utils.size import format_size
 
 
@@ -47,7 +48,7 @@ class MemoryErrorsAlertSource(AlertSource):
     schedule = CrontabSchedule(hour=1)  # every 24hrs
     applies_to = TRUENAS_OR_MINI_HARDWARE
 
-    async def check(self) -> list[Alert[Any]]:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]]:
         alerts: list[Alert[Any]] = []
         for mem_ctrl, info in (await self.call2(self.s.hardware.memory.error_info)).items():
             location = f'memory controller {mem_ctrl}'
@@ -75,7 +76,7 @@ class MemorySizeMismatchAlertSource(AlertSource):
     applies_to = TRUENAS_HARDWARE
     run_on_backup_node = False
 
-    async def check(self) -> list[Alert[Any]]:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]]:
         alerts: list[Alert[Any]] = []
         if not await self.middleware.call('failover.licensed'):
             return alerts

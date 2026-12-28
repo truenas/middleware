@@ -14,6 +14,7 @@ from middlewared.alert.base import (
     AlertLevel,
     AlertSource,
 )
+from middlewared.alert.shared_context import SharedContext
 
 
 @dataclass(kw_only=True)
@@ -38,7 +39,7 @@ class DiskTemperatureTooHotAlert(AlertClass):
 class DiskTemperatureTooHotAlertSource(AlertSource):
     run_on_backup_node = False
 
-    async def check(self) -> list[Alert[Any]] | Alert[Any] | None:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]] | Alert[Any] | None:
         alerts: list[Alert[Any]] = list()
         disk_map = {i.name: i for i in await self.call2(self.s.disk.get_disks)}
         temp_cache = await self.call2(self.s.disk.temperatures, [], True)

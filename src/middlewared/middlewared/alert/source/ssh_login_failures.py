@@ -12,6 +12,7 @@ from middlewared.alert.base import (
     AlertSource,
 )
 from middlewared.alert.schedule import IntervalSchedule
+from middlewared.alert.shared_context import SharedContext
 
 
 @dataclass(kw_only=True)
@@ -29,7 +30,7 @@ class SSHLoginFailuresAlert(AlertClass):
 class SSHLoginFailuresAlertSource(AlertSource):
     schedule = IntervalSchedule(timedelta(hours=24))
 
-    async def check(self) -> list[Alert[Any]] | Alert[Any] | None:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]] | Alert[Any] | None:
         cnt = await self.middleware.call(
             "audit.query",
             {

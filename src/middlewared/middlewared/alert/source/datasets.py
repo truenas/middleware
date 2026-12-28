@@ -4,6 +4,7 @@ from typing import Any
 
 from middlewared.alert.base import Alert, AlertCategory, AlertClass, AlertClassConfig, AlertLevel, AlertSource
 from middlewared.alert.schedule import IntervalSchedule
+from middlewared.alert.shared_context import SharedContext
 from middlewared.api.current import ZFSResourceQuery
 
 
@@ -27,7 +28,7 @@ class UnencryptedDatasetsAlertSource(AlertSource):
     schedule = IntervalSchedule(timedelta(hours=12))
     run_on_backup_node = False
 
-    async def check(self) -> list[Alert[Any]] | Alert[Any] | None:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]] | Alert[Any] | None:
         encrypted, unencrypted = set(), []
         for ds in await self.call2(
             self.s.zfs.resource.list_impl, ZFSResourceQuery(properties=['encryption'], get_children=True)

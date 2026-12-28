@@ -10,6 +10,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from middlewared.alert.shared_context import SharedContext
 from middlewared.alert.source.jbof import JBOFAlertSource, JBOFUUIDMismatchAlert
 from middlewared.plugins.enclosure_.enclosure2 import Enclosure2Service
 from middlewared.pytest.unit.plugins.jbof.fake_jbof import SITE_PASSWORD, Jbofs, row_for
@@ -61,10 +62,10 @@ async def test_alert_reports_uuid_mismatch(jbof, fake):
     stored_uuid = fake.shelf.uuid
     jbof.middleware["enclosure2.map_jbof"] = jbof.enclosure2.map_jbof
     alert_source = JBOFAlertSource(jbof.middleware)
-    assert await alert_source.check() == []
+    assert await alert_source.check(SharedContext()) == []
 
     reset_and_set_up_again(jbof, fake)
-    [alert] = await alert_source.check()
+    [alert] = await alert_source.check(SharedContext())
     assert alert.instance == JBOFUUIDMismatchAlert(
         desc="shelf 1",
         ip1=jbof.row["mgmt_ip1"],
@@ -75,7 +76,7 @@ async def test_alert_reports_uuid_mismatch(jbof, fake):
 
     # What jbof.reapply_config does.
     jbof.row["uuid"] = fake.shelf.uuid
-    assert await alert_source.check() == []
+    assert await alert_source.check(SharedContext()) == []
 
 
 def test_unreadable_jbof_does_not_hide_the_others(jbof, fake):

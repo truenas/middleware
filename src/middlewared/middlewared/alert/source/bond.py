@@ -14,6 +14,7 @@ from middlewared.alert.base import (
     AlertLevel,
     AlertSource,
 )
+from middlewared.alert.shared_context import SharedContext
 
 
 @dataclass(kw_only=True)
@@ -55,7 +56,7 @@ class BONDMissingPortsAlert(AlertClass):
 
 
 class BondStatusAlertSource(AlertSource):
-    async def check(self) -> list[Alert[Any]]:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]]:
         alerts: list[Alert[Any]] = []
         ifaces = {i.id: i for i in await self.call2(self.s.interface.query)}
         for iface, info in ifaces.items():

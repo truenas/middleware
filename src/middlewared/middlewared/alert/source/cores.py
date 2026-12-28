@@ -3,6 +3,7 @@ from typing import Any
 
 from middlewared.alert.applicability import NOT_APPLIANCE_HARDWARE
 from middlewared.alert.base import Alert, AlertCategory, AlertClass, AlertClassConfig, AlertLevel, AlertSource
+from middlewared.alert.shared_context import SharedContext
 
 
 @dataclass(kw_only=True)
@@ -52,7 +53,7 @@ class CoreFilesArePresentAlertSource(AlertSource):
             "zfs-zed.service",
         )))
 
-    async def check(self) -> Alert[CoreFilesArePresentAlert] | None:
+    async def check(self, shared_context: SharedContext) -> Alert[CoreFilesArePresentAlert] | None:
         corefiles = []
         for coredump in await self.middleware.call("system.coredumps"):
             if await self.should_alert(coredump):

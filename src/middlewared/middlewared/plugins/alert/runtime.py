@@ -560,11 +560,11 @@ async def run_source(
 ) -> list[Alert[Any]]:
     alert_source = state.alert_sources[source_name]
     # A source that is run on its own shares nothing
-    alert_source.shared_context = shared_context or SharedContext()
+    shared_context = shared_context or SharedContext()
 
     start = time.monotonic()
     try:
-        alerts = await alert_source.reconcile(current_alerts)
+        alerts = await alert_source.reconcile(current_alerts, shared_context)
     except UnavailableException:
         raise
     except Exception as e:
@@ -583,9 +583,6 @@ async def run_source(
     else:
         state.alert_sources_errors.discard(source_name)
     finally:
-        # The source must not keep the shared data in memory until it runs again
-        alert_source.shared_context = SharedContext()
-
         run_time = time.monotonic() - start
         source_stat = state.sources_run_times[source_name]
         source_stat["last"] = source_stat["last"][-9:] + [run_time]

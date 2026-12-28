@@ -7,6 +7,7 @@ from typing import Any
 
 from middlewared.alert.applicability import APPLIANCE_OR_HA_LICENSED, HA_LICENSED
 from middlewared.alert.base import Alert, AlertCategory, AlertClass, AlertClassConfig, AlertLevel, AlertSource
+from middlewared.alert.shared_context import SharedContext
 
 
 class NoCriticalFailoverInterfaceFoundAlert(AlertClass):
@@ -25,7 +26,7 @@ class FailoverCriticalAlertSource(AlertSource):
     post_failover_blackout = True
     run_on_backup_node = False
 
-    async def check(self) -> list[Alert[Any]]:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]]:
         if not await self.call2(self.s.interface.query, [('failover_critical', '=', True)]):
             return [Alert(NoCriticalFailoverInterfaceFoundAlert())]
         else:

@@ -12,6 +12,7 @@ from middlewared.alert.base import (
     AlertSource,
 )
 from middlewared.alert.schedule import IntervalSchedule
+from middlewared.alert.shared_context import SharedContext
 
 
 @dataclass(kw_only=True)
@@ -33,7 +34,7 @@ class FIPSProviderAlertSource(AlertSource):
     applies_to = EXPECTED_TO_BE_LICENSED
     run_on_backup_node = False
 
-    async def check(self) -> list[Alert[Any]] | Alert[Any] | None:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]] | Alert[Any] | None:
         fips_configured = (await self.middleware.call2(self.middleware.services.system.security.config)).enable_fips
         configuration = "enabled" if fips_configured else "disabled"
 

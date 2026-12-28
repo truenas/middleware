@@ -4,6 +4,7 @@ from typing import Any
 
 from middlewared.alert.base import Alert, AlertCategory, AlertClass, AlertClassConfig, AlertLevel, AlertSource
 from middlewared.alert.schedule import IntervalSchedule
+from middlewared.alert.shared_context import SharedContext
 
 
 @dataclass(kw_only=True)
@@ -25,7 +26,7 @@ class TruesearchUnavailableAlertSource(AlertSource):
     schedule = IntervalSchedule(timedelta(hours=1))
     run_on_backup_node = False
 
-    async def check(self) -> Alert[Any] | None:
+    async def check(self, shared_context: SharedContext) -> Alert[Any] | None:
         if not (reasons := await self.call2(self.s.truesearch.unavailable_reasons)):
             return None
 
