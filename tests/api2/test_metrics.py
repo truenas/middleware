@@ -18,6 +18,20 @@ SERVICE = "truenas_metrics"
 DIRECTORY = "/var/db/system/metrics"
 # The address of the HA link on each controller. A system without HA has none of them.
 HA_LINK = {"169.254.10.1": "A", "169.254.10.2": "B"}
+# Prints the number of counters that the kernel has for a network interface.
+LINK_COUNTERS = """
+import socket, struct
+RTM_GETLINK, NLM_F_REQUEST, IFLA_STATS64 = 18, 1, 23
+with socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, socket.NETLINK_ROUTE) as s:
+    s.send(struct.pack("=IHHIIBxHiII", 32, RTM_GETLINK, NLM_F_REQUEST, 0, 0, 0, 0, 1, 0, 0))
+    answer = s.recv(65536)
+position = 32
+while position < len(answer):
+    length, kind = struct.unpack_from("=HH", answer, position)
+    if kind == IFLA_STATS64:
+        print((length - 4) // 8)
+    position += (length + 3) & ~3
+"""
 MIB = 1024 * 1024
 
 
@@ -159,26 +173,63 @@ def test_list():
     disks = {entity["name"]: entity["key"] for entity in found["disk"]["entities"] if entity["name"] is not None}
     assert disks.keys() == {disk["name"] for disk in call("disk.query")}
 
+    assert {name: collector["interval"] for name, collector in found.items()} == {
+        "cpu": 5,
+        "disk": 5,
+        "memory": 5,
+        "net": 5,
+        "system": 60,
+    }
     for name, collector in found.items():
-        assert collector["interval"] == 5
         columns = {row.split("|")[1] for row in sql(f"PRAGMA table_info({name}_5m)")}
         assert {field["name"] for field in collector["fields"]} == columns - {"ts", "entity_id"}
 
 
-def test_query_gives_the_stored_values():
-    end = newest_sample()
-    result = call("metrics.query", cpu_query(end, entities=["cpu"]))
+def test_the_kernel_has_no_values_without_a_field():
+    """A new kernel can have new values. The fix is a new field in truenas_pymetrics."""
+    fields = {
+        name: [field["name"] for field in collector["fields"] if field["kind"] != "peak"]
+        for name, collector in collectors().items()
+    }
+
+    # The first three columns are the numbers and the name of the device
+    assert ssh("awk '{print NF - 3}' /proc/diskstats | sort -u").split() == [str(len(fields["disk"]))]
+    assert len(ssh("head -n 1 /proc/stat").split()) - 1 == len(fields["cpu"])
+    # The other fields are not in the counters of the kernel
+    counters = [name for name in fields["net"] if not name.startswith("stack_") and name not in ("operstate", "speed")]
+    assert int(ssh(f"python3 -c '{LINK_COUNTERS}'")) == len(counters)
+    names = {"".join(filter(str.isalnum, line.split(":")[0])).lower() for line in ssh("cat /proc/meminfo").splitlines()}
+    assert names - {name.replace("_", "") for name in fields["memory"]} == set()
+
+
+@pytest.mark.parametrize(
+    "name,fields,table,step",
+    [
+        ("cpu", ["user", "system", "idle"], "cpu_5s", 5),
+        ("memory", ["mem_total", "mem_available", "dirty"], "memory_5s", 5),
+        ("system", ["load1", "threads", "uptime", "intr"], "system_1m", 60),
+    ],
+)
+def test_query_gives_the_stored_values(name, fields, table, step):
+    # The first row of a collector with an interval of 60 seconds can be 2 minutes later than the start of the daemon
+    newest = poll(
+        lambda: sql(f"SELECT max(ts) FROM {table}")[0],
+        condition=lambda ts: ts != "",
+        timeout=130,
+        message=f"{table} has no rows",
+    )
+    end = int(newest)
+    query = {"collector": name, "entities": [name], "fields": fields, "start": end - 600, "end": end}
+    result = call("metrics.query", query)
     series = result["entities"][0]["fields"]
     answer = [
-        "|".join(map(str, row))
-        for row in zip(result["ts"], series["user"], series["system"], series["idle"])
-        if None not in row
+        "|".join(map(str, row)) for row in zip(result["ts"], *(series[field] for field in fields)) if None not in row
     ]
 
-    assert result["step"] == 5
+    assert result["step"] == step
     assert answer == sql(
-        "SELECT ts, user, system, idle FROM cpu_5s JOIN entities USING (entity_id) "
-        f"WHERE kind = 'cpu' AND key = 'cpu' AND ts BETWEEN {end - 600} AND {end} ORDER BY ts"
+        f"SELECT ts, {', '.join(fields)} FROM {table} JOIN entities USING (entity_id) "
+        f"WHERE kind = '{name}' AND key = '{name}' AND ts BETWEEN {end - 600} AND {end} ORDER BY ts"
     )
 
 
@@ -266,7 +317,7 @@ def test_live():
         assert list(values) == sorted(values)
 
 
-@pytest.mark.parametrize("name", ["cpu", "disk", "net"])
+@pytest.mark.parametrize("name", ["cpu", "disk", "memory", "net", "system"])
 def test_live_without_entities(name):
     collector = collectors()[name]
     fields = [field["name"] for field in collector["fields"] if field["kind"] != "peak"]

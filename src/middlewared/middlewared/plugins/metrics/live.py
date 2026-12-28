@@ -65,7 +65,7 @@ class MetricsLiveEventSource(EventSource[MetricsLiveEventSourceArgs]):
 
     The rules of ``metrics.query`` for rates apply here too. Each event has its own time, and there is no rate to the
     event before when ``reset`` is ``true``. A client can also use the last point of ``metrics.query`` as the event
-    before, but not for the fields of a disk with the unit ``ms``.
+    before, but not for the fields of a disk with the unit ``ms`` and not for ``intr`` of the collector ``system``.
 
     The name of an event can have at most 1,024 characters, which is enough for the keys of about 15 disks. Leave out
     ``entities`` to get more.
