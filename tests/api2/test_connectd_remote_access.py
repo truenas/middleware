@@ -1,4 +1,5 @@
 from base64 import b64decode, b64encode
+from concurrent.futures import ThreadPoolExecutor
 import json
 
 from cryptography.hazmat.primitives import hashes
@@ -7,7 +8,8 @@ from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 import pytest
 
 from middlewared.service_exception import CallError, ValidationErrors
-from middlewared.test.integration.assets.account import unprivileged_user, unprivileged_user_client
+from middlewared.test.integration.assets.account import group, unprivileged_user, unprivileged_user_client
+from middlewared.test.integration.assets.privilege import privilege
 from middlewared.test.integration.assets.truenas_connect import client_key, enrolled_key, key_id, remote_access
 from middlewared.test.integration.utils import call
 from middlewared.test.integration.utils.client import client
@@ -154,10 +156,18 @@ def test_invalid_keys_are_not_enrolled():
 
 def test_number_of_keys_is_limited():
     with unprivileged_user_client(["SYSTEM_GENERAL_READ"]) as c:
-        for _ in range(20):
-            c.call("tn_connect.enroll_key", {"name": "phone", "public_key": client_key()["public_key"]})
-        with pytest.raises(ValidationErrors, match="already has 20 keys"):
-            c.call("tn_connect.enroll_key", {"name": "phone", "public_key": client_key()["public_key"]})
+
+        def enroll(_):
+            try:
+                c.call("tn_connect.enroll_key", {"name": "phone", "public_key": client_key()["public_key"]})
+            except ValidationErrors as e:
+                return str(e)
+
+        with ThreadPoolExecutor(15) as pool:
+            errors = [error for error in pool.map(enroll, range(30)) if error is not None]
+
+        assert len(c.call("tn_connect.enrolled_keys")) == 20
+        assert len(errors) == 10 and all("already has 20 keys" in error for error in errors)
 
 
 def test_changes_are_announced():
@@ -183,6 +193,28 @@ def test_deleting_a_user_revokes_their_keys():
     ) as u:
         key = client_key()
         call("tn_connect.enroll_key", {"name": "phone", "public_key": key["public_key"], "account": u.username})
+
+    assert call("datastore.query", "truenas_connect.enrolled_key", [["key_id", "=", key["key_id"]]]) == []
+
+
+def test_deleting_a_group_revokes_the_keys_of_its_deleted_users():
+    name = "connectd_group"
+    with group({"name": name}) as g:
+        call("user.create", {"username": name, "full_name": name, "group": g["id"], "password": "test1234"})
+        try:
+            with privilege(
+                {
+                    "name": name,
+                    "local_groups": [g["gid"]],
+                    "ds_groups": [],
+                    "roles": ["SYSTEM_GENERAL_READ"],
+                    "web_shell": False,
+                }
+            ):
+                key = client_key()
+                call("tn_connect.enroll_key", {"name": "phone", "public_key": key["public_key"], "account": name})
+        finally:
+            call("group.delete", g["id"], {"delete_users": True})
 
     assert call("datastore.query", "truenas_connect.enrolled_key", [["key_id", "=", key["key_id"]]]) == []
 

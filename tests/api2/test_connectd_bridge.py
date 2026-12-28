@@ -1,9 +1,11 @@
+from base64 import b64encode
 import json
 import shlex
 
 import pytest
 
 from middlewared.test.integration.assets.account import unprivileged_user, user as create_user
+from middlewared.test.integration.assets.api_key import api_key
 from middlewared.test.integration.assets.truenas_connect import client_key, enrolled_key, remote_access
 from middlewared.test.integration.utils import call, ssh
 from middlewared.test.integration.utils.audit import expect_audit_log
@@ -145,11 +147,33 @@ def test_key_does_not_reveal_passwords_of_other_accounts():
         "smb": False,
     }
     with remote_access(), enrolled_key("root") as key, create_user(data):
-        for password in ("right-password", "wrong-password"):
-            (reply,) = bridge([login("connectd_noapi", password)], HEADERS | {"X-Connectd-Key-Id": key["key_id"]})[
-                "replies"
-            ]
+        for username, password in (
+            ("connectd_noapi", "right-password"),
+            ("connectd_noapi", "wrong-password"),
+            ("", "wrong-password"),
+        ):
+            (reply,) = bridge([login(username, password)], HEADERS | {"X-Connectd-Key-Id": key["key_id"]})["replies"]
             assert reply["result"]["response_type"] == "AUTH_ERR"
+
+
+def test_key_does_not_reveal_api_keys_of_other_accounts(user):
+    def first_message(username, api_key):
+        # An API key starts with its id
+        message = f"n,,n={username}:{api_key.split('-')[0]},r={b64encode(b'n' * 32).decode()}"
+        return ["auth.login_ex", [{"mechanism": "SCRAM", "scram_type": "CLIENT_FIRST_MESSAGE", "rfc_str": message}]]
+
+    with (
+        remote_access(),
+        enrolled_key(user.username) as key,
+        api_key(user.username, "connectd own") as own_key,
+        api_key("root", "connectd root") as root_key,
+    ):
+        headers = HEADERS | {"X-Connectd-Key-Id": key["key_id"]}
+        (own,) = bridge([first_message(user.username, own_key)], headers)["replies"]
+        (other,) = bridge([first_message("root", root_key)], headers)["replies"]
+
+    assert own["result"]["response_type"] == "SCRAM_RESPONSE"
+    assert other["result"]["response_type"] == "AUTH_ERR"
 
 
 def test_nobody_logs_in_while_remote_access_is_off(user):

@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 KEYS_DATASTORE = "truenas_connect.enrolled_key"
 # Any user can enroll keys, and the daemon gets the whole list.
 MAX_KEYS_PER_ACCOUNT = 20
+enroll_lock = asyncio.Lock()
 send_lock = asyncio.Lock()
 
 
@@ -126,43 +127,48 @@ async def enroll_key_impl(
     if not may_access(app, account, "TRUENAS_CONNECT_WRITE"):
         raise CallError("Not allowed to enroll a key for another account", errno.EACCES)
 
-    try:
-        check_public_key(data.public_key)
-    except ValueError:
-        verrors.add("tn_connect_enroll_key.public_key", "Must be an uncompressed P-384 public key (97 bytes) in base64")
-    else:
-        id_ = key_id(data.public_key)
-        if await context.middleware.call("datastore.query", KEYS_DATASTORE, [["key_id", "=", id_]]):
-            verrors.add("tn_connect_enroll_key.public_key", "This key is already enrolled", errno.EEXIST)
+    # Parallel calls must not enroll a key twice or exceed the limit.
+    async with enroll_lock:
+        try:
+            check_public_key(data.public_key)
+        except ValueError:
+            verrors.add(
+                "tn_connect_enroll_key.public_key", "Must be an uncompressed P-384 public key (97 bytes) in base64"
+            )
+        else:
+            id_ = key_id(data.public_key)
+            if await context.middleware.call("datastore.query", KEYS_DATASTORE, [["key_id", "=", id_]]):
+                verrors.add("tn_connect_enroll_key.public_key", "This key is already enrolled", errno.EEXIST)
 
-    try:
-        user = await context.call2(context.s.user.get_user_obj, UserGetUserObj(username=account))
-        uid, username = user.pw_uid, user.pw_name
-    except KeyError:
-        verrors.add("tn_connect_enroll_key.account", "User does not exist")
-    else:
-        if not await context.call2(context.s.privilege.roles_for_user, account):
-            verrors.add("tn_connect_enroll_key.account", "User has no API access")
-        if len(await context.middleware.call("datastore.query", KEYS_DATASTORE, [["uid", "=", uid]])) >= (
-            MAX_KEYS_PER_ACCOUNT
-        ):
-            verrors.add("tn_connect_enroll_key.account", f"User already has {MAX_KEYS_PER_ACCOUNT} keys")
+        try:
+            user = await context.call2(context.s.user.get_user_obj, UserGetUserObj(username=account))
+            uid, username = user.pw_uid, user.pw_name
+        except KeyError:
+            verrors.add("tn_connect_enroll_key.account", "User does not exist")
+        else:
+            if not await context.call2(context.s.privilege.roles_for_user, account):
+                verrors.add("tn_connect_enroll_key.account", "User has no API access")
+            if len(await context.middleware.call("datastore.query", KEYS_DATASTORE, [["uid", "=", uid]])) >= (
+                MAX_KEYS_PER_ACCOUNT
+            ):
+                verrors.add("tn_connect_enroll_key.account", f"User already has {MAX_KEYS_PER_ACCOUNT} keys")
 
-    verrors.check()
+        verrors.check()
 
-    system_public_key = await ensure_system_key(context)
-    await context.middleware.call(
-        "datastore.insert",
-        KEYS_DATASTORE,
-        {
-            "key_id": id_,
-            "public_key": data.public_key,
-            "name": data.name,
-            "uid": uid,
-            "username": username,
-            "created_at": utc_now(),
-        },
-    )
+        system_public_key = await ensure_system_key(context)
+        await context.middleware.call(
+            "datastore.insert",
+            KEYS_DATASTORE,
+            {
+                "key_id": id_,
+                "public_key": data.public_key,
+                "name": data.name,
+                "uid": uid,
+                "username": username,
+                "created_at": utc_now(),
+            },
+        )
+
     await send_keys_changed(context)
     return TrueNASConnectEnrollKeyResponse(key_id=id_, system_public_key=system_public_key)
 
@@ -192,7 +198,7 @@ async def remote_login_error_impl(context: ServiceContext, id_: str, username: s
     if not config.remote_access_enabled:
         return "Remote access is off"
 
-    if username is not None:
+    if username:
         # The client may write the name in another way than the system does.
         with contextlib.suppress(KeyError, NssError):
             username = (await context.call2(context.s.user.get_user_obj, UserGetUserObj(username=username))).pw_name

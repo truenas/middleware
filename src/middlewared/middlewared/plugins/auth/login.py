@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import Secret
 from truenas_pypam import PAMCode
+import truenas_pyscram
 
 from middlewared.api.base.server.ws_handler.rpc import RpcWebSocketApp
 from middlewared.api.current import (
@@ -132,6 +133,14 @@ async def check_auth_mechanism(
         raise CallError(f"{mechanism}: mechanism is not supported at current authenticator level.", errno.EOPNOTSUPP)
 
 
+def scram_username(client_first_message: str) -> str | None:
+    try:
+        username: str = truenas_pyscram.ClientFirstMessage(rfc_string=client_first_message).username
+    except Exception:
+        return None
+    return username
+
+
 async def refuse_connectd_login(
     context: ServiceContext, app: App, username: str | None, credentials: dict[str, Any]
 ) -> bool:
@@ -214,12 +223,19 @@ async def login_ex(
     if not isinstance(data, AuthSCRAM):
         login_options = data.login_options
 
+    credentials: dict[str, Any]
     if isinstance(data, AuthPasswordPlain | AuthApiKeyPlain):
         # Before PAM, whose replies can tell that the password of another account is right, such as by asking for its
         # second factor.
         cred_type = CredentialType.LOGIN_PASSWORD if isinstance(data, AuthPasswordPlain) else CredentialType.API_KEY
         credentials = {"credentials": cred_type.value, "credentials_data": {"username": data.username}}
         if await refuse_connectd_login(context, app, data.username, credentials):
+            return AuthRespAuthErr(response_type="AUTH_ERR")
+    elif isinstance(data, AuthSCRAM) and data.scram_type == "CLIENT_FIRST_MESSAGE":
+        # The reply tells whether the account has the API key that the client names.
+        username = scram_username(data.rfc_str)
+        credentials = {"credentials": CredentialType.SCRAM.value, "credentials_data": {"username": username}}
+        if await refuse_connectd_login(context, app, username, credentials):
             return AuthRespAuthErr(response_type="AUTH_ERR")
 
     auth_resp: TrueNASAuthenticatorResponse
