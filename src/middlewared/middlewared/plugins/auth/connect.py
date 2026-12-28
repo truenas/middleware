@@ -6,14 +6,12 @@ from truenas_pypam import PAMCode
 
 from middlewared.api.current import UserGetUserObj
 from middlewared.auth import UnixSocketSessionManagerCredentials
+from middlewared.utils import CONNECTD_USERNAME
 from middlewared.utils.account.authenticator import UnixPamAuthenticator, UserPamAuthenticatorPasswdDict
 
 if TYPE_CHECKING:
     from middlewared.api.base.server.ws_handler.rpc import RpcWebSocketApp
     from middlewared.main import Middleware
-
-
-CONNECTD_USERNAME = "truenas-connectd"
 
 
 async def authenticate_connectd(middleware: Middleware, user: UserPamAuthenticatorPasswdDict) -> dict[str, Any]:

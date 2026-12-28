@@ -65,19 +65,26 @@ class RateLimit:
         return False
 
     async def add(self, method_name: str, origin: ConnectionOrigin) -> str | None:
-        """Add an entry to the cache. Returns the IP address of
-        origin of the request if it has been cached, returns None otherwise"""
+        """Add an entry to the cache. Returns what identifies the consumer (the IP address of the
+        origin of the request, or the client key of a remote access session) if it has been cached,
+        returns None otherwise"""
         try:
-            if (
+            if origin.tn_connectd is not None:
+                # These have no remote port, and the address is only what TrueNAS Connect reported, so it
+                # can't be what we count by. truenas-connectd has verified the key.
+                consumer = f'tn_connectd:{origin.tn_connectd.key_id}'
+            elif (
                 origin.is_ha_connection or origin.is_unix_family or
                 origin.rem_addr is None or origin.rem_port is None
             ):
                 return None
             else:
-                key = self.cache_key(method_name, origin.rem_addr)
-                if key not in RL_CACHE:
-                    RL_CACHE[key] = RateLimitObject(num_times_called=0, last_reset=monotonic())
-                return origin.rem_addr
+                consumer = origin.rem_addr
+
+            key = self.cache_key(method_name, consumer)
+            if key not in RL_CACHE:
+                RL_CACHE[key] = RateLimitObject(num_times_called=0, last_reset=monotonic())
+            return consumer
         except AttributeError:
             # origin is NoneType
             return None

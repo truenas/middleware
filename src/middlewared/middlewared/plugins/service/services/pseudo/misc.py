@@ -82,10 +82,6 @@ class HttpService(PseudoServiceBase):
                 else:
                     await asyncio.sleep(5)
 
-    def _sync_connectd(self) -> None:
-        """truenas-connectd reaches middleware through nginx, so it follows the ports and addresses nginx now serves."""
-        self.middleware.create_task(self.call2(self.s.tn_connect.connectd_sync))
-
     async def restart(self) -> None:
         await self.call2(self.s.system.general.update_ui_allowlist)
         await system_dbus.systemd_unit("nginx", "restart")
@@ -97,7 +93,6 @@ class HttpService(PseudoServiceBase):
         ).wait()
 
     async def after_restart(self) -> None:
-        self._sync_connectd()
         await self._register_new_port()
         await self._readvertise()
 
@@ -106,7 +101,6 @@ class HttpService(PseudoServiceBase):
         await system_dbus.systemd_unit("nginx", "reload")
 
     async def after_reload(self) -> None:
-        self._sync_connectd()
         await self._register_new_port()
         await self._readvertise()
 
