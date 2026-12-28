@@ -18,7 +18,6 @@ PROPAGATION_TIMEOUT = 60
 # Drives a real PAM conversation against the API login stack of the node it runs on.
 # `auth.login_ex` cannot be used on HA backup nodes.
 PAM_PROBE = """\
-import ipaddress
 import json
 import socket
 import sys
@@ -34,9 +33,9 @@ if len(sys.argv) > 3:
 
 origin = ConnectionOrigin(
     family=socket.AF_INET,
-    rem_addr=ipaddress.ip_address('169.254.20.30'),
+    rem_addr='169.254.20.30',
     rem_port=8675,
-    loc_addr=ipaddress.ip_address('169.254.20.40'),
+    loc_addr='169.254.20.40',
     loc_port=8676,
 )
 
