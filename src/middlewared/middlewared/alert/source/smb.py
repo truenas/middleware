@@ -2,9 +2,13 @@ import time
 from middlewared.alert.base import AlertClass, AlertCategory, Alert, AlertLevel, AlertSource, SimpleOneShotAlertClass
 from middlewared.alert.schedule import CrontabSchedule
 from middlewared.service_exception import ValidationErrors
+from middlewared.utils.filesystem.constants import FileType
+from middlewared.utils.filesystem.directory import DirectoryIterator, DirectoryRequestMask, directory_is_empty
+from middlewared.utils.smb import SMBSharePurpose
 
 
 AUDIT_MAX_QUERY_ENTRIES = 1000
+MAX_DIRECTORIES_LISTED = 10
 
 
 def generate_alert_text(auth_log):
@@ -46,6 +50,49 @@ class SMBPathAlertClass(AlertClass):
     level = AlertLevel.CRITICAL
     title = "SMB share path has unresolvable issues"
     text = "SMB shares have path-related configuration issues that may impact service stability: %(err)s"
+
+
+class SMBPrivateDatasetsDirectoryAlertClass(AlertClass):
+    category = AlertCategory.SHARING
+    level = AlertLevel.WARNING
+    title = "Private datasets SMB share has directories where user datasets belong"
+    text = (
+        "These directories in private datasets SMB shares are not datasets: %(dirs)s. SMB serves a directory "
+        "with files at a user's path read-only, instead of creating the user's dataset. Move the files elsewhere "
+        "and remove each directory. If one is the home directory of a local user, change the home directory to a "
+        "path outside the share instead. TrueNAS then copies the contents to the new path. Once you are satisfied "
+        "that the contents were copied correctly, you can remove the original directory manually."
+    )
+
+
+def plain_directories(shares):
+    """Describe each directory with files directly in the path of one of `shares` that is not a mountpoint.
+
+    Home directory validation did not cover private datasets shares. The documentation also led users to create home
+    directories in them. Such a directory can take the place of the dataset that SMB creates for a user. SMB then
+    serves it read-only. The alert puts admins on notice that they have to move this data to get to a supported
+    configuration.
+
+    The order matters. A home directory created after SMB created the user's dataset is that dataset or is inside it.
+    That is safe. The dataset is a mountpoint, so it is not reported.
+
+    The mountpoint of a dataset that is not mounted is an empty directory, so empty directories are left out.
+    """
+    found = []
+    for share in shares:
+        try:
+            with DirectoryIterator(share['path'], FileType.DIRECTORY, DirectoryRequestMask(0)) as d_iter:
+                for entry in d_iter:
+                    # .zfs is the snapshot directory, listed with snapdir=visible.
+                    if entry['name'] == '.zfs' or entry['is_mountpoint'] or directory_is_empty(entry['path']):
+                        continue
+
+                    found.append(f'{entry["path"]} (share "{share["name"]}")')
+        except OSError:
+            # The path of a disabled or locked share can be missing or not mounted.
+            continue
+
+    return sorted(found)
 
 
 class SMBLegacyProtocolAlertSource(AlertSource):
@@ -164,6 +211,28 @@ class SMBPathAlertSource(AlertSource):
             return
 
         return Alert(SMBPathAlertClass, {'err': msg}, key=None)
+
+
+class SMBPrivateDatasetsDirectoryAlertSource(AlertSource):
+    schedule = CrontabSchedule(hour=1)  # every 24 hours
+    run_on_backup_node = False
+
+    async def check(self):
+        shares = await self.middleware.call(
+            'sharing.smb.query', [['purpose', '=', SMBSharePurpose.PRIVATE_DATASETS_SHARE]]
+        )
+        if not shares:
+            return
+
+        dirs = await self.middleware.run_in_thread(plain_directories, shares)
+        if not dirs:
+            return
+
+        listed = ', '.join(dirs[:MAX_DIRECTORIES_LISTED])
+        if len(dirs) > MAX_DIRECTORIES_LISTED:
+            listed += f', and {len(dirs) - MAX_DIRECTORIES_LISTED} more'
+
+        return Alert(SMBPrivateDatasetsDirectoryAlertClass, {'dirs': listed}, key=None)
 
 
 class SMBUserMissingHashAlertClass(AlertClass, SimpleOneShotAlertClass):

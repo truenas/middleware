@@ -62,6 +62,7 @@ from middlewared.utils.filter_list import filter_list
 from truenas_os_pyutils.io import atomic_write, safe_open, safe_open_raw
 from middlewared.utils.nss import pwd, grp
 from middlewared.utils.nss.nss_common import NssModule
+from middlewared.utils.path import is_child_realpath
 from middlewared.utils.privilege import credential_has_full_admin, privileges_group_mapping
 from middlewared.async_validators import check_path_resides_within_volume
 from middlewared.utils.reserved_ids import ReservedXid
@@ -72,6 +73,7 @@ from middlewared.utils.security import (
 )
 from middlewared.utils.service.path import check_path_service_write_allowed
 from middlewared.utils.sid import db_id_to_rid, DomainRid
+from middlewared.utils.smb import SMBSharePurpose
 from middlewared.utils.time_utils import utc_now, UTC
 from middlewared.utils.webshare import WEBSHARE_GROUP
 from middlewared.plugins.account_.constants import (
@@ -476,7 +478,17 @@ class UserService(CRUDService):
         return True
 
     @private
-    def validate_homedir_path(self, verrors, schema, data, users):
+    def private_datasets_share(self, path):
+        """The private datasets SMB share at `path` or above it, if there is one."""
+        shares = self.middleware.call_sync(
+            'sharing.smb.query',
+            [['purpose', '=', SMBSharePurpose.PRIVATE_DATASETS_SHARE]],
+            {'select': ['name', 'path']},
+        )
+        return next((share for share in shares if is_child_realpath(path, share['path'])), None)
+
+    @private
+    def validate_homedir_path(self, verrors, schema, data, users, old=None):
         p = Path(data['home'])
 
         if not p.is_absolute():
@@ -569,6 +581,21 @@ class UserService(CRUDService):
                 f'{schema}.home',
                 f'The specified path is a ZFS pool mountpoint "({data["home"]})".'
             )
+        elif share := self.private_datasets_share(data['home']):
+            if data.get('home_create'):
+                verrors.add(
+                    f'{schema}.home',
+                    f'{data["home"]}: home directories cannot be created in the private datasets SMB share '
+                    f'"{share["name"]}". SMB creates a dataset for each user there. It serves a directory with files '
+                    "at a user's path read-only instead."
+                )
+            elif p.resolve() == Path(share['path']).resolve() and not (old and old['home'] == data['home']):
+                # A home inside the dataset that SMB created for a user is fine. An update can resend the current home.
+                verrors.add(
+                    f'{schema}.home',
+                    f'{data["home"]}: the path of the private datasets SMB share "{share["name"]}" cannot be a home '
+                    'directory. SMB creates a dataset for each user in it.'
+                )
 
         return p.exists() and not verrors
 
@@ -1782,7 +1809,7 @@ class UserService(CRUDService):
             )
 
         if 'home' in data:
-            if await self.middleware.run_in_thread(self.validate_homedir_path, verrors, schema, data, users):
+            if await self.middleware.run_in_thread(self.validate_homedir_path, verrors, schema, data, users, old):
                 await check_path_resides_within_volume(verrors, self.middleware, schema, data['home'])
                 await check_path_service_write_allowed(
                     verrors, self.middleware, f'{schema}.home', data['home'], beneath=True
