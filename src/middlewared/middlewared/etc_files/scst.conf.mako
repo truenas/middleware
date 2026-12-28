@@ -9,6 +9,7 @@
     from middlewared.service import CallError
     from middlewared.plugins.fc.utils import is_fc_addr, str_to_naa, wwn_as_colon_hex
     from middlewared.plugins.iscsi_.utils import ISCSI_TARGET_PARAMETERS, ISCSI_HA_TARGET_PARAMETERS
+    from middlewared.utils.iscsi.chap import chap_unusable, scst_loads_chap_account
 
     REL_TGT_ID_NODEB_OFFSET = 32000
     REL_TGT_ID_FC_OFFSET = 5000
@@ -469,10 +470,16 @@ TARGET_DRIVER iscsi {
     for group in target['groups']:
         if group['authmethod'] != 'NONE' and authenticators[group['auth']]:
             auth_list = authenticators[group['auth']]
-            if group['authmethod'] == 'CHAP_MUTUAL' and not mutual_chap:
-                mutual_chap = f'{auth_list[0]["peeruser"]} {auth_list[0]["peersecret"]}'
+            peer = auth_list[0]
+            if (
+                group['authmethod'] == 'CHAP_MUTUAL' and not mutual_chap
+                and scst_loads_chap_account(peer['peeruser'], peer['peersecret'])
+            ):
+                mutual_chap = f'{peer["peeruser"]} {peer["peersecret"]}'
 
-            chap_users.update(f'{auth["user"]} {auth["secret"]}' for auth in auth_list)
+            for auth in auth_list:
+                if scst_loads_chap_account(auth['user'], auth['secret']):
+                    chap_users.add(f'{auth["user"]} {auth["secret"]}')
 
         for addr in portals[group['portal']]['listen']:
             if addr['ip'] in ('0.0.0.0', '::'):
@@ -509,7 +516,9 @@ TARGET_DRIVER iscsi {
 ##
 ## For ALUA target is enabled if MASTER, disabled for BACKUP
 ##
-%       if alua_enabled:
+%       if chap_unusable(target['groups'], authenticators):
+        enabled 0
+%       elif alua_enabled:
 %           if failover_status == "MASTER":
         enabled 1
 %           elif failover_status == "BACKUP" and set_standy_target_to_enabled(target['name']):
