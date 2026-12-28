@@ -1,10 +1,6 @@
 from __future__ import annotations
 
-import threading
-import time
-
 from truenas_pymetrics.collectors import COLLECTORS, CollectorSpec
-from truenas_pymetrics.disks import DiskKeys
 from truenas_pymetrics.store import QueryTooLargeError
 
 from middlewared.api.current import (
@@ -19,40 +15,16 @@ from middlewared.service import ValidationErrors
 
 from .collectors import find_collector
 from .gate import QueryGate
+from .names import EntityNames
 
-__all__ = ("DiskNames", "list_collectors", "query_history")
+__all__ = ("list_collectors", "query_history")
 
 # The most values that one query can have
 MAX_VALUES = 500_000
-# The collectors whose entities are disks
-DISK_COLLECTORS = ("disk", "disk_temperature")
-# How often the identities of the disks are read, in seconds. The daemon also commits a new disk only once a minute.
-DISK_REFRESH = 60.0
-# How long to wait for the identities of disks without a unique serial, in seconds
-DISK_WAIT = 1.0
 
 
-class DiskNames:
-    """The current name of each disk by the key of its history.
-
-    The names in the database are the ones of the last sample. After a boot, another disk can have such a name."""
-
-    def __init__(self) -> None:
-        self.lock = threading.Lock()
-        self.disks = DiskKeys()
-        self.refresh_at = 0.0
-
-    def current(self) -> dict[str, str]:
-        with self.lock:
-            if time.monotonic() >= self.refresh_at:
-                self.disks.refresh()
-                self.disks.wait(DISK_WAIT)
-                self.refresh_at = time.monotonic() + DISK_REFRESH
-            return {key: name for name, key in self.disks.current().items()}
-
-
-def current_name(collector: CollectorSpec, key: str, stored: str | None, disks: dict[str, str]) -> str | None:
-    return disks.get(key) if collector.name in DISK_COLLECTORS else stored
+def current_name(names: dict[str, str] | None, key: str, stored: str | None) -> str | None:
+    return stored if names is None else names.get(key)
 
 
 def collector_fields(collector: CollectorSpec) -> list[MetricsField]:
@@ -65,8 +37,8 @@ def collector_fields(collector: CollectorSpec) -> list[MetricsField]:
     ]
 
 
-def list_collectors(gate: QueryGate, disk_names: DiskNames) -> list[MetricsCollector]:
-    disks = disk_names.current()
+def list_collectors(gate: QueryGate, entity_names: EntityNames) -> list[MetricsCollector]:
+    names = {collector.name: entity_names.current(collector.name) for collector in COLLECTORS}
     with gate.reader() as reader:
         entities = {collector.name: reader.entities(collector.name) for collector in COLLECTORS}
     return [
@@ -74,7 +46,7 @@ def list_collectors(gate: QueryGate, disk_names: DiskNames) -> list[MetricsColle
             name=collector.name,
             interval=collector.interval,
             entities=[
-                MetricsEntity(key=entity.key, name=current_name(collector, entity.key, entity.name, disks))
+                MetricsEntity(key=entity.key, name=current_name(names[collector.name], entity.key, entity.name))
                 for entity in entities[collector.name]
             ],
             fields=collector_fields(collector),
@@ -83,7 +55,7 @@ def list_collectors(gate: QueryGate, disk_names: DiskNames) -> list[MetricsColle
     ]
 
 
-def query_history(gate: QueryGate, disk_names: DiskNames, query: MetricsQuery) -> MetricsHistory:
+def query_history(gate: QueryGate, entity_names: EntityNames, query: MetricsQuery) -> MetricsHistory:
     verrors = ValidationErrors()
     collector = find_collector(verrors, "query.", query.collector, query.fields, peaks=True)
     if query.end < query.start:
@@ -91,7 +63,7 @@ def query_history(gate: QueryGate, disk_names: DiskNames, query: MetricsQuery) -
     verrors.check()
     assert collector is not None
 
-    disks = disk_names.current() if collector.name in DISK_COLLECTORS else {}
+    names = entity_names.current(collector.name)
     try:
         with gate.reader() as reader:
             result = reader.query(
@@ -112,7 +84,7 @@ def query_history(gate: QueryGate, disk_names: DiskNames, query: MetricsQuery) -
         entities=[
             MetricsSeries(
                 key=series.key,
-                name=current_name(collector, series.key, series.name, disks),
+                name=current_name(names, series.key, series.name),
                 fields=series.fields,
                 resets=series.resets,
             )

@@ -11,6 +11,7 @@ import pytest
 
 from middlewared.service_exception import CallError, ValidationErrors
 from middlewared.test.integration.assets.account import unprivileged_user_client
+from middlewared.test.integration.assets.container import ALPINE_IMAGE_NAME, container, nsenter, resolve_image
 from middlewared.test.integration.assets.roles import common_checks
 from middlewared.test.integration.utils import call, client, poll, pool, ssh
 
@@ -182,6 +183,7 @@ def test_list():
 
     assert {name: collector["interval"] for name, collector in found.items()} == {
         "arc": 60,
+        "container": 5,
         "cpu": 5,
         "cpu_temperature": 60,
         "disk": 5,
@@ -320,6 +322,40 @@ def test_cpu_temperature():
     assert [entity["key"] for entity in entities] == [entity["key"] for entity in collectors()["cpu"]["entities"]]
     assert all(0 < value < 120_000 for value in values)
     assert min(values[1:]) <= values[0] <= max(values[1:])
+
+
+def test_container():
+    fields = ["cpu_user_usec", "cpu_system_usec", "memory_current", "threads", "dataset_nwritten", "disk_rbytes"]
+    with container(resolve_image(ALPINE_IMAGE_NAME), start=True, name="test-metrics") as instance:
+        query = {"collector": "container", "entities": [instance["uuid"]], "fields": fields}
+        with live(**query) as next_event:
+            # The first event can come before the dataset of the container is known
+            [before] = [next_event() for _ in range(3)][-1]["entities"]
+            restart()
+            start = newest_sample()
+            ssh(nsenter(instance, "dd if=/dev/urandom of=/test bs=1M count=100 conv=fsync"))
+            ssh(nsenter(instance, "timeout 3 sh -c 'while :; do :; done'"), check=False)
+            end = time.time()
+            while (event := next_event())["ts"] < end:
+                pass
+        [after] = event["entities"]
+        restart()
+        [stored] = call("metrics.query", query | {"start": start, "end": newest_sample()})["entities"]
+
+        assert {before["name"], after["name"], stored["name"]} == {"test-metrics"}
+        assert {"key": instance["uuid"], "name": "test-metrics"} in collectors()["container"]["entities"]
+
+    written = after["fields"]["dataset_nwritten"] - before["fields"]["dataset_nwritten"]
+    assert 100 * MIB <= written < 110 * MIB
+    cpu = sum(after["fields"][name] - before["fields"][name] for name in ("cpu_user_usec", "cpu_system_usec"))
+    assert 3_000_000 <= cpu < 8_000_000
+    assert 0 < after["fields"]["threads"] < 100
+    assert MIB < after["fields"]["memory_current"] < 500 * MIB
+    values = [value for value in stored["fields"]["dataset_nwritten"] if value is not None]
+    assert values == sorted(values)
+    assert values[-1] - values[0] >= 100 * MIB
+    # The history of a container stays after it is deleted
+    assert {"key": instance["uuid"], "name": None} in collectors()["container"]["entities"]
 
 
 def test_query_without_entities():

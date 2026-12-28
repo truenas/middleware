@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import suppress
+from dataclasses import replace
 import time
+from typing import TYPE_CHECKING
 
 from truenas_pymetrics.collectors import CollectorSpec, Options, Sample
 from truenas_pymetrics.log import RepeatLog
@@ -20,6 +22,10 @@ from middlewared.event import EventSource
 from middlewared.service import ValidationErrors
 
 from .collectors import find_collector, ignored_interfaces
+from .names import container_names
+
+if TYPE_CHECKING:
+    from middlewared.main import Middleware
 
 __all__ = ("MetricsLiveEventSource",)
 
@@ -27,7 +33,11 @@ __all__ = ("MetricsLiveEventSource",)
 class LiveReader:
     """Reads the current values of a collector for one subscription."""
 
-    def __init__(self, collector: CollectorSpec, arg: MetricsLiveEventSourceArgs, options: Options) -> None:
+    def __init__(
+        self, collector: CollectorSpec, arg: MetricsLiveEventSourceArgs, options: Options, middleware: Middleware
+    ) -> None:
+        self.middleware = middleware
+        self.collector = collector
         self.source = Source(collector, options)
         self.state = CollectorState(collector)
         self.keys = None if arg.entities is None else tuple(dict.fromkeys(arg.entities))
@@ -40,6 +50,10 @@ class LiveReader:
         # An entity that comes back can have the same totals as before, so it always counts as started again
         samples, resets = self.state.update(round(ts), reading.time, reading.samples, lambda key: True)
         started_again = frozenset(resets)
+        if self.collector.name == "container":
+            # The collector knows only the UUIDs
+            names = container_names(self.middleware)
+            samples = {key: replace(sample, name=names.get(key, key)) for key, sample in samples.items()}
         keys = sorted(samples, key=natural_key) if self.keys is None else self.keys
         return MetricsLive(
             ts=round(ts, 3),
@@ -109,7 +123,7 @@ class MetricsLiveEventSource(EventSource[MetricsLiveEventSourceArgs]):
         verrors.check()
         assert collector is not None
         options = Options(ignore_interfaces=frozenset(ignored_interfaces(self.middleware)))
-        return LiveReader(collector, self.arg, options)
+        return LiveReader(collector, self.arg, options, self.middleware)
 
     def send_values(self, reader: LiveReader) -> None:
         values = reader.read()

@@ -21,8 +21,9 @@ from middlewared.service import GenericConfigService, private
 
 from .config import MetricsConfigServicePart
 from .gate import GateReason, QueryGate
-from .history import DiskNames, list_collectors, query_history
+from .history import list_collectors, query_history
 from .live import MetricsLiveEventSource
+from .names import EntityNames
 
 if TYPE_CHECKING:
     from middlewared.main import Middleware
@@ -44,7 +45,7 @@ class MetricsService(GenericConfigService[MetricsEntry]):
         super().__init__(middleware)
         self._svc_part = MetricsConfigServicePart(self.context)
         self._gate = QueryGate(self.logger)
-        self._disk_names = DiskNames()
+        self._entity_names = EntityNames(middleware)
 
     @api_method(MetricsUpdateArgs, MetricsUpdateResult, check_annotations=True)
     async def do_update(self, data: MetricsUpdate) -> MetricsEntry:
@@ -69,7 +70,7 @@ class MetricsService(GenericConfigService[MetricsEntry]):
 
         Use the names and the keys of the answer in :method:`metrics.query`.
         """
-        return list_collectors(self._gate, self._disk_names)
+        return list_collectors(self._gate, self._entity_names)
 
     @api_method(
         MetricsQueryArgs,
@@ -117,7 +118,7 @@ class MetricsService(GenericConfigService[MetricsEntry]):
                 }]
             }
         """
-        return query_history(self._gate, self._disk_names, query)
+        return query_history(self._gate, self._entity_names, query)
 
     @private
     def close_queries(self, reason: GateReason) -> None:
