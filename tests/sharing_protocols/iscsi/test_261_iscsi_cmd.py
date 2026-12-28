@@ -781,13 +781,66 @@ def test__mutual_chap(iscsi_running):
                                     _verify_inquiry(s)
 
 
+@skip_invalid_initiatorname
+def test__chap_unusable_credential(iscsi_running):
+    """
+    A CHAP target whose only stored credential is unusable stays unavailable until a usable one is added.
+    """
+    auth_tag = 1
+    auth_id = call('datastore.insert', 'services.iscsitargetauthcredential', {
+        'tag': auth_tag, 'user': 'user1', 'secret': 'bad secret12', 'peeruser': '', 'peersecret': '',
+        'discovery_auth': 'NONE',
+    }, {'prefix': 'iscsi_target_auth_'})
+    try:
+        with initiator():
+            with portal() as portal_config:
+                groups = [{'portal': portal_config['id'], 'authmethod': 'CHAP', 'auth': auth_tag}]
+                with target(target_name, groups) as target_config:
+                    with dataset(dataset_name):
+                        with file_extent(pool_name, dataset_name, file_name) as extent_config:
+                            with target_extent_associate(target_config['id'], extent_config['id']):
+                                iqn = f'{basename}:{target_name}'
+
+                                with pytest.raises(RuntimeError) as ve:
+                                    with iscsi_scsi_connection(truenas_server.ip, iqn) as s:
+                                        TUR(s)
+                                        assert False, "Target with an unusable CHAP credential should be unavailable."
+                                assert 'Unable to connect to' in str(ve), ve
+
+                                user = 'user2'
+                                secret = 'sec2' + ''.join(random.choices(string.ascii_letters + string.digits, k=10))
+                                with iscsi_auth(auth_tag, user, secret):
+                                    with pytest.raises(RuntimeError) as ve:
+                                        with iscsi_scsi_connection(truenas_server.ip, iqn) as s:
+                                            TUR(s)
+                                            assert False, "Target should require its CHAP credential."
+                                    assert 'Unable to connect to' in str(ve), ve
+
+                                    with iscsi_scsi_connection(truenas_server.ip, iqn, 0, user, secret) as s:
+                                        _verify_inquiry(s)
+    finally:
+        call('iscsi.auth.delete', auth_id)
+
+
 @pytest.mark.parametrize('data, valid, attr, message', [
     pytest.param({'tag': 1, 'user': 'testuser1', 'secret': 'testsecret12'},
                  True, None, None,
                  id='Valid user/secret'),
     pytest.param({'tag': 1, 'user': 'testuser1', 'secret': 'test secret12'},
-                 True, None, None,
-                 id='Valid user/secret with space'),
+                 False, 'iscsi_auth_create.secret', 'Secret contains whitespace or control characters.',
+                 id='Space in secret'),
+    pytest.param({'tag': 1, 'user': 'testuser1', 'secret': 'test\x00secret12'},
+                 False, 'iscsi_auth_create.secret', 'Secret contains whitespace or control characters.',
+                 id='NUL in secret'),
+    pytest.param({'tag': 1, 'user': '', 'secret': 'testsecret12'},
+                 False, 'iscsi_auth_create.user', 'The user is required.',
+                 id='Empty user'),
+    pytest.param({'tag': 1, 'user': 'test user1', 'secret': 'testsecret12'},
+                 False, 'iscsi_auth_create.user', 'User contains whitespace or control characters.',
+                 id='Space in user'),
+    pytest.param({'tag': 1, 'user': 'test=user1', 'secret': 'testsecret12'},
+                 False, 'iscsi_auth_create.user', 'User contains invalid characters: =',
+                 id='Equals sign in user'),
     pytest.param({'tag': 1, 'user': 'testuser1'},
                  False, 'data.secret', 'Field required',
                  id='No secret'),
@@ -801,23 +854,27 @@ def test__mutual_chap(iscsi_running):
                  False, 'iscsi_auth_create.secret', 'Secret must be between 12 and 16 characters.',
                  id='Long secret'),
     pytest.param({'tag': 1, 'user': 'testuser1', 'secret': ' testpassword12'},
-                 False, 'iscsi_auth_create.secret', 'Secret contains leading or trailing space.',
+                 False, 'iscsi_auth_create.secret', 'Secret contains whitespace or control characters.',
                  id='Leading space in secret'),
     pytest.param({'tag': 1, 'user': 'testuser1', 'secret': 'testpassword12 '},
-                 False, 'iscsi_auth_create.secret', 'Secret contains leading or trailing space.',
+                 False, 'iscsi_auth_create.secret', 'Secret contains whitespace or control characters.',
                  id='Trailing space in secret'),
     pytest.param({'tag': 1, 'user': 'testuser1', 'secret': '#testpassword12'},
                  False, 'iscsi_auth_create.secret', 'Secret contains invalid characters: #',
                  id='Bad character in secret'),
     # Peer
     pytest.param({'tag': 1, 'user': 'testuser1', 'secret': 'testsecret12',
-                  'peeruser': 'testuser2', 'peersecret': 'test secret!!'},
+                  'peeruser': 'testuser2', 'peersecret': 'test_secret!!'},
                  True, None, None,
                  id='Valid peeruser/peersecret'),
     pytest.param({'tag': 1, 'user': 'testuser1', 'secret': 'testsecret12',
                   'peeruser': 'testuser2', 'peersecret': 'test secret12'},
-                 True, None, None,
-                 id='Valid peeruser/peersecret with space'),
+                 False, 'iscsi_auth_create.peersecret', 'Peer Secret contains whitespace or control characters.',
+                 id='Space in peersecret'),
+    pytest.param({'tag': 1, 'user': 'testuser1', 'secret': 'testsecret12',
+                  'peeruser': 'test user2', 'peersecret': 'testsecret34'},
+                 False, 'iscsi_auth_create.peeruser', 'Peer User contains whitespace or control characters.',
+                 id='Space in peeruser'),
     pytest.param({'tag': 1, 'user': 'testuser1', 'secret': 'testsecret12',
                   'peeruser': 'testuser2'},
                  False, 'iscsi_auth_create.peersecret', 'The peer secret is required if you set a peer user.',
@@ -836,11 +893,11 @@ def test__mutual_chap(iscsi_running):
                  id='Long peersecret'),
     pytest.param({'tag': 1, 'user': 'testuser1', 'secret': 'testsecret12',
                   'peeruser': 'testuser2', 'peersecret': ' testpassword12'},
-                 False, 'iscsi_auth_create.peersecret', 'Peer Secret contains leading or trailing space.',
+                 False, 'iscsi_auth_create.peersecret', 'Peer Secret contains whitespace or control characters.',
                  id='Leading space in peersecret'),
     pytest.param({'tag': 1, 'user': 'testuser1', 'secret': 'testsecret12',
                   'peeruser': 'testuser2', 'peersecret': 'testpassword12 '},
-                 False, 'iscsi_auth_create.peersecret', 'Peer Secret contains leading or trailing space.',
+                 False, 'iscsi_auth_create.peersecret', 'Peer Secret contains whitespace or control characters.',
                  id='Trailing space in peersecret'),
     pytest.param({'tag': 1, 'user': 'testuser1', 'secret': 'testsecret12',
                   'peeruser': 'testuser2', 'peersecret': '#testpassword12'},
