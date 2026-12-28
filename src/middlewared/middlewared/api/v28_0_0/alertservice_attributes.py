@@ -1,6 +1,6 @@
-from typing import Annotated, Literal, Union
+from typing import Annotated, Literal, Self, Union
 
-from pydantic import Discriminator, Field, Secret
+from pydantic import Discriminator, Field, Secret, model_validator
 
 from middlewared.api.base import BaseModel, HttpUrl, NonEmptyString, TcpPort
 
@@ -117,6 +117,19 @@ class TelegramServiceModel(BaseModel):
         min_length=1,
         description="List of Telegram chat IDs to send alerts to (minimum 1 required).",
     )
+    message_thread_id: int | None = Field(
+        default=None,
+        description=(
+            "Optional Telegram forum topic message thread ID to send alerts to. Can only be used when `chat_ids` "
+            "contains a single chat ID."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def validate_message_thread_id(self) -> Self:
+        if self.message_thread_id is not None and len(self.chat_ids) != 1:
+            raise ValueError("Message thread ID can only be used with a single chat ID")
+        return self
 
 
 class VictorOpsServiceModel(BaseModel):
