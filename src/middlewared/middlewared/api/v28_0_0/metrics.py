@@ -196,9 +196,9 @@ class MetricsLiveEventSourceEvent(BaseModel):
 
 
 class MetricsGraphiteExporter(BaseModel):
-    exporter_type: Literal["GRAPHITE"] = Field(description="Send the metrics to a Graphite server over TCP.")
-    destination_ip: NonEmptyString = Field(description="IP address or hostname of the Graphite server.")
-    destination_port: int = Field(
+    type: Literal["GRAPHITE"] = Field(description="Send the metrics to a Graphite server over TCP.")
+    host: NonEmptyString = Field(description="IP address or hostname of the Graphite server.")
+    port: int = Field(
         default=2003,
         ge=1,
         le=65535,

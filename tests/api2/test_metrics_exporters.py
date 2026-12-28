@@ -54,9 +54,9 @@ def graphite_server():
 @contextmanager
 def exporter(**kwargs):
     attributes = {
-        "exporter_type": "GRAPHITE",
-        "destination_ip": "127.0.0.1",
-        "destination_port": PORT,
+        "type": "GRAPHITE",
+        "host": "127.0.0.1",
+        "port": PORT,
         "namespace": "test nas",
         **kwargs.pop("attributes", {}),
     }
@@ -139,8 +139,8 @@ def test_only_changes_of_an_enabled_exporter_restart_the_daemon():
         ({"name": ""}, "name"),
         ({"interval": 35}, "interval"),
         ({"collectors": ["cpu", "unknown"]}, "collectors"),
-        ({"attributes": {"exporter_type": "OTHER"}}, "attributes.exporter_type"),
-        ({"attributes": {"destination_port": 0}}, "attributes.destination_port"),
+        ({"attributes": {"type": "OTHER"}}, "attributes.type"),
+        ({"attributes": {"port": 0}}, "attributes.port"),
         ({"attributes": {"namespace": ""}}, "attributes.namespace"),
     ],
 )

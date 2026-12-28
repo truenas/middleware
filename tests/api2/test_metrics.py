@@ -244,7 +244,7 @@ def test_query_gives_the_stored_values(name, fields, table, step):
     assert result["step"] == step
     assert answer == sql(
         f"SELECT ts, {', '.join(fields)} FROM {table} JOIN entities USING (entity_id) "
-        f"WHERE kind = '{name}' AND key = '{name}' AND ts BETWEEN {end - 600} AND {end} ORDER BY ts"
+        f"WHERE collector = '{name}' AND key = '{name}' AND ts BETWEEN {end - 600} AND {end} ORDER BY ts"
     )
 
 
@@ -325,7 +325,7 @@ def test_cpu_temperature():
 
 
 def test_container():
-    fields = ["cpu_user_usec", "cpu_system_usec", "memory_current", "threads", "dataset_nwritten", "disk_rbytes"]
+    fields = ["cpu_user_usec", "cpu_system_usec", "memory_current", "threads", "dataset_wr_bytes", "disk_rd_bytes"]
     with container(resolve_image(ALPINE_IMAGE_NAME), start=True, name="test-metrics") as instance:
         query = {"collector": "container", "entities": [instance["uuid"]], "fields": fields}
         with live(**query) as next_event:
@@ -345,13 +345,13 @@ def test_container():
         assert {before["name"], after["name"], stored["name"]} == {"test-metrics"}
         assert {"key": instance["uuid"], "name": "test-metrics"} in collectors()["container"]["entities"]
 
-    written = after["fields"]["dataset_nwritten"] - before["fields"]["dataset_nwritten"]
+    written = after["fields"]["dataset_wr_bytes"] - before["fields"]["dataset_wr_bytes"]
     assert 100 * MIB <= written < 110 * MIB
     cpu = sum(after["fields"][name] - before["fields"][name] for name in ("cpu_user_usec", "cpu_system_usec"))
     assert 3_000_000 <= cpu < 8_000_000
     assert 0 < after["fields"]["threads"] < 100
     assert MIB < after["fields"]["memory_current"] < 500 * MIB
-    values = [value for value in stored["fields"]["dataset_nwritten"] if value is not None]
+    values = [value for value in stored["fields"]["dataset_wr_bytes"] if value is not None]
     assert values == sorted(values)
     assert values[-1] - values[0] >= 100 * MIB
     # The history of a container stays after it is deleted
@@ -382,10 +382,10 @@ def test_query_shows_the_writes_of_a_disk():
         ssh(f"rm -f {file}")
     end = newest_sample()
 
-    query = {"collector": "disk", "entities": keys, "fields": ["wr_sectors"], "start": start, "end": end}
+    query = {"collector": "disk", "entities": keys, "fields": ["wr_bytes"], "start": start, "end": end}
     result = call("metrics.query", query)
-    written = [entity["fields"]["wr_sectors"][-1] - entity["fields"]["wr_sectors"][0] for entity in result["entities"]]
-    assert sum(written) * 512 >= 200 * MIB
+    written = [entity["fields"]["wr_bytes"][-1] - entity["fields"]["wr_bytes"][0] for entity in result["entities"]]
+    assert sum(written) >= 200 * MIB
 
 
 def test_query_unknown_entity():
@@ -461,9 +461,9 @@ def test_live_shows_the_writes_of_a_disk():
     file = f"/mnt/{pool}/test_metrics"
 
     def written(event):
-        return sum(entity["fields"]["wr_sectors"] for entity in event["entities"]) * 512
+        return sum(entity["fields"]["wr_bytes"] for entity in event["entities"])
 
-    with live(collector="disk", entities=pool_disk_keys(), fields=["wr_sectors"]) as next_event:
+    with live(collector="disk", entities=pool_disk_keys(), fields=["wr_bytes"]) as next_event:
         first = written(next_event())
         try:
             ssh(f"dd if=/dev/urandom of={file} bs=1M count=200 conv=fsync")

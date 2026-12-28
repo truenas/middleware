@@ -45,8 +45,8 @@ def exporter_config(exporter: MetricsExportersEntry) -> ExporterConfig:
         name=exporter.name,
         interval=exporter.interval,
         collectors=tuple(exporter.collectors),
-        host=exporter.attributes.destination_ip,
-        port=exporter.attributes.destination_port,
+        host=exporter.attributes.host,
+        port=exporter.attributes.port,
         prefix=exporter.attributes.prefix,
         namespace=exporter.attributes.namespace,
     )
@@ -108,7 +108,8 @@ class MetricsExportersService(GenericCRUDService[MetricsExportersEntry]):
 
         The values are the same as the ones of :method:`metrics.query`. A field of the kind ``total`` is a count that
         only goes up until the kernel starts it again, so the other system must calculate the rates. The entity in the
-        path of a metric is its key and not its name, because the name of a disk can change at each boot.
+        path of a metric is its key and not its name, because the name of a disk can change at each boot. Only a pool
+        has its name there.
 
         While the server does not answer, the last 10 batches wait for it. After a start of the metrics service or a
         failover, the first totals are not sent, so that the other system shows a gap and not a wrong rate.
