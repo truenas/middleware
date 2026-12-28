@@ -18,16 +18,15 @@ class SharedContext:
     The methods block, so call them in a thread. Do not modify what they return.
     """
 
-    def __init__(self, middleware: Middleware):
-        self.middleware = middleware
+    def __init__(self) -> None:
         self.pools: list[dict[str, Any]] | None = None
 
-    def get_pools(self) -> list[dict[str, Any]]:
+    def get_pools(self, middleware: Middleware) -> list[dict[str, Any]]:
         """
         Every imported pool, including the boot pool and pools that are not in the database.
         """
         if self.pools is None:
-            self.pools = self.middleware.call_sync(
+            self.pools = middleware.call_sync(
                 "zpool.query_impl",
                 {
                     "pool_names": [pool["name"] for pool in query_imported_fast_impl().values()],

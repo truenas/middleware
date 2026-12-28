@@ -84,7 +84,7 @@ class ZpoolCapacityAlertSource(AlertSource):
             if isinstance(alert.instance, klass)
         }
         alerts: list[Alert[Any]] = []
-        for pool in await self.middleware.run_in_thread(self.shared_context.get_pools):
+        for pool in await self.middleware.run_in_thread(self.shared_context.get_pools, self.middleware):
             try:
                 capacity = int(pool["properties"]["capacity"]["value"])
             except (KeyError, ValueError):

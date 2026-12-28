@@ -31,7 +31,7 @@ class ScrubPausedAlertSource(ThreadedAlertSource):
         paused_before = time.time() - self.middleware.call_sync("pool.scrub.alert_threshold") * 3600
         names = {pool["vol_name"] for pool in self.middleware.call_sync("datastore.query", "storage.volume")}
         alerts: list[Alert[Any]] = []
-        for pool in self.shared_context.get_pools():
+        for pool in self.shared_context.get_pools(self.middleware):
             # The boot pool and pools that are not in the database do not get this alert
             if pool["name"] not in names or pool["scan"] is None:
                 continue

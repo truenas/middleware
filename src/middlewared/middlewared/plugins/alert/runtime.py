@@ -456,7 +456,7 @@ async def run_alerts(context: ServiceContext, state: AlertState) -> None:
     # Every source is timed from the start of the run, so sources that have the same schedule stay in the same run and
     # share what they read.
     now = utc_now()
-    shared_context = SharedContext(context.middleware)
+    shared_context = SharedContext()
     for alert_source in state.alert_sources.values():
         if alert_source.name in excluded:
             continue
@@ -560,7 +560,7 @@ async def run_source(
 ) -> list[Alert[Any]]:
     alert_source = state.alert_sources[source_name]
     # A source that is run on its own shares nothing
-    alert_source.shared_context = shared_context or SharedContext(context.middleware)
+    alert_source.shared_context = shared_context or SharedContext()
 
     start = time.monotonic()
     try:
@@ -584,7 +584,7 @@ async def run_source(
         state.alert_sources_errors.discard(source_name)
     finally:
         # The source must not keep the shared data in memory until it runs again
-        alert_source.shared_context = SharedContext(context.middleware)
+        alert_source.shared_context = SharedContext()
 
         run_time = time.monotonic() - start
         source_stat = state.sources_run_times[source_name]

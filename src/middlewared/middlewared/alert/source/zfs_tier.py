@@ -236,7 +236,7 @@ class TierJobAlertSource(ThreadedAlertSource):
 
     def _check_special_vdev_usage(self, warning_pct: int, critical_pct: int) -> list[Alert[Any]]:
         alerts: list[Alert[Any]] = []
-        for pool in self.shared_context.get_pools():
+        for pool in self.shared_context.get_pools(self.middleware):
             props = pool.get("properties") or {}
             usable_prop = props.get("class_special_usable") or {}
             used_prop = props.get("class_special_used") or {}
