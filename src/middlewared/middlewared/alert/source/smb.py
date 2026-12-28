@@ -259,7 +259,7 @@ class SMBPrivateDatasetsDirectoryAlertSource(AlertSource):
     schedule = CrontabSchedule(hour=1)  # every 24 hours
     run_on_backup_node = False
 
-    async def check(self) -> Alert[Any] | None:
+    async def check(self, shared_context: SharedContext) -> Alert[Any] | None:
         shares = await self.middleware.call(
             'sharing.smb.query', [['purpose', '=', SMBSharePurpose.PRIVATE_DATASETS_SHARE]]
         )
