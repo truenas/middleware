@@ -1,8 +1,9 @@
+from collections import defaultdict
 from datetime import timedelta
 
 from middlewared.alert.base import Alert, AlertCategory, AlertClass, AlertLevel, AlertSource
 from middlewared.alert.schedule import IntervalSchedule
-from middlewared.plugins.iscsi_.auth import INVALID_CHARACTERS
+from middlewared.utils.iscsi.chap import chap_unusable, has_whitespace_or_control, invalid_characters
 
 
 class ISCSIPortalIPAlertClass(AlertClass):
@@ -60,17 +61,29 @@ class ISCSIAuthSecretInvalidCharAlertClass(AlertClass):
     title = 'iSCSI Authorized Access has an invalid character'
     text = (
         'The iSCSI Authorized Access with Group ID %(tag)d and %(userfield)s %(user)r '
-        'has a %(field)s containing the invalid character: %(char)r.'
+        'has a %(field)s containing the invalid character: %(char)r. CHAP may not work for iSCSI targets or '
+        'discovery that use it, and the targets may be disabled. Change the %(field)s.'
     )
 
 
 class ISCSIAuthSecretWhitespaceAlertClass(AlertClass):
     category = AlertCategory.SHARING
     level = AlertLevel.WARNING
-    title = 'iSCSI Authorized Access has leading or trailing whitespace'
+    title = 'iSCSI Authorized Access has whitespace or a control character'
     text = (
         'The iSCSI Authorized Access with Group ID %(tag)d and %(userfield)s %(user)r '
-        'has a %(field)s containing leading or trailing whitespace.'
+        'has a %(field)s containing whitespace or a control character. CHAP may not work for iSCSI targets '
+        'or discovery that use it, and the targets may be disabled. Change the %(field)s.'
+    )
+
+
+class ISCSITargetCHAPUnusableAlertClass(AlertClass):
+    category = AlertCategory.SHARING
+    level = AlertLevel.ERROR
+    title = 'iSCSI Target Is Disabled Because Its CHAP Credentials Cannot Be Used'
+    text = (
+        'iSCSI access to target %(name)r is disabled because it requires CHAP and has no usable credentials in '
+        'Authorized Access Group ID %(tags)s. Correct the credentials to restore access.'
     )
 
 
@@ -88,38 +101,51 @@ class ISCSIAuthSecretAlertSource(AlertSource):
             'peersecret': 'Peer Secret'
         }
 
-        auths = await self.middleware.call('iscsi.auth.query')
-        for auth in auths:
+        auths_by_tag = defaultdict(list)
+        for auth in await self.middleware.call('iscsi.auth.query'):
+            auths_by_tag[auth['tag']].append(auth)
             for userfield, secretfield in (
                 ('user', 'secret'),
                 ('peeruser', 'peersecret')
             ):
-                if auth[userfield] and auth[secretfield]:
-                    for char in INVALID_CHARACTERS:
-                        if char in auth[secretfield]:
-                            alerts.append(
-                                Alert(
-                                    ISCSIAuthSecretInvalidCharAlertClass,
-                                    {
-                                        'field': private_to_public[secretfield],
-                                        'tag': auth['tag'],
-                                        'userfield': private_to_public[userfield],
-                                        'user': auth[userfield],
-                                        'char': char,
-                                    },
-                                )
+                for field in (userfield, secretfield):
+                    for char in invalid_characters(auth[field]):
+                        alerts.append(
+                            Alert(
+                                ISCSIAuthSecretInvalidCharAlertClass,
+                                {
+                                    'field': private_to_public[field],
+                                    'tag': auth['tag'],
+                                    'userfield': private_to_public[userfield],
+                                    'user': auth[userfield],
+                                    'char': char,
+                                },
                             )
-                    if auth[secretfield] != auth[secretfield].strip():
+                        )
+                    if has_whitespace_or_control(auth[field]):
                         alerts.append(
                             Alert(
                                 ISCSIAuthSecretWhitespaceAlertClass,
                                 {
-                                    'field': private_to_public[secretfield],
+                                    'field': private_to_public[field],
                                     'tag': auth['tag'],
                                     'userfield': private_to_public[userfield],
                                     'user': auth[userfield],
                                 },
                             )
                         )
+
+        if await self.middleware.call('iscsi.global.lio_enabled'):
+            return alerts
+
+        for target in await self.middleware.call('iscsi.target.query', [['mode', 'in', ['ISCSI', 'BOTH']]]):
+            if chap_unusable(target['groups'], auths_by_tag):
+                tags = sorted({group['auth'] for group in target['groups'] if group['authmethod'] != 'NONE'})
+                alerts.append(
+                    Alert(
+                        ISCSITargetCHAPUnusableAlertClass,
+                        {'name': target['name'], 'tags': ', '.join(map(str, tags))},
+                    )
+                )
 
         return alerts
