@@ -19,16 +19,28 @@ ROOT_PROPERTIES = MappingProxyType({"encryption": "off", "mountpoint": "legacy"}
 logger = logging.getLogger("system_dataset")
 
 
+def add_dataset(dataset: Any, names: list[str]) -> bool:
+    names.append(dataset.name)
+    dataset.iter_filesystems(callback=add_dataset, state=names)
+    return True
+
+
+def add_copy_snapshot(snapshot: Any, names: list[str]) -> bool:
+    if snapshot.name.partition("@")[2].startswith(SNAPSHOT_PREFIX):
+        names.append(snapshot.name)
+    return True
+
+
+def report_progress(sent: int, _: int, state: tuple[Callable[[float], None], int, int]) -> None:
+    """`state` has the function that gets the share, the bytes of the streams before this one and of all streams."""
+    progress, before, total = state
+    progress(min((before + sent) / total, 1.0))
+
+
 def dataset_names(lz: Any, root: str) -> list[str]:
     """The dataset `root` and all filesystems beneath it. A parent comes before its children."""
-    names = []
-
-    def add(dataset: Any, state: None) -> bool:
-        names.append(dataset.name)
-        dataset.iter_filesystems(callback=add, state=None)
-        return True
-
-    add(lz.open_resource(name=root), None)
+    names: list[str] = []
+    add_dataset(lz.open_resource(name=root), names)
     return names
 
 
@@ -103,10 +115,6 @@ class SystemDatasetCopy:
             if base is None and exists(lz, target):
                 self.destroy(target)
 
-            def report(sent: int, _: int, before: int) -> None:
-                if progress is not None:
-                    progress(min((before + sent) / total, 1.0))
-
             lzc.local_replicate(
                 source=f"{self.source}{name}@{snapshot}",
                 dest=f"{target}@{snapshot}",
@@ -114,8 +122,8 @@ class SystemDatasetCopy:
                 props=dict(ROOT_PROPERTIES) if base is None and not name else None,
                 # ZFS otherwise refuses the changes when something wrote to the copy
                 force=True,
-                progress_callback=report,
-                progress_state=done,
+                progress_callback=None if progress is None else report_progress,
+                progress_state=(progress, done, total),
             )
             done += size
 
@@ -137,16 +145,10 @@ def remove_copy_snapshots(pool: str) -> None:
     They would keep all data that the services delete. An error is logged.
     """
     names: list[str] = []
-
-    def add(snapshot: Any, state: None) -> bool:
-        if snapshot.name.partition("@")[2].startswith(SNAPSHOT_PREFIX):
-            names.append(snapshot.name)
-        return True
-
     try:
         lz = truenas_pylibzfs.open_handle()
         for dataset in dataset_names(lz, f"{pool}/.system"):
-            lz.open_resource(name=dataset).iter_snapshots(callback=add, state=None, fast=True)
+            lz.open_resource(name=dataset).iter_snapshots(callback=add_copy_snapshot, state=names, fast=True)
         if names:
             lzc.destroy_snapshots(snapshot_names=names)
     except Exception:

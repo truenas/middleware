@@ -229,6 +229,7 @@ from contextlib import contextmanager, suppress
 import enum
 import errno
 import filecmp
+import functools
 import os
 import shutil
 import stat
@@ -628,17 +629,7 @@ class SystemDatasetService(ConfigService):
                 new_pool = target_pool
                 authority = SysdatasetAuthority.LIVE
 
-        def select():
-            """Make target_pool the pool that systemdataset.config reports."""
-            self.force_pool = target_pool if is_fallback else None
-            if new_pool is not None and new_pool != db_config['pool']:
-                self.logger.debug(
-                    'Updating system dataset pool from %r to %r', db_config['pool'], new_pool,
-                )
-                self.middleware.call_sync(
-                    'datastore.update', 'system.systemdataset', db_config['id'],
-                    {'pool': new_pool}, {'prefix': 'sys_'},
-                )
+        select = functools.partial(self._select_pool, db_config, target_pool, new_pool, is_fallback)
 
         # 2. Make sure SYSDATASET_PATH is a real directory before any mount
         #    work. Remove whatever's there if it isn't one (stale file or
@@ -964,6 +955,18 @@ class SystemDatasetService(ConfigService):
         self.mount_system_dataset(datasets)
         self._job_progress(job, 90, 'Finalizing system dataset configuration')
         self._finalize_mount(datasets)
+
+    def _select_pool(self, db_config, target_pool, new_pool, is_fallback):
+        """Make target_pool the pool that systemdataset.config reports."""
+        self.force_pool = target_pool if is_fallback else None
+        if new_pool is not None and new_pool != db_config['pool']:
+            self.logger.debug(
+                'Updating system dataset pool from %r to %r', db_config['pool'], new_pool,
+            )
+            self.middleware.call_sync(
+                'datastore.update', 'system.systemdataset', db_config['id'],
+                {'pool': new_pool}, {'prefix': 'sys_'},
+            )
 
     def _action_reconcile_only(self, target_pool, uid, job=None):
         """RECONCILE_ONLY: already correctly mounted, just ensure spec
