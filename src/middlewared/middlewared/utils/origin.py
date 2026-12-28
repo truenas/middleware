@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from middlewared.api.base.server.app import App
 
 
-__all__ = ('ConnectdSession', 'ConnectionOrigin', 'is_external_call')
+__all__ = ('TNConnectdSession', 'ConnectionOrigin', 'is_external_call')
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ UIDS_TO_CHECK = (33, 0)
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
-class ConnectdSession:
+class TNConnectdSession:
     """The remote access session that truenas-connectd bridges a connection for"""
     session_id: str
     """The WebRTC session. Each of its data channels is a connection of its own"""
@@ -72,7 +72,7 @@ class ConnectionOrigin:
     created by an interactive shell session"""
     ssl: bool = False
     """Nginx reports that https was used for connection"""
-    connectd: ConnectdSession | None = None
+    tn_connectd: TNConnectdSession | None = None
     """Set if truenas-connectd bridges this connection for a remote client. `rem_addr` is then the address that
     TrueNAS Connect reported for the client, if any. It is good for display and audit, but must never grant access.
     There are no ports and no local address."""
@@ -99,7 +99,7 @@ class ConnectionOrigin:
                 pid, uid, gid = unpack("3i", sock.getsockopt(SOL_SOCKET, SO_PEERCRED, calcsize("3i")))
                 if sock.getsockname() == MIDDLEWARE_CONNECTD_SOCK:
                     # Also remote clients: they must log in like any other.
-                    return get_connectd_info(uid, request)
+                    return get_tn_connectd_info(uid, request)
 
                 login_uid = get_login_uid(pid)
                 return cls(
@@ -120,10 +120,10 @@ class ConnectionOrigin:
             return None
 
     def __str__(self) -> str:
-        if self.connectd is not None:
+        if self.tn_connectd is not None:
             return (
                 f"{self.rem_addr or 'unknown address'} via TrueNAS Connect "
-                f"(session={self.connectd.session_id} key={self.connectd.key_id})"
+                f"(session={self.tn_connectd.session_id} key={self.tn_connectd.key_id})"
             )
         elif self.is_unix_family:
             return f"UNIX socket (pid={self.pid} uid={self.uid} gid={self.gid})"
@@ -134,11 +134,11 @@ class ConnectionOrigin:
         return ""
 
     def match(self, origin: "ConnectionOrigin") -> bool:
-        if self.connectd is not None or origin.connectd is not None:
+        if self.tn_connectd is not None or origin.tn_connectd is not None:
             # The key is verified and the address is not.
             return (
-                self.connectd is not None and origin.connectd is not None and
-                self.connectd.key_id == origin.connectd.key_id
+                self.tn_connectd is not None and origin.tn_connectd is not None and
+                self.tn_connectd.key_id == origin.tn_connectd.key_id
             )
         elif self.is_unix_family:
             return self.uid == origin.uid and self.gid == origin.gid
@@ -197,7 +197,7 @@ class ConnectionOrigin:
         Secure in this case means AF_UNIX, loopback connection, or
         transport is encrypted."""
 
-        if self.connectd is not None:
+        if self.tn_connectd is not None:
             # WebRTC is encrypted between the client and truenas-connectd, even through a TURN server.
             return True
 
@@ -244,7 +244,7 @@ class ConnectionOrigin:
         return ppids
 
 
-def get_connectd_info(uid: int, request: Request) -> ConnectionOrigin | None:
+def get_tn_connectd_info(uid: int, request: Request) -> ConnectionOrigin | None:
     """Origin of a connection on the truenas-connectd socket, or `None` to refuse it.
 
     This is the only place that reads the X-Connectd-* headers. On any other socket they mean nothing."""
@@ -272,7 +272,7 @@ def get_connectd_info(uid: int, request: Request) -> ConnectionOrigin | None:
     return ConnectionOrigin(
         family=AF_INET6 if rem_addr and ":" in rem_addr else AF_INET,
         rem_addr=rem_addr,
-        connectd=ConnectdSession(session_id=session_id, key_id=key_id, path_addr=path_addr),
+        tn_connectd=TNConnectdSession(session_id=session_id, key_id=key_id, path_addr=path_addr),
     )
 
 

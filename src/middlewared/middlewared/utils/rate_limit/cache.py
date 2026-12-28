@@ -69,10 +69,10 @@ class RateLimit:
         origin of the request, or the client key of a remote access session) if it has been cached,
         returns None otherwise"""
         try:
-            if origin.connectd is not None:
+            if origin.tn_connectd is not None:
                 # These have no remote port, and the address is only what TrueNAS Connect reported, so it
                 # can't be what we count by. truenas-connectd has verified the key.
-                consumer = f'connectd:{origin.connectd.key_id}'
+                consumer = f'tn_connectd:{origin.tn_connectd.key_id}'
             elif (
                 origin.is_ha_connection or origin.is_unix_family or
                 origin.rem_addr is None or origin.rem_port is None

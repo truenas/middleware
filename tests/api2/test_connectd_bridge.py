@@ -128,7 +128,7 @@ def test_login_is_audited_with_the_remote_session(headers, address, path_addr):
                     "origin": headers.get("X-Connectd-Client-Addr"),
                     "protocol": "WEBSOCKET",
                     "credentials": None,
-                    "connectd": {"session_id": "session-1", "key_id": "key-1", "path_addr": path_addr},
+                    "tn_connectd": {"session_id": "session-1", "key_id": "key-1", "path_addr": path_addr},
                 },
             }
         ],

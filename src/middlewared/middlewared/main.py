@@ -1372,7 +1372,7 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
         """
         remote_addr, origin = "127.0.0.1", None
         if app is not None and app.origin is not None:
-            if app.origin.connectd is not None and app.origin.rem_addr is None:
+            if app.origin.tn_connectd is not None and app.origin.rem_addr is None:
                 # truenas-connectd doesn't always know the client's address, but an audit entry must have one
                 remote_addr = "0.0.0.0"
             else:
@@ -1394,8 +1394,8 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
             "protocol": "WEBSOCKET" if app.websocket else "REST",
             "credentials": credentials,
         }
-        if app.origin is not None and app.origin.connectd is not None:
-            svc_data_dict["connectd"] = asdict(app.origin.connectd)
+        if app.origin is not None and app.origin.tn_connectd is not None:
+            svc_data_dict["tn_connectd"] = asdict(app.origin.tn_connectd)
 
         audit_dict = {
             "TNAUDIT": {

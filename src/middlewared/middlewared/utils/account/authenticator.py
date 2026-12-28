@@ -112,8 +112,8 @@ class UserPamAuthenticator(TrueNASUserPamAuthenticator[UserPamAuthenticatorPassw
             }
         elif origin.family == AF_INET or origin.family == AF_INET6:
             extra: dict[str, Any] = {'secure_transport': origin.secure_transport}
-            if origin.connectd is not None:
-                extra['connectd'] = asdict(origin.connectd)
+            if origin.tn_connectd is not None:
+                extra['tn_connectd'] = asdict(origin.tn_connectd)
 
             session_data = {
                 'origin_family': 'AF_INET' if origin.family == AF_INET else 'AF_INET6',

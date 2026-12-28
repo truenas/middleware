@@ -46,7 +46,7 @@ class AuditEventMiddlewareWebshellLogoutEventData(BaseModel):
     vers: AuditEventVersion
 
 
-class AuditEventMiddlewareServiceDataConnectd(BaseModel):
+class AuditEventMiddlewareServiceDataTNConnectd(BaseModel):
     session_id: str
     key_id: str
     path_addr: str | None
@@ -57,7 +57,7 @@ class AuditEventMiddlewareServiceData(BaseModel):
     origin: str | None
     protocol: Literal['REST', 'WEBSOCKET']
     credentials: dict | None
-    connectd: AuditEventMiddlewareServiceDataConnectd | None = None
+    tn_connectd: AuditEventMiddlewareServiceDataTNConnectd | None = None
 
 
 class AuditEventMiddleware(AuditEvent):

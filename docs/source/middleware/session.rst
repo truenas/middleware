@@ -154,7 +154,7 @@ only, and refuses a connection without a session or a key:
 * `X-Connectd-Client-Addr` - The client's address, as reported by TrueNAS Connect
 * `X-Connectd-Path-Addr` - The other end of the WebRTC path, which is the TURN server if the session is relayed
 
-They become the `ConnectionOrigin`'s `rem_addr` and `connectd` attributes, and are included in audit entries and in
+They become the `ConnectionOrigin`'s `rem_addr` and `tn_connectd` attributes, and are included in audit entries and in
 the session's PAM data. The addresses are not proof of where the client is, so nothing may grant access based on
 them:
 
