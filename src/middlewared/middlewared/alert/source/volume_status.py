@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from middlewared.alert.base import Alert, AlertCategory, AlertClass, AlertClassConfig, AlertLevel, AlertSource
+from middlewared.alert.shared_context import SharedContext
 from middlewared.plugins.zfs_.zfs_events import VOLUME_STATUS_ALERTS
 from middlewared.utils.zfs import query_imported_fast_impl
 
@@ -37,7 +38,7 @@ class BootPoolStatusAlert(AlertClass):
 
 
 class VolumeStatusAlertSource(AlertSource):
-    async def check(self) -> list[Alert[Any]] | None:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]] | None:
         if not await self.enabled():
             return None
 

@@ -16,6 +16,7 @@ from middlewared.alert.base import (
     ThreadedAlertSource,
 )
 from middlewared.alert.schedule import IntervalSchedule
+from middlewared.alert.shared_context import SharedContext
 
 
 @dataclass(slots=True, kw_only=True)
@@ -230,7 +231,7 @@ class SMARTAlertSource(ThreadedAlertSource):
 
         return alerts
 
-    def check_sync(self) -> list[Alert[Any]]:
+    def check_sync(self, shared_context: SharedContext) -> list[Alert[Any]]:
         alerts: list[Alert[Any]] = list()
         is_ha_capable = self.middleware.call_sync("system.is_ha_capable")
         for disk in self.call_sync2(self.s.disk.get_disks):

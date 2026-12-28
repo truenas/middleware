@@ -5,6 +5,7 @@ from typing import Any
 
 from middlewared.alert.base import Alert, AlertCategory, AlertClass, AlertClassConfig, AlertLevel, AlertSource
 from middlewared.alert.schedule import IntervalSchedule
+from middlewared.alert.shared_context import SharedContext
 from middlewared.service_exception import CallError
 from middlewared.utils.directoryservices.constants import DSStatus
 from middlewared.utils.directoryservices.health import (
@@ -52,7 +53,7 @@ class DirectoryServiceDomainBindAlertSource(AlertSource):
     schedule = IntervalSchedule(timedelta(minutes=10))
     run_on_backup_node = False
 
-    async def check(self) -> Alert[Any] | None:
+    async def check(self, shared_context: SharedContext) -> Alert[Any] | None:
         if DSHealthObj.dstype is None:
             return None
 
@@ -86,7 +87,7 @@ class DirectoryServiceDnsUpdateAlertSource(AlertSource):
     schedule = IntervalSchedule(timedelta(hours=1))
     run_on_backup_node = False
 
-    async def check(self) -> Alert[Any] | None:
+    async def check(self, shared_context: SharedContext) -> Alert[Any] | None:
         if DSHealthObj.dstype is None:
             return None
 

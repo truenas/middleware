@@ -12,6 +12,7 @@ from middlewared.alert.base import (
     OneShotAlertClass,
 )
 from middlewared.alert.schedule import CrontabSchedule
+from middlewared.alert.shared_context import SharedContext
 from middlewared.utils.time_utils import utc_now
 
 
@@ -94,7 +95,7 @@ class CertificateChecksAlertSource(AlertSource):
     schedule = CrontabSchedule(hour=0)  # every 24 hours
     run_on_backup_node = False
 
-    async def check(self) -> list[Alert[Any]]:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]]:
         alerts: list[Alert[Any]] = []
 
         # system certs

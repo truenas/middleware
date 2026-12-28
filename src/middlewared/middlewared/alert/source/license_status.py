@@ -21,6 +21,7 @@ from middlewared.alert.base import (
     ThreadedAlertSource,
 )
 from middlewared.alert.schedule import IntervalSchedule
+from middlewared.alert.shared_context import SharedContext
 from middlewared.api.current import MailSendMessage
 from middlewared.utils.license import LicenseOrigin
 
@@ -60,7 +61,7 @@ class LicenseStatusAlertSource(ThreadedAlertSource):
     run_on_backup_node = False
     schedule = IntervalSchedule(timedelta(hours=24))
 
-    def check_sync(self) -> list[Alert[Any]] | Alert[Any]:
+    def check_sync(self, shared_context: SharedContext) -> list[Alert[Any]] | Alert[Any]:
         alerts: list[Alert[Any]] = []
 
         local_license = self.call_sync2(self.s.truenas.license.info_private)

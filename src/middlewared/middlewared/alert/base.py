@@ -17,6 +17,7 @@ from middlewared.utils.html_text import html_to_text
 from middlewared.utils.service.call_mixin import CallMixin
 
 if TYPE_CHECKING:
+    from middlewared.alert.shared_context import SharedContext
     from middlewared.main import Middleware
 
 __all__ = [
@@ -449,16 +450,18 @@ class AlertSource(CallMixin, ABC):
     def name(self) -> str:
         return self.__class__.__name__.removesuffix("AlertSource")
 
-    async def check(self) -> list[Alert[Any]] | Alert[Any] | None:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]] | Alert[Any] | None:
         """
         This method will be called on the specific `schedule` to check for the alert conditions. A source implements
         it unless it overrides `reconcile`.
 
+        :param shared_context: data that this source shares with the other sources of the same run. Sources share a read
+            only if they run together, so give them the same `schedule`. Do not keep it after this method returns.
         :return: an `Alert` instance, or a list of `Alert` instances, or `None` for no alerts.
         """
         raise NotImplementedError
 
-    async def reconcile(self, current_alerts: list[Alert[Any]]) -> list[Alert[Any]]:
+    async def reconcile(self, current_alerts: list[Alert[Any]], shared_context: SharedContext) -> list[Alert[Any]]:
         """
         The alert runtime calls this instead of `check`. By default it calls `check` and returns its result as a list.
 
@@ -467,18 +470,19 @@ class AlertSource(CallMixin, ABC):
 
         :param current_alerts: the alerts that this source has now on the controller being checked, from its
             previous run. If that run failed, this is the alert about the failure. Do not modify them.
+        :param shared_context: the same as for `check`.
         :return: a list of `Alert` instances.
         """
-        alerts = (await self.check()) or []
+        alerts = (await self.check(shared_context)) or []
         return alerts if isinstance(alerts, list) else [alerts]
 
 
 class ThreadedAlertSource(AlertSource):
-    async def check(self) -> list[Alert[Any]] | Alert[Any] | None:
-        return await self.middleware.run_in_thread(self.check_sync)
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]] | Alert[Any] | None:
+        return await self.middleware.run_in_thread(self.check_sync, shared_context)
 
     @abstractmethod
-    def check_sync(self) -> list[Alert[Any]] | Alert[Any] | None:
+    def check_sync(self, shared_context: SharedContext) -> list[Alert[Any]] | Alert[Any] | None:
         ...
 
 

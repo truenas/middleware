@@ -15,6 +15,7 @@ from middlewared.alert.base import (
     AlertSource,
     NonDataclassAlertClass,
 )
+from middlewared.alert.shared_context import SharedContext
 
 
 class ProactiveSupportAlert(NonDataclassAlertClass[str], AlertClass):
@@ -31,7 +32,7 @@ class ProactiveSupportAlertSource(AlertSource):
     applies_to = ANY_LICENSE
     run_on_backup_node = False
 
-    async def check(self) -> list[Alert[Any]] | Alert[Any] | None:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]] | Alert[Any] | None:
         webui_page = 'System Settings->General->Support page'
         support = await self.call2(self.s.support.config)
         available = await self.call2(self.s.support.is_available)

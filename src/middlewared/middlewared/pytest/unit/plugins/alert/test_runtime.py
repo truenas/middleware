@@ -31,7 +31,7 @@ class RuntimeTestAlert(AlertClass):
 
 
 class RuntimeTestCheckAlertSource(AlertSource):
-    async def check(self):
+    async def check(self, shared_context):
         return Alert(RuntimeTestAlert(name="checked"))
 
 
@@ -42,13 +42,13 @@ class RuntimeTestReconcileAlertSource(AlertSource):
         super().__init__(middleware)
         self.given = []
 
-    async def reconcile(self, current_alerts):
+    async def reconcile(self, current_alerts, shared_context):
         self.given.append(current_alerts)
         return []
 
 
 class RuntimeTestUnavailableAlertSource(AlertSource):
-    async def check(self):
+    async def check(self, shared_context):
         raise UnavailableException()
 
 

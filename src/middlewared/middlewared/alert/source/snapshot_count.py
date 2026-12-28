@@ -3,6 +3,7 @@ from typing import Any
 
 from middlewared.alert.base import Alert, AlertCategory, AlertClass, AlertClassConfig, AlertLevel, AlertSource
 from middlewared.alert.schedule import CrontabSchedule
+from middlewared.alert.shared_context import SharedContext
 from middlewared.api.current import ZFSResourceSnapshotCountQuery
 from middlewared.utils.path import FSLocation, path_location
 
@@ -70,7 +71,10 @@ class SnapshotCountAlertSource(AlertSource):
         max_ = await self.middleware.call2(self.middleware.services.pool.snapshottask.max_count)
         to_alert = list()
 
-        for share in await self.middleware.call("sharing.smb.query"):
+        # The lock state is not used here, and reading it opens the dataset of every share
+        for share in await self.middleware.call(
+            "sharing.smb.query", [], {"extra": {"retrieve_locked_info": False}}
+        ):
             if path_location(share["path"]) != FSLocation.LOCAL:
                 continue
             path = share["path"].removeprefix("/mnt/")
@@ -84,7 +88,7 @@ class SnapshotCountAlertSource(AlertSource):
 
         return to_alert
 
-    async def check(self) -> list[Alert[Any]]:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]]:
         snapshot_counts = await self.middleware.call2(
             self.middleware.services.zfs.resource.snapshot.count_impl, ZFSResourceSnapshotCountQuery(recursive=True),
         )

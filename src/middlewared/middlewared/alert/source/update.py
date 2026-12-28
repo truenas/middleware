@@ -4,6 +4,7 @@ from typing import Any
 
 from middlewared.alert.base import Alert, AlertCategory, AlertClass, AlertClassConfig, AlertLevel, AlertSource
 from middlewared.alert.schedule import IntervalSchedule
+from middlewared.alert.shared_context import SharedContext
 from middlewared.plugins.update_.profile_ import UpdateProfiles
 
 
@@ -42,7 +43,7 @@ class HasUpdateAlertSource(AlertSource):
     schedule = IntervalSchedule(timedelta(hours=1))
     run_on_backup_node = False
 
-    async def check(self) -> list[Alert[Any]] | Alert[Any] | None:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]] | Alert[Any] | None:
         try:
             update_status = await self.call2(self.s.update.status)
             if update_status.status:

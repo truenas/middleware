@@ -11,6 +11,7 @@ from middlewared.alert.base import (
     AlertSource,
 )
 from middlewared.alert.schedule import IntervalSchedule
+from middlewared.alert.shared_context import SharedContext
 
 
 @dataclass(kw_only=True)
@@ -70,7 +71,7 @@ class ZpoolCapacityCriticalAlert(AlertClass):
 class ZpoolCapacityAlertSource(AlertSource):
     schedule = IntervalSchedule(timedelta(minutes=5))
 
-    async def reconcile(self, current_alerts: list[Alert[Any]]) -> list[Alert[Any]]:
+    async def reconcile(self, current_alerts: list[Alert[Any]], shared_context: SharedContext) -> list[Alert[Any]]:
         thresholds = (
             (95, ZpoolCapacityCriticalAlert),
             (90, ZpoolCapacityWarningAlert),
@@ -84,15 +85,7 @@ class ZpoolCapacityAlertSource(AlertSource):
             if isinstance(alert.instance, klass)
         }
         alerts: list[Alert[Any]] = []
-        # query_impl with pool_names=None skips boot pools, so we query
-        # the boot pool explicitly to ensure capacity alerts still fire.
-        pools = await self.middleware.call("zpool.query_impl", {"properties": ["capacity"]})
-        boot_pool = await self.middleware.call2(self.middleware.services.boot.pool_name)
-        pools.extend(await self.middleware.call(
-            "zpool.query_impl",
-            {"pool_names": [boot_pool], "properties": ["capacity"]}
-        ))
-        for pool in pools:
+        for pool in await self.middleware.run_in_thread(shared_context.get_pools, self.middleware):
             try:
                 capacity = int(pool["properties"]["capacity"]["value"])
             except (KeyError, ValueError):

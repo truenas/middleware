@@ -15,6 +15,7 @@ from middlewared.alert.base import (
     AlertSource,
     NonDataclassAlertClass,
 )
+from middlewared.alert.shared_context import SharedContext
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -83,7 +84,7 @@ class EnclosureStatusAlertSource(AlertSource):
 
         return True
 
-    async def check(self) -> list[Alert[Any]]:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]]:
         good_enclosures: list[list[str]] = []
         bad_elements: list[tuple[BadElement, int]] = []
         for enc in await self.middleware.call("enclosure2.query"):

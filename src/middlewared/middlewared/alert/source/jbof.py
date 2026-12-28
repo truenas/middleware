@@ -18,6 +18,7 @@ from middlewared.alert.base import (
     OneShotAlertClass,
 )
 from middlewared.alert.schedule import IntervalSchedule
+from middlewared.alert.shared_context import SharedContext
 from middlewared.plugins.enclosure_.enums import ElementStatus, ElementType
 
 
@@ -183,7 +184,7 @@ class JBOFAlertSource(AlertSource):
             if bad_keys:
                 alerts.append(Alert(JBOFInvalidDataAlert(keys=','.join(bad_keys), **jbof_id_dict)))
 
-    async def check(self) -> list[Alert[Any]]:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]]:
         alerts: list[Alert[Any]] = []
         jbof_config = await self.middleware.call('jbof.query')
 

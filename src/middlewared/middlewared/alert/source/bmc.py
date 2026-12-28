@@ -36,6 +36,7 @@ from middlewared.alert.base import (
     AlertSource,
     DismissableAlertClass,
 )
+from middlewared.alert.shared_context import SharedContext
 from middlewared.service_exception import CallError
 from middlewared.utils.crypto import generate_token
 from middlewared.utils.time_utils import utc_now
@@ -395,7 +396,7 @@ class BMCAlertSource(AlertSource):
         super().__init__(middleware)
         self.psu_failed_since: dict[str, float] = {}
 
-    async def reconcile(self, current_alerts: list[Alert[Any]]) -> list[Alert[Any]]:
+    async def reconcile(self, current_alerts: list[Alert[Any]], shared_context: SharedContext) -> list[Alert[Any]]:
         if not await self.call2(self.s.truenas.is_ix_hardware):
             return []
 

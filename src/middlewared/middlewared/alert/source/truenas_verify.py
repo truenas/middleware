@@ -5,6 +5,7 @@ from typing import Any
 
 from middlewared.alert.base import Alert, AlertCategory, AlertClass, AlertClassConfig, AlertLevel, ThreadedAlertSource
 from middlewared.alert.schedule import IntervalSchedule
+from middlewared.alert.shared_context import SharedContext
 from middlewared.utils.security import system_security_config_to_stig_type
 
 
@@ -35,7 +36,7 @@ class TrueNASVerifyServiceChangeDetectionAlertSource(ThreadedAlertSource):
     schedule = IntervalSchedule(timedelta(hours=24))
     run_on_backup_node = False
 
-    def check_sync(self) -> list[Alert[Any]] | Alert[Any] | None:
+    def check_sync(self, shared_context: SharedContext) -> list[Alert[Any]] | Alert[Any] | None:
         # Run only if in stig mode
         if self.stig_enabled():
             # Capture the results in syslog

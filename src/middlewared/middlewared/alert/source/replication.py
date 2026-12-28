@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from middlewared.alert.base import Alert, AlertCategory, AlertClass, AlertClassConfig, AlertLevel, AlertSource
+from middlewared.alert.shared_context import SharedContext
 
 
 @dataclass(kw_only=True)
@@ -63,7 +64,7 @@ class ReplicationFailedAlert(AlertClass):
 class ReplicationAlertSource(AlertSource):
     run_on_backup_node = False
 
-    async def check(self) -> list[Alert[Any]]:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]]:
         alerts: list[Alert[Any]] = []
         snapshottasks = await self.middleware.call2(
             self.middleware.services.pool.snapshottask.query, [["enabled", "=", True]],

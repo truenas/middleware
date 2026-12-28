@@ -4,6 +4,7 @@ from typing import Any
 
 from middlewared.alert.base import Alert, AlertCategory, AlertClass, AlertClassConfig, AlertLevel, AlertSource
 from middlewared.alert.schedule import IntervalSchedule
+from middlewared.alert.shared_context import SharedContext
 from middlewared.role import BUILTIN_GROUP_ROLES
 
 
@@ -27,7 +28,7 @@ class DeprecatedCustomPrivilegeAlertSource(AlertSource):
     schedule = IntervalSchedule(timedelta(days=1))
     run_on_backup_node = False
 
-    async def check(self) -> list[Alert[Any]] | Alert[Any] | None:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]] | Alert[Any] | None:
         alerts: list[Alert[Any]] = []
         for privilege in await self.middleware.call("datastore.query", "account.privilege"):
             if deprecated := set(privilege["roles"]) - BUILTIN_GROUP_ROLES:

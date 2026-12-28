@@ -17,6 +17,7 @@ from middlewared.alert.base import (
     NonDataclassAlertClass,
     UnavailableException,
 )
+from middlewared.alert.shared_context import SharedContext
 from middlewared.utils.crypto import generate_token
 
 
@@ -45,7 +46,7 @@ class FailoverRemoteSystemInaccessibleAlertSource(AlertSource):
         self.last_available = time.monotonic()
         self.incident_id: str | None = None
 
-    async def check(self) -> list[Alert[Any]]:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]]:
         try:
             await self.middleware.call('failover.call_remote', 'core.ping', [], {'timeout': 2})
         except Exception:

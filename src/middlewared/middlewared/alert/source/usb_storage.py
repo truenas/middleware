@@ -16,6 +16,7 @@ from middlewared.alert.base import (
     NonDataclassAlertClass,
     ThreadedAlertSource,
 )
+from middlewared.alert.shared_context import SharedContext
 
 
 class USBStorageAlert(NonDataclassAlertClass[str], AlertClass):
@@ -33,7 +34,7 @@ class USBStorageAlert(NonDataclassAlertClass[str], AlertClass):
 class USBStorageAlertSource(ThreadedAlertSource):
     applies_to = TRUENAS_HARDWARE
 
-    def check_sync(self) -> list[Alert[Any]] | Alert[Any] | None:
+    def check_sync(self, shared_context: SharedContext) -> list[Alert[Any]] | Alert[Any] | None:
         alerts: list[Alert[Any]] = []
         with os.scandir("/dev/disk/by-id") as sdir:
             for i in filter(lambda x: x.name.lower().startswith("usb-"), sdir):

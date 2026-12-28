@@ -3,6 +3,7 @@ from unittest.mock import Mock
 import pytest
 
 from middlewared.alert.base import Alert
+from middlewared.alert.shared_context import SharedContext
 from middlewared.alert.source import quota
 from middlewared.alert.source.quota import QuotaAlertSource, QuotaCriticalAlert
 
@@ -67,4 +68,4 @@ def test_quota_alert_source(monkeypatch, rows, alerts):
     qas = QuotaAlertSource(middleware)
     qas._get_owner = Mock(return_value=0)
 
-    assert qas.check_sync() == alerts
+    assert qas.check_sync(SharedContext()) == alerts

@@ -17,6 +17,7 @@ from middlewared.alert.base import (
     NonDataclassAlertClass,
     UnavailableException,
 )
+from middlewared.alert.shared_context import SharedContext
 from middlewared.plugins.failover_.constants import NETWORK_ERRORS
 from middlewared.service_exception import CallError
 
@@ -84,7 +85,7 @@ class FailoverAlertSource(AlertSource):
     post_failover_blackout = True
     run_on_backup_node = False
 
-    async def check(self) -> list[Alert[Any]]:
+    async def check(self, shared_context: SharedContext) -> list[Alert[Any]]:
         if not await self.middleware.call('failover.internal_interfaces'):
             return [Alert(FailoverInterfaceNotFoundAlert())]
 
