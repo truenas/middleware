@@ -1,4 +1,4 @@
-from typing import Annotated, Literal, Self, Union
+from typing import Annotated, Any, Literal, Union
 
 from pydantic import Discriminator, Field, Secret, model_validator
 
@@ -14,6 +14,7 @@ __all__ = [
     "PagerDutyServiceModel",
     "SlackServiceModel",
     "SNMPTrapServiceModel",
+    "TelegramChat",
     "TelegramServiceModel",
     "VictorOpsServiceModel",
 ]
@@ -110,26 +111,31 @@ class SNMPTrapServiceModel(BaseModel):
     )
 
 
+class TelegramChat(BaseModel):
+    id: int = Field(description="Telegram chat ID to send alerts to.")
+    thread_id: int | None = Field(
+        default=None,
+        description="Optional Telegram forum topic message thread ID for this chat.",
+    )
+
+
 class TelegramServiceModel(BaseModel):
     type: Literal["Telegram"] = Field(description="Alert service type identifier for Telegram.")
     bot_token: Secret[NonEmptyString] = Field(description="Telegram bot token for API authentication.")
-    chat_ids: list[int] = Field(
+    chats: list[TelegramChat] = Field(
         min_length=1,
-        description="List of Telegram chat IDs to send alerts to (minimum 1 required).",
-    )
-    message_thread_id: int | None = Field(
-        default=None,
-        description=(
-            "Optional Telegram forum topic message thread ID to send alerts to. Can only be used when `chat_ids` "
-            "contains a single chat ID."
-        ),
+        description="List of Telegram chats to send alerts to (minimum 1 required).",
     )
 
-    @model_validator(mode="after")
-    def validate_message_thread_id(self) -> Self:
-        if self.message_thread_id is not None and len(self.chat_ids) != 1:
-            raise ValueError("Message thread ID can only be used with a single chat ID")
-        return self
+    @model_validator(mode="before")
+    @classmethod
+    def convert_legacy_chat_ids(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "chats" not in data and "chat_ids" in data:
+            data = dict(data)
+            chat_ids = data.pop("chat_ids")
+            if isinstance(chat_ids, list):
+                data["chats"] = [{"id": chat_id} for chat_id in chat_ids]
+        return data
 
 
 class VictorOpsServiceModel(BaseModel):

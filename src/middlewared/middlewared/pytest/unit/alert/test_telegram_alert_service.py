@@ -5,55 +5,51 @@ from pydantic import ValidationError
 import pytest
 
 from middlewared.alert.service.telegram import TelegramAlertService
-from middlewared.api.v28_0_0.alertservice_attributes import TelegramServiceModel
+from middlewared.api.v28_0_0.alertservice_attributes import TelegramChat, TelegramServiceModel
 
 
-def test_message_thread_id_is_optional():
-    model = TelegramServiceModel(type="Telegram", bot_token="token", chat_ids=[111])
-    assert model.message_thread_id is None
+def test_chats_accept_optional_thread_id():
+    model = TelegramServiceModel(
+        type="Telegram",
+        bot_token="token",
+        chats=[{"id": 111}, {"id": 222, "thread_id": 42}],
+    )
+    assert model.chats == [TelegramChat(id=111), TelegramChat(id=222, thread_id=42)]
 
 
-def test_message_thread_id_allowed_with_single_chat_id():
-    model = TelegramServiceModel(type="Telegram", bot_token="token", chat_ids=[111], message_thread_id=42)
-    assert model.message_thread_id == 42
+def test_chats_must_not_be_empty():
+    with pytest.raises(ValidationError):
+        TelegramServiceModel(type="Telegram", bot_token="token", chats=[])
 
 
-def test_message_thread_id_rejected_with_multiple_chat_ids():
-    with pytest.raises(ValidationError, match="Message thread ID can only be used with a single chat ID"):
-        TelegramServiceModel(type="Telegram", bot_token="token", chat_ids=[111, 222], message_thread_id=42)
+def test_legacy_chat_ids_are_converted_to_chats():
+    model = TelegramServiceModel.model_validate(
+        {
+            "type": "Telegram",
+            "bot_token": "token",
+            "chat_ids": [111, 222],
+        }
+    )
+    assert model.chats == [TelegramChat(id=111), TelegramChat(id=222)]
+    assert "chat_ids" not in model.model_dump()
 
 
-def test_send_sync_includes_message_thread_id(monkeypatch):
+def test_send_sync_uses_per_chat_thread_id(monkeypatch):
     response = Mock()
     post = Mock(return_value=response)
     monkeypatch.setattr("middlewared.alert.service.telegram.requests.post", post)
-    model = TelegramServiceModel(type="Telegram", bot_token="token", chat_ids=[111], message_thread_id=42)
+    model = TelegramServiceModel(
+        type="Telegram",
+        bot_token="token",
+        chats=[{"id": 111}, {"id": 222, "thread_id": 42}],
+    )
     service = TelegramAlertService(Mock(), model)
     monkeypatch.setattr(service, "_format_alerts_sync", lambda *args: "alert")
 
     service.send_sync([], [], [])
 
-    response.raise_for_status.assert_called_once()
-    assert json.loads(post.call_args.kwargs["data"]) == {
-        "chat_id": 111,
-        "text": "alert",
-        "parse_mode": "HTML",
-        "message_thread_id": 42,
-    }
-
-
-def test_send_sync_omits_message_thread_id_when_not_set(monkeypatch):
-    response = Mock()
-    post = Mock(return_value=response)
-    monkeypatch.setattr("middlewared.alert.service.telegram.requests.post", post)
-    model = TelegramServiceModel(type="Telegram", bot_token="token", chat_ids=[111, 222])
-    service = TelegramAlertService(Mock(), model)
-    monkeypatch.setattr(service, "_format_alerts_sync", lambda *args: "alert")
-
-    service.send_sync([], [], [])
-
-    assert post.call_count == 2
+    assert response.raise_for_status.call_count == 2
     assert [json.loads(call.kwargs["data"]) for call in post.call_args_list] == [
         {"chat_id": 111, "text": "alert", "parse_mode": "HTML"},
-        {"chat_id": 222, "text": "alert", "parse_mode": "HTML"},
+        {"chat_id": 222, "text": "alert", "parse_mode": "HTML", "message_thread_id": 42},
     ]
