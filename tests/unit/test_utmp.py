@@ -1,4 +1,3 @@
-import ipaddress
 import pytest
 import socket
 import truenas_pam_session
@@ -14,23 +13,23 @@ from truenas_pypam import PAMCode
 
 v4_origin = ConnectionOrigin(
     family=socket.AF_INET,
-    rem_addr=ipaddress.ip_address('169.254.20.30'),
+    rem_addr='169.254.20.30',
     rem_port=8675,
-    loc_addr=ipaddress.ip_address('169.254.20.40'),
+    loc_addr='169.254.20.40',
     loc_port=8676
 )
 v6_origin = ConnectionOrigin(
     family=socket.AF_INET6,
-    rem_addr=ipaddress.ip_address('fe80::1ff:fe23:4567:890a'),
+    rem_addr='fe80::1ff:fe23:4567:890a',
     rem_port=8675,
-    loc_addr=ipaddress.ip_address('fe80::1ff:fe23:4567:890b'),
+    loc_addr='fe80::1ff:fe23:4567:890b',
     loc_port=8676
 )
 ssl_origin = ConnectionOrigin(
     family=socket.AF_INET,
-    rem_addr=ipaddress.ip_address('169.254.20.30'),
+    rem_addr='169.254.20.30',
     rem_port=8675,
-    loc_addr=ipaddress.ip_address('169.254.20.40'),
+    loc_addr='169.254.20.40',
     loc_port=8676,
     ssl=True
 )
