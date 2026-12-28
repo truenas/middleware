@@ -14,16 +14,25 @@ if [[ $(</sys/class/nvme/${discovery_dev}/subsysnqn) != $discovery_nqn ]]; then
 fi
 
 queue="/var/run/${discovery_dev}-fabric-queue"
+service="${discovery_dev}-of.service"
+
+start_handler() {
+  systemd-run --unit=$service /bin/bash -c "/usr/local/bin/nvmf-connect.sh $*"
+}
+
 echo "QUEUE" > $queue
-systemd-run --unit=${discovery_dev}-of.service /bin/bash -c "/usr/local/bin/nvmf-connect.sh $*"
+start_handler "$@" && exit 0
 
-# If service is still active and queue reads EXIT, we have a race. Wait for small interval since
-# we already know that nvmf-connect.sh is about to exit.
-if [ $? != 0 ] && [ "EXIT" = $(<$queue) ]; then
-  sleep 0.1
-  systemd-run --unit=${discovery_dev}-of.service /bin/bash -c "/usr/local/bin/nvmf-connect.sh $*"
-
-  if [ $? != 0 ]; then
-    echo "Error: ${discovery_dev}-of.service failed to start after waiting for 100 milliseconds"
-  fi
+# systemd-run also fails when the handler is already running. That is not an error, because the
+# running handler reads the queue again before it exits and will process this event.
+if [ "$(<$queue)" != "EXIT" ] && systemctl is-active --quiet $service; then
+  exit 0
 fi
+
+# The handler is about to exit or has just exited, so it may have missed this event. Wait for a
+# small interval and start it again.
+sleep 0.1
+start_handler "$@" && exit 0
+
+echo "Error: $service failed to start, so this discovery change event was not processed" >&2
+exit 1
