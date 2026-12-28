@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 ALGORITHM: Final = "ecdsa-p384-sha384"
 COORDINATE_LEN = 48
 PUBLIC_KEY_LEN = 1 + 2 * COORDINATE_LEN
-KEY_ID_CONTEXT = b"truenas-connectd/key-id/v1"
+KEY_ID_CONTEXT = "truenas-connectd/key-id/v1"
 HELLO_CONTEXT = "truenas-connectd/hello/v1"
 ANSWER_CONTEXT = "truenas-connectd/link-answer/v1"
 MAX_PAYLOAD_LEN = 4096
@@ -61,7 +61,7 @@ def check_public_key(public_key: str) -> None:
 def key_id(public_key: str) -> str:
     raw = b64decode(public_key)
     digest = hashlib.sha256(
-        KEY_ID_CONTEXT + b"\0" + ALGORITHM.encode() + b"\0" + len(raw).to_bytes(4, "big") + raw
+        KEY_ID_CONTEXT.encode() + b"\0" + ALGORITHM.encode() + b"\0" + len(raw).to_bytes(4, "big") + raw
     ).digest()
     return urlsafe_b64encode(digest).rstrip(b"=").decode()
 
