@@ -98,7 +98,12 @@ class TrueNASConnectEntry(BaseModel):
 
 
 class TrueNASConnectUpdate(BaseModel, metaclass=ForUpdateMetaclass):
-    enabled: bool = Field(description="Whether to enable the TrueNAS Connect service.")
+    enabled: bool = Field(
+        description=(
+            "Whether to enable the TrueNAS Connect service. Disabling it also revokes all remote access client keys "
+            "and removes the key with which clients verify this system, so clients have to enroll again."
+        ),
+    )
     remote_access_enabled: bool = Field(
         description="Whether to allow remote access sessions. TrueNAS Connect must be enabled.",
     )

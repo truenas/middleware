@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 KEYS_DATASTORE = "truenas_connect.enrolled_key"
 # Any user can enroll keys, and the daemon gets the whole list.
 MAX_KEYS_PER_ACCOUNT = 20
+# Also held to revoke the keys of a user or of all, so that a key that is being enrolled isn't left behind.
 enroll_lock = asyncio.Lock()
 send_lock = asyncio.Lock()
 
@@ -148,6 +149,11 @@ async def enroll_key_impl(
         else:
             if not await context.call2(context.s.privilege.roles_for_user, account):
                 verrors.add("tn_connect_enroll_key.account", "User has no API access")
+            if await context.middleware.call(
+                "datastore.query", "account.bsdusers", [["uid", "=", uid], ["locked", "=", True]], {"prefix": "bsdusr_"}
+            ):
+                # Locking the account revoked its keys, but doesn't close the sessions that it already has.
+                verrors.add("tn_connect_enroll_key.account", "User is locked")
             if len(await context.middleware.call("datastore.query", KEYS_DATASTORE, [["uid", "=", uid]])) >= (
                 MAX_KEYS_PER_ACCOUNT
             ):
@@ -182,11 +188,21 @@ async def revoke_key_impl(context: ServiceContext, app: App | None, id_: str) ->
     await send_keys_changed(context)
 
 
-async def revoke_user_keys_impl(context: ServiceContext, uid: int) -> None:
-    filters = [["uid", "=", uid]]
-    if await context.middleware.call("datastore.query", KEYS_DATASTORE, filters):
+async def revoke_keys(context: ServiceContext, filters: list[Any]) -> None:
+    async with enroll_lock:
+        if not await context.middleware.call("datastore.query", KEYS_DATASTORE, filters):
+            return
         await context.middleware.call("datastore.delete", KEYS_DATASTORE, filters)
-        await send_keys_changed(context)
+
+    await send_keys_changed(context)
+
+
+async def revoke_user_keys_impl(context: ServiceContext, uid: int) -> None:
+    await revoke_keys(context, [["uid", "=", uid]])
+
+
+async def revoke_all_keys_impl(context: ServiceContext) -> None:
+    await revoke_keys(context, [])
 
 
 async def remote_login_error_impl(context: ServiceContext, id_: str, username: str | None) -> str | None:

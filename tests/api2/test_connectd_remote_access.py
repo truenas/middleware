@@ -219,6 +219,45 @@ def test_deleting_a_group_revokes_the_keys_of_its_deleted_users():
     assert call("datastore.query", "truenas_connect.enrolled_key", [["key_id", "=", key["key_id"]]]) == []
 
 
+def test_locking_a_user_revokes_their_keys():
+    with unprivileged_user(
+        username="connectd_locked",
+        group_name="connectd_locked",
+        privilege_name="connectd_locked",
+        web_shell=False,
+        roles=["SYSTEM_GENERAL_READ"],
+    ) as u:
+        with enrolled_key(u.username) as key:
+            user = call("user.query", [["username", "=", u.username]], {"get": True})
+            call("user.update", user["id"], {"locked": True})
+            assert key["key_id"] not in {k["key_id"] for k in call("tn_connect.enrolled_keys")}
+
+        with pytest.raises(ValidationErrors, match="locked"):
+            call(
+                "tn_connect.enroll_key",
+                {"name": "phone", "public_key": client_key()["public_key"], "account": u.username},
+            )
+
+
+def test_deregistration_replaces_the_system_key_and_revokes_all_keys():
+    config = call("tn_connect.config")
+    assert not config["enabled"], "This test would remove this system's registration and license"
+
+    call("datastore.update", "truenas_connect", config["id"], {"enabled": True, "status": "CONFIGURED"})
+    try:
+        with enrolled_key("root"):
+            old_key = call("tn_connect.config")["system_public_key"]
+            call("tn_connect.handle_deregistration")
+            assert call("tn_connect.config")["system_public_key"] is None
+            assert call("tn_connect.enrolled_keys") == []
+
+        with enrolled_key("root"):
+            assert call("tn_connect.config")["system_public_key"] not in (None, old_key)
+    finally:
+        call("datastore.update", "truenas_connect", config["id"], {k: config[k] for k in ("enabled", "status")})
+        call("alert.oneshot_delete", "TNCDisabledAutoUnconfigured")
+
+
 def test_remote_access_requires_truenas_connect():
     config = call("tn_connect.config")
     call("datastore.update", "truenas_connect", config["id"], {"enabled": False})

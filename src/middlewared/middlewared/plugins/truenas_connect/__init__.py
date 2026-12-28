@@ -47,6 +47,7 @@ from .enrolled_keys import (
     enroll_key_impl,
     enrolled_keys_impl,
     remote_login_error_impl,
+    revoke_all_keys_impl,
     revoke_key_impl,
     revoke_user_keys_impl,
 )
@@ -209,6 +210,10 @@ class TrueNASConnectService(GenericConfigService[TrueNASConnectEntry]):
     @private
     async def revoke_user_keys(self, uid: int) -> None:
         return await revoke_user_keys_impl(self.context, uid)
+
+    @private
+    async def revoke_all_keys(self) -> None:
+        return await revoke_all_keys_impl(self.context)
 
     @private
     async def remote_login_error(self, key_id: str, username: str | None) -> str | None:
