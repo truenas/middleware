@@ -84,15 +84,7 @@ class ZpoolCapacityAlertSource(AlertSource):
             if isinstance(alert.instance, klass)
         }
         alerts: list[Alert[Any]] = []
-        # query_impl with pool_names=None skips boot pools, so we query
-        # the boot pool explicitly to ensure capacity alerts still fire.
-        pools = await self.middleware.call("zpool.query_impl", {"properties": ["capacity"]})
-        boot_pool = await self.middleware.call2(self.middleware.services.boot.pool_name)
-        pools.extend(await self.middleware.call(
-            "zpool.query_impl",
-            {"pool_names": [boot_pool], "properties": ["capacity"]}
-        ))
-        for pool in pools:
+        for pool in await self.middleware.run_in_thread(self.shared_context.get_pools):
             try:
                 capacity = int(pool["properties"]["capacity"]["value"])
             except (KeyError, ValueError):

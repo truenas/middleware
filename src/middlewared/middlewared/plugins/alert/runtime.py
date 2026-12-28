@@ -21,6 +21,7 @@ from middlewared.alert.base import (
 from middlewared.alert.base import (
     AlertService as _AlertService,
 )
+from middlewared.alert.shared_context import SharedContext
 from middlewared.api.current import SupportNewTicketEnterprise
 from middlewared.plugins.failover_.constants import NETWORK_ERRORS
 from middlewared.service import ServiceContext
@@ -452,6 +453,10 @@ async def run_alerts(context: ServiceContext, state: AlertState) -> None:
             for policy in state.policies.values():
                 policy.delete_alert(dropped_alert)
 
+    # Every source is timed from the start of the run, so sources that have the same schedule stay in the same run and
+    # share what they read.
+    now = utc_now()
+    shared_context = SharedContext(context.middleware)
     for alert_source in state.alert_sources.values():
         if alert_source.name in excluded:
             continue
@@ -459,10 +464,10 @@ async def run_alerts(context: ServiceContext, state: AlertState) -> None:
         if not source_run_gates_pass(type(alert_source), fi):
             continue
 
-        if not alert_source.schedule.should_run(utc_now(), state.alert_source_last_run[alert_source.name]):
+        if not alert_source.schedule.should_run(now, state.alert_source_last_run[alert_source.name]):
             continue
 
-        state.alert_source_last_run[alert_source.name] = utc_now()
+        state.alert_source_last_run[alert_source.name] = now
 
         this_node_alerts, other_node_alerts, locked = await handle_locked_alert_source(
             context, state, alert_source.name, fi.this_node, fi.other_node
@@ -470,7 +475,7 @@ async def run_alerts(context: ServiceContext, state: AlertState) -> None:
         if not locked:
             context.logger.trace("Running alert source: %r", alert_source.name)  # type: ignore[attr-defined]
             try:
-                this_node_alerts = await run_source(context, state, alert_source.name, this_node_alerts)
+                this_node_alerts = await run_source(context, state, alert_source.name, this_node_alerts, shared_context)
             except UnavailableException:
                 this_node_alerts = []
 
@@ -547,9 +552,15 @@ def should_expire_alert(alert: Alert[Any]) -> bool:
 
 
 async def run_source(
-    context: ServiceContext, state: AlertState, source_name: str, current_alerts: list[Alert[Any]]
+    context: ServiceContext,
+    state: AlertState,
+    source_name: str,
+    current_alerts: list[Alert[Any]],
+    shared_context: SharedContext | None = None,
 ) -> list[Alert[Any]]:
     alert_source = state.alert_sources[source_name]
+    # A source that is run on its own shares nothing
+    alert_source.shared_context = shared_context or SharedContext(context.middleware)
 
     start = time.monotonic()
     try:
@@ -572,6 +583,9 @@ async def run_source(
     else:
         state.alert_sources_errors.discard(source_name)
     finally:
+        # The source must not keep the shared data in memory until it runs again
+        alert_source.shared_context = SharedContext(context.middleware)
+
         run_time = time.monotonic() - start
         source_stat = state.sources_run_times[source_name]
         source_stat["last"] = source_stat["last"][-9:] + [run_time]

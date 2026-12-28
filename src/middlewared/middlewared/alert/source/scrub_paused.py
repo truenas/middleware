@@ -1,4 +1,5 @@
 from datetime import timedelta
+import time
 from typing import Any
 
 from middlewared.alert.base import (
@@ -7,10 +8,10 @@ from middlewared.alert.base import (
     AlertClass,
     AlertClassConfig,
     AlertLevel,
-    AlertSource,
     NonDataclassAlertClass,
+    ThreadedAlertSource,
 )
-from middlewared.utils.time_utils import utc_now
+from middlewared.alert.schedule import IntervalSchedule
 
 
 class ScrubPausedAlert(NonDataclassAlertClass[str], AlertClass):
@@ -22,15 +23,21 @@ class ScrubPausedAlert(NonDataclassAlertClass[str], AlertClass):
     )
 
 
-class ScrubPausedAlertSource(AlertSource):
+class ScrubPausedAlertSource(ThreadedAlertSource):
+    schedule = IntervalSchedule(timedelta(minutes=5))
     run_on_backup_node = False
 
-    async def check(self) -> list[Alert[Any]] | Alert[Any] | None:
-        threshold = await self.middleware.call("pool.scrub.alert_threshold")
+    def check_sync(self) -> list[Alert[Any]]:
+        paused_before = time.time() - self.middleware.call_sync("pool.scrub.alert_threshold") * 3600
+        names = {pool["vol_name"] for pool in self.middleware.call_sync("datastore.query", "storage.volume")}
         alerts: list[Alert[Any]] = []
-        for pool in await self.middleware.call("pool.query"):
-            if pool["scan"] is not None:
-                if pool["scan"]["pause"] is not None:
-                    if pool["scan"]["pause"] <= utc_now(naive=False) - timedelta(hours=threshold):
-                        alerts.append(Alert(ScrubPausedAlert(pool["name"])))
+        for pool in self.shared_context.get_pools():
+            # The boot pool and pools that are not in the database do not get this alert
+            if pool["name"] not in names or pool["scan"] is None:
+                continue
+
+            pause = pool["scan"]["pause"]
+            if pause is not None and pause <= paused_before:
+                alerts.append(Alert(ScrubPausedAlert(pool["name"])))
+
         return alerts

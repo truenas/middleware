@@ -13,7 +13,7 @@ MOCK_ALERT_CLASS = "SystemTesting"
 COREDUMPS_SOURCE = "CoreFilesArePresent"
 # An alert source that runs on every `alert.process_alerts` and that no test interferes with, so its
 # statistics can be used to tell whether the alert sources actually ran.
-PROBE_SOURCE = "ScrubPaused"
+PROBE_SOURCE = "BondStatus"
 
 
 def get_alert_by_id(alert_id):

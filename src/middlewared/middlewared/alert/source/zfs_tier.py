@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 
 from truenas_zfstierd_client import enum_jobs, get_info
@@ -12,6 +13,7 @@ from middlewared.alert.base import (
     AlertLevel,
     ThreadedAlertSource,
 )
+from middlewared.alert.schedule import IntervalSchedule
 from middlewared.plugins.zfs.utils import special_vdev_thresholds
 
 
@@ -150,6 +152,7 @@ class TierJobAlertSource(ThreadedAlertSource):
     by the alert framework.
     """
 
+    schedule = IntervalSchedule(timedelta(minutes=5))
     run_on_backup_node = False
 
     def __init__(self, middleware: Any) -> None:
@@ -232,18 +235,8 @@ class TierJobAlertSource(ThreadedAlertSource):
         return alerts
 
     def _check_special_vdev_usage(self, warning_pct: int, critical_pct: int) -> list[Alert[Any]]:
-        pools = self.middleware.call_sync(
-            "zpool.query_impl",
-            {
-                "properties": [
-                    "class_special_usable",
-                    "class_special_used",
-                ],
-            },
-        )
-
         alerts: list[Alert[Any]] = []
-        for pool in pools:
+        for pool in self.shared_context.get_pools():
             props = pool.get("properties") or {}
             usable_prop = props.get("class_special_usable") or {}
             used_prop = props.get("class_special_used") or {}

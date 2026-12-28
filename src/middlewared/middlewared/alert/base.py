@@ -17,6 +17,7 @@ from middlewared.utils.html_text import html_to_text
 from middlewared.utils.service.call_mixin import CallMixin
 
 if TYPE_CHECKING:
+    from middlewared.alert.shared_context import SharedContext
     from middlewared.main import Middleware
 
 __all__ = [
@@ -417,6 +418,9 @@ class AlertSource(CallMixin, ABC):
         which prevents false positives from a system still settling.
 
     :cvar run_on_backup_node: set this to `false` to prevent running this alert on HA `BACKUP` node.
+
+    :ivar shared_context: data that this source shares with the other sources of the same run. The alert runtime sets it
+        before each run. Sources share a read only if they run together, so give them the same `schedule`.
     """
 
     by_name: dict[str, type[AlertSource]] = {}
@@ -427,6 +431,8 @@ class AlertSource(CallMixin, ABC):
     post_failover_blackout = False
     run_on_backup_node = True
     require_stable_peer = False
+
+    shared_context: SharedContext
 
     def __init_subclass__(cls) -> None:
         super().__init_subclass__()
