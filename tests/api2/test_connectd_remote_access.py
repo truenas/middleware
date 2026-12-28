@@ -187,21 +187,18 @@ def test_deleting_a_user_revokes_their_keys():
     assert call("datastore.query", "truenas_connect.enrolled_key", [["key_id", "=", key["key_id"]]]) == []
 
 
-def test_kill_switch():
-    before = call("tn_connect.config")
-    try:
-        assert call("tn_connect.update", {"kill_switch_engaged": True})["kill_switch_engaged"]
-    finally:
-        after = call("tn_connect.update", {"kill_switch_engaged": before["kill_switch_engaged"]})
-
-    assert after["remote_access_enabled"] == before["remote_access_enabled"]
-
-
 def test_remote_access_requires_truenas_connect():
     config = call("tn_connect.config")
     call("datastore.update", "truenas_connect", config["id"], {"enabled": False})
     try:
         with pytest.raises(ValidationErrors, match="must be enabled"):
             call("tn_connect.update", {"remote_access_enabled": True})
+        # Turning it off always works
+        assert not call("tn_connect.update", {"remote_access_enabled": False})["remote_access_enabled"]
     finally:
-        call("datastore.update", "truenas_connect", config["id"], {"enabled": config["enabled"]})
+        call(
+            "datastore.update",
+            "truenas_connect",
+            config["id"],
+            {k: config[k] for k in ("enabled", "remote_access_enabled")},
+        )

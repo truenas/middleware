@@ -19,7 +19,6 @@ depends_on = None
 def upgrade():
     with op.batch_alter_table("truenas_connect", schema=None) as batch_op:
         batch_op.add_column(sa.Column("remote_access_enabled", sa.Boolean(), nullable=False, server_default="0"))
-        batch_op.add_column(sa.Column("kill_switch_engaged", sa.Boolean(), nullable=False, server_default="0"))
         batch_op.add_column(sa.Column("system_private_key", sa.Text(), nullable=True))
         batch_op.add_column(sa.Column("system_public_key", sa.String(length=255), nullable=True))
 

@@ -186,10 +186,10 @@ async def revoke_user_keys_impl(context: ServiceContext, uid: int) -> None:
 async def remote_login_error_impl(context: ServiceContext, id_: str, username: str | None) -> str | None:
     """Why `username` may not log in over a remote access session of the client key `id_`, if so.
 
-    truenas-connectd enforces the first two as well, but middleware doesn't rely on it.
+    truenas-connectd also checks that remote access is on and the key is enrolled, but middleware doesn't rely on it.
     """
     config = await context.call2(context.s.tn_connect.config)
-    if not config.remote_access_enabled or config.kill_switch_engaged:
+    if not config.remote_access_enabled:
         return "Remote access is off"
 
     if username is not None:

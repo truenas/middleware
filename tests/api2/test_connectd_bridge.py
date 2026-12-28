@@ -152,9 +152,8 @@ def test_key_does_not_reveal_passwords_of_other_accounts():
             assert reply["result"]["response_type"] == "AUTH_ERR"
 
 
-@pytest.mark.parametrize("settings", [{"remote_access_enabled": False}, {"kill_switch_engaged": True}])
-def test_nobody_logs_in_while_remote_access_is_off(user, settings):
-    with remote_access(**settings), enrolled_key(user.username) as key:
+def test_nobody_logs_in_while_remote_access_is_off(user):
+    with remote_access(remote_access_enabled=False), enrolled_key(user.username) as key:
         assert login_response(user, key["key_id"]) == "AUTH_ERR"
 
 

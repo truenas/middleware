@@ -55,7 +55,6 @@ class TrueNASConnectModel(sa.Model):
     last_heartbeat_failure_datetime = sa.Column(sa.String(255), nullable=True, default=None)
     allowed_origins = sa.Column(sa.JSON(list), default=[])
     remote_access_enabled = sa.Column(sa.Boolean(), default=False, nullable=False)
-    kill_switch_engaged = sa.Column(sa.Boolean(), default=False, nullable=False)
     system_private_key = sa.Column(sa.EncryptedText(), default=None, nullable=True)
     system_public_key = sa.Column(sa.String(255), default=None, nullable=True)
 
@@ -82,7 +81,7 @@ class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
         old = await self.config()
         new = old.updated(data)
 
-        # Not for the other fields: the kill switch has to work whatever state the system is in.
+        # Not for the other fields: turning remote access off has to work whatever state the system is in.
         if data.enabled is True:
             await self._validate(new)
         if data.remote_access_enabled is True and not new.enabled:
@@ -92,7 +91,7 @@ class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
             )
             verrors.check()
 
-        # Only what was given, so that a concurrent update of another field, such as the kill switch, isn't undone.
+        # Only what was given, so that a concurrent update that turns remote access off isn't undone.
         db_payload = data.model_dump(exclude_unset=True)
         tnc_disabled = False
 

@@ -44,7 +44,7 @@ def remote_access(**settings):
         "datastore.update",
         "truenas_connect",
         old["id"],
-        {"registration_details": details, "remote_access_enabled": True, "kill_switch_engaged": False} | settings,
+        {"registration_details": details, "remote_access_enabled": True} | settings,
     )
     try:
         yield details["system_id"]
@@ -53,5 +53,5 @@ def remote_access(**settings):
             "datastore.update",
             "truenas_connect",
             old["id"],
-            {k: old[k] for k in ("registration_details", "remote_access_enabled", "kill_switch_engaged")},
+            {k: old[k] for k in ("registration_details", "remote_access_enabled")},
         )

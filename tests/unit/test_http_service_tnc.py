@@ -27,7 +27,6 @@ def make_tnc_entry(**overrides: Any) -> TrueNASConnectEntry:
         tier=None,
         last_heartbeat_failure_datetime=None,
         remote_access_enabled=False,
-        kill_switch_engaged=False,
         system_public_key=None,
     )
     return TrueNASConnectEntry(**(defaults | overrides))

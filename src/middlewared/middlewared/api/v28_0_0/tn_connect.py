@@ -88,12 +88,6 @@ class TrueNASConnectEntry(BaseModel):
             "off closes the open sessions. It is turned off when TrueNAS Connect is disabled."
         ),
     )
-    kill_switch_engaged: bool = Field(
-        description=(
-            "Whether remote access is blocked, whatever `remote_access_enabled` is. Engaging it closes the open "
-            "sessions, and it stays engaged until it is cleared here."
-        ),
-    )
     system_public_key: str | None = Field(
         description=(
             "Public key with which remote access clients verify that they are connected to this system. It is an "
@@ -108,7 +102,6 @@ class TrueNASConnectUpdate(BaseModel, metaclass=ForUpdateMetaclass):
     remote_access_enabled: bool = Field(
         description="Whether to allow remote access sessions. TrueNAS Connect must be enabled.",
     )
-    kill_switch_engaged: bool = Field(description="Whether to block remote access until this is cleared.")
 
 
 class TrueNASConnectUpdateArgs(BaseModel):
