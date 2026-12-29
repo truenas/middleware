@@ -243,6 +243,7 @@ class EtcService(Service):
                 path='truenas_metrics.json',
                 local_path='truenas_metrics',
                 checkpoint=None,
+                mode=0o600,
             ),
         )),
         'truenas_zfstierd': EtcGroup(entries=(

@@ -63,6 +63,8 @@ class PWEncService(Service):
         # which fails dtype validation and breaks vm/container.query. Parent tables aren't encrypted.
         self.middleware.call_sync('datastore.sql', 'DELETE FROM vm_device')
         self.middleware.call_sync('datastore.sql', 'DELETE FROM container_device')
+        # The metrics service does not start when the attributes of an exporter are not valid
+        self.middleware.call_sync('datastore.sql', 'DELETE FROM metrics_exporters')
         # If config is restored without secret seed then SMB auth won't be possible. Disable SMB for all users.
         self.middleware.call_sync('datastore.sql', 'UPDATE account_bsdusers SET bsdusr_smb=0')
         # An S3 access key stores a recoverable secret. Without the seed it decrypts to an empty

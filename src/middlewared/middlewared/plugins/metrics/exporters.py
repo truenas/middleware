@@ -36,7 +36,7 @@ class MetricsExporterModel(sa.Model):
     enabled = sa.Column(sa.Boolean())
     interval = sa.Column(sa.Integer())
     collectors = sa.Column(sa.JSON(list))
-    attributes = sa.Column(sa.JSON(dict))
+    attributes = sa.Column(sa.JSON(dict, encrypted=True))
 
 
 def exporter_config(exporter: MetricsExportersEntry) -> ExporterConfig:

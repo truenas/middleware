@@ -132,6 +132,14 @@ def test_only_changes_of_an_enabled_exporter_restart_the_daemon():
     assert call("service.started", SERVICE)
 
 
+def test_only_root_can_read_the_settings():
+    with exporter():
+        [row] = call("datastore.sql", "SELECT attributes FROM metrics_exporters")
+        assert "127.0.0.1" not in row["attributes"]
+        assert daemon_exporters()[0]["host"] == "127.0.0.1"
+        assert ssh("stat -c '%a %U %G' /etc/truenas_metrics.json").split() == ["600", "root", "root"]
+
+
 @pytest.mark.parametrize(
     "change,attribute",
     [
