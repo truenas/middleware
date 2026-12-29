@@ -130,6 +130,9 @@
             middleware.call_sync2(middleware.services.sharing.nfs.generate_locked_alert, share.id)
             continue
 
+        # The unlock at boot does not handle attachments, so it leaves the alert in place.
+        middleware.call_sync2(middleware.services.sharing.nfs.remove_locked_alert, share.id)
+
         if not path_exportable(share.path):
             middleware.logger.warning(
                 '%r: omitting from NFS exports, as exports(5) cannot carry a double quote, backslash or control '
