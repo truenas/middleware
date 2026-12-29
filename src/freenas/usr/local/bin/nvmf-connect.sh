@@ -14,7 +14,15 @@ while [ -s $queue ]; do
   truncate -s 0 $queue
   local_nqns=""
   disconnected=0
-  discovery_nqns=$(nvme discover $args | grep subnqn: | awk '{gsub(/^subnqn: */,"")}1')
+
+  # Drives may only be disconnected based on a discovery log that was read successfully. If the
+  # read fails, the list of NQNs is empty and every drive on the shelf would look removed.
+  discovery_ok=1
+  if ! discovery_log=$(nvme discover $args); then
+    discovery_ok=0
+    echo "Error: $discovery_dev: failed to read the discovery log, so no drives will be disconnected" >&2
+  fi
+  discovery_nqns=$(echo "$discovery_log" | grep subnqn: | awk '{gsub(/^subnqn: */,"")}1')
 
   for nqn_f in /sys/class/nvme-fabrics/ctl/nvme*/subsysnqn; do
     dev=$(basename "$(dirname "$nqn_f")")
@@ -25,7 +33,7 @@ while [ -s $queue ]; do
       continue
     fi
 
-    if [[ "$discovery_nqns" != *"$nqn"* ]]; then
+    if [[ $discovery_ok -eq 1 && "$discovery_nqns" != *"$nqn"* ]]; then
       nvme disconnect -d $dev
       disconnected=1
     else
