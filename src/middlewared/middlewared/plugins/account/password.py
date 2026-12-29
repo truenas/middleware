@@ -33,7 +33,7 @@ def set_password_hashes(data: dict[str, Any]) -> None:
     password = data.pop("password")
     if password:
         data["unixhash"] = crypted_password(password)
-        data["smbhash"] = generate_nt_hash(password)
+        data["smbhash"] = generate_nt_hash(password) if data["smb"] else "*"
     else:
         data["unixhash"] = "*"
         data["smbhash"] = "*"
