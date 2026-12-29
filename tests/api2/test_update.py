@@ -1,6 +1,6 @@
 import pytest
 
-from auto_config import ha
+from auto_config import enterprise_tests, ha
 from middlewared.service_exception import ValidationErrors
 from middlewared.test.integration.utils import call, mock
 
@@ -49,3 +49,15 @@ def test_set_profile(offline):
     profile_setting = "GENERAL"
     call("update.set_profile", profile_setting)
     assert call("update.config")["profile"] == profile_setting
+
+
+def test_migrate_mission_critical_profile():
+    call("update.set_profile", "MISSION_CRITICAL")
+    migration = [["name", "=", "middlewared.migration.0022_community_update_profile"]]
+    call("datastore.delete", "system.migration", migration, {"ha_sync": False})
+    call("keyvalue.set", "run_migration", True, {"ha_sync": False})
+    call("migration.run")
+    assert call("datastore.query", "system.migration", migration)
+    # Licensed systems may use it
+    expected = "MISSION_CRITICAL" if ha or enterprise_tests else "GENERAL"
+    assert call("update.config_safe")["profile"] == expected
