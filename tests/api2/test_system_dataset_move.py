@@ -71,11 +71,15 @@ def space_on_boot_pool(size):
         ssh(f"zfs set quota=none {boot_pool}")
 
 
-@pytest.mark.parametrize("options", [
-    {},
-    {"encryption": True, "encryption_options": {"generate_key": True}},
-    {"encryption": True, "encryption_options": {"passphrase": "passphrase"}},
-], ids=["plain", "key", "passphrase"])
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {"encryption": True, "encryption_options": {"generate_key": True}},
+        {"encryption": True, "encryption_options": {"passphrase": "passphrase"}},
+    ],
+    ids=["plain", "key", "passphrase"],
+)
 def test_move(options):
     with files(vm=5 * MIB, metrics=5 * MIB) as names, another_pool(options) as other:
         content = ssh(f"sha256sum {names}")
