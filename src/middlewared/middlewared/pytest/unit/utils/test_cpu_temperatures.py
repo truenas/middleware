@@ -15,8 +15,10 @@ import collections
 from contextlib import contextmanager
 from unittest.mock import patch
 
+import pytest
+
 from middlewared.utils.cpu import get_cpu_temperatures
-from middlewared.utils.cpu.hwmon import _Chip
+from middlewared.utils.cpu.hwmon import _Chip, _resolve_chip_package
 from middlewared.utils.cpu.temperatures import _PhysIndexes
 
 
@@ -521,6 +523,41 @@ def test_amd_multi_socket_fallback_indexes():
     assert result["cpu0"] == 60.0
     assert result["cpu7"] == 70.0
     assert result["cpu"] == (60.0 * 4 + 70.0 * 4) / 8
+
+
+def test_amd_single_socket_nonzero_package_id(tmp_path):
+    """QNAP TS-873 (RX-421ND): the only socket has physical_package_id 1 and
+    the kernel exposes no NUMA node for the k10temp PCI device."""
+    cinfo = make_cinfo(
+        cpu_model="AMD Embedded R-Series RX-421ND",
+        logical_to_phys={0: 0, 1: 1, 2: 2, 3: 3},
+        phys_to_package={0: 1, 1: 1, 2: 1, 3: 1},
+        phys_to_die={0: 1, 1: 1, 2: 1, 3: 1},
+    )
+    with patch("middlewared.utils.cpu.hwmon.cpu_info", return_value=cinfo):
+        package_id = _resolve_chip_package(str(tmp_path), "k10temp", {"temp1": ""}, 0)
+
+    chip = make_chip("k10temp", package_id, {"temp1": 43.75})
+    with patched_env(cinfo, [(chip, {"temp1": 43.75})]):
+        result = get_cpu_temperatures()
+
+    assert result == {"cpu0": 43.75, "cpu1": 43.75, "cpu2": 43.75, "cpu3": 43.75, "cpu": 43.75}
+
+
+@pytest.mark.parametrize(
+    "phys_to_package,expected",
+    [
+        ({0: 0, 1: 1}, [0, 1]),
+        ({0: 1, 1: 2}, [1, 2]),
+        ({0: 2, 1: 1}, [1, 2]),
+    ],
+)
+def test_amd_fallback_index_maps_to_sorted_package_ids(tmp_path, phys_to_package, expected):
+    cinfo = make_cinfo(logical_to_phys={0: 0, 1: 1}, phys_to_package=phys_to_package)
+    with patch("middlewared.utils.cpu.hwmon.cpu_info", return_value=cinfo):
+        result = [_resolve_chip_package(str(tmp_path), "k10temp", {"temp1": ""}, i) for i in range(2)]
+
+    assert result == expected
 
 
 def test_amd_k8temp_legacy_temp1():

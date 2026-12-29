@@ -11,7 +11,8 @@ Chip-to-package resolution:
     ``coretemp.M`` suffix, then to the alphabetical fallback index.
   - k10temp / k8temp: read ``device/numa_node`` and cross-reference the
     kernel's NUMA topology via ``_numa_to_pkg()``. If ``numa_node == -1``
-    (BIOS quirk, single socket), fall back to the alphabetical index.
+    (BIOS quirk, single socket), use the alphabetical index to pick from
+    the sorted list of real package ids.
   - via_cputemp / cpu_thermal: package 0 (single-socket assumption).
 """
 
@@ -140,8 +141,10 @@ def _resolve_chip_package(
       NUMA node it serves. We cross-reference that against
       :func:`_numa_to_pkg` to recover ``physical_package_id``. If
       ``numa_node`` is missing or ``-1`` (BIOS quirk; common on
-      single-socket boxes that don't bother exposing NUMA) we fall
-      back to ``fallback_index`` and log a warning.
+      single-socket boxes that don't bother exposing NUMA) we use
+      ``fallback_index`` as a position in the sorted list of real
+      package ids. A chip beyond the end of that list gets
+      ``fallback_index`` itself.
     - **via_cputemp / cpu_thermal** -- always package 0. These appear
       on single-socket VIA / ARM hardware where multi-package
       attribution is meaningless.
@@ -149,9 +152,9 @@ def _resolve_chip_package(
     The ``fallback_index`` is a per-chip-type counter assigned in
     alphabetical chip-name order by :func:`_discover_cpu_chips`. So
     when the kernel-truth path fails, we degrade to the same
-    "alphabetical chip name == package index" hypothesis that htop
+    "alphabetical chip name == package order" hypothesis that htop
     and lm-sensors users implicitly rely on -- but only as a last
-    resort, with a warning to make it visible.
+    resort, with a debug message to make it visible.
     """
     if chip_name == "coretemp":
         # ``labels`` is {label_string: tempN_input path} -- iterate the keys
@@ -175,15 +178,19 @@ def _resolve_chip_package(
             pkg = _numa_to_pkg().get(nn)
             if pkg is not None:
                 return pkg
-        # Single-socket boxes commonly report numa_node == -1; fall back to
-        # the alphabetical-chip-name index. With one chip this is always 0.
+        # Single-socket boxes commonly report numa_node == -1. Firmware can
+        # number packages from a value other than 0, so the index is a
+        # position in the sorted package ids and not a package id itself.
         if nn is None or nn < 0:
             logger.debug(
                 "%s: numa_node missing/-1; using alphabetical chip-name "
-                "index %d as physical_package_id (hypothesis fallback)",
+                "index %d to pick the physical_package_id (hypothesis fallback)",
                 hwmon_path,
                 fallback_index,
             )
+        package_ids = sorted(set(cpu_info()["phys_to_package"].values()))
+        if fallback_index < len(package_ids):
+            return package_ids[fallback_index]
         return fallback_index
 
     return 0
