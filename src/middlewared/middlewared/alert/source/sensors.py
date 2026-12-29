@@ -12,9 +12,11 @@ from middlewared.alert.base import (
     AlertLevel,
     AlertSource,
     Alert,
-    UnavailableException,
 )
 from middlewared.utils.crypto import generate_token
+
+# A PSU alert opens a ticket with the support team, so do not make one for a failure that is over soon
+PSU_FAILURE_DELAY = 30 * 60
 
 
 class SensorAlertClass(AlertClass):
@@ -37,57 +39,87 @@ class PowerSupplyAlertClass(AlertClass):
     proactive_support_notify_gone = True
 
 
+def get_psu_sensors(chassis, sensors):
+    """Return the sensors that tell if the PSUs work."""
+    if chassis.startswith("TRUENAS-F"):
+        # Absent if the PSU has no power and also if it is not there
+        return [i for i in sensors if i["name"].endswith("_PowerPrst")]
+
+    return [i for i in sensors if i["type"] == "Power Supply"]
+
+
+def has_psu_failed(sensor):
+    """Return `None` when the reading does not tell it.
+
+    Both controllers read the status of the PSUs on a bus that is not shared. When they do this at the same time, a
+    PSU can look like it is not there.
+    """
+    # Only "Critical" is a failure. A PSU that works but is in standby has the state "Warning".
+    if sensor["state"] == "Critical":
+        return True
+
+    # Most PSU sensors only have events and never have a number as their reading
+    if (
+        sensor["reading"] != "N/A" or
+        "presence detected" in sensor["event"] or
+        "entity present" in sensor["event"]
+    ):
+        return False
+
+    return None
+
+
 class PsuAlertSource(AlertSource):
     applies_to = TRUENAS_HARDWARE
 
     def __init__(self, middleware):
         super().__init__(middleware)
-        self.last_failure = time.monotonic()
-        self.incident_id = None
-        self._30mins = 30 * 60
+        self.failed_since = {}
 
-    async def should_alert(self):
-        if (await self.middleware.call("system.dmidecode_info"))[
-            "system-product-name"
-        ].startswith("TRUENAS-R"):
-            # r-series
-            return True
-        elif await self.middleware.call("failover.hardware") == "ECHOWARP":
+    async def reconcile(self, current_alerts):
+        chassis = await self.middleware.call("truenas.get_chassis_hardware")
+        if (
+            not chassis.startswith(("TRUENAS-F", "TRUENAS-H", "TRUENAS-R", "TRUENAS-V")) and
             # m-series
-            return True
+            await self.middleware.call("failover.hardware") != "ECHOWARP"
+        ):
+            return []
 
-        return False
+        current = {i.args["psu"]: i for i in current_alerts if i.klass is PowerSupplyAlertClass}
+        sensors = get_psu_sensors(chassis, await self.middleware.call("ipmi.sensors.query"))
+        if not sensors:
+            # Keep the present alerts while the BMC does not answer
+            return list(current.values())
 
-    async def check(self):
         alerts = []
-        if not await self.should_alert():
-            return alerts
-
-        for i in await self.middleware.call("ipmi.sensors.query"):
-            if (
-                i["type"] == "Power Supply" and
-                i["state"] != "Nominal" and
-                i["reading"] != "N/A" and
-                i["event"]
-            ):
-                if time.monotonic() - self.last_failure > self._30mins:
-                    # we assume a PSU alert that has been around longer than
-                    # 30mins is justification for opening up a proactive ticket
-                    if self.incident_id is None:
-                        self.incident_id = generate_token(16, url_safe=True)
-                    alerts.append(
-                        Alert(
-                            PowerSupplyAlertClass,
-                            {
-                                "id": self.incident_id,
-                                "psu": i["name"],
-                                "state": i["state"],
-                                "errors": ", ".join(i["event"]),
-                            },
-                        )
+        now = time.monotonic()
+        for i in sensors:
+            name = i["name"]
+            failed = has_psu_failed(i)
+            if failed is None:
+                if name in current:
+                    alerts.append(current[name])
+            elif not failed:
+                self.failed_since.pop(name, None)
+            elif now - self.failed_since.setdefault(name, now) >= PSU_FAILURE_DELAY or name in current:
+                alerts.append(
+                    Alert(
+                        PowerSupplyAlertClass,
+                        {
+                            "id": current[name].args["id"] if name in current else generate_token(16, url_safe=True),
+                            "psu": name,
+                            "state": i["state"],
+                            "errors": ", ".join(i["event"]),
+                        },
+                        # A different error of the same PSU is not a new alert, because each new alert opens a ticket
+                        key=[name],
                     )
-                else:
-                    raise UnavailableException()
+                )
+
+        if await self.middleware.call("failover.status") == "BACKUP":
+            # The active controller has the same PSUs and reports them. Two alerts could open two tickets.
+            return []
+
         return alerts
 
 
