@@ -122,6 +122,15 @@ def test_container_stop(started_ubuntu_container):
     )
 
 
+def test_container_stop_systemd_without_initctl():
+    with container(resolve_image("ubuntu:resolute:amd64:default"), start=True) as c:
+        ssh(nsenter(c, "test ! -e /run/initctl -a ! -e /dev/initctl"))
+
+        call("container.stop", c["id"], job=True)
+
+        assert call("container.get_instance", c["id"])["status"]["state"] == "STOPPED"
+
+
 def test_container_update(started_ubuntu_container):
     call(
         "container.update",
