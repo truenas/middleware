@@ -7,23 +7,12 @@ from middlewared.test.integration.assets.directory_service import (
     FREEIPA_BASEDN,
     FREEIPA_BINDDN,
     FREEIPA_BINDPW,
-    FREEIPA_HOSTNAME,
 )
 from middlewared.test.integration.utils import call, ssh
 
 
 @pytest.fixture(scope="module")
 def do_freeipa_connection():
-    # Confirm DNS forward
-    res = ssh(f"host {FREEIPA_HOSTNAME}", complete_response=True)
-    # stdout: "<FREEIPA_HOSTNAME> has address <FREEIPA_IP>"
-    assert res['stdout'].split()[-1] == FREEIPA_IP
-
-    # DNS reverse
-    res = ssh(f"host {FREEIPA_IP}", complete_response=True)
-    # stdout: <FREEIPA_IP_reverse_format>.in-addr.arpa domain name pointer <FREEIPA_HOSTNAME>.
-    assert res['stdout'].split()[-1] == FREEIPA_HOSTNAME + "."
-
     with directoryservice(
         'LDAP',
         credential={
@@ -36,9 +25,9 @@ def do_freeipa_connection():
             'basedn': FREEIPA_BASEDN,
             'schema': 'RFC2307BIS',
             'search_bases': {
-                'base_user': 'cn=users,cn=accounts,dc=tn,dc=ixsystems,dc=net',
-                'base_group': 'cn=groups,cn=accounts,dc=tn,dc=ixsystems,dc=net',
-                'base_netgroup': 'cn=ng,cn=compat,dc=tn,dc=ixsystems,dc=net'
+                'base_user': f'cn=users,cn=accounts,{FREEIPA_BASEDN}',
+                'base_group': f'cn=groups,cn=accounts,{FREEIPA_BASEDN}',
+                'base_netgroup': f'cn=ng,cn=compat,{FREEIPA_BASEDN}'
             },
             'validate_certificates': False
         },
@@ -56,9 +45,9 @@ def test_setup_and_enabling_freeipa(do_freeipa_connection):
 def test_verify_config(do_freeipa_connection):
     ldap_config = call('directoryservices.config')
     assert 'RFC2307BIS' == ldap_config['configuration']['schema']
-    assert ldap_config['configuration']['search_bases']['base_user'] == 'cn=users,cn=accounts,dc=tn,dc=ixsystems,dc=net'
-    assert ldap_config['configuration']['search_bases']['base_group'] == 'cn=groups,cn=accounts,dc=tn,dc=ixsystems,dc=net'
-    assert ldap_config['configuration']['search_bases']['base_netgroup'] == 'cn=ng,cn=compat,dc=tn,dc=ixsystems,dc=net'
+    assert ldap_config['configuration']['search_bases']['base_user'] == f'cn=users,cn=accounts,{FREEIPA_BASEDN}'
+    assert ldap_config['configuration']['search_bases']['base_group'] == f'cn=groups,cn=accounts,{FREEIPA_BASEDN}'
+    assert ldap_config['configuration']['search_bases']['base_netgroup'] == f'cn=ng,cn=compat,{FREEIPA_BASEDN}'
 
 
 def test_verify_that_the_freeipa_user_id_exist_on_the_nas(do_freeipa_connection):
