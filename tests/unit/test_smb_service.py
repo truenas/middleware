@@ -430,6 +430,7 @@ def test__ipa_base():
     assert conf['realm'] == 'TESTDOM.TEST'
     assert conf['idmap config TN : backend'] == 'sss'
     assert conf['idmap config TN : range'] == '925000000 - 925199999'
+    assert conf['winbind request timeout'] == 60
 
 
 def test__enable_stig():
