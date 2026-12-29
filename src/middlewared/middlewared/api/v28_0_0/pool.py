@@ -17,6 +17,7 @@ from .pool_scrub import PoolScan
 
 __all__ = [
     "PoolEntry",
+    "PoolDdtPruneOptions",
     "PoolDdtPruneArgs",
     "PoolDdtPruneResult",
     "PoolDdtPrefetchArgs",
@@ -389,11 +390,7 @@ class PoolUpdate(PoolCreate, metaclass=ForUpdateMetaclass):
     topology: PoolUpdateTopology = Field(description="Updated topology configuration for adding new vdevs to the pool.")
 
 
-# -----------------   Args and Results   -------------------- #
-
-
-@single_argument_args("options")
-class PoolDdtPruneArgs(BaseModel):
+class PoolDdtPruneOptions(BaseModel):
     pool_name: NonEmptyString = Field(description="Name of the pool to prune deduplication table entries from.")
     percentage: Annotated[int, Field(ge=1, le=100)] | None = Field(
         default=None,
@@ -403,6 +400,13 @@ class PoolDdtPruneArgs(BaseModel):
         default=None,
         description="Remove entries older than this many days.",
     )
+
+
+# -----------------   Args and Results   -------------------- #
+
+
+class PoolDdtPruneArgs(BaseModel):
+    options: PoolDdtPruneOptions = Field(description="Options for pruning the deduplication table.")
 
 
 class PoolDdtPruneResult(BaseModel):
