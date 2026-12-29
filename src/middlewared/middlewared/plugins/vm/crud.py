@@ -35,6 +35,7 @@ from .info import (
     vm_flags,
 )
 from .lifecycle import pylibvirt_vm
+from .qemu_ga import qemu_ga_states
 from .utils import delete_vm_state, rename_vm_state, vm_state_missing_sources
 
 if TYPE_CHECKING:
@@ -104,14 +105,22 @@ class VMServicePart(CRUDServicePart[VMEntry]):
     _entry = VMEntry
 
     def extend_context_sync(self, rows: list[dict[str, Any]], extra: dict[str, Any]) -> dict[str, Any]:
-        return {
-            'devices': self.devices_by_vm(rows),
-            'states': gather_pylibvirt_domains_states(
+        states = None
+        qemu_ga = {}
+        if retrieve_status(extra):
+            states = gather_pylibvirt_domains_states(
                 self.middleware,
                 rows,
                 self.middleware.libvirt_domains_manager.vms_connection,
                 lambda vm: pylibvirt_vm(self, self.state_entry(vm)),
-            ) if retrieve_status(extra) else None,
+            )
+            # A suspended guest keeps the channel open and cannot answer, so only running VMs are read.
+            qemu_ga = qemu_ga_states(self, [uuid for uuid, state in states.items() if state['state'] == 'RUNNING'])
+
+        return {
+            'devices': self.devices_by_vm(rows),
+            'states': states,
+            'qemu_ga': qemu_ga,
         }
 
     def devices_by_vm(self, rows: list[dict[str, Any]]) -> dict[int, list[Any]]:
@@ -139,10 +148,17 @@ class VMServicePart(CRUDServicePart[VMEntry]):
 
     async def extend(self, data: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
         vm_devices = context['devices'].get(data['id'], [])
+        status = None
+        if context['states'] is not None:
+            status = {
+                **get_pylibvirt_domain_state(context['states'], data),
+                'qemu_ga_connected': context['qemu_ga'].get(data['uuid'], False),
+            }
+
         data.update({
             'devices': vm_devices,
             'display_available': any(device.attributes.dtype == 'DISPLAY' for device in vm_devices),
-            'status': None if context['states'] is None else get_pylibvirt_domain_state(context['states'], data),
+            'status': status,
         })
         return data
 
