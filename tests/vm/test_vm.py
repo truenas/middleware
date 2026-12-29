@@ -13,7 +13,7 @@ from middlewared.test.integration.assets.pool import another_pool, dataset
 from middlewared.test.integration.utils import call, ssh, websocket_url
 from auto_config import interface
 
-_vm_password = secrets.token_urlsafe(16)
+_vm_password = secrets.token_hex(16)
 
 IMAGES = {
     "amd64": "https://cloud-images.ubuntu.com/questing/current/questing-server-cloudimg-amd64.img",
