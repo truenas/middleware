@@ -142,8 +142,8 @@ class ReportingService(GenericConfigService[ReportingEntry]):
         return _get_data(self.context, self._disks, wanted_graphs(graphs), query)
 
     @private
-    async def cpu_temperatures(self) -> dict[str, float]:
-        return await _cpu_temperatures(self.context)
+    def cpu_temperatures(self) -> dict[str, float]:
+        return _cpu_temperatures()
 
     @private
     def netdata_storage_location(self) -> str | None:

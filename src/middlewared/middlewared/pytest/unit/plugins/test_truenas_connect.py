@@ -605,7 +605,6 @@ async def _run_heartbeat(status: str, creds: dict | None):
             patch.object(hb, 'get_account_id_and_system_id', return_value=creds), \
             patch.object(hb, 'get_heartbeat_url', return_value='http://hb/{system_id}/{version}'), \
             patch.object(hb, 'parse_version_string', return_value='25.10'), \
-            patch.object(hb, 'iterate_disks', return_value=[]), \
             patch.object(hb, '_build_payload', new=AsyncMock(return_value={})), \
             patch.object(hb, '_heartbeat_request', new=AsyncMock(side_effect=_HeartbeatLoopReached())):
         await hb.heartbeat_start_impl(ctx)
@@ -920,7 +919,7 @@ def _payload_ctx(license_info, fingerprint='FP', fingerprint_raises=False):
 async def test_build_payload_reports_fingerprint_and_license_id():
     from middlewared.plugins.truenas_connect import heartbeat as hb
     ctx = _payload_ctx(license_info=_license_info(), fingerprint='FP-XYZ')
-    payload = await hb._build_payload(ctx, {})
+    payload = await hb._build_payload(ctx)
     assert payload['fingerprint'] == 'FP-XYZ'
     assert payload['license_id'] == 'LIC-1'
     assert payload['issued_at'] == '2026-04-08T12:34:56Z'
@@ -930,7 +929,7 @@ async def test_build_payload_reports_fingerprint_and_license_id():
 async def test_build_payload_license_id_null_when_unlicensed():
     from middlewared.plugins.truenas_connect import heartbeat as hb
     ctx = _payload_ctx(license_info=None)
-    payload = await hb._build_payload(ctx, {})
+    payload = await hb._build_payload(ctx)
     assert payload['license_id'] is None
     assert payload['issued_at'] is None
 
@@ -939,7 +938,7 @@ async def test_build_payload_license_id_null_when_unlicensed():
 async def test_build_payload_fingerprint_failure_degrades_to_null():
     from middlewared.plugins.truenas_connect import heartbeat as hb
     ctx = _payload_ctx(license_info=_license_info(), fingerprint_raises=True)
-    payload = await hb._build_payload(ctx, {})
+    payload = await hb._build_payload(ctx)
     assert payload['fingerprint'] is None
     assert payload['license_id'] == 'LIC-1'  # other fields still populated
 

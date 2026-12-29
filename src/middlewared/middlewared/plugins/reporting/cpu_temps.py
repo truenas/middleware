@@ -1,14 +1,17 @@
 from __future__ import annotations
 
-from middlewared.service import ServiceContext
+from truenas_pymetrics.collectors import Options
+
+from middlewared.plugins.metrics.sources import LiveReader
+
+__all__ = ("cpu_temperatures",)
 
 
-async def cpu_temperatures(context: ServiceContext) -> dict[str, float]:
-    netdata_metrics = await context.middleware.call("netdata.get_all_metrics")
-    data: dict[str, float] = {}
-    temp_retrieved = False
-    for core, cpu_temp in netdata_metrics.get("cputemp.temperatures", {"dimensions": {}})["dimensions"].items():
-        data[core] = cpu_temp["value"]
-        if not temp_retrieved:
-            temp_retrieved = bool(cpu_temp["value"])
-    return data if temp_retrieved else {}
+def cpu_temperatures() -> dict[str, float]:
+    """Return the temperature of each CPU thread and of the whole CPU. A virtual machine has none."""
+    reader = LiveReader("cpu_temperature", Options())
+    try:
+        samples = reader.read().samples
+    finally:
+        reader.close()
+    return {key: value / 1000 for key, sample in samples.items() if (value := sample.values[0]) is not None}
