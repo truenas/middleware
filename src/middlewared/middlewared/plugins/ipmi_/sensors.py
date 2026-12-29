@@ -37,7 +37,8 @@ class IpmiSensorsService(Service):
 
         mseries = self.middleware.call_sync('failover.hardware') == 'ECHOWARP'
         for line in filter(lambda x: x, get_sensors_data()):
-            if (values := line.split(',')) and len(values) == 13:
+            # The events are last and their text can have a comma
+            if (values := line.split(',', 12)) and len(values) == 13:
                 sensor = {
                     'id': values[0],
                     'name': values[1],
