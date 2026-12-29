@@ -23,6 +23,7 @@ from . import resource_destroy as _destroy
 from . import resource_ops as _ops
 from . import resource_query as _query
 from .count_impl import ResourceCounts, count_resources_impl
+from .destroy_impl import outside_clones_impl
 from .prefetch import ZFSResourcePoolPrefetchService
 from .snapshot import ZFSResourceSnapshotService
 
@@ -317,6 +318,11 @@ class ZFSResourceService(Service):
 
     @private
     @pass_thread_local_storage
+    def outside_clones(self, tls: Any, path: str) -> list[str]:
+        return outside_clones_impl(tls, path)
+
+    @private
+    @pass_thread_local_storage
     def destroy_impl(
         self,
         tls: Any,
@@ -325,6 +331,7 @@ class ZFSResourceService(Service):
         all_snapshots: bool = False,
         bypass: bool = False,
         defer: bool = False,
+        destroy_clones: bool = False,
     ) -> None:
         """
         Internal implementation for destroying a ZFS resource.
@@ -334,7 +341,7 @@ class ZFSResourceService(Service):
         Args:
             path: The path of the zfs resource to destroy.
             recursive: Recursively destroy all descedants as well as
-                release any holds and destroy any clones or snapshots.
+                release any holds and destroy any snapshots.
             all_snapshots: If true, will delete all snapshots ONLY for the
                 given zfs resource. Will not delete the resource itself.
             bypass: If true, will bypass the safety checks that prevent
@@ -343,8 +350,10 @@ class ZFSResourceService(Service):
                 not exposed to the public API.
             defer: Rather than returning error if the given snapshot is ineligible for immediate destruction,
                 mark it for deferred, automatic destruction once it becomes eligible.
+            destroy_clones: Also destroy the clones that exist outside of `path`. A recursive destroy
+                is refused without this if there are any.
         """
-        _destroy.destroy_impl(self.context, tls, path, recursive, all_snapshots, bypass, defer)
+        _destroy.destroy_impl(self.context, tls, path, recursive, all_snapshots, bypass, defer, destroy_clones)
 
     @api_method(
         ZFSResourceDestroyArgs,
@@ -368,7 +377,9 @@ class ZFSResourceService(Service):
                     not accepted - use `zfs.resource.snapshot.destroy` instead.
                     Cannot be an absolute path or end with a forward slash.
                 - recursive (bool, optional): If True, recursively destroy all descendants \
-                    including their snapshots, clones, and holds. Default: False.
+                    including their snapshots and holds. Default: False.
+                - destroy_clones (bool, optional): If True, `recursive` also destroys the clones \
+                    that exist elsewhere in the pool. Default: False.
 
         Returns:
             None: On successful destruction.
@@ -379,6 +390,7 @@ class ZFSResourceService(Service):
                 - Resource does not exist (ENOENT)
                 - Resource has children and recursive=False (EBUSY)
                 - Resource has snapshots and recursive=False
+                - Clones exist elsewhere in the pool and destroy_clones=False (ENOTEMPTY)
                 - Attempting to destroy root filesystem
                 - Path is absolute (starts with /)
                 - Path ends with forward slash
