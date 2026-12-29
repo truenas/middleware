@@ -75,6 +75,29 @@ def test_share_locked_alert_on_dataset_lock_unlock():
                     'ShareLocked alert was not cleared after unlocking dataset'
 
 
+def test_stale_locked_alert_cleared_on_exports_regeneration():
+    """The unlock at boot uses `toggle_attachments=False`, so the attachment delegate does not clear the alert."""
+    assert call('service.query', [['service', '=', 'nfs']], {'get': True})['state'] == 'STOPPED'
+
+    with dataset('encrypted_nfs_boot', encryption_props()) as ds:
+        with nfs_share(f'/mnt/{ds}') as share_id:
+            call('pool.dataset.lock', ds, job=True)
+            # The lock does not regenerate the exports when NFS is stopped.
+            call('etc.generate', 'nfsd')
+            assert wait_for_share_locked_alert('NFS', share_id) is not None
+
+            call('pool.dataset.unlock', ds, {
+                'datasets': [{'name': ds, 'passphrase': PASSPHRASE}],
+                'recursive': True,
+                'toggle_attachments': False,
+            }, job=True)
+            assert call('sharing.nfs.get_instance', share_id)['locked'] is False
+            assert wait_for_share_locked_alert('NFS', share_id) is not None
+
+            call('etc.generate', 'nfsd')
+            assert wait_for_share_locked_alert_cleared('NFS', share_id)
+
+
 def test_share_stays_editable_after_pool_destroy():
     with another_pool() as p:
         call('pool.dataset.create', {'name': f'{p["name"]}/leftover'})
