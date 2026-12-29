@@ -770,7 +770,7 @@ class UserServicePart(CRUDServicePart[UserEntry]):
             "email": new.email,
             "groups": webshare_membership(self, webshare=new.webshare, username=new.username, groups=new.groups),
             "unixhash": entry.unixhash.get_secret_value(),
-            "smbhash": entry.smbhash.get_secret_value(),
+            "smbhash": entry.smbhash.get_secret_value() if new.smb else "*",
             "last_password_change": (
                 None if entry.last_password_change is None else int(entry.last_password_change.timestamp())
             ),
