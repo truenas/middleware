@@ -38,9 +38,24 @@ __all__ = [
 
 class ReportingEntry(BaseModel):
     id: int = Field(description="Unique identifier for the reporting configuration.")
-    tier0_days: int = Field(ge=1, description="Number of days to keep high-resolution reporting data.")
-    tier1_days: int = Field(ge=1, description="Number of days to keep lower-resolution aggregated reporting data.")
-    tier1_update_interval: int = Field(ge=1, description="Interval in seconds for updating aggregated tier1 data.")
+    tier0_days: int = Field(
+        ge=1,
+        description=(
+            "Number of days to keep high-resolution reporting data. This is `keep_fine_days` of `metrics.config`. A "
+            "value above 30 is saved as 30."
+        ),
+    )
+    tier1_days: int = Field(
+        ge=1,
+        description=(
+            "Number of days to keep lower-resolution aggregated reporting data. This is `keep_5m_days` of "
+            "`metrics.config`. A value below 7 is saved as 7 and a value above 365 as 365."
+        ),
+    )
+    tier1_update_interval: int = Field(
+        ge=1,
+        description="Interval in seconds for updating aggregated tier1 data. Always 300, and a change is ignored.",
+    )
 
 
 class ReportingUpdate(ReportingEntry, metaclass=ForUpdateMetaclass):

@@ -64,6 +64,9 @@ class ReportingService(GenericConfigService[ReportingEntry]):
     async def do_update(self, data: ReportingUpdate) -> ReportingEntry:
         """
         Update reporting configuration settings.
+
+        These are settings of :method:`metrics.update`. A number of days outside of its limits is saved as the nearest
+        value that it allows. A change restarts the metrics service.
         """
         return await self._svc_part.do_update(data)
 

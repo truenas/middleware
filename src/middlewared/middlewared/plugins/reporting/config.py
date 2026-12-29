@@ -1,25 +1,44 @@
 from __future__ import annotations
 
-from middlewared.api.current import ReportingEntry, ReportingUpdate
+from middlewared.api.current import MetricsEntry, MetricsUpdate, ReportingEntry, ReportingUpdate
 from middlewared.service import ConfigServicePart
-import middlewared.sqlalchemy as sa
+
+# The lowest and the highest limit that `metrics.update` allows, in days
+FINE_DAYS = 1, 30
+FIVE_MINUTE_DAYS = 7, 365
+# Seconds between two samples of the second limit
+TIER1_INTERVAL = 300
 
 
-class ReportingModel(sa.Model):
-    __tablename__ = "reporting"
+def nearest(days: int, limits: tuple[int, int]) -> int:
+    lowest, highest = limits
+    return min(max(days, lowest), highest)
 
-    id = sa.Column(sa.Integer(), primary_key=True)
-    tier0_days = sa.Column(sa.Integer(), default=7)
-    tier1_days = sa.Column(sa.Integer(), default=30)
-    tier1_update_interval = sa.Column(sa.Integer(), default=300)  # This is in seconds
+
+def to_entry(limits: MetricsEntry) -> ReportingEntry:
+    return ReportingEntry(
+        id=limits.id,
+        tier0_days=limits.keep_fine_days,
+        tier1_days=limits.keep_5m_days,
+        tier1_update_interval=TIER1_INTERVAL,
+    )
 
 
 class ReportingConfigServicePart(ConfigServicePart[ReportingEntry]):
-    _datastore = "reporting"
+    """The limits of `metrics.config` with the names that they had with netdata."""
+
     _entry = ReportingEntry
 
+    async def config(self) -> ReportingEntry:
+        return to_entry(await self.call2(self.s.metrics.config))
+
     async def do_update(self, data: ReportingUpdate) -> ReportingEntry:
-        old = await self.config()
-        new = old.updated(data)
-        await self._update(new)
-        return await self.config()
+        new = (await self.config()).updated(data)
+        limits = await self.call2(
+            self.s.metrics.update,
+            MetricsUpdate(
+                keep_fine_days=nearest(new.tier0_days, FINE_DAYS),
+                keep_5m_days=nearest(new.tier1_days, FIVE_MINUTE_DAYS),
+            ),
+        )
+        return to_entry(limits)
