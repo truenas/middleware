@@ -27,7 +27,7 @@ from middlewared.utils.directoryservices.krb5 import (
 from middlewared.utils.directoryservices.krb5_constants import KRB_Keytab
 from middlewared.utils.directoryservices.krb5_error import KRB5Error
 from middlewared.utils.directoryservices.constants import (
-    DSCredType, DomainJoinResponse, DSStatus, DSType, DEF_SVC_OPTS
+    DSCredType, DomainJoinResponse, DSStatus, DSType
 )
 from middlewared.utils.directoryservices.credential import (
     get_time_advice, validate_credential, validate_ldap_credential,
@@ -651,12 +651,13 @@ class DirectoryServices(ConfigService):
                 for etc in ds_type.etc_files:
                     self.middleware.call_sync('etc.generate', etc)
 
-                svc = 'idmap' if ds_type == DSType.AD else 'sssd'
-                self.middleware.call_sync('service.control', 'RESTART', svc, DEF_SVC_OPTS).wait_sync(raise_error=True)
+                self.middleware.call_sync('directoryservices.connection.sync_standby', ds_type.value, False)
 
-                # Now restart any dependent services
-                job.set_progress(description='Restarting dependent services')
-                self.middleware.call_sync('directoryservices.restart_dependent_services')
+                try:
+                    self.middleware.call_sync('directoryservices.connection.restart_services', ds_type.value, False)
+                finally:
+                    job.set_progress(description='Restarting dependent services')
+                    self.middleware.call_sync('directoryservices.restart_dependent_services')
 
             return self.middleware.call_sync('directoryservices.config')
 
@@ -739,22 +740,28 @@ class DirectoryServices(ConfigService):
             for etc in ds_type.etc_files:
                 self.middleware.call_sync('etc.generate', etc)
 
-            svc = 'idmap' if ds_type == DSType.AD else 'sssd'
-            self.middleware.call_sync('service.control', 'RESTART', svc, DEF_SVC_OPTS).wait_sync(raise_error=True)
-            self.middleware.call_sync('directoryservices.restart_dependent_services')
             try:
+                self.middleware.call_sync('directoryservices.connection.restart_services', ds_type.value, True)
+                self.middleware.call_sync('directoryservices.restart_dependent_services')
                 # Perform a sanity check that these changes didn't totally break us.
                 self.middleware.call_sync('directoryservices.health.recover')
             except Exception:
                 # Try to get back to where we were before these ill-conceived changes
-                job.set_progress(description='Health check failed. Reverting changes.')
+                job.set_progress(description='Failed to apply changes. Reverting changes.')
                 self.__revert_changes(revert)
                 for etc in ds_type.etc_files:
                     self.middleware.call_sync('etc.generate', etc)
 
-                self.middleware.call_sync('service.control', 'RESTART', svc, DEF_SVC_OPTS).wait_sync(raise_error=True)
+                try:
+                    self.middleware.call_sync('directoryservices.connection.restart_services', ds_type.value, True)
+                    self.middleware.call_sync('directoryservices.restart_dependent_services')
+                except Exception:
+                    self.logger.error(
+                        '%s: failed to restart services after reverting changes', ds_type.value, exc_info=True
+                    )
                 raise
 
+            self.middleware.call_sync('directoryservices.connection.sync_standby', ds_type.value, True)
             return self.middleware.call_sync('directoryservices.config')
 
         # First perform any relevant join operations.
@@ -1055,23 +1062,17 @@ class DirectoryServices(ConfigService):
         for etc_file in ds_type.etc_files:
             self.middleware.call_sync('etc.generate', etc_file)
 
-        if failover_status == 'MASTER':
-            try:
-                self.middleware.call_sync(
-                    'failover.call_remote',
-                    'directoryservices.connection.deactivate_standby',
-                    [ds_type.value]
-                )
-            except Exception:
-                self.logger.warning('Failed to deactivate directory services on standby controller', exc_info=True)
+        self.middleware.call_sync('directoryservices.connection.sync_standby', ds_type.value, False)
 
-        if ds_type is DSType.IPA:
-            self.middleware.call_sync('service.control', 'STOP', 'sssd').wait_sync(raise_error=True)
-        else:
-            # Clearing the idmap cache also restarts winbindd
-            self.middleware.call_sync('idmap.clear_idmap_cache').wait(raise_error=True)
+        try:
+            if ds_type is DSType.IPA:
+                self.middleware.call_sync('directoryservices.connection.restart_services', ds_type.value, False)
+            else:
+                # Clearing the idmap cache also restarts winbindd.
+                self.middleware.call_sync('idmap.clear_idmap_cache').wait_sync(raise_error=True)
+        finally:
+            self.middleware.call_sync('directoryservices.restart_dependent_services')
 
-        self.middleware.call_sync('directoryservices.restart_dependent_services')
         job.set_progress(description=f'Successfully left {ds_config["configuration"]["domain"]}')
 
     @api_method(
