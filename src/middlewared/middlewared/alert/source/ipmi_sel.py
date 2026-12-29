@@ -14,6 +14,14 @@ THRESHOLD_SENSOR_TYPES = (
 )
 
 
+def get_datetime(record):
+    try:
+        return datetime.strptime(f"{record['date']}{record['time']}", "%b-%d-%Y%H:%M:%S")
+    except ValueError:
+        # no guarantee of the format that is used in the ipmi sel
+        return None
+
+
 def is_threshold_sensor_assertion_event(record):
     return bool(
         record["type"].startswith(THRESHOLD_SENSOR_TYPES)
@@ -147,17 +155,14 @@ class IPMISELAlertSource(AlertSource):
     async def produce_sel_elist_alerts(self):
         stypes, do_alert, ignore = await self.get_sensor_values()
         records = []
-        for i in (await (await self.middleware.call("ipmi.sel.elist")).wait()):
+        sel = await (await self.middleware.call("ipmi.sel.elist")).wait()
+        for i in sel:
             found_alert1 = i["type"].startswith(stypes)
             found_alert2 = any(i["type"].startswith(s) and i["event"] == e for s, e in do_alert)
             ignore_alert = any(i["type"].startswith(s) and i["event"] == e for s, e in ignore)
             if (found_alert1 or found_alert2) and not ignore_alert:
-                try:
-                    i.update({"datetime": datetime.strptime(f"{i['date']}{i['time']}", "%b-%d-%Y%H:%M:%S")})
-                except ValueError:
-                    # no guarantee of the format that is used in the ipmi sel
-                    continue
-                else:
+                if (dt := get_datetime(i)) is not None:
+                    i["datetime"] = dt
                     records.append(i)
 
         records = remove_deasserted_records(records)
@@ -177,16 +182,19 @@ class IPMISELAlertSource(AlertSource):
         if correctable_memory_error_alert:
             alerts.append(correctable_memory_error_alert)
 
-        if records:
-            if await self.call2(self.s.keyvalue.has_key, self.dismissed_datetime_kv_key):
-                dismissed_datetime = (
-                    (await self.call2(self.s.keyvalue.get, self.dismissed_datetime_kv_key)).replace(tzinfo=None)
-                )
-            else:
-                # Prevent notifying about existing alerts on first install/upgrade
-                dismissed_datetime = max(record["datetime"] for record in records)
-                await self.call2(self.s.keyvalue.set, self.dismissed_datetime_kv_key, dismissed_datetime)
+        if not await self.call2(self.s.keyvalue.has_key, self.dismissed_datetime_kv_key):
+            # Prevent notifying about existing alerts on first install/upgrade. Do this even if no event needs an alert,
+            # because the first one that does would look like an existing one later. The list is also empty if the log
+            # could not be read, so make sure that the log has no entries.
+            if sel or (await (await self.middleware.call("ipmi.sel.info")).wait()).get("number_of_log_entries") == "0":
+                newest = max(filter(None, map(get_datetime, sel)), default=datetime(1970, 1, 1))
+                await self.call2(self.s.keyvalue.set, self.dismissed_datetime_kv_key, newest)
+            return alerts
 
+        if records:
+            dismissed_datetime = (
+                (await self.call2(self.s.keyvalue.get, self.dismissed_datetime_kv_key)).replace(tzinfo=None)
+            )
             alerts_by_key = {}
             for record in sorted(
                 filter(lambda x: x["datetime"] > dismissed_datetime, records),
