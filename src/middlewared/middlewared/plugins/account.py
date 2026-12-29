@@ -1145,6 +1145,8 @@ class UserService(CRUDService):
         password = user.get('password')
 
         self.__set_password(user)
+        if not user['smb']:
+            user['smbhash'] = '*'
 
         self.handle_webshare(user)
 
@@ -1953,7 +1955,7 @@ class UserService(CRUDService):
         password = data.pop('password')
         if password:
             data['unixhash'] = crypted_password(password)
-            data['smbhash'] = nt_password(password)
+            data['smbhash'] = nt_password(password) if data['smb'] else '*'
         else:
             data['unixhash'] = '*'
             data['smbhash'] = '*'
