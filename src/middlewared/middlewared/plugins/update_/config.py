@@ -6,7 +6,7 @@ from middlewared.api.current import UpdateConfigSafeEntry, UpdateEntry, UpdateUp
 from middlewared.service import ConfigServicePart, ValidationErrors
 import middlewared.sqlalchemy as sa
 
-from .profile_ import UpdateProfiles, current_version_profile
+from .profile_ import UpdateProfiles, default_profile
 
 if typing.TYPE_CHECKING:
     from middlewared.main import Middleware
@@ -42,7 +42,7 @@ class UpdateConfigPart(ConfigServicePart[UpdateEntry]):
                     'datastore.update',
                     self._datastore,
                     data["id"],
-                    {'profile': await current_version_profile(self)},
+                    {'profile': await default_profile(self)},
                     {'prefix': self._datastore_prefix},
                 )
                 return await super().config()
