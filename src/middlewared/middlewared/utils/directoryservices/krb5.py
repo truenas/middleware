@@ -18,11 +18,12 @@ from contextlib import contextmanager
 from datetime import timedelta
 from functools import wraps
 from .krb5_constants import krb_tkt_flag, krb5ccache, KRB_ETYPE, KRB_Keytab, SAMBA_KEYTAB_DIR
+from .krb5_error import KRB5ErrCode, KRB5Error
 from middlewared.service_exception import CallError
 from middlewared.utils.filter_list import filter_list
 from middlewared.utils.io import write_if_changed
 from middlewared.utils.time_utils import utc_now
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from threading import Lock
 from typing import Optional
 
@@ -35,6 +36,14 @@ KRB5_KT_VNO = b'\x05\x02'  # KRB v5 keytab version 2, (last changed in 2009)
 SAF_CACHE_TIMEOUT = timedelta(hours=1)
 SAF_CACHE_FILE = os.path.join('/root', '.KDC_SERVER_AFFINITY')
 GSS_LOCK = Lock()
+
+KEYTAB_STALE_ERRORS = frozenset({
+    KRB5ErrCode.KRB5KRB_AP_ERR_BAD_INTEGRITY,
+    KRB5ErrCode.KRB5KRB_AP_ERR_NOT_US,
+    KRB5ErrCode.KRB5KRB_AP_ERR_MODIFIED,
+    KRB5ErrCode.KRB5KRB_AP_ERR_BADKEYVER,
+    KRB5ErrCode.KRB5KRB_AP_ERR_NOKEY,
+})
 
 
 # The following schemas are used for validation of klist / ktutil_list output
@@ -425,6 +434,50 @@ def keytab_services(keytab_file: str) -> list:
         services.append(entry['principal'].split('/')[0])
 
     return services
+
+
+@gssapi_synchronized
+def keytab_is_current(keytab_file: str, client_principal: str) -> bool:
+    """
+    Check whether the KDC still holds the key in `keytab_file`. `client_principal` must have a key in the system
+    keytab. Returns False when the KDC no longer has the principal or the key. Raises KRB5Error on other failures.
+    """
+    if not (entries := ktutil_list_impl(keytab_file)):
+        return False
+
+    # A ticket cached before a key change would pass the check.
+    with TemporaryDirectory() as ccache_dir:
+        try:
+            initiator = gssapi.Credentials(
+                name=gssapi.Name(client_principal, gssapi.NameType.kerberos_principal),
+                store={'client_keytab': KRB_Keytab.SYSTEM.value, 'ccache': f'FILE:{ccache_dir}/ccache'},
+                usage='initiate',
+            )
+            token = gssapi.SecurityContext(
+                name=gssapi.Name(entries[0]['principal'], gssapi.NameType.kerberos_principal),
+                creds=initiator,
+                usage='initiate',
+            ).step()
+        except gssapi.exceptions.GSSError as exc:
+            error = KRB5Error(gss_major=exc.maj_code, gss_minor=exc.min_code, errmsg=exc.gen_message())
+            if error.krb5_code is KRB5ErrCode.KRB5KDC_ERR_S_PRINCIPAL_UNKNOWN:
+                return False
+
+            raise error from None
+
+    try:
+        # gssapi.SecurityContext.step() returns a KRB-ERROR token instead of raising when decryption fails.
+        gssapi.raw.accept_sec_context(
+            token, gssapi.Credentials(store={'keytab': keytab_file, 'rcache': 'none:'}, usage='accept')
+        )
+    except gssapi.exceptions.GSSError as exc:
+        error = KRB5Error(gss_major=exc.maj_code, gss_minor=exc.min_code, errmsg=exc.gen_message())
+        if error.krb5_code in KEYTAB_STALE_ERRORS:
+            return False
+
+        raise error from None
+
+    return True
 
 
 def extract_from_keytab(

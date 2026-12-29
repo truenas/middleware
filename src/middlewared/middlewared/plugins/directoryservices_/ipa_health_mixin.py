@@ -31,6 +31,7 @@ class IPAHealthMixin:
         Attempt to recover from an ADHealthError that was raised during
         our health check.
         """
+        svc = 'sssd'
         match error.reason:
             case IPAHealthCheckFailReason.IPA_NO_CONFIG | IPAHealthCheckFailReason.IPA_CONFIG_PERM:
                 self._recover_ipa_config()
@@ -38,12 +39,14 @@ class IPAHealthMixin:
                 self._recover_ipa_config()
             case IPAHealthCheckFailReason.LDAP_BIND_FAILED | IPAHealthCheckFailReason.SSSD_STOPPED:
                 self._recover_ldap_config()
+            case IPAHealthCheckFailReason.WINBIND_STOPPED:
+                svc = 'idmap'
             case _:
                 # not recoverable
                 raise error from None
 
         # The recovery steps here are node-local
-        self.middleware.call_sync('service.control', 'RESTART', 'sssd', DEF_SVC_OPTS).wait_sync(raise_error=True)
+        self.middleware.call_sync('service.control', 'RESTART', svc, DEF_SVC_OPTS).wait_sync(raise_error=True)
 
     def _health_check_ipa(self) -> None:
         """
@@ -138,20 +141,17 @@ class IPAHealthMixin:
                     self._faulted_reason
                 )
 
-        # Systems joined by a build that wrote the SMB machine-account credential
-        # incorrectly are left with secrets.tdb, the SMB keytab and the KDC out of sync.
-        # The connection service regenerates the credential in place using the host
-        # credential (no administrator credential is required); only fault -- raising an
-        # alert -- if that regeneration fails.
-        try:
-            self.middleware.call_sync('directoryservices.connection.ipa_smb_heal_machine_account')
-        except Exception as e:
-            self._faulted_reason = (
-                'Failed to regenerate the IPA SMB machine account credentials. SMB '
-                'authentication against the IPA domain may not work until this is '
-                f'resolved: {e}'
-            )
-            raise IPAHealthError(
-                IPAHealthCheckFailReason.IPA_SMB_CREDS,
-                self._faulted_reason
-            )
+        if smb_domain := config['configuration']['smb_domain']:
+            self.middleware.call_sync('directoryservices.connection.ipa_smb_restore_local_secrets', smb_domain['name'])
+
+            if not self.middleware.call_sync('service.started', 'idmap'):
+                try:
+                    self.middleware.call_sync(
+                        'service.control', 'START', 'idmap', DEF_SVC_OPTS
+                    ).wait_sync(raise_error=True)
+                except CallError as e:
+                    self._faulted_reason = str(e)
+                    raise IPAHealthError(
+                        IPAHealthCheckFailReason.WINBIND_STOPPED,
+                        self._faulted_reason
+                    )
