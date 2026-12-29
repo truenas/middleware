@@ -163,15 +163,3 @@ class ZFSPoolService(Service):
                     self.logger.error(
                         'Failed to mount datasets after importing "%s" pool: %s', name_or_guid, str(e), exc_info=True
                     )
-
-    def ddt_prune(self, options):
-        if options['percentage'] and options['days']:
-            raise CallError('Percentage or days must be provided, not both')
-        if options['percentage'] is None and options['days'] is None:
-            raise CallError('Percentage or days must be provided')
-
-        try:
-            with libzfs.ZFS() as zfs:
-                zfs.get(options['pool_name']).ddt_prune(percentage=options['percentage'], days=options['days'])
-        except libzfs.ZFSException as e:
-            raise CallError(str(e), e.code)

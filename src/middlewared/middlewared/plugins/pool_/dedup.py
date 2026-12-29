@@ -1,13 +1,23 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import truenas_pylibzfs
+
 from middlewared.api import api_method
 from middlewared.api.current import (
     PoolDdtPrefetchArgs,
     PoolDdtPrefetchResult,
     PoolDdtPruneArgs,
+    PoolDdtPruneOptions,
     PoolDdtPruneResult,
     PoolPrefetchArgs,
     PoolPrefetchResult,
 )
-from middlewared.service import Service, job
+from middlewared.service import CallError, Service, ValidationError, job
+
+if TYPE_CHECKING:
+    from middlewared.job import Job
 
 
 class PoolService(Service):
@@ -15,13 +25,31 @@ class PoolService(Service):
     class Config:
         cli_namespace = 'storage.pool'
 
-    @api_method(PoolDdtPruneArgs, PoolDdtPruneResult, roles=['POOL_WRITE'])
+    @api_method(
+        PoolDdtPruneArgs,
+        PoolDdtPruneResult,
+        roles=['POOL_WRITE'],
+        pass_thread_local_storage=True,
+        check_annotations=True,
+    )
     @job(lock=lambda args: f'ddt_prune_{args[0].get("pool_name")}')
-    async def ddt_prune(self, job, options):
+    def ddt_prune(self, job: Job, tls, options: PoolDdtPruneOptions) -> None:
         """
         Prune DDT entries in pool ``pool_name`` based on the specified options.
         """
-        return await self.middleware.call('zfs.pool.ddt_prune', options)
+        if options.percentage and options.days:
+            raise ValidationError('options', 'Percentage or days must be provided, not both')
+        if options.percentage is None and options.days is None:
+            raise ValidationError('options', 'Percentage or days must be provided')
+
+        try:
+            pool = tls.lzh.open_pool(name=options.pool_name)
+            if options.days is None:
+                pool.ddt_prune(percentage=options.percentage)
+            else:
+                pool.ddt_prune(days=options.days)
+        except truenas_pylibzfs.ZFSException as e:
+            raise CallError(f'{e.action}: {e.description}', e.code)
 
     @api_method(PoolDdtPrefetchArgs, PoolDdtPrefetchResult, roles=['POOL_WRITE'], removed_in='v27')
     @job(lock=lambda args: f'ddt_prefetch_{args[0]}')
