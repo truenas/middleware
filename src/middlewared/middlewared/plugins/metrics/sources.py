@@ -11,7 +11,7 @@ from truenas_pymetrics.rates import busy_share, rate
 from truenas_pymetrics.sources import Source
 from truenas_pymetrics.state import CollectorState
 
-from .collectors import ignored_interfaces
+from .collectors import ignored_interfaces, ups_server
 
 if TYPE_CHECKING:
     from middlewared.main import Middleware
@@ -79,7 +79,13 @@ class Change:
 
 
 def live_options(middleware: Middleware) -> Options:
-    return Options(ignore_interfaces=frozenset(ignored_interfaces(middleware)))
+    ups_host, ups_port, ups_identifier = ups_server(middleware.call_sync2(middleware.services.ups.config))
+    return Options(
+        ignore_interfaces=frozenset(ignored_interfaces(middleware)),
+        ups_host=ups_host,
+        ups_port=ups_port,
+        ups_identifier=ups_identifier,
+    )
 
 
 class LiveReader:

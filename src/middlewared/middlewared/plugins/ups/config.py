@@ -5,6 +5,8 @@ import re
 import typing
 
 from middlewared.api.current import UPSEntry, UPSUpdate
+from middlewared.plugins.metrics.collectors import ups_server
+from middlewared.plugins.metrics.daemon import restart_daemon
 from middlewared.service import SystemServicePart, ValidationErrors
 import middlewared.sqlalchemy as sa
 
@@ -57,7 +59,12 @@ class UPSServicePart(SystemServicePart[UPSEntry]):
             if 'shutdown' in update:
                 update['shutdown'] = update['shutdown'].lower()
 
-            await self._update_service(old.id, update)
+            try:
+                await self._update_service(old.id, update)
+            finally:
+                # The settings are saved even if the UPS service does not start
+                if ups_server(new) != ups_server(old):
+                    await restart_daemon(self)
 
         return await self.config()
 

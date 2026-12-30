@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from truenas_pymetrics.config import Config, dump_config
 
 from middlewared.plugins.etc import FileShouldNotExist
-from middlewared.plugins.metrics.collectors import ignored_interfaces
+from middlewared.plugins.metrics.collectors import ignored_interfaces, ups_server
 from middlewared.plugins.metrics.exporters import exporter_config
 
 if TYPE_CHECKING:
@@ -17,6 +17,7 @@ def render(service: EtcService, middleware: Middleware) -> str:
     try:
         node = middleware.call_sync("failover.node")
         limits = middleware.call_sync2(middleware.services.metrics.config)
+        ups_host, ups_port, ups_identifier = ups_server(middleware.call_sync2(middleware.services.ups.config))
         exporters = middleware.call_sync2(middleware.services.metrics.exporters.query, [["enabled", "=", True]])
         return dump_config(
             Config(
@@ -25,6 +26,9 @@ def render(service: EtcService, middleware: Middleware) -> str:
                 keep_fine_days=limits.keep_fine_days,
                 keep_5m_days=limits.keep_5m_days,
                 keep_1h_days=limits.keep_1h_days,
+                ups_host=ups_host,
+                ups_port=ups_port,
+                ups_identifier=ups_identifier,
                 exporters=tuple(exporter_config(exporter) for exporter in exporters),
             )
         )

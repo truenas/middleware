@@ -1,4 +1,6 @@
+import json
 import os
+import queue
 from tempfile import NamedTemporaryFile
 from time import sleep
 
@@ -9,7 +11,7 @@ from auto_config import password, user
 
 from middlewared.service_exception import ValidationErrors
 from middlewared.test.integration.assets.account import unprivileged_user_client
-from middlewared.test.integration.utils import call, mock, ssh
+from middlewared.test.integration.utils import call, client, mock, poll, ssh
 from middlewared.test.integration.utils.alert import wait_for_alerts_by_class
 from middlewared.test.integration.utils.client import truenas_server
 from middlewared.test.integration.utils.legacy_functions import send_file
@@ -363,6 +365,98 @@ def test__ups_online_to_onbatt_lowbattery(ups_running, dummy_ups_driver_configur
     # The simultaneous SHUTDOWN event carries no alert of its own, so the low battery alert stays.
     assert ups_alert_classes() == ['UPSBatteryLow']
     wait_for_shutdown()
+
+
+def live_metrics():
+    """The current values of the UPS in `metrics.live`, or `None` when there are none."""
+    fields = ['battery_charge', 'battery_runtime', 'battery_voltage', 'input_voltage', 'input_current',
+              'input_frequency', 'output_voltage', 'load', 'temperature']
+    events = queue.Queue()
+    with client() as c:
+        name = f'metrics.live:{json.dumps({"collector": "ups", "fields": fields})}'
+        c.subscribe(name, lambda event_type, **message: events.put(message['fields']), sync=True)
+        entities = events.get(timeout=30)['entities']
+    assert len(entities) < 2
+    return entities[0] if entities else None
+
+
+def test__metrics(ups_running, dummy_ups_driver_configured):
+    publish_fake_data({
+        'battery.charge': 87.5, 'battery.runtime': 1234, 'battery.voltage': 27.1, 'input.voltage': 231.4,
+        'ups.load': 23,
+    })
+    # The daemon stores integers, and a value that the UPS does not have is null.
+    values = {
+        'battery_charge': 87500, 'battery_runtime': 1234, 'battery_voltage': 27100, 'input_voltage': 231400,
+        'input_current': None, 'input_frequency': 49900, 'output_voltage': None, 'load': 23000, 'temperature': None,
+    }
+    # The sample of the minute before can have the older values, and a query that starts in between includes it.
+    start = (int(ssh('date +%s')) // 60 + 1) * 60
+    period = {'start': start, 'end': start + 300}
+    query = {'collector': 'ups', 'entities': ['ups'], 'fields': list(values), **period}
+
+    def recorded():
+        [entity] = call('metrics.query', query)['entities']
+        rows = [dict(zip(values, row)) for row in zip(*entity['fields'].values())]
+        return entity['name'], [row for row in rows if any(value is not None for value in row.values())]
+
+    identifier = call('ups.config')['identifier']
+    assert live_metrics() == {'key': 'ups', 'name': identifier, 'fields': values, 'reset': False}
+    # The UPS is read once a minute, and the row is saved at the end of the next minute at the latest.
+    name, rows = poll(recorded, condition=lambda result: result[1], timeout=150, message='The UPS is not recorded')
+    assert name == identifier
+    assert rows[0] == values
+
+    graphs = [
+        ('upscharge', None, 'charge', 87.5),
+        ('upsruntime', None, 'runtime', 1234),
+        ('upsvoltage', 'battery', 'voltage', 27.1),
+        ('upsvoltage', 'input', 'voltage', 231.4),
+        ('upsvoltage', 'output', 'voltage', None),
+        ('upscurrent', None, 'current', None),
+        ('upsfrequency', None, 'frequency', 49.9),
+        ('upsload', None, 'load', 23),
+        ('upstemperature', None, 'temperature', None),
+    ]
+    wanted = [{'name': name, 'identifier': identifier} for name, identifier, *_ in graphs]
+    answers = call('reporting.get_data', wanted, period)
+    assert [(answer['name'], answer['identifier']) for answer in answers] == [
+        (name, identifier or name) for name, identifier, *_ in graphs
+    ]
+    for answer, (_, _, legend, value) in zip(answers, graphs):
+        assert answer['legend'] == ['time', legend]
+        assert {row[1] for row in answer['data']} == (set() if value is None else {value})
+        assert answer['aggregations']['max'] == ({} if value is None else {legend: value})
+
+    call('service.control', 'STOP', 'ups', job=True)
+    assert live_metrics() is None
+
+
+def test__metrics_settings():
+    """The daemon of the metrics gets the server of the UPS, and restarts only when this changes."""
+    def settings():
+        config = json.loads(ssh('cat /etc/truenas_metrics.json'))
+        started = ssh('systemctl show -p ExecMainStartTimestampMonotonic --value truenas_metrics')
+        return (config['ups_host'], config['ups_port'], config['ups_identifier']), started
+
+    old_config = call('ups.config')
+    try:
+        # Nothing answers at this address
+        call('ups.update', {'mode': 'SLAVE', 'remotehost': '192.0.2.1', 'remoteport': 3494, 'identifier': 'canary',
+                            'monpwd': 'password'})
+        server, started = settings()
+        assert server == ('192.0.2.1', 3494, 'canary')
+        assert live_metrics() is None
+
+        call('ups.update', {'description': 'canary'})
+        assert settings() == (server, started)
+
+        call('ups.update', {'remotehost': '192.0.2.2'})
+        server, restarted = settings()
+        assert server == ('192.0.2.2', 3494, 'canary')
+        assert int(restarted) > int(started)
+    finally:
+        call('ups.update', {k: v for k, v in old_config.items() if k not in ('complete_identifier', 'id')})
 
 
 def test__pass_through_fields_may_only_be_changed_by_a_full_admin():

@@ -193,6 +193,7 @@ def test_list():
         "net": 5,
         "pool_usage": 300,
         "system": 60,
+        "ups": 60,
     }
     for name, collector in found.items():
         columns = {row.split("|")[1] for row in sql(f"PRAGMA table_info({name}_5m)")}

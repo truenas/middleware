@@ -106,9 +106,9 @@ class MetricsLiveEventSource(LiveEventSource[MetricsLiveEventSourceArgs]):
     """
     The current values of one collector. The names and the keys come from ``metrics.list``.
 
-    The values come directly from the kernel, so they are newer than the ones of ``metrics.query``, and they are also
-    there when the metrics service does not run. The first event comes at once, and the next ones follow after each
-    ``interval``.
+    The values come directly from the kernel, or from the server of the UPS. They are thus newer than the ones of
+    ``metrics.query``, and they are also there when the metrics service does not run. The first event comes at once, and
+    the next ones follow after each ``interval``.
 
     The rules of ``metrics.query`` for rates apply here too. Each event has its own time, and there is no rate to the
     event before when ``reset`` is ``true``. A client can also use the last point of ``metrics.query`` as the event

@@ -9,9 +9,10 @@ from middlewared.plugins.interface.internal_ifaces import bmc_shared_interfaces
 from middlewared.service import ValidationErrors
 
 if TYPE_CHECKING:
+    from middlewared.api.current import UPSEntry
     from middlewared.main import Middleware
 
-__all__ = ("find_collector", "ignored_interfaces")
+__all__ = ("find_collector", "ignored_interfaces", "ups_server")
 
 
 def find_collector(
@@ -37,3 +38,14 @@ def ignored_interfaces(middleware: Middleware) -> tuple[str, ...]:
         *middleware.call_sync("failover.internal_interface.detect"),
         *bmc_shared_interfaces(middleware.call_sync2(middleware.services.truenas.get_chassis_hardware)),
     )
+
+
+def ups_server(config: UPSEntry) -> tuple[str, int, str]:
+    """Return the host and the port of the server of the UPS, and the name of the UPS.
+
+    The host is empty when no UPS was ever configured."""
+    if config.mode == "MASTER":
+        host = "localhost" if config.driver else ""
+    else:
+        host = config.remotehost
+    return host, config.remoteport, config.identifier

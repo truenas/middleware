@@ -93,8 +93,6 @@ class ReportingService(GenericConfigService[ReportingEntry]):
 
         For the time period of the graph either ``unit`` and ``page`` OR ``start`` and ``end`` should be
         used, not both.
-
-        The graphs of a UPS have no data.
         """
         return _get_data(self.context, self._disks, wanted_graphs(graphs), query)
 
@@ -139,8 +137,6 @@ class ReportingService(GenericConfigService[ReportingEntry]):
         Get reporting data for given graphs.
 
         List of possible graphs can be retrieved using :method:`reporting.netdata_graphs` call.
-
-        The graphs of a UPS have no data.
         """
         return _get_data(self.context, self._disks, wanted_graphs(graphs), query)
 

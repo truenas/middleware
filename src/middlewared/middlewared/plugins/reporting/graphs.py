@@ -20,7 +20,7 @@ from middlewared.utils.cpu import cpu_info
 from middlewared.utils.disks_.disk_class import DiskEntry
 from middlewared.utils.filter_list import filter_list
 
-from .translator import GRAPHS, UPS_GRAPHS, Graph, translate
+from .translator import GRAPHS, Graph, translate
 from .utils import convert_unit
 
 T = typing.TypeVar("T")
@@ -62,7 +62,7 @@ def list_graphs(
             "name": graph.name,
             "title": graph.title,
             "vertical_label": graph.vertical_label,
-            "identifiers": identifiers[graph.identifiers],
+            "identifiers": graph.line_identifiers or identifiers[graph.identifiers],
         }
         for graph in GRAPHS.values()
     ]
@@ -108,6 +108,8 @@ def find_keys(
         names = interface_names(context) if wanted is None else [name or graph.name for name in wanted]
         return {name: [name] for name in names}
     keys = [graph.key] if graph.key else thread_keys(graph)
+    if known := graph.line_identifiers:
+        return {name: keys for name in wanted or known if name in known}
     return {identifier or graph.name: keys for identifier in wanted or [None]}
 
 
@@ -152,18 +154,14 @@ def get_data(
     """Return the answers for the wanted identifiers of each graph. None stands for all identifiers."""
     start, end = query_range(query)
     for name in wanted:
-        if name not in GRAPHS and name not in UPS_GRAPHS:
+        if name not in GRAPHS:
             raise CallError(f"{name!r} is not a valid graph plugin.", errno.ENOENT)
 
     answers = []
     try:
         for name, identifiers in wanted.items():
-            if name in UPS_GRAPHS:
-                for identifier in identifiers or [None]:
-                    answers.append(translate(UPS_GRAPHS[name], identifier or name, start, end, query.aggregate, [], []))
-            else:
-                keys = find_keys(context, disks, GRAPHS[name], identifiers)
-                answers += read_graph(context, GRAPHS[name], keys, start, end, query.aggregate)
+            keys = find_keys(context, disks, GRAPHS[name], identifiers)
+            answers += read_graph(context, GRAPHS[name], keys, start, end, query.aggregate)
     except CallError as error:
         # The clients of this API expect no error when the history is not available, for example during a failover
         if error.errno != errno.EBUSY:

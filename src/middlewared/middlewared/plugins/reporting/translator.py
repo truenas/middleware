@@ -10,7 +10,7 @@ from truenas_pymetrics.rates import busy_shares, gauges, rates
 
 from middlewared.api.current import MetricsSeries, ReportingGetDataResponse
 
-__all__ = ("GRAPHS", "UPS_GRAPHS", "Graph", "Line", "translate")
+__all__ = ("GRAPHS", "Graph", "Line", "translate")
 
 # The fields that busy_shares needs, in its order
 CPU_TIMES = ("user", "nice", "system", "idle", "iowait", "irq", "softirq", "steal")
@@ -25,12 +25,15 @@ class Line:
     - gauge is the value of the field.
     - rate is the rate of the sum of the fields.
     - share is the rate of the first field in percent of the rate of the sum.
-    - busy is the busy share of a CPU in thousandths."""
+    - busy is the busy share of a CPU in thousandths.
+
+    A line with an identifier is only in the answer for this identifier."""
 
     name: str = ""
     kind: Literal["gauge", "rate", "share", "busy"]
     fields: tuple[str, ...]
     scale: float = 1
+    identifier: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -46,12 +49,16 @@ class Graph:
     lines: tuple[Line, ...]
     key: str | None = None
     identifiers: Literal["disk", "interface"] | None = None
-    # No sensor gives 0 degrees, so a 0 is a missing value
+    # A 0 is a missing value and not part of the aggregations. No sensor gives 0 degrees.
     skip_zeros: bool = False
 
     @property
     def fields(self) -> list[str]:
         return list(dict.fromkeys(field for line in self.lines for field in line.fields))
+
+    @property
+    def line_identifiers(self) -> list[str]:
+        return [line.identifier for line in self.lines if line.identifier is not None]
 
 
 def arc_graph(
@@ -64,6 +71,16 @@ def arc_graph(
 ) -> Graph:
     line = Line(name=legend, kind=kind, fields=fields)
     return Graph(name=name, title=title, vertical_label=vertical_label, collector="arc", key="arc", lines=(line,))
+
+
+def ups_graph(name: str, title: str, vertical_label: str, *lines: Line) -> Graph:
+    return Graph(
+        name=name, title=title, vertical_label=vertical_label, collector="ups", key="ups", lines=lines, skip_zeros=True
+    )
+
+
+def ups_line(legend: str, field: str, scale: float = 0.001, identifier: str | None = None) -> Line:
+    return Line(name=legend, kind="gauge", fields=(field,), scale=scale, identifier=identifier)
 
 
 def part_first(fields: tuple[str, ...], index: int) -> tuple[str, ...]:
@@ -300,22 +317,20 @@ GRAPHS = MappingProxyType(
                 lines=(Line(name="temperature_value", kind="gauge", fields=("temperature",), scale=0.001),),
                 skip_zeros=True,
             ),
-        )
-    }
-)
-
-# Nothing records a UPS, so these have no lines and their answers have no data
-UPS_GRAPHS = MappingProxyType(
-    {
-        name: Graph(name=name, title="", vertical_label="", collector="", lines=())
-        for name in (
-            "upscharge",
-            "upsruntime",
-            "upsvoltage",
-            "upscurrent",
-            "upsfrequency",
-            "upsload",
-            "upstemperature",
+            ups_graph("upscharge", "UPS Charging", "Percentage", ups_line("charge", "battery_charge")),
+            ups_graph("upsruntime", "UPS Runtime", "Seconds", ups_line("runtime", "battery_runtime", scale=1)),
+            ups_graph(
+                "upsvoltage",
+                "UPS Voltage",
+                "Volts",
+                ups_line("voltage", "battery_voltage", identifier="battery"),
+                ups_line("voltage", "input_voltage", identifier="input"),
+                ups_line("voltage", "output_voltage", identifier="output"),
+            ),
+            ups_graph("upscurrent", "UPS Input Current", "Ampere", ups_line("current", "input_current")),
+            ups_graph("upsfrequency", "UPS Input Frequency", "Hz", ups_line("frequency", "input_frequency")),
+            ups_graph("upsload", "UPS Input Load", "Percentage", ups_line("load", "load")),
+            ups_graph("upstemperature", "UPS Temperature", "Celsius", ups_line("temperature", "temperature")),
         )
     }
 )
@@ -368,7 +383,8 @@ def translate(
 
     The answer begins and ends with a point that has data. The newest samples are not saved yet, and with a 0 for them
     each graph would drop at its end. A time without data between two others is 0."""
-    lines = [(line, series) for series in entities for line in graph.lines]
+    wanted = [line for line in graph.lines if line.identifier in (None, identifier)]
+    lines = [(line, series) for series in entities for line in wanted]
     legend = ["time", *(line.name or series.key for line, series in lines)]
     rows: list[tuple[Any, ...]] = list(zip(ts, *(line_values(line, ts, series) for line, series in lines), strict=True))
     present = [index for index, row in enumerate(rows) if any(value is not None for value in row[1:])]

@@ -45,6 +45,13 @@ GRAPHS = {
     "l2arcbytesreadpersecond": ("L2ARC Bytes Read per Second", "bytes/s", ["l2bytes"]),
     "l2arcbyteswrittenpersecond": ("L2ARC Bytes Written per Second", "bytes/s", ["l2wbytes"]),
     "disktemp": ("Disk Temperature {identifier}", "Celsius", ["temperature_value"]),
+    "upscharge": ("UPS Charging", "Percentage", ["charge"]),
+    "upsruntime": ("UPS Runtime", "Seconds", ["runtime"]),
+    "upsvoltage": ("UPS Voltage", "Volts", ["voltage"]),
+    "upscurrent": ("UPS Input Current", "Ampere", ["current"]),
+    "upsfrequency": ("UPS Input Frequency", "Hz", ["frequency"]),
+    "upsload": ("UPS Input Load", "Percentage", ["load"]),
+    "upstemperature": ("UPS Temperature", "Celsius", ["temperature"]),
 }
 # The collector and the field of each line, and the number that the field is divided by
 GAUGES = {
@@ -87,7 +94,6 @@ ARC_SHARES = {
         ["l2archhitspersecond", "l2arcmissespersecond"],
     ),
 }
-UPS_GRAPHS = ["upscharge", "upsruntime", "upsvoltage", "upscurrent", "upsfrequency", "upsload", "upstemperature"]
 NO_AGGREGATIONS = {"min": {}, "mean": {}, "max": {}}
 YEAR = 365 * 86400
 
@@ -161,7 +167,7 @@ def test_list_of_graphs(graphs):
     assert list(graphs) == list(GRAPHS)
     for name, (title, vertical_label, _) in GRAPHS.items():
         assert (graphs[name]["title"], graphs[name]["vertical_label"]) == (title, vertical_label)
-        assert (graphs[name]["identifiers"] is not None) == (name in ("disk", "disktemp", "interface"))
+        assert (graphs[name]["identifiers"] is not None) == (name in ("disk", "disktemp", "interface", "upsvoltage"))
     assert call("reporting.netdata_graphs") == list(graphs.values())
     assert call("reporting.graphs", [["name", "=", "cpu"]], {"get": True}) == graphs["cpu"]
     assert call("reporting.graphs", [], {"count": True}) == len(GRAPHS)
@@ -169,6 +175,7 @@ def test_list_of_graphs(graphs):
 
 def test_identifiers(graphs):
     assert sorted(graphs["interface"]["identifiers"]) == sorted(row["name"] for row in call("interface.query"))
+    assert graphs["upsvoltage"]["identifiers"] == ["battery", "input", "output"]
     assert graphs["disk"]["identifiers"] == graphs["disktemp"]["identifiers"]
     disks = {row["name"]: row for row in call("disk.query")}
     identifiers = {text.split(" | ")[0]: text for text in graphs["disk"]["identifiers"]}
@@ -194,7 +201,7 @@ def test_answer(graphs, period, name):
         times = [row[0] for row in answer["data"]]
         assert times == sorted(set(times))
         for line, values in lines(answer).items():
-            used = [value for value in values.values() if value or name not in ("cputemp", "disktemp")]
+            used = [value for value in values.values() if value or not name.startswith(("cputemp", "disktemp", "ups"))]
             if not used:
                 assert all(line not in rows for rows in answer["aggregations"].values())
                 continue
@@ -384,11 +391,10 @@ def test_range_without_data(disk, start, end):
         assert (answer["start"], answer["end"]) == (now + start, now + end)
 
 
-@pytest.mark.parametrize("name", UPS_GRAPHS)
-def test_ups_graphs_have_no_data(period, name):
-    answer = {"name": name, "identifier": name, "legend": ["time"], "data": [], "aggregations": NO_AGGREGATIONS}
-    assert call("reporting.graph", name, period) == [answer | period]
-    assert call("reporting.get_data", [{"name": name}], period) == [answer | period]
+def test_identifiers_of_the_ups_voltage(period):
+    wanted = [{"name": "upsvoltage", "identifier": identifier} for identifier in ("output", "canary", None, "battery")]
+    answers = call("reporting.get_data", wanted, period)
+    assert [answer["identifier"] for answer in answers] == ["output", "battery"]
 
 
 def test_unknown_disk(disk, period):

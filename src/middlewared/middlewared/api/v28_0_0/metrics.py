@@ -176,7 +176,7 @@ class MetricsLiveEntity(BaseModel):
         description="Current name. `null` for an unknown key and for an entity that is not in the system.",
     )
     fields: dict[str, int | None] = Field(
-        description="The value of each field. `null` when the kernel does not have it.",
+        description="The value of each field. `null` when the system does not have it.",
     )
     reset: bool = Field(
         description=(
