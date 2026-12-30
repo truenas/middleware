@@ -1,3 +1,5 @@
+from asyncio import Lock
+
 from middlewared.api import api_method
 from middlewared.api.current import (
     iSCSITargetToExtentCreateArgs,
@@ -10,6 +12,8 @@ from middlewared.api.current import (
 )
 from middlewared.service import CallError, CRUDService, ValidationErrors, private
 import middlewared.sqlalchemy as sa
+
+ISCSI_TARGETEXTENT_LOCK = Lock()
 
 
 class iSCSITargetToExtentModel(sa.Model):
@@ -55,14 +59,15 @@ class iSCSITargetToExtentService(CRUDService):
 
         verrors = ValidationErrors()
 
-        await self.validate(data, 'iscsi_targetextent_create', verrors)
+        async with ISCSI_TARGETEXTENT_LOCK:
+            await self.validate(data, 'iscsi_targetextent_create', verrors)
 
-        verrors.check()
+            verrors.check()
 
-        data['id'] = await self.middleware.call(
-            'datastore.insert', self._config.datastore, data,
-            {'prefix': self._config.datastore_prefix}
-        )
+            data['id'] = await self.middleware.call(
+                'datastore.insert', self._config.datastore, data,
+                {'prefix': self._config.datastore_prefix}
+            )
 
         await self._service_change('iscsitarget', 'reload', options={'ha_propagate': False})
         if await self.middleware.call('iscsi.alua.should_operate_on_standby'):
@@ -134,16 +139,19 @@ class iSCSITargetToExtentService(CRUDService):
         old = await self.get_instance(id_)
         audit_callback(await self._mapping_summary(old))
 
-        new = old.copy()
-        new.update(data)
+        async with ISCSI_TARGETEXTENT_LOCK:
+            # It may have changed while waiting for the lock
+            old = await self.get_instance(id_)
+            new = old.copy()
+            new.update(data)
 
-        await self.validate(new, 'iscsi_targetextent_update', verrors, old)
+            await self.validate(new, 'iscsi_targetextent_update', verrors, old)
 
-        verrors.check()
+            verrors.check()
 
-        await self.middleware.call(
-            'datastore.update', self._config.datastore, id_, new,
-            {'prefix': self._config.datastore_prefix})
+            await self.middleware.call(
+                'datastore.update', self._config.datastore, id_, new,
+                {'prefix': self._config.datastore_prefix})
 
         await self._service_change('iscsitarget', 'reload')
 
@@ -226,6 +234,7 @@ class iSCSITargetToExtentService(CRUDService):
 
     @private
     async def validate(self, data, schema_name, verrors, old=None):
+        """ WARNING: this must be called while holding ISCSI_TARGETEXTENT_LOCK """
         if old is None:
             old = {}
 

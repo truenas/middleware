@@ -1,7 +1,10 @@
+from concurrent.futures import ThreadPoolExecutor
+import contextlib
+
 import pytest
 
 from middlewared.service_exception import ValidationErrors
-from middlewared.test.integration.assets.iscsi import iscsi_extent
+from middlewared.test.integration.assets.iscsi import iscsi_extent, iscsi_target
 from middlewared.test.integration.assets.pool import dataset, pool
 from middlewared.test.integration.utils import call, poll
 
@@ -83,3 +86,29 @@ def test__iscsi_extent__locked(dataset_name, dataset_data, extent_data):
 
             extent = call("iscsi.extent.get_instance", extent["id"])
             assert extent["locked"]
+
+
+def test__iscsi_targetextent__concurrent_create():
+    """Extents mapped to one target at the same time each get their own LUN"""
+    with (
+        dataset("targetextent") as ds,
+        iscsi_target({"name": "concurrent"}) as target,
+        contextlib.ExitStack() as stack,
+    ):
+        extents = [
+            stack.enter_context(iscsi_extent({
+                "name": f"concurrent{i}",
+                "type": "FILE",
+                "path": f"/mnt/{ds}/extent{i}",
+                "filesize": 1048576,
+            }, True, True))["id"]
+            for i in range(8)
+        ]
+
+        def create(extent):
+            return call("iscsi.targetextent.create", {"target": target["id"], "extent": extent})["lunid"]
+
+        with ThreadPoolExecutor(len(extents)) as executor:
+            lunids = list(executor.map(create, extents))
+
+        assert sorted(lunids) == list(range(len(extents)))
