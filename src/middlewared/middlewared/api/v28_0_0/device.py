@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 from middlewared.api.base import BaseModel, Multiline
 
@@ -50,8 +50,7 @@ class GPUInfo(BaseModel):
         description="Reason why GPU is considered critical or `null` if not critical.",
     )
 
-    class Config:
-        extra = "allow"
+    model_config = ConfigDict(extra="allow")
 
 
 class DeviceDiskPartition(BaseModel):
