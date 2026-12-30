@@ -36,11 +36,11 @@ def batch(s3, bucket, body):
 # ── the conditional delete, in both its spellings ────────────────────
 
 
-#: The three headers AWS defines for a conditional `DeleteObject`. Each
-#: is checked on its own: a gate that stopped reading one of them would
-#: still refuse the other two and look correct.
+#: The two conditions AWS defines for directory buckets only. `If-Match`
+#: is honored and is not among them. Each is checked on its own: a gate
+#: that stopped reading one of them would still refuse the other and
+#: look correct.
 DELETE_HEADERS = [
-    ("If-Match", '"a9b1c3d5e7f90123456789abcdef0123"'),
     ("x-amz-if-match-size", "4"),
     ("x-amz-if-match-last-modified-time", "Wed, 01 Jan 2025 00:00:00 GMT"),
 ]
@@ -69,10 +69,9 @@ def test_a_conditional_delete_header_is_refused(s3, bucket, header, value):
     assert raw_request(s3, "DELETE", f"/{bucket}/{key}").status_code == 204
 
 
-#: The three members an `<Object>` row may carry to make its own delete
-#: conditional.
+#: The same two conditions, as the members an `<Object>` row may carry.
+#: A row's `ETag` is honored and is not among them.
 DELETE_MEMBERS = [
-    ("ETag", '"a9b1c3d5e7f90123456789abcdef0123"'),
     ("Size", "4"),
     ("LastModifiedTime", "2025-01-01T00:00:00.000Z"),
 ]

@@ -423,7 +423,8 @@ def test_a_listed_row_agrees_with_the_head_of_its_key(s3, bucket, tree):
         head = s3.head_object(Bucket=bucket, Key=key)
         assert row["Size"] == head["ContentLength"]
         assert row["ETag"] == head["ETag"]
-        assert row["LastModified"] == head["LastModified"]
+        # The listing has milliseconds and the HEAD whole seconds.
+        assert row["LastModified"].replace(microsecond=0) == head["LastModified"]
         assert row["StorageClass"] == "STANDARD"
     finally:
         s3.delete_object(Bucket=bucket, Key=key)
