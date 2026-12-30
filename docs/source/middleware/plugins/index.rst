@@ -7,4 +7,5 @@ Middleware Plugins
 
     alert.rst
     cloudsync.rst
+    metrics.rst
     migration.rst
