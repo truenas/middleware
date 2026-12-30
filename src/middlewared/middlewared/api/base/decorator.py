@@ -476,7 +476,7 @@ def normalize_annotation(annotation: typing.Any, parent_model: type[BaseModel] |
     result_annotation = annotation
     if parent_model is not None and isinstance(annotation, typing.ForwardRef):
         result_annotation = annotation._evaluate(globals(), sys.modules[parent_model.__module__].__dict__,
-                                                 recursive_guard=frozenset())
+                                                 type_params=(), recursive_guard=frozenset())
 
     # Allow types to declare their annotation-check equivalent
     if isinstance(result_annotation, type) and hasattr(result_annotation, '__normalize_as__'):

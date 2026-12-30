@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 from middlewared.api.base import (
     BaseModel,
@@ -219,8 +219,7 @@ class InterfaceEntry(BaseModel):
         description="Whether MAC address learning is enabled for bridge interfaces.",
     )
 
-    class Config:
-        extra = "allow"
+    model_config = ConfigDict(extra="allow")
 
 
 class InterfaceChoicesOptions(BaseModel):

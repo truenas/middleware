@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 from middlewared.api.base import BaseModel, single_argument_args
 
@@ -8,8 +8,7 @@ __all__ = ["Enclosure2Entry", "Enclosure2SetSlotStatusArgs", "Enclosure2SetSlotS
 
 
 class Enclosure2Entry(BaseModel):
-    class Config:
-        extra = "allow"
+    model_config = ConfigDict(extra="allow")
 
 
 @single_argument_args("enclosure2_set_slot_status")

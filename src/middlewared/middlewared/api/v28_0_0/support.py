@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import Field, Secret
+from pydantic import ConfigDict, Field, Secret
 
 from middlewared.api.base import (
     BaseModel,
@@ -77,8 +77,7 @@ class SupportSimilarIssue(BaseModel):
     url: str = Field(default=NotRequired, description="URL link to the similar issue or knowledge base article.")
     summary: Multiline[str] = Field(default=NotRequired, description="Brief summary of the similar issue.")
 
-    class Config:
-        extra = "allow"
+    model_config = ConfigDict(extra="allow")
 
 
 class SupportUpdate(SupportEntry, metaclass=ForUpdateMetaclass):

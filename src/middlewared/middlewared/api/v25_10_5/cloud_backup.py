@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import Field, PositiveInt, Secret
+from pydantic import ConfigDict, Field, PositiveInt, Secret
 
 from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, NonEmptyString, excluded_field
 
@@ -95,8 +95,7 @@ class CloudBackupSnapshot(BaseModel):
     time: datetime = Field(description="Time at which the snapshot was created.")
     paths: list[str] = Field(description="Paths that the snapshot includes.")
 
-    class Config:
-        extra = "allow"
+    model_config = ConfigDict(extra="allow")
 
 
 class CloudBackupSnapshotItem(BaseModel):
@@ -106,8 +105,7 @@ class CloudBackupSnapshotItem(BaseModel):
     size: int | None = Field(description="Size of the file in bytes.")
     mtime: datetime = Field(description="Last modified time.")
 
-    class Config:
-        extra = "allow"
+    model_config = ConfigDict(extra="allow")
 
 
 class CloudBackupSyncOptions(BaseModel):
