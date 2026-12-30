@@ -271,6 +271,25 @@ def test_amd_dual_socket(mock_read_temps, mock_cpu_info):
 
 @patch('middlewared.utils.cpu.cpu_info')
 @patch('middlewared.utils.cpu.read_cpu_temps')
+def test_amd_single_socket_nonzero_package_id(mock_read_temps, mock_cpu_info):
+    """QNAP TS-873 (RX-421ND): the only socket has physical_package_id 1."""
+    mock_cpu_info.return_value = make_cpu_info(
+        logical_to_phys={0: 0, 1: 1, 2: 2, 3: 3},
+        phys_to_package={0: 1, 1: 1, 2: 1, 3: 1},
+        phys_to_die={0: 1, 1: 1, 2: 1, 3: 1},
+        phys_to_core_id={0: 0, 1: 1, 2: 2, 3: 3},
+        core_count=4,
+        cpu_model='AMD Embedded R-Series RX-421ND',
+    )
+    mock_read_temps.return_value = {'k10temp-pci-00c3': {'temp1': 43.75}}
+
+    assert get_cpu_temperatures() == {
+        'cpu0': 43.75, 'cpu1': 43.75, 'cpu2': 43.75, 'cpu3': 43.75, 'cpu': 43.75,
+    }
+
+
+@patch('middlewared.utils.cpu.cpu_info')
+@patch('middlewared.utils.cpu.read_cpu_temps')
 def test_arm_4way_smt_generic_sensor(mock_read_temps, mock_cpu_info):
     """ARM/generic cpu_thermal single sensor, 4-way SMT single core: temp1 is
     broadcast to the physical core and projected to all four siblings."""

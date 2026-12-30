@@ -228,7 +228,7 @@ def _chip_family(chip_name: str) -> str:
     return chip_name.split('-', 1)[0]
 
 
-def _resolve_packages(chips: dict[str, Any]) -> dict[str, int]:
+def _resolve_packages(chips: dict[str, Any], package_ids: list[int]) -> dict[str, int]:
     """Resolve which physical_package_id each CPU thermal chip serves.
 
     Multi-socket boxes expose several chips of the same family (two
@@ -238,10 +238,12 @@ def _resolve_packages(chips: dict[str, Any]) -> dict[str, int]:
 
     - coretemp: prefer the chip's own ``Package id N`` label (kernel-emitted),
       then the ISA-suffix hex, then an alphabetical per-family index.
-    - k10temp/k8temp: alphabetical per-family index. libsensors does not carry
-      the PCI ``numa_node`` used for kernel-truth resolution, so this is the
-      fallback path (single-socket always resolves to 0; a dual-socket box
-      relies on PCI-address ordering tracking the socket order).
+    - k10temp/k8temp: the alphabetical per-family index selects an entry from
+      ``package_ids``, the sorted list of real package ids. libsensors does not
+      carry the PCI ``numa_node`` used for kernel-truth resolution, so this is
+      the fallback path (a dual-socket box relies on PCI-address ordering
+      tracking the socket order). A chip beyond the end of that list gets the
+      index itself.
     - via_cputemp/cpu_thermal (ARM/generic): package 0.
     """
     type_index: dict[str, int] = collections.defaultdict(int)
@@ -263,7 +265,12 @@ def _resolve_packages(chips: dict[str, Any]) -> dict[str, int]:
                     pkg = idx
             out[chip_name] = pkg
         elif fam in AMD_PREFIXES:
-            out[chip_name] = idx
+            # Firmware can number packages from a value other than 0, so the
+            # index is not a package id itself.
+            if idx < len(package_ids):
+                out[chip_name] = package_ids[idx]
+            else:
+                out[chip_name] = idx
         else:
             out[chip_name] = 0
     return out
@@ -395,7 +402,7 @@ def get_cpu_temperatures() -> dict[str, float]:
     cinfo = cpu_info()
     chips = read_cpu_temps()
     pkg_to_phys, pkg_die_to_phys, pkg_core_to_phys = _phys_indexes(cinfo)
-    chip_pkg = _resolve_packages(chips)
+    chip_pkg = _resolve_packages(chips, sorted(pkg_to_phys))
 
     phys_temps: dict[int, float] = {}
     for chip_name, chip_data in chips.items():
