@@ -51,7 +51,7 @@ class LiveEventSource[
                 try:
                     await self.middleware.run_in_thread(self.send_values, reader)
                 except Exception as error:
-                    log.error(type(error), "Cannot send %s: %r", self.name, error)
+                    log.error(type(error).__name__, "Cannot send %s: %r", self.name, error)
                 # A subscription uses a thread only while it reads
                 with suppress(TimeoutError):
                     await asyncio.wait_for(self._cancel.wait(), self.arg.interval)
