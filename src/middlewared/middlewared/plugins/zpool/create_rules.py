@@ -1,27 +1,25 @@
 """Validation rules for zpool.create.
 
-Rules are small pure functions with a uniform signature. Each one takes
-the request model and a CreateContext of resolved values and gathered
-facts, raises a ValidationError (or a ValidationErrors when it judges
-several vdevs at once) on a failed check, and returns nothing otherwise.
-Rules never perform I/O. The service gathers the facts, calls the rules
-explicitly and in order from zpool_create.create so the control flow
-reads top to bottom in one place, and collects what they raise so the
-caller sees every problem in the request at once.
+Rules are small pure functions. Each one takes the request model, plus a
+CreateContext of resolved values and gathered facts when it needs one,
+raises a ValidationError (or a ValidationErrors when it judges several
+vdevs at once) on a failed check, and returns nothing otherwise.
+Rules never perform I/O. The service gathers the facts and calls the rules
+explicitly and in order from zpool_create.create_impl so the control flow
+reads top to bottom in one place.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import errno
+from types import MappingProxyType
 import typing
 
 from middlewared.plugins.pool_.utils import ZPOOL_CACHE_FILE
 from middlewared.plugins.zfs.rules_common import reject_bad_acl_combination, reject_unentitled_dedup
 from middlewared.service_exception import ValidationError, ValidationErrors
 from middlewared.utils.size import format_size
-
-from .create_impl import LEAF_ROOTS, MIN_DISKS_PER_VDEV, VDEV_ROOTS
 
 if typing.TYPE_CHECKING:
     from middlewared.api.current import (
@@ -42,7 +40,6 @@ __all__ = (
     "check_pool_absent",
     "check_sed_entitlement",
     "check_spare_sizes",
-    "collect",
     "dedup_requested",
     "resolve_create_request",
     "topology_disks",
@@ -50,7 +47,23 @@ __all__ = (
 
 SCHEMA = "zpool.create"
 
-Rule = typing.Callable[["ZpoolCreate", "CreateContext"], None]
+VDEV_ROOTS = ("data", "log", "special", "dedup")
+LEAF_ROOTS = ("cache", "spares")
+
+# TrueNAS asks for more disks per vdev than ZFS itself accepts (a two-disk
+# RAIDZ1 is legal but pointless).
+MIN_DISKS_PER_VDEV = MappingProxyType(
+    {
+        "disk": 1,
+        "mirror": 2,
+        "draid1": 2,
+        "draid2": 3,
+        "draid3": 4,
+        "raidz1": 3,
+        "raidz2": 4,
+        "raidz3": 5,
+    }
+)
 
 
 @dataclasses.dataclass(slots=True, kw_only=True)
@@ -78,16 +91,6 @@ class CreateContext:
     support_entitlement: EntitlementEntry | None = None
     """The SUPPORT entitlement decision. Populated by the service only when
     the request bypasses topology policy."""
-
-
-def collect(verrors: ValidationErrors, rule: Rule, data: ZpoolCreate, ctx: CreateContext) -> None:
-    """Run one rule and fold what it raises into ``verrors``."""
-    try:
-        rule(data, ctx)
-    except ValidationErrors as e:
-        verrors.extend(e)
-    except ValidationError as e:
-        verrors.add(e.attribute, e.errmsg, e.errno)
 
 
 def dedup_requested(data: ZpoolCreate) -> bool:
@@ -187,12 +190,10 @@ def topology_disks(data: ZpoolCreate) -> list[tuple[str, str]]:
     return found
 
 
-def check_disks_unique(data: ZpoolCreate, ctx: CreateContext) -> None:
+def check_disks_unique(data: ZpoolCreate) -> None:
     """A disk may appear once in the whole topology.
 
-    The topology is flattened into one device list per vdev before the disks
-    are formatted, so a disk named twice would silently vanish from the first
-    vdev and only fail inside the binding after the wipe.
+    ZFS would only find a disk named twice after it has been formatted.
     """
     seen: dict[str, str] = {}
     verrors = ValidationErrors()
@@ -208,7 +209,7 @@ def check_disks_unique(data: ZpoolCreate, ctx: CreateContext) -> None:
     verrors.check()
 
 
-def check_min_disks(data: ZpoolCreate, ctx: CreateContext) -> None:
+def check_min_disks(data: ZpoolCreate) -> None:
     """Every vdev has at least the number of disks TrueNAS requires for its type.
 
     These minimums are product policy, stricter than what ZFS accepts (a

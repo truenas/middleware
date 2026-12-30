@@ -6,7 +6,7 @@ from typing import Any
 
 from truenas_pylicensed.features import LicenseFeature
 
-from middlewared.api.current import DiskEntry, DiskUpdate, QueryOptions
+from middlewared.api.current import DiskEntry, DiskUpdate, QueryOptions, ZpoolListOptions
 from middlewared.service import CRUDServicePart, ServiceChangeMixin, ValidationError
 from middlewared.service_exception import InstanceNotFound
 import middlewared.sqlalchemy as sa
@@ -130,7 +130,7 @@ class DiskServicePart(CRUDServicePart[DiskEntry, str], ServiceChangeMixin):
         if context["pools"]:
             context["boot_pool_name"] = await self.call2(self.s.boot.pool_name)
 
-            for pool in await self.middleware.call("zpool.query_impl", {"topology": True}):
+            for pool in await self.call2(self.s.zpool.list_impl, ZpoolListOptions(topology=True)):
                 topology = await self.middleware.call("pool.transform_topology_lightweight", pool["topology"])
                 for vdev in await self.middleware.call("pool.flatten_topology", topology):
                     if vdev["type"] == "DISK":

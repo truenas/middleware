@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import builtins
-from typing import TYPE_CHECKING, Any, Iterable
+from typing import TYPE_CHECKING, Any
 
 from middlewared.api import Event, api_method
 from middlewared.api.current import (
@@ -21,7 +21,7 @@ from middlewared.service.decorators import pass_thread_local_storage
 
 from . import zpool_create as _create
 from . import zpool_list as _list
-from .create_impl import ConvertedVdev, DiskToFormat, create_impl, destroy_impl, validate_impl
+from .create_impl import destroy_impl
 from .get_zpool_disks_impl import get_zpool_disks_impl
 from .get_zpool_features_impl import get_zpool_features_impl
 from .is_upgraded_impl import is_upgraded_impl
@@ -119,10 +119,8 @@ class ZpoolService(Service):
         return _list.list_pools(self.context, data)
 
     @private
-    def send_change_event(
-        self, pool_name: str, event_type: EventType = "CHANGED", properties: Iterable[str] = ()
-    ) -> ZpoolEntry | None:
-        return _list.send_change_event(self.context, pool_name, event_type, properties)
+    def send_change_event(self, pool_name: str, event_type: EventType = "CHANGED") -> None:
+        _list.send_change_event(self.context, pool_name, event_type)
 
     @private
     def send_removed_event(self, pool_id: int) -> None:
@@ -131,34 +129,14 @@ class ZpoolService(Service):
 
     @private
     @pass_thread_local_storage
-    def validate_impl(
-        self,
-        tls: Any,
-        name: str,
-        vdevs: builtins.list[ConvertedVdev],
-        properties: dict[str, str],
-        filesystem_properties: dict[str, str],
-        force: bool,
-    ) -> None:
-        validate_impl(tls.lzh, name, vdevs, properties, filesystem_properties, force)
-
-    @private
-    @pass_thread_local_storage
     def destroy_impl(self, tls: Any, name: str, force: bool = False) -> None:
         destroy_impl(tls.lzh, name, force)
 
     @private
     @pass_thread_local_storage
-    def create_impl(
-        self,
-        tls: Any,
-        name: str,
-        vdevs: builtins.list[ConvertedVdev],
-        properties: dict[str, str],
-        filesystem_properties: dict[str, str],
-        force: bool,
-    ) -> None:
-        create_impl(tls.lzh, name, vdevs, properties, filesystem_properties, force)
+    def create_impl(self, tls: Any, job: Job, data: ZpoolCreate) -> ZpoolEntry:
+        """What ``zpool.create`` does, for callers inside middleware."""
+        return _create.create_impl(self.context, tls, job, data)
 
     @api_method(
         ZpoolCreateArgs,
@@ -205,32 +183,30 @@ class ZpoolService(Service):
                 "filesystem_properties": {"dedup": "on"}
             }
         """
-        return _create.create(self.context, job, data)
+        return self.call_sync2(self.s.zpool.create_impl, job, data)
 
     @private
     def prepare_disks(
         self,
         job: Job,
-        disks: dict[str, DiskToFormat],
+        disks: builtins.list[str],
         log_disks: builtins.list[str],
         all_sed: bool,
         schema: str,
-        base_percentage: int = 0,
-        upper_percentage: int = 30,
-    ) -> None:
+    ) -> dict[str, str]:
         """SED provisioning, fencing on HA, log overprovisioning and formatting, in that order."""
-        _create.prepare_disks(self.context, job, disks, log_disks, all_sed, schema, base_percentage, upper_percentage)
+        return _create.prepare_disks(self.context, job, disks, log_disks, all_sed, schema)
 
     @private
     def format_disks(
         self,
         job: Job,
-        disks: dict[str, DiskToFormat],
+        disks: dict[str, int | None],
         base_percentage: int = 0,
         upper_percentage: int = 100,
-    ) -> None:
-        """Unlock and format every disk, appending each one's ZFS partition path to its vdev."""
-        _create.format_disks(self.context, job, disks, base_percentage, upper_percentage)
+    ) -> dict[str, str]:
+        """Unlock and format every disk; returns the path of the ZFS partition on each."""
+        return _create.format_disks(self.context, job, disks, base_percentage, upper_percentage)
 
     @private
     def register(self, name: str, all_sed: bool) -> int:
@@ -238,13 +214,13 @@ class ZpoolService(Service):
         return _create.register(self.context, name, all_sed)
 
     @private
-    def rollback_create(self, name: str, destroy: bool, pool_id: int | None) -> None:
-        _create.rollback(self.context, name, destroy, pool_id)
+    def rollback_create(self, name: str) -> None:
+        _create.rollback(self.context, name)
 
     @private
     def finish_create(self, name: str, pool_id: int) -> dict[str, Any]:
         """Post-creation hooks and events; returns the ``pool.query`` entry."""
-        return _create.finish(self.context, name, pool_id)[0]
+        return _create.finish(self.context, name, pool_id)
 
     @private
     def status(self, name: str | None = None, real_paths: bool = False) -> dict[str, Any]:

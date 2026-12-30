@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from middlewared.api.current import ZpoolListOptions
 from middlewared.utils.zfs import query_imported_fast_impl
 
 if TYPE_CHECKING:
@@ -26,12 +27,12 @@ class SharedContext:
         Every imported pool, including the boot pool and pools that are not in the database.
         """
         if self.pools is None:
-            self.pools = middleware.call_sync(
-                "zpool.query_impl",
-                {
-                    "pool_names": [pool["name"] for pool in query_imported_fast_impl().values()],
-                    "properties": ["capacity", "class_special_usable", "class_special_used"],
-                    "scan": True,
-                },
+            self.pools = middleware.call_sync2(
+                middleware.services.zpool.list_impl,
+                ZpoolListOptions(
+                    pool_names=[pool["name"] for pool in query_imported_fast_impl().values()],
+                    properties=["capacity", "class_special_usable", "class_special_used"],
+                    scan=True,
+                ),
             )
         return self.pools

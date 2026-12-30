@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Iterable
 
-from middlewared.api.current import ZpoolEntry, ZpoolListOptions
+from middlewared.api.current import QueryOptions, ZpoolEntry, ZpoolListOptions
 
 from .list_impl import list_impl as _raw_list
 
@@ -53,12 +53,12 @@ def offline_entries(
                 sed_enabled = context.middleware.call_sync("system.sed_enabled")
                 locked_sed_disks = set()
                 if sed_enabled:
-                    for disk in context.middleware.call_sync(
-                        "disk.query",
+                    for disk in context.call_sync2(
+                        context.s.disk.query,
                         [["sed_status", "=", "LOCKED"]],
-                        {"extra": {"sed_status": True}},
+                        QueryOptions(extra={"sed_status": True}),
                     ):
-                        locked_sed_disks.add(disk["name"])
+                        locked_sed_disks.add(disk.name)
                 sed_cache.update(
                     {
                         "sed_enabled": sed_enabled,
@@ -119,34 +119,19 @@ def list_pools(context: ServiceContext, data: ZpoolListOptions) -> list[ZpoolEnt
     return [ZpoolEntry(**pool) for pool in results]
 
 
-def send_change_event(
-    context: ServiceContext,
-    pool_name: str,
-    event_type: EventType = "CHANGED",
-    properties: Iterable[str] = (),
-) -> ZpoolEntry | None:
-    """Emit a ``zpool.list`` event with a Pool-shaped payload and return that payload.
+def send_change_event(context: ServiceContext, pool_name: str, event_type: EventType = "CHANGED") -> None:
+    """Emit a ``zpool.list`` event with a Pool-shaped payload.
 
     Reads ``zpool.list`` again with topology, scan, and the standard
-    property set (plus any ``properties`` the caller wants in the same
-    read) so subscribers receive the same fields they would from a
-    direct call. Returns None without emitting when the pool is not in
-    the database (boot pool, or a pool that has been exported between
-    the trigger and the emit).
+    property set so subscribers receive the same fields they would
+    from a direct call. No-ops when the pool is not in the database
+    (boot pool, or a pool that has been exported between the trigger
+    and the emit).
     """
     pools = context.call_sync2(
         context.s.zpool.list,
-        ZpoolListOptions(
-            pool_names=[pool_name],
-            topology=True,
-            scan=True,
-            properties=list(dict.fromkeys((*EVENT_PROPERTIES, *properties))),
-        ),
+        ZpoolListOptions(pool_names=[pool_name], topology=True, scan=True, properties=list(EVENT_PROPERTIES)),
     )
-    if not pools:
-        return None
-    pool = pools[0].model_dump()
-    if pool["id"] is None:
-        return None
-    context.middleware.send_event("zpool.list", event_type, id=pool["id"], fields=pool)
-    return pools[0]
+    if not pools or pools[0].id is None:
+        return
+    context.middleware.send_event("zpool.list", event_type, id=pools[0].id, fields=pools[0].model_dump())

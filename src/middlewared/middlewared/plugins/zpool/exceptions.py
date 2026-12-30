@@ -15,8 +15,6 @@ __all__ = (
     "ZpoolScrubNotDueException",
     "ZpoolResiliverInProgressException",
     "ZpoolTooManyScrubsException",
-    "ZpoolCreateException",
-    "ZpoolCreateRejected",
 )
 
 
@@ -165,36 +163,6 @@ class ZpoolTooManyScrubsException(ZpoolException):
             'will result in an unresponsive system. Refusing to start scrub.'
         )
         super().__init__(running)
-
-    def __str__(self) -> str:
-        return self.message
-
-
-class ZpoolCreateException(ZpoolException):
-    errno = errno.EFAULT
-
-    def __init__(self, pool: str, error: str):
-        self.message = f"{pool!r}: failed to create pool: {error}"
-        super().__init__(pool, error)
-
-    def __str__(self) -> str:
-        return self.message
-
-
-class ZpoolCreateRejected(ZpoolException):
-    """truenas_pylibzfs refused the request before creating anything.
-
-    ``location`` is where in the ``zpool.create`` request the refusal applies,
-    as the suffix of the attribute (``topology.data.1``, ``name``), or None
-    when the binding faulted something the API does not expose.
-    """
-
-    errno = errno.EINVAL
-
-    def __init__(self, location: str | None, error: str):
-        self.location = location
-        self.message = error
-        super().__init__(location, error)
 
     def __str__(self) -> str:
         return self.message
