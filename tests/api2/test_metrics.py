@@ -12,6 +12,7 @@ import pytest
 from middlewared.service_exception import CallError, ValidationErrors
 from middlewared.test.integration.assets.account import unprivileged_user_client
 from middlewared.test.integration.assets.container import ALPINE_IMAGE_NAME, container, nsenter, resolve_image
+from middlewared.test.integration.assets.pool import another_pool
 from middlewared.test.integration.assets.roles import common_checks
 from middlewared.test.integration.utils import call, client, poll, pool, ssh
 
@@ -115,8 +116,8 @@ def running_queries():
         thread.join()
 
 
-def pool_disk_keys():
-    topology = call("pool.query", [["name", "=", pool]], {"get": True})["topology"]
+def pool_disk_keys(name=pool):
+    topology = call("pool.query", [["name", "=", name]], {"get": True})["topology"]
     names = [device["disk"] for device in call("pool.flatten_topology", topology) if device["type"] == "DISK"]
     keys = [entity["key"] for entity in collectors()["disk"]["entities"] if entity["name"] in names]
     assert len(keys) == len(names)
@@ -458,21 +459,18 @@ def test_live_without_entities(name):
 
 
 def test_live_shows_the_writes_of_a_disk():
-    file = f"/mnt/{pool}/test_metrics"
-
-    def written(event):
-        return sum(entity["fields"]["wr_bytes"] for entity in event["entities"])
-
-    with live(collector="disk", entities=pool_disk_keys(), fields=["wr_bytes"]) as next_event:
-        first = written(next_event())
-        try:
-            ssh(f"dd if=/dev/urandom of={file} bs=1M count=200 conv=fsync")
-        finally:
-            ssh(f"rm -f {file}")
-        end = time.time()
-        while (event := next_event())["ts"] < end:
-            pass
-    assert written(event) - first >= 200 * MIB
+    # Nothing else writes to a new pool, so the disk writes only the data of the test
+    with another_pool() as new_pool:
+        call("pool.dataset.update", new_pool["name"], {"sync": "ALWAYS"})
+        [key] = pool_disk_keys(new_pool["name"])
+        with live(collector="disk", entities=[key], fields=["wr_bytes"]) as next_event:
+            first = next_event()
+            ssh(f"dd if=/dev/urandom of=/mnt/{new_pool['name']}/test_metrics bs=1M count=200 oflag=sync")
+            end = float(ssh("date +%s.%N"))
+            while (last := next_event())["ts"] < end:
+                pass
+    [before], [after] = first["entities"], last["entities"]
+    assert after["fields"]["wr_bytes"] - before["fields"]["wr_bytes"] == pytest.approx(200 * MIB, rel=0.1)
 
 
 def test_live_unknown_entity():
