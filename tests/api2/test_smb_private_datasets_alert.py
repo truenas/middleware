@@ -6,7 +6,7 @@ from middlewared.test.integration.utils import call, ssh
 
 
 def private_datasets_directory_alerts():
-    return [alert["text"] for alert in call("alert.run_source", "SMBPrivateDatasetsDirectory")]
+    return [alert["args"]["dirs"] for alert in call("alert.run_source", "SMBPrivateDatasetsDirectory")]
 
 
 def test_private_datasets_directory_alert():
@@ -18,12 +18,12 @@ def test_private_datasets_directory_alert():
                 empty = f"/mnt/{ds}/covempty"
                 ssh(f"mkdir {files} {empty} && touch {files}/file")
 
-                texts = private_datasets_directory_alerts()
-                assert any(f'{files} (share "covprivalert")' in text for text in texts), texts
-                assert not any(f"/mnt/{ds}/covds" in text or empty in text for text in texts), texts
+                alerts = private_datasets_directory_alerts()
+                assert any(f'{files} (share "covprivalert")' in dirs for dirs in alerts), alerts
+                assert not any(f"/mnt/{ds}/covds" in dirs or empty in dirs for dirs in alerts), alerts
 
                 ssh(f"rm -r {files} {empty}")
-                assert not any(files in text for text in private_datasets_directory_alerts())
+                assert not any(files in dirs for dirs in private_datasets_directory_alerts())
 
 
 def test_private_datasets_directory_alert_cap():
@@ -32,6 +32,6 @@ def test_private_datasets_directory_alert_cap():
         with smb_share(f"/mnt/{ds}", "covprivcap", {"purpose": "PRIVATE_DATASETS_SHARE"}):
             ssh(f"for i in $(seq 12); do mkdir /mnt/{ds}/d$i && touch /mnt/{ds}/d$i/file; done")
 
-            (text,) = private_datasets_directory_alerts()
-            assert text.count('(share "') == 10, text
-            assert re.search(r", and \d+ more\.", text), text
+            (dirs,) = private_datasets_directory_alerts()
+            assert dirs.count('(share "') == 10, dirs
+            assert re.search(r", and \d+ more$", dirs), dirs
