@@ -6,7 +6,7 @@ import pytest
 
 from middlewared.service_exception import CallError, ValidationError
 from middlewared.test.integration.assets.pool import dataset
-from middlewared.test.integration.utils import call, mock, ssh
+from middlewared.test.integration.utils import call, client, mock, ssh
 
 from auto_config import pool_name
 
@@ -144,6 +144,20 @@ def test_zfs_resource_destroy_with_clone():
     assert len(result) == 0
     result = call("zfs.resource.list", {"paths": [clone_name]})
     assert len(result) == 0
+
+
+def test_zfs_resource_destroy_with_clone_27_0_api():
+    """In the 27.0 API, `recursive` also destroys clones"""
+    source = create_resource("test_fs_27_0_clone_source")
+    clone = os.path.join(pool_name, "test_fs_27_0_clone")
+    call("zfs.resource.snapshot.create", {"dataset": source, "name": "snap"})
+    call("zfs.resource.snapshot.clone", {"snapshot": f"{source}@snap", "dataset": clone})
+
+    with client(version="v27.0.0") as c:
+        c.call("zfs.resource.destroy", {"path": source, "recursive": True})
+
+    for path in (source, clone):
+        assert call("zfs.resource.list", {"paths": [path], "properties": None}) == []
 
 
 def test_zfs_resource_snapshot_destroy_all_snapshots():
