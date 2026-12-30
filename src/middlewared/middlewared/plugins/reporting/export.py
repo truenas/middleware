@@ -48,8 +48,8 @@ class ReportingExportsService(GenericCRUDService[ReportingExportsEntry]):
         Create a specific reporting exporter configuration containing required details for exporting reporting metrics.
 
         The same exporter is in :method:`metrics.exporters.query`, which has all settings that an exporter uses. The
-        settings `update_every`, `buffer_on_failures`, `send_names_instead_of_ids` and `matching_charts` are ignored
-        and always have their default values.
+        settings ``update_every``, ``buffer_on_failures``, ``send_names_instead_of_ids`` and ``matching_charts`` are
+        ignored and always have their default values.
         """
         return await self._svc_part.do_create(data)
 
