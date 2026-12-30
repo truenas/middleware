@@ -382,6 +382,9 @@ def test_no_drop_at_the_end():
 
 @pytest.mark.parametrize("start,end", [(-3 * YEAR, -2 * YEAR), (3600, 7200), (YEAR * 10000, YEAR * 10001)])
 def test_range_without_data(disk, start, end):
+    # A range in the future ends now, and it has a sample for a moment when the samples are saved
+    if time.time() % 60 < 5:
+        time.sleep(5)
     now = int(time.time())
     wanted = [{"name": "memory"}, {"name": "disk", "identifier": disk[0]}]
     answers = call("reporting.get_data", wanted, {"start": now + start, "end": now + end})
