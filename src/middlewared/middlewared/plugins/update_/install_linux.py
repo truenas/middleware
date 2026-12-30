@@ -9,6 +9,7 @@ from middlewared.service import CallError, ServiceContext
 from middlewared.utils import sw_info
 from middlewared.utils.db import UPLOADED_DB_PATH
 
+from .profile_ import manual_update_warning
 from .utils import can_update
 from .utils_linux import mount_update
 
@@ -24,6 +25,8 @@ def install(
         path: str,
         options: dict[str, typing.Any],
         max_progress: int = 100,
+        *,
+        check_profile: bool = False,
 ) -> None:
     if os.path.exists(UPLOADED_DB_PATH):
         raise CallError(
@@ -57,5 +60,10 @@ def install(
         if not can_update(old_version, new_version):
             raise CallError(f'Unable to downgrade from {old_version} to {new_version}')
 
+        profile_warning = None
+        if check_profile and options.get('raise_warnings', True):
+            progress_callback(0, 'Checking update profile')
+            profile_warning = context.run_coroutine(manual_update_warning(context, new_version))
+
         from .install import install_scale
-        install_scale(context, mounted, progress_callback, options)
+        install_scale(context, mounted, progress_callback, options, profile_warning)

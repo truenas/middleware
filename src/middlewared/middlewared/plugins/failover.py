@@ -870,7 +870,11 @@ class FailoverService(ConfigService):
             if updatefile:
                 update_method = 'update.manual'
                 update_remote_args = [os.path.join(remote_path, updatefile_name), update_options]
-                update_local_args = [updatefile_localpath, update_options]
+                # Only the active controller checks: a warning from the standby would arrive after the active
+                # controller has started installing.
+                update_local_args = [
+                    updatefile_localpath, {**update_options, 'check_profile': options['check_profile']},
+                ]
             else:
                 update_method = 'update.run'
                 update_remote_args = [update_options]

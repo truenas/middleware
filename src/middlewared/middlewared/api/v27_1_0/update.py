@@ -167,6 +167,16 @@ class UpdateFileOptions(BaseModel):
         ),
     )
     destination: str | None = Field(default=None, description="Create a temporary location by default.")
+    check_profile: bool = Field(
+        default=False,
+        description=(
+            "Compare the update profile of the update file's release with the configured update profile before "
+            "installing. If the release is less conservative, the call fails with a `CallError` with `errno=EAGAIN` "
+            "that describes the difference, and repeating the call with `resume` set to `true` installs it anyway. "
+            "The check is skipped when the release's profile cannot be determined, for example without access to the "
+            "update server."
+        ),
+    )
 
 
 class UpdateFileArgs(BaseModel):
@@ -197,6 +207,16 @@ class UpdateManualOptions(BaseModel):
         description=(
             "If set to `false`, the manual update file won't be removed on update success and newly created BE won't be"
             " removed on update failure (useful for debugging purposes)."
+        ),
+    )
+    check_profile: bool = Field(
+        default=False,
+        description=(
+            "Compare the update profile of the update file's release with the configured update profile before "
+            "installing. If the release is less conservative, the call fails with a `CallError` with `errno=EAGAIN` "
+            "that describes the difference, and repeating the call with `resume` set to `true` installs it anyway. "
+            "The check is skipped when the release's profile cannot be determined, for example without access to the "
+            "update server."
         ),
     )
 

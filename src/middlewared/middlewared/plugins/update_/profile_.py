@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import enum
 import typing
 
@@ -8,10 +9,12 @@ from truenas_pylicensed.features import LicenseFeature
 from middlewared.api.current import UpdateProfileChoice
 from middlewared.service import ServiceContext
 from middlewared.service_exception import CallError
-from .trains import get_manifest_file, get_train_releases
+from .trains import get_manifest_file, get_train_releases, get_trains
 
 if typing.TYPE_CHECKING:
     from middlewared.main import Middleware
+
+DEVELOPER_BUILD_MARKERS = ('CUSTOM', 'INTERNAL', 'MASTER')
 
 
 class UpdateProfiles(enum.IntEnum):
@@ -94,7 +97,7 @@ async def current_version_profile(context: ServiceContext) -> str:
     current_train_releases = await get_train_releases(context, manifest.train)
     current_version = await context.middleware.call('system.version_short')
     if (current_release := current_train_releases.get(current_version)) is None:
-        if any(substring in current_version for substring in ('CUSTOM', 'INTERNAL', 'MASTER')):
+        if any(substring in current_version for substring in DEVELOPER_BUILD_MARKERS):
             return 'DEVELOPER'
 
         raise CallError(
@@ -116,6 +119,61 @@ async def default_profile(context: ServiceContext) -> str:
         return release_profile.name
 
     return max(release_profile, UpdateProfiles.GENERAL).name
+
+
+async def release_profile(context: ServiceContext, version: str) -> str | None:
+    """The profile of `version` on the update server, or `None` if no train lists it.
+
+    An update file's manifest does not name its train, so every train's release file is searched. An unlisted
+    development build counts as `DEVELOPER`, as it does in `current_version_profile`.
+    """
+    trains = await get_trains(context)
+    results = await asyncio.gather(
+        *[get_train_releases(context, name) for name in trains.trains], return_exceptions=True,
+    )
+    for releases in results:
+        if isinstance(releases, BaseException):
+            continue
+
+        if (release := releases.get(version)) is not None:
+            return release.profile
+
+    if any(substring in version for substring in DEVELOPER_BUILD_MARKERS):
+        return UpdateProfiles.DEVELOPER.name
+
+    return None
+
+
+async def manual_update_warning(context: ServiceContext, version: str) -> str | None:
+    """A warning when `version` is less conservative than the configured profile, otherwise `None`.
+
+    `None` is also returned when either profile cannot be determined, for example without access to the update
+    server, so that a manual update is never blocked by the check itself.
+    """
+    try:
+        selected = UpdateProfiles[(await context.call2(context.s.update.config)).profile]
+        rating = await release_profile(context, version)
+        release = None if rating is None else UpdateProfiles[rating]
+    except Exception:
+        context.logger.debug('Unable to compare the profile of %r with the configured profile', version, exc_info=True)
+        return None
+
+    if release is None:
+        context.logger.debug('Update server does not list %r, so its profile is unknown', version)
+        return None
+
+    if release >= selected:
+        return None
+
+    warning = (
+        f'TrueNAS {version} is rated {release.display_name}, but the update profile of this system is '
+        f'{selected.display_name}. The update profile stays {selected.display_name}, so no updates are offered until '
+        f'a release newer than {version} is rated {selected.display_name} or above.'
+    )
+    if release is UpdateProfiles.DEVELOPER:
+        warning += ' Developer builds are not intended for systems that store critical data.'
+
+    return warning
 
 
 async def post_license_update(

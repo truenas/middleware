@@ -44,6 +44,7 @@ async def run(context: ServiceContext, app: App, job: Job, attrs: UpdateRunAttrs
 
 def manual(context: ServiceContext, job: Job, path: str, options: UpdateManualOptions) -> None:
     options_dict = options.model_dump()
+    check_profile = options_dict.pop('check_profile')
     if options_dict.pop('resume'):
         options_dict['raise_warnings'] = False
 
@@ -62,7 +63,7 @@ def manual(context: ServiceContext, job: Job, path: str, options: UpdateManualOp
         try:
             # We use 90 as max progress here because we will set it to 95 after this completes
             # in cleanup - otherwise scale build will give 100 and then we will go back to 95
-            install(context, job, str(update_file.absolute()), options_dict, 90)
+            install(context, job, str(update_file.absolute()), options_dict, 90, check_profile=check_profile)
         except Exception as e:
             if isinstance(e, CallError):
                 if e.errno == errno.EAGAIN:
@@ -122,7 +123,7 @@ def file_impl(context: ServiceContext, job: Job, options: UpdateFileOptions) -> 
         try:
             # We use 90 as max progress here because we will set it to 95 after this completes
             # in cleanup - otherwise scale build will give 100 and then we will go back to 95
-            install(context, job, destfile, update_options, 90)
+            install(context, job, destfile, update_options, 90, check_profile=options.check_profile)
         except CallError as e:
             if e.errno == errno.EAGAIN:
                 unlink_destfile = False

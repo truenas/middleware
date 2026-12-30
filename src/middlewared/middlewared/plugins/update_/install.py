@@ -29,14 +29,12 @@ def install_scale(
     mounted: str,
     progress_callback: Callable[[float, str], None],
     options: dict[str, Any],
+    profile_warning: str | None = None,
 ) -> None:
     raise_warnings = options.pop("raise_warnings", True)
 
     with open(os.path.join(mounted, "manifest.json")) as f:
         manifest = json.load(f)
-
-    boot_pool_name = context.middleware.call_sync("boot.pool_name")
-    ensure_free_space(context, boot_pool_name, manifest["size"])
 
     for file, checksum in manifest["checksums"].items():
         progress_callback(0, f"Verifying {file}")
@@ -54,8 +52,13 @@ def install_scale(
         "old_root": "/",
         "precheck": True,
     }, progress_callback)
-    if warning and raise_warnings:
-        raise CallError(warning, errno.EAGAIN)
+    warnings = [w for w in (warning, profile_warning) if w]
+    if warnings and raise_warnings:
+        raise CallError("\n\n".join(warnings), errno.EAGAIN)
+
+    # Freeing space can destroy old boot environments, so it waits until the user has accepted any warning.
+    boot_pool_name = context.middleware.call_sync("boot.pool_name")
+    ensure_free_space(context, boot_pool_name, manifest["size"])
 
     progress_callback(0, STARTING_INSTALLER)
     command = {
