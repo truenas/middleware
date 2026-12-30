@@ -1,20 +1,21 @@
-"""Move the reporting settings and exporters to the metrics service
+"""Add the metrics service with the settings and exporters of reporting
 
-Revision ID: 3e8d61f7a2b9
-Revises: 7be1c4a90d52
-Create Date: 2026-12-29 21:00:00.000000+00:00
+Revision ID: c41f7d9e26ab
+Revises: eb8147648c74
+Create Date: 2026-12-30 18:00:00.000000+00:00
 
 """
 import json
 import logging
 
 from alembic import op
+import sqlalchemy as sa
 from sqlalchemy import text
 
 from middlewared.utils.pwenc import encrypt
 
-revision = '3e8d61f7a2b9'
-down_revision = '7be1c4a90d52'
+revision = 'c41f7d9e26ab'
+down_revision = 'eb8147648c74'
 branch_labels = None
 depends_on = None
 
@@ -22,6 +23,28 @@ logger = logging.getLogger('alembic.runtime.migration')
 
 
 def upgrade():
+    op.create_table(
+        'metrics',
+        sa.Column('id', sa.Integer(), nullable=False),
+        sa.Column('keep_fine_days', sa.Integer(), nullable=False),
+        sa.Column('keep_5m_days', sa.Integer(), nullable=False),
+        sa.Column('keep_1h_days', sa.Integer(), nullable=False),
+        sa.PrimaryKeyConstraint('id', name=op.f('pk_metrics')),
+        sqlite_autoincrement=True,
+    )
+    op.create_table(
+        'metrics_exporters',
+        sa.Column('id', sa.Integer(), nullable=False),
+        sa.Column('name', sa.String(), nullable=False),
+        sa.Column('enabled', sa.Boolean(), nullable=False),
+        sa.Column('interval', sa.Integer(), nullable=False),
+        sa.Column('collectors', sa.TEXT(), nullable=False),
+        sa.Column('attributes', sa.TEXT(), nullable=False),
+        sa.PrimaryKeyConstraint('id', name=op.f('pk_metrics_exporters')),
+        sqlite_autoincrement=True,
+    )
+    op.execute('INSERT INTO metrics (id, keep_fine_days, keep_5m_days, keep_1h_days) VALUES (1, 7, 30, 1825)')
+
     conn = op.get_bind()
     # `reporting.update` had no highest value, and `metrics.config` cannot be read with a value outside of its limits
     conn.execute(text(
