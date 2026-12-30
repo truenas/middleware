@@ -51,6 +51,10 @@ from middlewared.api.current import (
     VMGetVmMemoryInfoResult,
     VMGuestArchitectureAndMachineChoicesArgs,
     VMGuestArchitectureAndMachineChoicesResult,
+    VMGuestExec,
+    VMGuestExecArgs,
+    VMGuestExecOptions,
+    VMGuestExecResult,
     VMGuestNetworkInterface,
     VMLogFileDownloadArgs,
     VMLogFileDownloadResult,
@@ -145,6 +149,7 @@ from .memory import (
     init_guest_vmemory,
     teardown_guest_vmemory,
 )
+from .qemu_ga import guest_exec
 from .snapshot_tasks import (
     get_vms_to_ignore_for_querying_attachments,
     periodic_snapshot_task_begin,
@@ -317,6 +322,31 @@ class VMService(GenericCRUDService[VMEntry]):
             (e.g. the guest just booted), a :exc:`CallError` is raised and the caller should retry.
         """
         return get_guest_network_interfaces(self.context, id_)
+
+    @api_method(
+        VMGuestExecArgs, VMGuestExecResult, roles=['VM_WRITE'],
+        audit='VM guest exec', audit_callback=True, check_annotations=True,
+    )
+    @job()
+    def guest_exec(
+        self, job: Job, audit_callback: AuditCallback, id_: int, options: VMGuestExecOptions,
+    ) -> VMGuestExec:
+        """
+        Run a program inside a running VM through ``qemu-ga`` and wait for it to exit.
+
+        The program runs as the user of ``qemu-ga``, which is root on Linux guests.
+
+        The guest must run ``qemu-ga``. The ``status.qemu_ga_connected`` field of :method:`vm.query` tells when
+        it is ready.
+
+        libvirt carries the output of the program in one reply, and it limits the size of that reply. The call fails
+        if standard output and standard error together exceed 3 MiB, and the output is lost. A program that prints
+        more must write its output to a file in the guest.
+
+        Output above 7 MiB also makes libvirt stop its use of ``qemu-ga`` for this VM. Each later call then fails
+        until the VM restarts.
+        """
+        return guest_exec(self.context, id_, options, audit_callback=audit_callback)
 
     @api_method(VMGetDisplayDevicesArgs, VMGetDisplayDevicesResult, roles=['VM_READ'], check_annotations=True)
     async def get_display_devices(self, id_: int) -> list[VMDisplayDeviceInfo]:

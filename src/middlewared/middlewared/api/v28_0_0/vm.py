@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, Secret
 
 from middlewared.api.base import (
     BaseModel,
@@ -9,6 +9,7 @@ from middlewared.api.base import (
     FullAdmin,
     IPvAnyAddress,
     LibvirtUUID,
+    LongString,
     Multiline,
     NonEmptyString,
     excluded_field,
@@ -104,6 +105,10 @@ __all__ = [
     "VMGuestNetworkInterface",
     "VMGetGuestNetworkInterfacesArgs",
     "VMGetGuestNetworkInterfacesResult",
+    "VMGuestExecOptions",
+    "VMGuestExec",
+    "VMGuestExecArgs",
+    "VMGuestExecResult",
 ]
 
 
@@ -114,6 +119,10 @@ class VMStatus(BaseModel):
     )
     pid: int | None = Field(description="Process ID of the running VM. `null` if not running.")
     domain_state: NonEmptyString | None = Field(description="Hypervisor-specific domain state.")
+    qemu_ga_connected: bool = Field(
+        default=False,
+        description="Whether `qemu-ga` in the guest holds its channel open. `false` if the VM is not running.",
+    )
 
 
 class VMEntry(BaseModel):
@@ -718,3 +727,44 @@ class VMGetGuestNetworkInterfacesArgs(BaseModel):
 
 class VMGetGuestNetworkInterfacesResult(BaseModel):
     result: list[VMGuestNetworkInterface] = Field(description="Network interfaces reported by the QEMU guest agent.")
+
+
+class VMGuestExecOptions(BaseModel):
+    command: list[NonEmptyString] = Field(
+        min_length=1,
+        description="Program to run in the guest, followed by its arguments. `qemu-ga` runs it without a shell.",
+    )
+    env: list[NonEmptyString] = Field(
+        default=[],
+        description="Environment of the program, each item as `NAME=value`. Empty for the environment of `qemu-ga`.",
+    )
+    input_data: Secret[Multiline[LongString] | None] = Field(
+        default=None,
+        description="Text that the program reads on its standard input. `null` for no input.",
+    )
+    timeout: int = Field(
+        default=300,
+        ge=1,
+        le=86400,
+        description="Seconds to wait for the program to exit. The job fails after that and the program keeps running.",
+    )
+
+
+class VMGuestExec(BaseModel):
+    exit_code: int | None = Field(description="Exit code of the program. `null` if a signal ended it.")
+    signal: int | None = Field(description="Number of the signal that ended the program. `null` if it exited.")
+    stdout: Multiline[LongString] = Field(
+        description="Standard output of the program. Bytes that are not UTF-8 are replaced."
+    )
+    stderr: Multiline[LongString] = Field(
+        description="Standard error of the program. Bytes that are not UTF-8 are replaced."
+    )
+
+
+class VMGuestExecArgs(BaseModel):
+    id: int = Field(description="ID of the virtual machine.")
+    options: VMGuestExecOptions = Field(description="Program to run and how to run it.")
+
+
+class VMGuestExecResult(BaseModel):
+    result: VMGuestExec = Field(description="Outcome of the program.")

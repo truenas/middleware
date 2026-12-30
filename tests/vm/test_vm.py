@@ -246,6 +246,45 @@ def test_vm(ubuntu_image_snapshot):
         assert "Ubuntu" in ssh_vm(vm, "cat /etc/issue")
 
 
+def test_guest_exec(ubuntu_image_snapshot):
+    with ubuntu_vm(ubuntu_image_snapshot) as vm:
+        # The cloud image does not ship qemu-ga. The arm64 guest is emulated, so the install is slow there.
+        ssh_vm(
+            vm,
+            "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y qemu-guest-agent && "
+            "systemctl start qemu-guest-agent",
+            timeout=900,
+        )
+
+        deadline = time.monotonic() + 60
+        while not call("vm.status", vm["id"])["qemu_ga_connected"]:
+            assert time.monotonic() < deadline, "qemu-ga did not connect within 60 seconds"
+            time.sleep(2)
+
+        result = call(
+            "vm.guest_exec",
+            vm["id"],
+            {
+                "command": ["/bin/sh", "-c", "id -un; cat; echo $FOO; echo err >&2; exit 3"],
+                "input_data": "from-stdin\n",
+                "env": ["FOO=bar"],
+            },
+            job=True,
+        )
+
+        assert result == {
+            "exit_code": 3,
+            "signal": None,
+            "stdout": "root\nfrom-stdin\nbar\n",
+            "stderr": "err\n",
+        }
+
+        assert "Ubuntu" in call("vm.guest_exec", vm["id"], {"command": ["cat", "/etc/issue"]}, job=True)["stdout"]
+
+        ssh_vm(vm, "systemctl stop qemu-guest-agent")
+        assert call("vm.status", vm["id"])["qemu_ga_connected"] is False
+
+
 def test_command_line_args_may_only_be_set_by_a_full_admin():
     """`command_line_args` becomes raw QEMU argv, bypassing the device model, so VM_WRITE alone may not supply
     it (NAS-142160)."""
