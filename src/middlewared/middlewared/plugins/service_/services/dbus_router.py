@@ -396,11 +396,13 @@ class CachedSystemDBusRouter:
 
         Issues a Stop command then proceeds in two phases:
 
-        Phase 1 — wait for the JobRemoved D-Bus signal that indicates systemd has
-        finished processing the Stop job (i.e. SIGTERM / SIGKILL sent).
+        Phase 1 — wait for the JobRemoved D-Bus signal. systemd only reports the Stop
+        job as done after the unit has stopped, so the wait ends there.
 
-        Phase 2 — poll ActiveState (and MainPID for .service units) until the unit
-        reaches inactive/failed state, ensuring all processes have fully exited.
+        Phase 2 — if that does not happen, poll ActiveState (and MainPID for .service
+        units) until the unit reaches inactive/failed state, ensuring all processes
+        have fully exited.
+
         This prevents race conditions where services with slow shutdown (e.g., netdata
         flushing databases) still have open file handles when subsequent operations
         (umount, zfs destroy) are attempted.
@@ -472,7 +474,19 @@ class CachedSystemDBusRouter:
             elif job_task in done:
                 try:
                     result = job_task.result()
-                    if result is not None and result != "done":
+                    if result == "done":
+                        # The unit has stopped. Do not check it again, because it can
+                        # already be running again. For example, rpcbind starts as soon
+                        # as something connects to it.
+                        elapsed_total = time.monotonic() - start_time
+                        if elapsed_total > 3.0:
+                            logger.warning(
+                                "%s took %.2fs to stop (abnormally slow)",
+                                service_name,
+                                elapsed_total,
+                            )
+                        return
+                    if result is not None:
                         logger.warning(
                             "%s Stop job finished with result: %s",
                             service_name,
@@ -768,7 +782,7 @@ class CachedSystemDBusRouter:
         we start listening.
 
         For Stop actions, delegates to _stop_unit_and_wait_for_exit() which waits
-        for processes to actually exit by polling the service state.
+        for processes to actually exit.
         """
         service_name = self._normalize_unit_name(service_name)
         timeout_is_explicit = timeout is not None
