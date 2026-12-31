@@ -11,6 +11,10 @@ class APIVersions(enum.Enum):
     GE = ("25.10.0", "25.10.1", "25.10.2", "25.10.3", "25.10.4", "25.10.5",)
 
 
+# The API of the metrics service is new in this version
+METRICS_VERSION = "28.0.0"
+
+
 def get_api_versions():
     with session() as s:
         return s.get(f"{url()}/api/versions").json()
@@ -73,6 +77,7 @@ def misc_methods() -> list[tuple[tuple, str]]:
         (("audit.query", {"query-options": {"count": True}}), APIVersions.GE.value[0]),
         (("webui.crypto.csr_profiles",), APIVersions.FT.value[0]),
         (("zfs.resource.query", {"properties": []}), APIVersions.GE.value[0]),
+        (("metrics.query", {"collector": "cpu", "fields": ["idle"], "start": 1, "end": 2}), METRICS_VERSION),
     ]
 
 
@@ -101,6 +106,9 @@ def test_query_method(legacy_api_client, query_method, misc_method_names):
         return
 
     if query_method in misc_method_names:
+        return
+
+    if query_method == "metrics.exporters.query" and version < METRICS_VERSION:
         return
 
     if (
@@ -150,6 +158,9 @@ def test_config_method(legacy_api_client, config_method):
     client, version = legacy_api_client
     if config_method == "app.config":
         # Not a ConfigService config method. Requires an argument.
+        return
+
+    if config_method == "metrics.config" and version < METRICS_VERSION:
         return
 
     if (
