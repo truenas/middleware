@@ -63,3 +63,13 @@ def test_udev_remove_event_expires_disk():
     )
     row = call("datastore.query", "storage.disk", [["disk_identifier", "=", identifier]], {"get": True})
     assert row["disk_expiretime"] is None
+
+    fenced = call("failover.fenced.run_info")
+    if fenced["running"]:
+        # fenced does not hold the re-added disk until it looks for the disks again
+        call("failover.fenced.signal", {"reload": True})
+        poll(
+            lambda: str(fenced["pid"]) in ssh(f"fuser /dev/{row['disk_name']}", check=False).split(),
+            timeout=60,
+            message=f"fenced does not hold the re-added disk {row['disk_name']}",
+        )
