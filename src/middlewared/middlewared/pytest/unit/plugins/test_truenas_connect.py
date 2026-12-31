@@ -1,3 +1,4 @@
+import asyncio
 from datetime import date, timedelta
 import importlib
 import pathlib
@@ -12,7 +13,9 @@ from truenas_pylicensed import LicenseType
 import middlewared.api
 from middlewared.api.base import BaseModel
 from middlewared.api.base.handler.result import serialize_result
-from middlewared.api.current import InterfaceIPInUseItem, TrueNASConnectEntry
+from middlewared.api.current import InterfaceIPInUseItem, TrueNASConnectEntry, TrueNASConnectUpdate
+from middlewared.plugins.auth.sessions import close_connectd_connections_impl
+from middlewared.plugins.truenas_connect import enrolled_keys
 from middlewared.plugins.truenas_connect.acme import TNCACMEService
 from middlewared.plugins.truenas_connect.config import TrueNASConnectConfigServicePart
 from middlewared.plugins.truenas_connect.hostname import TNCHostnameService
@@ -778,6 +781,120 @@ async def test_handle_deregistration_noop_when_already_unset():
     unset.assert_not_called()
     delete_cert.assert_not_called()
     ctx.middleware.call.assert_not_called()
+
+
+@pytest.fixture
+def update_part():
+    """A config service part that records its writes and calls in `part.log`."""
+    log = []
+    ctx = MagicMock()
+    ctx.middleware.create_task = asyncio.create_task
+
+    async def call(method, *args, **kwargs):
+        if method == 'datastore.update':
+            log.append(('update', args[2]))
+
+    async def call2(f, *args, **kwargs):
+        if f is ctx.middleware.services.auth.close_connectd_connections:
+            log.append(('close', args[0]))
+        elif f is ctx.middleware.services.tn_connect.revoke_all_keys:
+            log.append(('revoke_all_keys',))
+
+    ctx.middleware.call = AsyncMock(side_effect=call)
+    ctx.middleware.call2 = AsyncMock(side_effect=call2)
+    ctx.middleware.call_hook = AsyncMock()
+    part = TrueNASConnectConfigServicePart(ctx)
+    part.log = log
+    part.config = AsyncMock(return_value=make_tnc_entry(remote_access_enabled=True))
+    return part
+
+
+@pytest.mark.asyncio
+async def test_disable_ends_remote_access_even_if_truenas_connect_fails(update_part):
+    with patch(
+        'middlewared.plugins.truenas_connect.config.unset_registration_details',
+        new=AsyncMock(side_effect=CallError('Failed to revoke account')),
+    ), pytest.raises(CallError, match='Failed to revoke account'):
+        await update_part.do_update(TrueNASConnectUpdate(enabled=False, remote_access_enabled=False))
+
+    assert update_part.log == [('update', {'remote_access_enabled': False}), ('close', None), ('revoke_all_keys',)]
+
+
+@pytest.mark.asyncio
+async def test_disable_finishes_when_the_callers_connection_is_closed(update_part):
+    """The caller may use remote access itself: closing its connection cancels the call."""
+    started, proceed, done = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def unset(*args):
+        started.set()
+        await proceed.wait()
+
+    update_part.middleware.call_hook = AsyncMock(side_effect=lambda *args: done.set())
+    with patch('middlewared.plugins.truenas_connect.config.unset_registration_details', new=unset), \
+            patch('middlewared.plugins.truenas_connect.config.remove_tnc_license', new=AsyncMock()):
+        caller = asyncio.create_task(update_part.do_update(TrueNASConnectUpdate(enabled=False)))
+        await started.wait()
+        caller.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await caller
+        proceed.set()
+        await asyncio.wait_for(done.wait(), 5)
+
+    assert any(entry[0] == 'update' and entry[1].get('enabled') is False for entry in update_part.log)
+
+
+@pytest.mark.asyncio
+async def test_turning_remote_access_off_closes_its_connections(update_part):
+    await update_part.do_update(TrueNASConnectUpdate(remote_access_enabled=False))
+
+    assert update_part.log == [('update', {'remote_access_enabled': False}), ('close', None)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('key_ids,closed', [
+    (['key-1'], {'first', 'second'}),
+    (None, {'first', 'second', 'other'}),
+    ([], set()),
+])
+async def test_close_connectd_connections(key_ids, closed):
+    def app(session_id, key_id):
+        origin = MagicMock(tn_connectd=MagicMock(key_id=key_id) if key_id else None)
+        # No matter whether it is logged in
+        return MagicMock(session_id=session_id, origin=origin, ws=MagicMock(close=AsyncMock()))
+
+    apps = [app('first', 'key-1'), app('second', 'key-1'), app('other', 'key-2'), app('local', None)]
+    # A connection that can't be closed doesn't keep the others open
+    apps[0].ws.close.side_effect = ConnectionResetError()
+    tasks = []
+    middleware = MagicMock()
+    middleware.get_wsclients.return_value = apps
+    middleware.create_task = lambda coro: tasks.append(asyncio.create_task(coro))
+    token_manager = MagicMock()
+
+    close_connectd_connections_impl(middleware, token_manager, key_ids)
+    await asyncio.gather(*tasks)
+
+    assert {a.session_id for a in apps if a.ws.close.await_count} == closed
+    assert {c.args[0] for c in token_manager.destroy_by_session_id.call_args_list} == closed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('locked', [True, False])
+async def test_locking_a_user_closes_their_connections(mock_context, locked):
+    async def call(method, name, *args):
+        if name == enrolled_keys.KEYS_DATASTORE:
+            return [{'key_id': 'key-1'}]
+        return [{'uid': 3000}] if locked else []
+
+    mock_context.middleware.call = AsyncMock(side_effect=call)
+    with patch.object(enrolled_keys, 'send_keys_changed', new=AsyncMock()) as send:
+        await enrolled_keys.user_updated_impl(mock_context, 3000)
+
+    send.assert_awaited_once()
+    if locked:
+        mock_context.call2.assert_awaited_once_with(mock_context.s.auth.close_connectd_connections, ['key-1'])
+    else:
+        mock_context.call2.assert_not_awaited()
 
 
 def _cert_date(days_from_now):

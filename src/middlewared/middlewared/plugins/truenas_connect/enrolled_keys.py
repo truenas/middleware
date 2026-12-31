@@ -186,17 +186,23 @@ async def revoke_key_impl(context: ServiceContext, app: App | None, id_: str) ->
     if not rows or not may_access(app, await row_account(context, rows[0]), "TRUENAS_CONNECT_WRITE"):
         raise CallError("Key is not enrolled", errno.ENOENT)
 
-    await context.middleware.call("datastore.delete", KEYS_DATASTORE, rows[0]["id"])
-    await send_keys_changed(context)
+    await revoke_keys(context, [["key_id", "=", id_]])
 
 
 async def revoke_keys(context: ServiceContext, filters: list[Any]) -> None:
-    async with enroll_lock:
-        if not await context.middleware.call("datastore.query", KEYS_DATASTORE, filters):
-            return
-        await context.middleware.call("datastore.delete", KEYS_DATASTORE, filters)
+    async def revoke() -> None:
+        async with enroll_lock:
+            rows = await context.middleware.call("datastore.query", KEYS_DATASTORE, filters)
+            if not rows:
+                return
+            await context.middleware.call("datastore.delete", KEYS_DATASTORE, filters)
 
-    await send_keys_changed(context)
+        # truenas-connectd closes them too, but middleware doesn't rely on it.
+        await context.call2(context.s.auth.close_connectd_connections, [row["key_id"] for row in rows])
+        await send_keys_changed(context)
+
+    # The caller's own connection may be closed, which cancels its calls.
+    await asyncio.shield(context.middleware.create_task(revoke()))
 
 
 async def revoke_user_keys_impl(context: ServiceContext, uid: int) -> None:
@@ -205,8 +211,15 @@ async def revoke_user_keys_impl(context: ServiceContext, uid: int) -> None:
 
 async def user_updated_impl(context: ServiceContext, uid: int) -> None:
     """Announce the keys of a user that may have been locked or unlocked."""
-    if await context.middleware.call("datastore.query", KEYS_DATASTORE, [["uid", "=", uid]]):
-        await send_keys_changed(context)
+    rows = await context.middleware.call("datastore.query", KEYS_DATASTORE, [["uid", "=", uid]])
+    if not rows:
+        return
+
+    if await context.middleware.call(
+        "datastore.query", "account.bsdusers", [["uid", "=", uid], ["locked", "=", True]], {"prefix": "bsdusr_"}
+    ):
+        await context.call2(context.s.auth.close_connectd_connections, [row["key_id"] for row in rows])
+    await send_keys_changed(context)
 
 
 async def revoke_all_keys_impl(context: ServiceContext) -> None:

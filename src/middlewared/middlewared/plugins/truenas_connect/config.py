@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import enum
 import logging
@@ -78,6 +79,10 @@ class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
         return data
 
     async def do_update(self, data: TrueNASConnectUpdate) -> TrueNASConnectEntry:
+        # This may close the caller's own remote access connection, which cancels its calls. It has to finish anyway.
+        return await asyncio.shield(self.middleware.create_task(self._apply_update(data)))
+
+    async def _apply_update(self, data: TrueNASConnectUpdate) -> TrueNASConnectEntry:
         old = await self.config()
         new = old.updated(data)
 
@@ -105,6 +110,12 @@ class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
             await self.call2(self.s.alert.oneshot_delete, "TNCDisabledAutoUnconfigured")
             await self.call2(self.s.alert.oneshot_delete, "TNCHeartbeatConnectionFailure")
         elif old.enabled is True and new.enabled is False:
+            # First, because the rest needs TrueNAS Connect's cooperation: if it fails, TrueNAS Connect stays enabled
+            # but remote access must not.
+            await self.middleware.call("datastore.update", DATASTORE, old.id, {"remote_access_enabled": False})
+            await self.call2(self.s.auth.close_connectd_connections, None)
+            self.middleware.send_event("tn_connect.config", "CHANGED", fields=(await self.config()).model_dump())
+            await self.call2(self.s.tn_connect.revoke_all_keys)
             await unset_registration_details(self)
             db_payload.update(get_unset_payload())
             tnc_disabled = True
@@ -112,7 +123,12 @@ class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
         if db_payload:
             await self.middleware.call("datastore.update", DATASTORE, old.id, db_payload)
 
+        if data.remote_access_enabled is False:
+            # truenas-connectd closes them too when it gets the event, but middleware doesn't rely on it.
+            await self.call2(self.s.auth.close_connectd_connections, None)
+
         if tnc_disabled:
+            # Again, for keys that were enrolled meanwhile: they came with the system key that is gone now.
             await self.call2(self.s.tn_connect.revoke_all_keys)
             await remove_tnc_license(self)
             # If TNC is disabled and was enabled earlier, we will like to restart UI and delete TNC cert

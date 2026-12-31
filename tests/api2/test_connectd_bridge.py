@@ -194,6 +194,51 @@ def test_key_is_not_enrolled_over_a_remote_session(user):
     assert enrolled["error"]["data"]["errname"] == "EPERM"
 
 
+def test_revoking_a_key_closes_its_connections(user):
+    # The caller's own is closed too, and the revocation still completes
+    with remote_access(), enrolled_key(user.username) as key:
+        result = bridge(
+            [
+                login(user.username, user.password),
+                ["tn_connect.revoke_key", [key["key_id"]]],
+                ["auth.me", []],
+            ],
+            HEADERS | {"X-Connectd-Key-Id": key["key_id"]},
+        )
+        assert key["key_id"] not in {k["key_id"] for k in call("tn_connect.enrolled_keys")}
+
+    assert result["replies"][0]["result"]["response_type"] == "SUCCESS"
+    assert 2 not in {reply["id"] for reply in result["replies"]}
+    assert result["close_code"] is not None
+
+
+def test_turning_remote_access_off_closes_its_connections():
+    with (
+        remote_access(),
+        unprivileged_user(
+            username="connectd_admin",
+            group_name="connectd_admin",
+            privilege_name="connectd_admin",
+            web_shell=False,
+            roles=["TRUENAS_CONNECT_WRITE"],
+        ) as admin,
+        enrolled_key(admin.username) as key,
+    ):
+        result = bridge(
+            [
+                login(admin.username, admin.password),
+                ["tn_connect.update", [{"remote_access_enabled": False}]],
+                ["auth.me", []],
+            ],
+            HEADERS | {"X-Connectd-Key-Id": key["key_id"]},
+        )
+        assert not call("tn_connect.config")["remote_access_enabled"]
+
+    assert result["replies"][0]["result"]["response_type"] == "SUCCESS"
+    assert 2 not in {reply["id"] for reply in result["replies"]}
+    assert result["close_code"] is not None
+
+
 @pytest.mark.parametrize(
     "headers,address,path_addr",
     [

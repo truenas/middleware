@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import timedelta
 import time
 from typing import TYPE_CHECKING, Any
@@ -169,6 +170,30 @@ async def terminate_session_impl(session_manager: SessionManager, token_manager:
 
     await session.app.ws.close()
     return True
+
+
+def close_connectd_connections_impl(
+    middleware: Middleware,
+    token_manager: TokenManager,
+    key_ids: Collection[str] | None,
+) -> None:
+    # Not only the logged in ones: a login that was allowed just before must not succeed.
+    for app in middleware.get_wsclients():
+        if app.origin is None or app.origin.tn_connectd is None:
+            continue
+        if key_ids is not None and app.origin.tn_connectd.key_id not in key_ids:
+            continue
+
+        token_manager.destroy_by_session_id(app.session_id)
+        # In the background: truenas-connectd may not answer, and the caller may be one of these connections.
+        middleware.create_task(close_connection(middleware, app))
+
+
+async def close_connection(middleware: Middleware, app: RpcWebSocketApp) -> None:
+    try:
+        await app.ws.close()
+    except Exception:
+        middleware.logger.error("%s: failed to close the connection", app.origin, exc_info=True)
 
 
 async def terminate_other_sessions_impl(
