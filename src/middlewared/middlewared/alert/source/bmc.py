@@ -445,16 +445,17 @@ class BMCAlertSource(AlertSource):
         events = remove_deasserted_events([i for i in status.events if should_alert(i)])
         alerts = get_memory_alerts(events)
         events = [i for i in events if not is_correctable_memory_error(i)]
+        if not await self.call2(self.s.keyvalue.has_key, DISMISSED_DATETIME_KEY):
+            # Prevent notifying about existing alerts on first install/upgrade. Do this even if no event needs an alert,
+            # because the first one that does would look like an existing one later.
+            newest = max((i.time for i in status.events if i.time is not None), default=datetime(1970, 1, 1))
+            await self.call2(self.s.keyvalue.set, DISMISSED_DATETIME_KEY, newest)
+            return alerts
+
         if not events:
             return alerts
 
-        if await self.call2(self.s.keyvalue.has_key, DISMISSED_DATETIME_KEY):
-            dismissed_datetime = (await self.call2(self.s.keyvalue.get, DISMISSED_DATETIME_KEY)).replace(tzinfo=None)
-        else:
-            # Prevent notifying about existing alerts on first install/upgrade
-            dismissed_datetime = max(get_time(event) for event in events)
-            await self.call2(self.s.keyvalue.set, DISMISSED_DATETIME_KEY, dismissed_datetime)
-
+        dismissed_datetime = (await self.call2(self.s.keyvalue.get, DISMISSED_DATETIME_KEY)).replace(tzinfo=None)
         events = [
             event
             for event in events
