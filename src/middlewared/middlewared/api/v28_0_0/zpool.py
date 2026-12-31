@@ -362,8 +362,7 @@ class ZpoolCreateArgs(BaseModel):
 class ZpoolCreateResult(BaseModel):
     result: ZpoolEntry = Field(
         description=(
-            "The new pool as :method:`zpool.list` reports it, read once for both the `zpool.list` ADDED event "
-            "and this result: with its topology, scan state, the pool properties that were set, and the usage "
-            "properties the event carries."
+            "The new pool as :method:`zpool.list` reports it, with its topology, scan state, usage properties and "
+            "the pool properties that were set."
         ),
     )

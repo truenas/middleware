@@ -319,7 +319,7 @@ def scan_impl(lzh: libzfs_types.ZFS, pool_name: str) -> dict[str, typing.Any] | 
     """Return the scan `zpool.list` would report for one pool, or None if it is not imported.
 
     Reads only the scan stats, skipping the status walk (error log, device paths) that
-    `query_impl` does, because callers poll it every few seconds during a scrub or resilver.
+    `list_impl` does, because callers poll it every few seconds during a scrub or resilver.
     """
     try:
         pool = lzh.open_pool(name=pool_name)

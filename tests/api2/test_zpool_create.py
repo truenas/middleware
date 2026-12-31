@@ -109,7 +109,7 @@ def test_create_log_cache_spares_and_an_nfsv4_root():
             errors = _create_fails({"data": [{"type": "disk", "disks": disks[0:1]}]})
             assert any(attr == "zpool.create.name" and code == errno.EEXIST for attr, _, code in errors)
 
-    # the result is the payload of the ADDED event, read once for both
+    # the ADDED event describes the same pool as the result
     assert event["result"]["fields"]["id"] == pool["id"]
     assert event["result"]["fields"]["guid"] == pool["guid"]
     assert event["result"]["fields"]["topology"]["data"][0]["vdev_type"] == "mirror"
