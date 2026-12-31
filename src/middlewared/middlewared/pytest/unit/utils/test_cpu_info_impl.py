@@ -1,8 +1,8 @@
 """Unit tests for cpu_info_impl() topology parsing.
 
 Mocks /proc/cpuinfo, os.sysconf, and the per-cpuN sysfs reads so we can
-exercise unusual topologies (4-way SMT, mixed separators, multi-package /
-multi-die, missing files) without real hardware.
+exercise unusual topologies (4-way SMT, mixed separators, missing files)
+without real hardware.
 """
 
 import contextlib
@@ -35,8 +35,7 @@ def mock_topology(
 ):
     """Simulate ``/sys/devices/system/cpu/`` with the supplied topology dict.
 
-    ``topology`` maps logical-CPU id -> { 'core_cpus_list': str|None,
-    'physical_package_id': str|None, 'die_id': str|None, 'core_id': str|None }.
+    ``topology`` maps logical-CPU id -> { 'core_cpus_list': str|None }.
     A value of ``None`` simulates a missing file.
 
     ``extra_dir_names`` injects extra subdirectory names (e.g. 'cpufreq')
@@ -60,19 +59,10 @@ def mock_topology(
                 return fields.get(path[len(prefix) :])
         return None
 
-    def fake_read_int(path):
-        s = fake_read_str(path)
-        if s is None:
-            return None
-        try:
-            return int(s)
-        except ValueError:
-            return None
-
     # Patch the bindings as info.py sees them: ``os`` is imported as
     # ``import os`` (so ``info.os.sysconf`` reaches the same callable),
-    # while ``_read_str`` / ``_read_int`` / ``_read_proc_cpuinfo`` are
-    # bound directly into info.py via ``from`` imports.
+    # while ``_read_str`` / ``_read_proc_cpuinfo`` are bound directly into
+    # info.py.
     with (
         patch(
             "middlewared.utils.cpu.info.os.sysconf",
@@ -90,25 +80,18 @@ def mock_topology(
             "middlewared.utils.cpu.info._read_str",
             side_effect=fake_read_str,
         ),
-        patch(
-            "middlewared.utils.cpu.info._read_int",
-            side_effect=fake_read_int,
-        ),
     ):
         yield
 
 
 def test_intel_grouped_smt_4c8t():
-    """Classic Intel: cpu0+cpu4 share core_id=0, cpu1+cpu5 share core_id=1, ..."""
+    """Classic Intel: cpu0+cpu4 share a core, cpu1+cpu5 share a core, ..."""
     topology = {}
     for primary in range(4):
         sibling = primary + 4
         for cid in (primary, sibling):
             topology[cid] = {
                 "core_cpus_list": f"{primary},{sibling}",
-                "physical_package_id": "0",
-                "die_id": "0",
-                "core_id": str(primary),
             }
     with mock_topology(topology, cpu_count=8):
         info = cpu_info_impl()
@@ -117,13 +100,10 @@ def test_intel_grouped_smt_4c8t():
     assert info["physical_core_count"] == 4
     # Primary cpu0..cpu3 map to phys 0..3; siblings cpu4..cpu7 to the same.
     assert info["logical_to_phys"] == {0: 0, 4: 0, 1: 1, 5: 1, 2: 2, 6: 2, 3: 3, 7: 3}
-    assert info["phys_to_package"] == {0: 0, 1: 0, 2: 0, 3: 0}
-    assert info["phys_to_die"] == {0: 0, 1: 0, 2: 0, 3: 0}
-    assert info["phys_to_core_id"] == {0: 0, 1: 1, 2: 2, 3: 3}
 
 
 def test_amd_consecutive_smt_8c16t():
-    """5825U-shape: cpuN+cpu(N+1) share core_id=N/2."""
+    """5825U-shape: cpuN+cpu(N+1) share a core."""
     topology = {}
     for phys in range(8):
         primary = 2 * phys
@@ -131,9 +111,6 @@ def test_amd_consecutive_smt_8c16t():
         for cid in (primary, sibling):
             topology[cid] = {
                 "core_cpus_list": f"{primary}-{sibling}",
-                "physical_package_id": "0",
-                "die_id": "0",
-                "core_id": str(phys),
             }
     with mock_topology(topology, cpu_count=16):
         info = cpu_info_impl()
@@ -149,9 +126,6 @@ def test_4way_smt_single_core():
     topology = {
         cid: {
             "core_cpus_list": "0-3",
-            "physical_package_id": "0",
-            "die_id": "0",
-            "core_id": "0",
         }
         for cid in range(4)
     }
@@ -170,9 +144,6 @@ def test_mixed_separators_in_cpulist():
     topology = {
         cid: {
             "core_cpus_list": "0,2-3",
-            "physical_package_id": "0",
-            "die_id": "0",
-            "core_id": "0",
         }
         for cid in cpus
     }
@@ -184,52 +155,12 @@ def test_mixed_separators_in_cpulist():
     assert all(v == 0 for v in info["logical_to_phys"].values())
 
 
-def test_multi_package_multi_die():
-    """Two packages, each with two dies (CCDs), each die holds 2 phys cores
-    with 2 logical CPUs (16 logical total)."""
-    topology = {}
-    cid = 0
-    expected_phys_to_pkg = {}
-    expected_phys_to_die = {}
-    expected_phys_to_core_id = {}
-    phys = 0
-    for pkg in (0, 1):
-        for die in (0, 1):
-            for core in (0, 1):
-                primary = cid
-                sibling = cid + 1
-                # Two logical CPUs per phys core.
-                for c in (primary, sibling):
-                    topology[c] = {
-                        "core_cpus_list": f"{primary},{sibling}",
-                        "physical_package_id": str(pkg),
-                        "die_id": str(die),
-                        "core_id": str(core),
-                    }
-                expected_phys_to_pkg[phys] = pkg
-                expected_phys_to_die[phys] = die
-                expected_phys_to_core_id[phys] = core
-                phys += 1
-                cid += 2
-
-    with mock_topology(topology, cpu_count=cid):
-        info = cpu_info_impl()
-
-    assert info["physical_core_count"] == 8
-    assert info["phys_to_package"] == expected_phys_to_pkg
-    assert info["phys_to_die"] == expected_phys_to_die
-    assert info["phys_to_core_id"] == expected_phys_to_core_id
-
-
 def test_smt_disabled_single_thread_per_core():
     """SMT off: core_cpus_list contains just the primary's id, 1 logical
     per phys core."""
     topology = {
         cid: {
             "core_cpus_list": str(cid),
-            "physical_package_id": "0",
-            "die_id": "0",
-            "core_id": str(cid),
         }
         for cid in range(4)
     }
@@ -246,15 +177,9 @@ def test_missing_topology_files_skipped():
     topology = {
         0: {
             "core_cpus_list": "0",
-            "physical_package_id": "0",
-            "die_id": "0",
-            "core_id": "0",
         },
         1: {
             "core_cpus_list": None,  # file missing
-            "physical_package_id": None,
-            "die_id": None,
-            "core_id": None,
         },
     }
     with mock_topology(topology, cpu_count=2):
@@ -270,9 +195,6 @@ def test_non_numeric_subdirs_skipped():
     topology = {
         0: {
             "core_cpus_list": "0",
-            "physical_package_id": "0",
-            "die_id": "0",
-            "core_id": "0",
         },
     }
     with mock_topology(
@@ -285,34 +207,12 @@ def test_non_numeric_subdirs_skipped():
     assert info["physical_core_count"] == 1
 
 
-def test_negative_topology_ids_normalized_to_zero():
-    """Some kernels expose physical_package_id=-1 or die_id=-1 on systems
-    without that topology level. Treat them as 0 so attribution still
-    works (single-package/single-die fallback)."""
-    topology = {
-        0: {
-            "core_cpus_list": "0",
-            "physical_package_id": "-1",
-            "die_id": "-1",
-            "core_id": "0",
-        },
-    }
-    with mock_topology(topology, cpu_count=1):
-        info = cpu_info_impl()
-
-    assert info["phys_to_package"] == {0: 0}
-    assert info["phys_to_die"] == {0: 0}
-
-
 def test_proc_cpuinfo_extraction():
     """The (model_name, vendor_id, flags) tuple from /proc/cpuinfo is
     surfaced verbatim."""
     topology = {
         0: {
             "core_cpus_list": "0",
-            "physical_package_id": "0",
-            "die_id": "0",
-            "core_id": "0",
         },
     }
     with mock_topology(

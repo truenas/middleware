@@ -5,7 +5,6 @@ from .ftp import FTPService
 from .idmap import IdmapService
 from .iscsitarget import ISCSITargetService
 from .keepalived import KeepalivedService
-from .netdata import NetdataService
 from .nfs import NFSService
 from .nscd import NSCDService
 from .pseudo.libvirtd import LibvirtdService, LibvirtGuestService
@@ -58,7 +57,6 @@ all_services = [
     SSHService,
     SSSDService,
     UPSService,
-    NetdataService,
     TruenasMetricsService,
     IdmapService,
     KeepalivedService,

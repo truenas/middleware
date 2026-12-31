@@ -65,7 +65,6 @@ GIT_LOGFILE = '/var/log/git.log'
 LOGFILE = '/var/log/middlewared.log'
 DEFAULT_LOGFORMAT = '[%(asctime)s] (%(levelname)s) %(name)s.%(funcName)s():%(lineno)d - %(message)s'
 FALLBACK_LOGFILE = '/var/log/fallback-middlewared.log'
-NETDATA_API_LOGFILE = '/var/log/netdata_api.log'
 NGINX_LOG_PATH = '/var/log/nginx'
 TRUENAS_CONNECT_LOGFILE = '/var/log/truenas_connect.log'
 ZETTAREPL_LOGFILE = '/var/log/zettarepl.log'
@@ -114,7 +113,6 @@ ALL_LOG_FILES = (
     TNLog('docker_image', DOCKER_IMAGE_LOGFILE),
     TNLog('failover', FAILOVER_LOGFILE),
     TNLog('git', GIT_LOGFILE),
-    TNLog('netdata_api', NETDATA_API_LOGFILE),
     TNLog('truenas_connect', TRUENAS_CONNECT_LOGFILE),
     TNLog('zettarepl', ZETTAREPL_LOGFILE, ZETTAREPL_LOGFORMAT),
 )

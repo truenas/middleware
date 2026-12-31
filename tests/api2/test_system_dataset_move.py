@@ -98,6 +98,23 @@ def test_move(options):
                 move(pool)
 
 
+def test_move_with_the_dataset_of_netdata():
+    """An upgraded system still has this dataset, but nothing mounts it."""
+    name = ".system/netdata-move_test"
+    ssh(f"zfs create -o mountpoint=legacy -o canmount=noauto {pool}/{name}")
+    try:
+        with another_pool() as other:
+            try:
+                for target in (other["name"], pool):
+                    move(target)
+                    assert zfs_get("mounted", f"{target}/{name}") == "no"
+            finally:
+                if mounted_pool() != pool:
+                    move(pool)
+    finally:
+        ssh(f"zfs destroy {pool}/{name}")
+
+
 def test_progress_of_a_move():
     progress = set()
     with another_pool() as other:

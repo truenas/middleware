@@ -17,7 +17,7 @@ from middlewared.service import CRUDServicePart, ValidationErrors
 
 
 def metrics_attributes(attributes: GraphiteExporter) -> MetricsGraphiteExporter:
-    """Return the settings that `metrics.exporters` has. The other ones belong to netdata and have no effect."""
+    """Return the settings that `metrics.exporters` has. The other ones have no effect."""
     return MetricsGraphiteExporter(
         type="GRAPHITE",
         host=attributes.destination_ip,
@@ -28,7 +28,7 @@ def metrics_attributes(attributes: GraphiteExporter) -> MetricsGraphiteExporter:
 
 
 class ReportingExportsServicePart(CRUDServicePart[ReportingExportsEntry]):
-    """The exporters of `metrics.exporters` with the names that their settings had with netdata."""
+    """The exporters of `metrics.exporters` with the names of this API."""
 
     _datastore = "metrics.exporters"
     _datastore_sql_filters = frozenset(("id", "name", "enabled"))
