@@ -38,7 +38,7 @@ def refused(call, *codes):
 def past_a_second_boundary():
     """Wait until a later whole second, before asserting a timestamp.
 
-    `LastModified` is whole seconds on the wire, so two calls issued back
+    A HEAD's `LastModified` is whole seconds, so two calls issued back
     to back land in the same second and "the timestamp did not move" is
     true of a timestamp that moved by milliseconds. 1.1 s is the smallest
     wait that crosses a boundary whatever the phase.
@@ -154,7 +154,8 @@ def test_a_put_object_acl_moves_neither_the_owner_nor_the_object(s3, bucket):
     assert s3.get_object(Bucket=bucket, Key=key)["Body"].read() == b"held"
 
     listed = s3.list_objects_v2(Bucket=bucket, Prefix=key)["Contents"]
-    assert len(listed) == 1 and listed[0]["LastModified"] == before["LastModified"], listed
+    # The listing has milliseconds and the HEAD whole seconds.
+    assert len(listed) == 1 and listed[0]["LastModified"].replace(microsecond=0) == before["LastModified"], listed
     s3.put_object_acl(Bucket=bucket, Key=key, ACL="private")
 
 
