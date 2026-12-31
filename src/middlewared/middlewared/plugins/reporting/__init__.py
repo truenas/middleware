@@ -48,6 +48,7 @@ class ReportingService(GenericConfigService[ReportingEntry]):
         entry = ReportingEntry
         generic = True
         role_prefix = 'REPORTING'
+        removed_in = 'v29'
 
     def __init__(self, middleware: Middleware) -> None:
         super().__init__(middleware)
@@ -56,13 +57,17 @@ class ReportingService(GenericConfigService[ReportingEntry]):
         self._svc_part = ReportingConfigServicePart(self.context)
         self._disks = CurrentDisks(disk_identifier)
 
+    async def config(self) -> ReportingEntry:
+        """Get how long the reporting data is kept. Replaced by :method:`metrics.config`."""
+        return await self._svc_part.config()
+
     @api_method(ReportingUpdateArgs, ReportingUpdateResult, check_annotations=True)
     async def do_update(self, data: ReportingUpdate) -> ReportingEntry:
         """
         Update reporting configuration settings.
 
-        These are settings of :method:`metrics.update`. A number of days outside of its limits is saved as the nearest
-        value that it allows. A change restarts the metrics service.
+        These are settings of :method:`metrics.update`, which replaces this method. A number of days outside of its
+        limits is saved as the nearest value that it allows. A change restarts the metrics service.
         """
         return await self._svc_part.do_update(data)
 
@@ -74,6 +79,8 @@ class ReportingService(GenericConfigService[ReportingEntry]):
         List the reporting graphs available to be queried, each describing a metric type along with the
         instance identifiers (if any) that can be reported on. Pass the resulting graph names to
         :method:`reporting.get_data` to retrieve the corresponding data points.
+
+        Replaced by :method:`metrics.list`.
         """
         return to_entries(list_graphs(self.context, self._disks, filters, options), ReportingGraphsItem)
 
@@ -89,6 +96,8 @@ class ReportingService(GenericConfigService[ReportingEntry]):
 
         For the time period of the graph either ``unit`` and ``page`` OR ``start`` and ``end`` should be
         used, not both.
+
+        Replaced by :method:`metrics.query`.
         """
         return _get_data(self.context, self._disks, wanted_graphs(graphs), query)
 
@@ -97,7 +106,7 @@ class ReportingService(GenericConfigService[ReportingEntry]):
     )
     def graph(self, name: str, query: ReportingQuery) -> list[ReportingGetDataResponse]:
         """
-        Get reporting data for ``name`` graph.
+        Get reporting data for ``name`` graph. Replaced by :method:`metrics.query`.
         """
         return _get_data(self.context, self._disks, {name: None}, query)
 
@@ -107,7 +116,7 @@ class ReportingService(GenericConfigService[ReportingEntry]):
     )
     def netdata_graph(self, name: str, query: ReportingQuery) -> list[ReportingGetDataResponse]:
         """
-        Get reporting data for ``name`` graph.
+        Get reporting data for ``name`` graph. Replaced by :method:`metrics.query`.
         """
         return _get_data(self.context, self._disks, {name: None}, query)
 
@@ -118,7 +127,7 @@ class ReportingService(GenericConfigService[ReportingEntry]):
         self, filters: list[typing.Any], options: QueryOptions,
     ) -> list[ReportingNetdataGraphsItem] | ReportingNetdataGraphsItem | int:
         """
-        Get reporting netdata graphs.
+        Get reporting netdata graphs. Replaced by :method:`metrics.list`.
         """
         return to_entries(list_graphs(self.context, self._disks, filters, options), ReportingNetdataGraphsItem)
 
@@ -133,6 +142,8 @@ class ReportingService(GenericConfigService[ReportingEntry]):
         Get reporting data for given graphs.
 
         List of possible graphs can be retrieved using :method:`reporting.netdata_graphs` call.
+
+        Replaced by :method:`metrics.query`.
         """
         return _get_data(self.context, self._disks, wanted_graphs(graphs), query)
 

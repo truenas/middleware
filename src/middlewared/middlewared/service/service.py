@@ -32,6 +32,7 @@ class Service(CallMixin, metaclass=ServiceBase):
                 no_auth_required=not event.authentication_required,
                 no_authz_required=not event.authorization_required,
                 roles=event.roles,
+                removed_in=self._config.removed_in,
             )
 
         for name, klass in self._config.event_sources.items():

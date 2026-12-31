@@ -42,7 +42,7 @@ async def _heartbeat_request(
 
 
 async def _build_payload(context: ServiceContext) -> dict[str, Any]:
-    stats = await context.call2(context.s.reporting.realtime.stats)
+    stats = await context.call2(context.s.metrics.system_stats)
     # We would like to add app/vm stats here as well now
     apps = await context.call2(context.s.app.query)
     vms = await context.call2(context.s.vm.query)

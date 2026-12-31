@@ -27,6 +27,7 @@ class Events:
         no_auth_required: bool,
         no_authz_required: bool,
         roles: typing.Iterable[str],
+        removed_in: str | None = None,
     ):
         if name in self._events:
             raise ValueError(f'Event {name!r} already registered.')
@@ -37,6 +38,7 @@ class Events:
             'no_auth_required': no_auth_required,
             'no_authz_required': no_authz_required,
             'roles': self.role_manager.roles_for_event(name),
+            'removed_in': removed_in,
         }
         if private:
             self.__events_private.add(name)
@@ -74,6 +76,8 @@ class EventSource[A: 'BaseModel']:
     # A source that sends an `id` with each event declares it as an `id` field of `event`, next to `result`.
     event_types: tuple['EventType', ...] = ('ADDED',)
     roles: list[str] = []
+    # The major TrueNAS version (in the format vXX) which removes this event
+    removed_in: str | None = None
 
     def __init__(
         self,

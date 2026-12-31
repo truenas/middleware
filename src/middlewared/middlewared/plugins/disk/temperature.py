@@ -1,17 +1,25 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+import errno
+from itertools import batched
+from statistics import fmean
 from time import time
 from typing import TYPE_CHECKING, Any
 
 from truenas_pydisk.info import Temperature
+from truenas_pymetrics.rates import gauges
 
-from middlewared.api.current import Alert, DiskTemperatureAggEntry, ReportingQuery
+from middlewared.api.current import Alert, DiskTemperatureAggEntry, MetricsQuery
+from middlewared.plugins.metrics.history import MAX_VALUES
+from middlewared.service import CallError
 
 if TYPE_CHECKING:
     from middlewared.service import ServiceContext
 
 TEMP_CACHE_AGE = 300
+# The longest time range of `temperature_agg` in days, and more points than it has samples
+AGG_DAYS = 7
+AGG_POINTS = 3000
 
 
 def temperatures(
@@ -41,25 +49,36 @@ def temperatures(
 
 
 def temperature_agg(context: ServiceContext, names: list[str], days: int) -> dict[str, DiskTemperatureAggEntry]:
-    # we only keep 7 days of historical data because we keep per second information
-    # which adds up to lots of used disk space quickly depending on the size of the
-    # system
-    end = datetime.now()
-    start = end - timedelta(days=min(days, 7))
-    query = ReportingQuery(start=round(start.timestamp()), end=round(end.timestamp()))
+    now = int(time())
+    # The history has the keys of the disks, because the name of a disk can change at each boot
+    disks = {key: name for key, name in context.call_sync2(context.s.metrics.disk_names).items() if name in names}
     final = {}
-    for disk in context.call_sync2(context.s.reporting.netdata_graph, "disktemp", query):
-        # identifier looks like "sda | Type: HDD | Model: HUH721212AL4200 | Serial: aaa"
-        # so we need to normalize it before checking if caller has specified it
-        if disk.identifier is None or disk.aggregations is None:
-            continue
-        name = disk.identifier.split(" | ")[0].strip()
-        if name in names:
-            final[name] = DiskTemperatureAggEntry(
-                min_=disk.aggregations.min.get("temperature_value", None),
-                max_=disk.aggregations.max.get("temperature_value", None),
-                avg=disk.aggregations.mean.get("temperature_value", None),
+    try:
+        for keys in batched(disks, MAX_VALUES // AGG_POINTS):
+            history = context.call_sync2(
+                context.s.metrics.query,
+                MetricsQuery(
+                    collector="disk_temperature",
+                    entities=list(keys),
+                    fields=["temperature"],
+                    start=now - min(max(days, 0), AGG_DAYS) * 86400,
+                    end=now,
+                    points=AGG_POINTS,
+                ),
             )
+            for series in history.entities:
+                # The values are thousandths of a degree. A 0 is not a temperature.
+                values = [value / 1000 for value in gauges(series.fields["temperature"]) if value]
+                final[disks[series.key]] = DiskTemperatureAggEntry(
+                    min_=min(values, default=None),
+                    max_=max(values, default=None),
+                    avg=fmean(values) if values else None,
+                )
+    except CallError as error:
+        # The history is not available during a failover
+        if error.errno != errno.EBUSY:
+            context.logger.warning("Cannot read the temperatures of the disks: %s", error)
+        return {}
     return final
 
 

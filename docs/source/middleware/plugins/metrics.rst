@@ -45,11 +45,12 @@ The methods and events of ``reporting`` have no data of their own.
 
 * ``plugins/reporting/translator.py`` calculates the graphs from the recorded metrics. ``GRAPHS`` has the collector and
   the fields of each graph.
-* ``reporting.realtime`` reads the kernel with the classes in ``plugins/metrics/sources.py``. Only the pool usage comes
-  from the recorded metrics.
+* ``reporting.realtime`` has the values of ``plugins/metrics/system_stats.py``, which reads the kernel. Only the pool
+  usage comes from the recorded metrics.
 * ``reporting.config`` and ``reporting.exporters`` use the settings of ``metrics``.
 
-New clients use ``metrics.query`` and ``metrics.live``.
+All of ``reporting`` and the event ``container.metrics`` are deprecated and have ``removed_in = 'v29'``. Do not use them
+in middleware. New clients use ``metrics.query`` and ``metrics.live``.
 
 Adding a collector
 ------------------

@@ -70,9 +70,16 @@ class ContainerStatsReader:
 
 
 class ContainersMetricsEventSource(LiveEventSource[ContainersMetricsEventSourceArgs]):
+    """
+    The current use of CPU time, memory and storage by each container.
+
+    Replaced by ``metrics.live``, which has the values of the kernel in the collector ``container``.
+    """
+
     args = ContainersMetricsEventSourceArgs
     event = ContainersMetricsEventSourceEvent
     roles = ['CONTAINER_READ']
+    removed_in = 'v29'
 
     def create_reader(self) -> ContainerStatsReader:
         return ContainerStatsReader(self.middleware)

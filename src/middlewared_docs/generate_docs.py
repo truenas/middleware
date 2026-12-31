@@ -278,7 +278,8 @@ class DocumentationGenerator:
             result += f"{item.doc}\n\n"
 
         if item.removed_in:
-            result += f"*DEPRECATED: this method is scheduled to be removed in {item.removed_in}.*\n\n"
+            kind = "method" if isinstance(item, APIDumpMethod) else "event"
+            result += f"*DEPRECATED: this {kind} is scheduled to be removed in {item.removed_in}.*\n\n"
 
         if isinstance(item, APIDumpMethod):
             if item.name == "core.download":

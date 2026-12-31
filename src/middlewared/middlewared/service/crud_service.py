@@ -165,6 +165,7 @@ class CRUDService[E](ServiceChangeMixin, Service, metaclass=CRUDServiceMetabase)
                     'REMOVED': removed_event_model(self._config.entry),
                 },
                 roles=roles,
+                removed_in=self._config.removed_in,
             )
 
     @private

@@ -37,6 +37,7 @@ def service_config(klass, config):
         'cli_description': None,
         'role_prefix': None,
         'role_separate_delete': False,
+        'removed_in': None,
         'verbose_name': klass.__name__.replace('Service', ''),
         # Set this to `true` if you inherit from `CRUDService[EntryModel]` so that `query` and `get_instance` return
         # model classes. FIXME: eventually this will be true for all classes, and this setting must be removed.
@@ -206,6 +207,8 @@ class ServiceBase(type):
       - thread_pool: thread pool to use for threaded methods
       - cli_namespace: replace namespace identifier for CLI
       - cli_private: if the service is not private, this flags whether or not the service is visible in the CLI
+      - removed_in: major TrueNAS version (in the format vXX) which removes all methods of the service and the events
+                    in `events`. Each class in `event_sources` has its own `removed_in`.
     """
     _config: type
     _config_specified: dict

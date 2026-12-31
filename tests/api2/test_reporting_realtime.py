@@ -11,7 +11,7 @@ from middlewared.test.integration.utils import call, client, pool, ssh
 MIB = 1024 * 1024
 
 
-# Expected topology of `reporting.realtime.stats` (and the matching
+# Expected topology of `metrics.system_stats` (and the matching
 # `reporting.realtime` event payload). Mirrors `ReportingRealtimeEventSourceEvent`
 # in src/middlewared/middlewared/api/v27_0_0/reporting.py.
 #
@@ -152,7 +152,7 @@ def test_realtime_event_cpu_keys(realtime_event):
 
 def test_realtime_event_matches_internal_stats_call():
     """
-    Cross-check: `reporting.realtime.stats` is the private synchronous RPC the
+    Cross-check: `metrics.system_stats` is the private synchronous RPC the
     event source itself drives. Calling it directly and subscribing to the
     event must produce the same payload structure with consistent values for
     stable fields (physical_memory_total, top-level keys).
@@ -160,7 +160,7 @@ def test_realtime_event_matches_internal_stats_call():
     Per-second rate fields drift between the two reads, so we only assert
     structural equivalence and exactness on values that don't change at runtime.
     """
-    stats = call("reporting.realtime.stats")
+    stats = call("metrics.system_stats")
 
     with client() as c:
         event = _collect_one_event(c)
@@ -211,7 +211,7 @@ def test_memory():
     total = int(ssh("awk '/^MemTotal:/ {print $2}' /proc/meminfo")) * 1024
     available = int(ssh("awk '/^MemAvailable:/ {print $2}' /proc/meminfo")) * 1024
     arc_size = int(ssh("awk '$1 == \"size\" {print $3}' /proc/spl/kstat/zfs/arcstats"))
-    memory = call("reporting.realtime.stats")["memory"]
+    memory = call("metrics.system_stats")["memory"]
 
     assert memory["physical_memory_total"] == total
     assert memory["physical_memory_available"] == pytest.approx(available, rel=0.1)
@@ -278,7 +278,7 @@ def test_arc_reads():
 
 def test_interfaces():
     interfaces = {interface["name"]: interface["state"]["link_state"] for interface in call("interface.query")}
-    result = call("reporting.realtime.stats")["interfaces"]
+    result = call("metrics.system_stats")["interfaces"]
 
     assert {name: value["link_state"] for name, value in result.items()} == interfaces
     for name, value in result.items():
@@ -296,7 +296,7 @@ def test_pools_have_the_stored_usage():
     for entity in history["entities"]:
         rows = zip(entity["fields"]["used"], entity["fields"]["available"])
         stored[entity["name"]] = [{"used": u, "available": a, "total": u + a} for u, a in rows if u is not None]
-    pools = call("reporting.realtime.stats")["pools"]
+    pools = call("metrics.system_stats")["pools"]
 
     assert pool in pools
     for name, usage in pools.items():
@@ -307,7 +307,7 @@ def test_pools_have_the_stored_usage():
 def test_cpu_temperatures():
     sensors = {"coretemp", "k10temp"} & set(ssh("cat /sys/class/hwmon/hwmon*/name || true").split())
     temperatures = call("reporting.cpu_temperatures")
-    live_values = {key: value["temp"] for key, value in call("reporting.realtime.stats")["cpu"].items()}
+    live_values = {key: value["temp"] for key, value in call("metrics.system_stats")["cpu"].items()}
 
     if not sensors:
         # Virtual machines have no sensor

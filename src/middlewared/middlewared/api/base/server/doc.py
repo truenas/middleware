@@ -180,7 +180,7 @@ class APIDumper:
             roles=sorted(self.role_manager.atomic_roles_for_method(name)),
             doc=doc,
             schemas=schemas,
-            removed_in=getattr(method.methodobj, "_removed_in", None),
+            removed_in=method.removed_in,
             job=bool(job),
             input_pipes=input_pipes,
             output_pipes=output_pipes,
@@ -244,7 +244,7 @@ class APIDumper:
             roles=sorted(self.role_manager.atomic_roles_for_event(event.name)),
             doc=event.event["description"],
             schemas=self._dump_event_schemas(event),
-            removed_in=None,
+            removed_in=event.event["removed_in"],
         )
 
     def _dump_event_schemas(self, event: Event) -> dict[str, Any]:
