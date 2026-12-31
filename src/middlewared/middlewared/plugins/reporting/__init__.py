@@ -150,10 +150,3 @@ class ReportingService(GenericConfigService[ReportingEntry]):
     @private
     def cpu_temperatures(self) -> dict[str, float]:
         return _cpu_temperatures()
-
-    @private
-    async def start_service(self) -> None:
-        if await self.middleware.call("failover.licensed"):
-            return
-
-        await (await self.call2(self.s.service.control, "START", "truenas_metrics")).wait(raise_error=True)

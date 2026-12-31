@@ -7,7 +7,7 @@ After=middlewared.service network-online.target httpd.service squid.service nfs-
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=midclt -t 120 call reporting.start_service
+ExecStart=midclt -t 120 call metrics.start_service
 StandardOutput=null
 
 [Install]

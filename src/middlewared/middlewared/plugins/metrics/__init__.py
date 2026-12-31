@@ -127,6 +127,13 @@ class MetricsService(GenericConfigService[MetricsEntry]):
         return query_history(self._gate, self._entity_names, query)
 
     @private
+    async def start_service(self) -> None:
+        """Start the daemon at boot. On an HA system, the failover starts it on the active controller."""
+        if await self.middleware.call("failover.licensed"):
+            return
+        await (await self.call2(self.s.service.control, "START", "truenas_metrics")).wait(raise_error=True)
+
+    @private
     def disk_names(self) -> dict[str, str]:
         """Return the name of each disk by the key of its history."""
         return self._entity_names.disks.read()

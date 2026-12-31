@@ -15,7 +15,7 @@ Control of the daemon
 
 On an HA system, the daemon runs only on the active controller. Its unit is not enabled, because middleware starts it.
 
-* On a system without HA, ``ix-reporting.service`` calls ``reporting.start_service`` at boot.
+* On a system without HA, ``ix-reporting.service`` calls ``metrics.start_service`` at boot.
 * On an HA system, ``failover_/event.py`` starts the daemon on the controller that becomes active. It stops the daemon
   before it exports the pools.
 * ``release_system_dataset`` in ``sysdataset.py`` stops the daemon while the system dataset is replaced.
