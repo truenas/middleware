@@ -7,12 +7,8 @@ for file in \
     /etc/nfs.conf \
     /etc/nsswitch.conf \
     /etc/zsh/zshenv \
-    /usr/lib/netdata/conf.d/python.d.conf \
-    /usr/lib/netdata/conf.d/charts.d.conf \
-    /usr/lib/netdata/conf.d/go.d.conf \
     /usr/share/spice-html5/spice_auto.html \
     /usr/share/spice-html5/spice.css \
-    /etc/logrotate.d/netdata \
     /etc/logrotate.d/nginx \
     /usr/lib/tmpfiles.d/nut-server.conf \
     /usr/lib/tmpfiles.d/nut-client.conf \

@@ -18,7 +18,6 @@ disable smbd.service
 disable proftpd.service
 disable nfs*
 disable rsync.service
-disable netdata.service
 disable snmpd.service
 disable snmp-agent.service
 disable ssh*

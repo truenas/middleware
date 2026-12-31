@@ -31,10 +31,6 @@ from .cpu_temps import cpu_temperatures as _cpu_temperatures
 from .export import ReportingExportsService
 from .graphs import disk_identifier, list_graphs, to_entries, wanted_graphs
 from .graphs import get_data as _get_data
-from .netdata_config import netdata_state_location as _netdata_state_location
-from .netdata_config import netdata_storage_location as _netdata_storage_location
-from .netdata_config import post_dataset_mount_action as _post_dataset_mount_action
-from .netdata_config import start_service as _start_service
 from .realtime import ReportingRealtimeService
 
 if typing.TYPE_CHECKING:
@@ -145,17 +141,8 @@ class ReportingService(GenericConfigService[ReportingEntry]):
         return _cpu_temperatures()
 
     @private
-    def netdata_storage_location(self) -> str | None:
-        return _netdata_storage_location(self.context)
-
-    @private
-    def netdata_state_location(self) -> str:
-        return _netdata_state_location()
-
-    @private
-    def post_dataset_mount_action(self) -> None:
-        _post_dataset_mount_action(self.context)
-
-    @private
     async def start_service(self) -> None:
-        await _start_service(self.context)
+        if await self.middleware.call("failover.licensed"):
+            return
+
+        await (await self.call2(self.s.service.control, "START", "truenas_metrics")).wait(raise_error=True)

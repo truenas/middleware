@@ -298,13 +298,6 @@ class EtcService(Service):
                          mode=0o0600, checkpoint=Checkpoint.POOL_IMPORT),
             ),
         ),
-        'netdata': EtcGroup(entries=(
-            EtcEntry(renderer_type=RendererType.MAKO, path='netdata/netdata.conf', checkpoint=Checkpoint.POOL_IMPORT),
-            EtcEntry(renderer_type=RendererType.MAKO,
-                     path='netdata/charts.d/exclude_netdata.conf', checkpoint=Checkpoint.POOL_IMPORT),
-            EtcEntry(renderer_type=RendererType.MAKO, path='netdata/go.d/upsd.conf'),
-            EtcEntry(renderer_type=RendererType.MAKO, path='netdata/exporting.conf'),
-        )),
         'fstab': EtcGroup(entries=(
             EtcEntry(renderer_type=RendererType.MAKO, path='fstab'),
             EtcEntry(renderer_type=RendererType.PY, path='fstab_configure', checkpoint=Checkpoint.POST_INIT),

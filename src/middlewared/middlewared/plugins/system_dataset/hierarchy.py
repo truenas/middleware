@@ -9,7 +9,6 @@ from .utils import SYSDATASET_PATH
 
 class SystemDatasetZfsProperties(StrEnum):
     ATIME = 'atime'
-    CANMOUNT = 'canmount'
     MOUNTPOINT = 'mountpoint'
     PREFETCH = 'prefetch'
     PRIMARYCACHE = 'primarycache'
@@ -213,30 +212,6 @@ def get_system_dataset_spec(pool_name: str, uuid: str) -> list:
                 'gid': 0,
                 'mode': 0o755,
             },
-        },
-        {
-            'name': os.path.join(pool_name, f'.system/netdata-{uuid}'),
-            'props': {
-                SystemDatasetZfsProperties.MOUNTPOINT: 'legacy',
-                SystemDatasetZfsProperties.READONLY: 'off',
-                SystemDatasetZfsProperties.SNAPDIR: 'hidden',
-                SystemDatasetZfsProperties.CANMOUNT: 'noauto',
-            },
-            'chown_config': {
-                'uid': 999,
-                'gid': 997,
-                'mode': 0o755,
-            },
-            'mountpoint': os.path.join(SYSDATASET_PATH, 'netdata'),
-            'create_paths': [
-                {'path': '/var/log/netdata', 'uid': 999, 'gid': 997},
-            ],
-            'post_mount_actions': [
-                {
-                    'method': 'reporting.post_dataset_mount_action',
-                    'args': [],
-                }
-            ]
         },
     ]
     # The boot pool cannot hold an encrypted dataset. The installer makes it with compatibility=grub2, which leaves

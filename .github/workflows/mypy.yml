@@ -141,7 +141,6 @@ jobs:
             middlewared/etc_files/login_banner.mako \
             middlewared/etc_files/master.passwd.mako \
             middlewared/etc_files/motd.mako \
-            middlewared/etc_files/netdata \
             middlewared/etc_files/nfs.conf.mako \
             middlewared/etc_files/nscd.conf.mako \
             middlewared/etc_files/nsswitch.conf.mako \

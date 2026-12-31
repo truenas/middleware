@@ -25,7 +25,7 @@ def to_entry(limits: MetricsEntry) -> ReportingEntry:
 
 
 class ReportingConfigServicePart(ConfigServicePart[ReportingEntry]):
-    """The limits of `metrics.config` with the names that they had with netdata."""
+    """The limits of `metrics.config` with the names of this API."""
 
     _entry = ReportingEntry
 

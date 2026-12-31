@@ -9,7 +9,7 @@ from middlewared.service_exception import InstanceNotFound, ValidationErrors
 from middlewared.test.integration.assets.roles import common_checks
 from middlewared.test.integration.utils import call, client, ssh
 
-# The settings of netdata that have no effect
+# The settings that have no effect
 IGNORED = {"update_every": 1, "buffer_on_failures": 10, "send_names_instead_of_ids": True, "matching_charts": "*"}
 ATTRIBUTES = {
     "exporter_type": "GRAPHITE",

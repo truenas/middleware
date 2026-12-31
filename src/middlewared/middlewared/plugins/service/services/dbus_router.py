@@ -405,9 +405,8 @@ class CachedSystemDBusRouter:
 
         Phase 2 — poll ActiveState (and MainPID for .service units) until the unit
         reaches inactive/failed state, ensuring all processes have fully exited.
-        This prevents race conditions where services with slow shutdown (e.g., netdata
-        flushing databases) still have open file handles when subsequent operations
-        (umount, zfs destroy) are attempted.
+        This prevents race conditions where services with slow shutdown still have open
+        file handles when subsequent operations (umount, zfs destroy) are attempted.
         """
         # Only service units have MainPID property. Socket, target, timer, etc.
         # units don't have the org.freedesktop.systemd1.Service interface.

@@ -1,17 +1,5 @@
 """Low-level sysfs and parsing helpers shared across the cpu sub-package."""
 
-import typing
-
-
-def _read_int(path: str) -> int | None:
-    """Read a single int from a sysfs file, returning None on missing or
-    unparseable content."""
-    try:
-        with open(path) as f:
-            return int(f.read().strip())
-    except (FileNotFoundError, ValueError, OSError):
-        return None
-
 
 def _read_str(path: str) -> str | None:
     """Read a sysfs file as text, returning None on missing or unreadable."""
@@ -40,13 +28,3 @@ def _parse_cpulist(s: str) -> list[int]:
         else:
             out.append(int(part))
     return out
-
-
-def _numeric(d: dict[str, typing.Any], key: str) -> float | None:
-    """Return ``d[key]`` if it's a finite numeric reading, else None.
-
-    Uses ``isinstance`` rather than truthiness so a legitimate ``0.0``
-    sensor reading is preserved.
-    """
-    v = d.get(key)
-    return float(v) if isinstance(v, (int, float)) else None
