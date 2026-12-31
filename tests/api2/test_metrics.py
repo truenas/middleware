@@ -200,9 +200,11 @@ def test_list():
         "disk_temperature": 300,
         "memory": 5,
         "net": 5,
+        "pool_io": 60,
         "pool_usage": 300,
         "system": 60,
         "ups": 60,
+        "vdev_io": 60,
     }
     for name, collector in found.items():
         columns = {row.split("|")[1] for row in sql(f"PRAGMA table_info({name}_5m)")}
@@ -289,6 +291,33 @@ def test_pool_usage():
     assert available > 0
     # Both values can change after the read, and their sum stays about the same
     assert abs(used + available - size) < size / 100
+
+
+def test_pool_io():
+    # The first row can be 2 minutes later than the start of the daemon
+    newest = poll(
+        lambda: sql("SELECT max(ts) FROM pool_io_1m")[0],
+        condition=lambda ts: ts != "",
+        timeout=130,
+        message="pool_io_1m has no rows",
+    )
+    end = int(newest)
+    instance = call("pool.query", [["name", "=", pool]], {"get": True})
+    fields = ["size", "allocated", "fragmentation"]
+    query = {"collector": "pool_io", "entities": [instance["guid"]], "fields": fields, "start": end, "end": end}
+    [entity] = call("metrics.query", query)["entities"]
+    size, allocated, fragmentation = (entity["fields"][field][0] for field in fields)
+    expected = [int(value) for value in ssh(f"zpool list -Hp -o size,allocated,fragmentation {pool}").split()]
+    names = {entity["key"]: entity["name"] for entity in collectors()["vdev_io"]["entities"]}
+
+    assert entity["name"] == pool
+    assert size == expected[0]
+    # These values can change after the read
+    assert abs(allocated - expected[1]) < size / 100
+    assert abs(fragmentation - expected[2]) <= 1
+    for vdev in instance["topology"]["data"]:
+        # A vdev that is one disk has the name of the disk
+        assert names[vdev["guid"]] == f"{pool}/data/{vdev['disk'] if vdev['type'] == 'DISK' else vdev['name']}"
 
 
 def test_disk_temperature():
@@ -481,6 +510,42 @@ def test_live_shows_the_writes_of_a_disk():
                 pass
     [before], [after] = first["entities"], last["entities"]
     assert after["fields"]["wr_bytes"] - before["fields"]["wr_bytes"] == pytest.approx(200 * MIB, rel=0.1)
+
+
+def test_live_shows_the_writes_of_a_pool():
+    kinds = ("data", "log")
+    topology = (2, lambda disks: {kind: [{"type": "STRIPE", "disks": [disk]}] for kind, disk in zip(kinds, disks)})
+    with another_pool(topology=topology) as new_pool:
+        name = new_pool["name"]
+        # ZFS now writes the data first to the log vdev and then to the data vdev
+        call("pool.dataset.update", name, {"sync": "ALWAYS"})
+        vdevs = [new_pool["topology"][kind][0] for kind in kinds]
+        buckets = [field["name"] for field in collectors()["vdev_io"]["fields"] if field["name"].startswith("wr_disk_")]
+        fields = ["wr_bytes", "wr_ios", *buckets]
+        with (
+            live(collector="pool_io", entities=[new_pool["guid"]], fields=fields) as next_pool,
+            live(collector="vdev_io", entities=[vdev["guid"] for vdev in vdevs], fields=fields) as next_vdevs,
+        ):
+            before = next_pool()["entities"] + next_vdevs()["entities"]
+            ssh(f"dd if=/dev/urandom of=/mnt/{name}/test_metrics bs=1M count=100 && zpool sync {name}")
+            end = float(ssh("date +%s.%N"))
+            after = []
+            for next_event in (next_pool, next_vdevs):
+                while (event := next_event())["ts"] < end:
+                    pass
+                after += event["entities"]
+
+    assert [entity["name"] for entity in after] == [
+        name,
+        *(f"{name}/{kind}/{vdev['disk']}" for kind, vdev in zip(kinds, vdevs)),
+    ]
+    writes = [
+        {field: new["fields"][field] - old["fields"][field] for field in fields} for old, new in zip(before, after)
+    ]
+    assert [entity["wr_bytes"] for entity in writes] == [pytest.approx(size * MIB, rel=0.1) for size in (200, 100, 100)]
+    for entity in writes:
+        # Each write is in one bucket of the latency
+        assert sum(entity[bucket] for bucket in buckets) == pytest.approx(entity["wr_ios"], rel=0.05)
 
 
 def test_live_unknown_entity():
