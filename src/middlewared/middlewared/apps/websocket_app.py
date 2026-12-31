@@ -124,15 +124,9 @@ class WebSocketApplication(RpcWebSocketApp):
             # For any legacy websocket API method call not defined in the oldest supported API version's models we
             # assume its made using the most recent API.
             # If the method is defined there, we perform conversion to the recent API.
-            lam = LegacyAPIMethod(
-                self.middleware,
-                message["method"],
-                self.middleware.api_versions[0].version,
-                self.middleware.api_versions_adapter,
-                passthrough_nonexistent_methods=True,
-            )
-            if lam.current_accepts_model:
-                params = await lam._adapt_params(params)
+            lam = LegacyAPIMethod(self.middleware, message["method"], self.middleware.api_versions[0])
+            if lam.exists:
+                params = lam.upgrade_params(params)
 
             async with self._softhardsemaphore:
                 result = await self.middleware.call_with_audit(
@@ -146,7 +140,7 @@ class WebSocketApplication(RpcWebSocketApp):
             elif isinstance(result, AsyncGeneratorType):
                 result = [i async for i in result]
             else:
-                if await lam.returns_model():
+                if lam.exists:
                     result = await lam._dump_result(self, methodobj, result)
                 else:
                     result = self.middleware.dump_result(

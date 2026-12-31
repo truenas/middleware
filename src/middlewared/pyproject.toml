@@ -115,6 +115,7 @@ include-package-data = true
 middlewared = [
     "alembic/**/*",
     "alembic.ini",
+    "api/versions/*.json",
     "assets/**/*",
     "etc_files/**/*",
     "migration/**/*",

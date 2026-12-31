@@ -31,7 +31,7 @@ Define your service class in ``__init__.py``:
 
     from __future__ import annotations
 
-    from middlewared.service import Service,
+    from middlewared.service import Service
 
     __all__ = ("MyServiceService",)
 
@@ -74,15 +74,14 @@ First, create the ``Args`` and ``Result`` classes in your API module (see `API B
 .. code-block:: python
 
     class MyServiceMethodArgs(BaseModel):
-        name: str
-        """Name parameter."""
-        count: int = 10
-        """Optional count with default value."""
+        name: str = Field(description="Name parameter.")
+        count: int = Field(default=10, description="Optional count with default value.")
 
 
     class MyServiceMethodResult(BaseModel):
-        result: bool
-        """Whether the operation succeeded."""
+        result: bool = Field(description="Whether the operation succeeded.")
+
+Every field must have a description. A unit test checks this.
 
 2. Import the Models
 ^^^^^^^^^^^^^^^^^^^^
@@ -201,8 +200,11 @@ API BaseModel Classes
 Location
 ^^^^^^^^
 
-Create API models in ``src/middlewared/middlewared/api/v{version}/myservice.py`` where
-``{version}`` is the current API version (e.g., ``v26_0``).
+Create API models in ``myservice.py`` in the directory of the current models. That is the one that
+``src/middlewared/middlewared/api/current.py`` imports. Then import the file in the ``__init__.py`` of that directory.
+
+A new plugin or method needs nothing else for clients of older API versions. They get "method not found". Changing a
+method that was already released is different, see :doc:`/api/new_version`.
 
 Basic Structure
 ^^^^^^^^^^^^^^^
@@ -212,6 +214,8 @@ Basic Structure
     from __future__ import annotations
 
     from typing import Literal
+
+    from pydantic import Field
 
     from middlewared.api.base import (
         BaseModel, Excluded, excluded_field, ForUpdateMetaclass, LongString,
@@ -233,23 +237,19 @@ Every API method requires an ``Args`` class and a ``Result`` class:
 
 
     class MyServiceMethodResult(BaseModel):
-        result: MyServiceEntry
-        """The service configuration."""
+        result: MyServiceEntry = Field(description="The service configuration.")
 
 For methods with arguments:
 
 .. code-block:: python
 
     class MyServiceDownloadArgs(BaseModel):
-        url: str
-        """URL to download from."""
-        timeout: int | None = None
-        """Timeout in seconds. Defaults to 30."""
+        url: str = Field(description="URL to download from.")
+        timeout: int = Field(default=30, description="Timeout in seconds.")
 
 
     class MyServiceDownloadResult(BaseModel):
-        result: bool
-        """Whether the download succeeded."""
+        result: bool = Field(description="Whether the download succeeded.")
 
 Nested Models
 ^^^^^^^^^^^^^
@@ -259,17 +259,13 @@ For complex responses, create nested models:
 .. code-block:: python
 
     class MyServiceStatusDetails(BaseModel):
-        state: Literal['RUNNING', 'STOPPED', 'ERROR']
-        """Current state."""
-        message: str | None
-        """Status message."""
+        state: Literal['RUNNING', 'STOPPED', 'ERROR'] = Field(description="Current state.")
+        message: str | None = Field(description="Status message.")
 
 
     class MyServiceStatus(BaseModel):
-        code: Literal['OK', 'ERROR']
-        """Status code."""
-        details: MyServiceStatusDetails | None
-        """Detailed status information."""
+        code: Literal['OK', 'ERROR'] = Field(description="Status code.")
+        details: MyServiceStatusDetails | None = Field(description="Detailed status information.")
 
 Field Markers
 ^^^^^^^^^^^^^

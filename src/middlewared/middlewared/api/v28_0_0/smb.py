@@ -1219,7 +1219,7 @@ class SharingSMBEntry(BaseModel):
         if share_field.PURPOSE not in new:
             raise ValueError("You must set `purpose` if you set `options`.")
 
-        new[share_field.OPTS] = data_in.get(share_field.OPTS, {}).copy()
+        new[share_field.OPTS] = (data_in.get(share_field.OPTS) or {}).copy()
         new[share_field.OPTS][share_field.PURPOSE] = new[share_field.PURPOSE]
         return new
 
