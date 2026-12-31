@@ -6,6 +6,7 @@ import time
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
+from truenas_pymetrics.collectors import Options
 from truenas_pymetrics.log import RepeatLog
 from truenas_pynetif.address import IFOperState
 
@@ -13,12 +14,12 @@ from middlewared.api.current import MetricsHistory, MetricsQuery, QueryOptions
 from middlewared.service import CallError
 from middlewared.utils.zfs import query_imported_fast_impl
 
-from .sources import Change, RateReader
+from .sources import Change, LiveReader, RateReader
 
 if TYPE_CHECKING:
     from middlewared.service import ServiceContext
 
-__all__ = ("SystemStatsReader",)
+__all__ = ("SystemStatsReader", "cpu_temperatures")
 
 # How old the usage of a pool can be, in seconds. There is a row every 5 minutes, and ZFS gives no values while the I/O
 # of a pool is suspended.
@@ -56,6 +57,16 @@ ARC_STATS: Mapping[str, tuple[str | None, tuple[str, ...]]] = MappingProxyType(
         "bytes_written_per_second_to_the_l2arc": (None, ("l2_write_bytes",)),
     }
 )
+
+
+def cpu_temperatures() -> dict[str, float]:
+    """Return the temperature of each CPU thread and of the whole CPU. A virtual machine has none."""
+    reader = LiveReader("cpu_temperature", Options())
+    try:
+        samples = reader.read().samples
+    finally:
+        reader.close()
+    return {key: value / 1000 for key, sample in samples.items() if (value := sample.values[0]) is not None}
 
 
 def cpu_stats(cpu: Change, temperature: Change) -> dict[str, dict[str, float | None]]:

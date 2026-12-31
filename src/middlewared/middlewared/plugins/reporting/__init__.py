@@ -24,10 +24,9 @@ from middlewared.api.current import (
     ReportingUpdateResult,
 )
 from middlewared.plugins.metrics.names import CurrentDisks
-from middlewared.service import GenericConfigService, filterable_api_method, private
+from middlewared.service import GenericConfigService, filterable_api_method
 
 from .config import ReportingConfigServicePart
-from .cpu_temps import cpu_temperatures as _cpu_temperatures
 from .export import ReportingExportsService
 from .graphs import disk_identifier, list_graphs, to_entries, wanted_graphs
 from .graphs import get_data as _get_data
@@ -146,7 +145,3 @@ class ReportingService(GenericConfigService[ReportingEntry]):
         Replaced by :method:`metrics.query`.
         """
         return _get_data(self.context, self._disks, wanted_graphs(graphs), query)
-
-    @private
-    def cpu_temperatures(self) -> dict[str, float]:
-        return _cpu_temperatures()

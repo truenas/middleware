@@ -306,7 +306,7 @@ def test_pools_have_the_stored_usage():
 
 def test_cpu_temperatures():
     sensors = {"coretemp", "k10temp"} & set(ssh("cat /sys/class/hwmon/hwmon*/name || true").split())
-    temperatures = call("reporting.cpu_temperatures")
+    temperatures = call("metrics.cpu_temperatures")
     live_values = {key: value["temp"] for key, value in call("metrics.system_stats")["cpu"].items()}
 
     if not sensors:

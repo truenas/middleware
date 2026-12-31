@@ -28,6 +28,7 @@ from .history import list_collectors, query_history
 from .live import MetricsLiveEventSource
 from .names import EntityNames
 from .system_stats import SystemStatsReader
+from .system_stats import cpu_temperatures as _cpu_temperatures
 
 if TYPE_CHECKING:
     from middlewared.main import Middleware
@@ -137,6 +138,11 @@ class MetricsService(GenericConfigService[MetricsEntry]):
     def disk_names(self) -> dict[str, str]:
         """Return the name of each disk by the key of its history."""
         return self._entity_names.disks.read()
+
+    @private
+    def cpu_temperatures(self) -> dict[str, float]:
+        """Return the temperatures that the dashboard shows. ixdiagnose collects them."""
+        return _cpu_temperatures()
 
     @private
     def system_stats(self) -> dict[str, Any]:
