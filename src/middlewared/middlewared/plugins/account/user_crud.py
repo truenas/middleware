@@ -779,6 +779,7 @@ class UserServicePart(CRUDServicePart[UserEntry]):
         apply_password_update(row, password_update)
 
         self.middleware.call_sync("datastore.update", "account.bsdusers", id_, row, {"prefix": "bsdusr_"})
+        self.call_sync2(self.s.tn_connect.user_updated, entry.uid)
 
         reset_tally(new.username)
         self.call_sync2(self.s.service.control, "RELOAD", "ssh").wait_sync(raise_error=True)
@@ -866,6 +867,7 @@ class UserServicePart(CRUDServicePart[UserEntry]):
             self.middleware.call_sync("datastore.delete", "account.bsdusers_webui_attribute", attributes[0]["id"])
 
         self.middleware.call_sync("datastore.delete", "account.bsdusers", id_)
+        self.call_sync2(self.s.tn_connect.revoke_user_keys, entry.uid)
         self.call_sync2(self.s.service.control, "RELOAD", "ssh").wait_sync(raise_error=True)
         reset_tally(entry.username)
         self.call_sync2(self.s.service.control, "RELOAD", "user").wait_sync(raise_error=True)

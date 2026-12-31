@@ -294,6 +294,7 @@ class GroupServicePart(CRUDServicePart[GroupEntry]):
         ):
             if options.delete_users:
                 await self.middleware.call("datastore.delete", "account.bsdusers", user["id"])
+                await self.call2(self.s.tn_connect.revoke_user_keys, user["uid"])
             else:
                 await self.middleware.call(
                     "datastore.update",

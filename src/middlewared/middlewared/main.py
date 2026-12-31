@@ -890,6 +890,9 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
     def unregister_wsclient(self, client: RpcWebSocketApp):
         self.__wsclients.pop(client.session_id)
 
+    def get_wsclients(self) -> list[RpcWebSocketApp]:
+        return list(self.__wsclients.values())
+
     def register_hook(
         self,
         name: str,

@@ -3,10 +3,11 @@ from __future__ import annotations
 import asyncio
 import errno
 import random
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import Secret
 from truenas_pypam import PAMCode
+import truenas_pyscram
 
 from middlewared.api.base.server.ws_handler.rpc import RpcWebSocketApp
 from middlewared.api.current import (
@@ -24,7 +25,7 @@ from middlewared.api.current import (
     AuthSCRAM,
     AuthTokenPlain,
 )
-from middlewared.auth import AuthenticationContext
+from middlewared.auth import AuthenticationContext, dump_credentials
 from middlewared.service import CallError, ServiceContext
 from middlewared.utils.auth import (
     AA_LEVEL1,
@@ -35,6 +36,7 @@ from middlewared.utils.auth import (
 )
 
 from .login_ex_impl import (
+    CredentialType,
     login_ex_api_key_plain,
     login_ex_oath_token,
     login_ex_password_plain,
@@ -131,6 +133,50 @@ async def check_auth_mechanism(
         raise CallError(f"{mechanism}: mechanism is not supported at current authenticator level.", errno.EOPNOTSUPP)
 
 
+def scram_username(client_first_message: str) -> str | None:
+    try:
+        username: str = truenas_pyscram.ClientFirstMessage(rfc_string=client_first_message).username
+    except Exception:
+        return None
+    return username
+
+
+async def refuse_connectd_login(
+    context: ServiceContext, app: App, username: str | None, credentials: dict[str, Any]
+) -> bool:
+    """Whether to refuse a login because this remote access session may not log in to the account.
+
+    The client gets the same reply after the same delay as for wrong credentials, so that a client key can't be used
+    to guess the credentials of other accounts."""
+    if app.origin is None or app.origin.tn_connectd is None:
+        return False
+
+    error = await context.call2(context.s.tn_connect.remote_login_error, app.origin.tn_connectd.key_id, username)
+    if error is None:
+        return False
+
+    await context.middleware.log_audit_message(
+        app, "AUTHENTICATION", {"credentials": credentials, "error": error}, False
+    )
+    await asyncio.sleep(CURRENT_AAL.get_delay_interval())
+    return True
+
+
+async def refuse_connectd_credentials(
+    context: ServiceContext, app: App, auth_ctx: AuthenticationContext, cred: SessionManagerCredentials
+) -> bool:
+    """The same for valid credentials, whose account may only be known now."""
+    username = cred.user["username"] if cred.is_user_session else None  # type: ignore[attr-defined]
+    if not await refuse_connectd_login(context, app, username, dump_credentials(cred)):
+        return False
+
+    if auth_ctx.pam_hdl is not None:
+        await context.to_thread(auth_ctx.pam_hdl.end)
+        auth_ctx.pam_hdl = None
+
+    return True
+
+
 async def login_ex(
     context: ServiceContext,
     session_manager: SessionManager,
@@ -176,6 +222,21 @@ async def login_ex(
     login_options = AuthCommonOptions()
     if not isinstance(data, AuthSCRAM):
         login_options = data.login_options
+
+    credentials: dict[str, Any]
+    if isinstance(data, AuthPasswordPlain | AuthApiKeyPlain):
+        # Before PAM, whose replies can tell that the password of another account is right, such as by asking for its
+        # second factor.
+        cred_type = CredentialType.LOGIN_PASSWORD if isinstance(data, AuthPasswordPlain) else CredentialType.API_KEY
+        credentials = {"credentials": cred_type.value, "credentials_data": {"username": data.username}}
+        if await refuse_connectd_login(context, app, data.username, credentials):
+            return AuthRespAuthErr(response_type="AUTH_ERR")
+    elif isinstance(data, AuthSCRAM) and data.scram_type == "CLIENT_FIRST_MESSAGE":
+        # The reply tells whether the account has the API key that the client names.
+        username = scram_username(data.rfc_str)
+        credentials = {"credentials": CredentialType.SCRAM.value, "credentials_data": {"username": username}}
+        if await refuse_connectd_login(context, app, username, credentials):
+            return AuthRespAuthErr(response_type="AUTH_ERR")
 
     auth_resp: TrueNASAuthenticatorResponse
     cred: SessionManagerCredentials | None
@@ -244,6 +305,9 @@ async def login_ex(
                     if auth_resp.code != PAMCode.PAM_SUCCESS or cred is None:
                         return AuthRespAuthErr(response_type="AUTH_ERR")
 
+                    if await refuse_connectd_credentials(context, app, auth_ctx, cred):
+                        return AuthRespAuthErr(response_type="AUTH_ERR")
+
                     await session_manager.login(app, cred)
                     auth_ctx.pam_hdl = None
                     return AuthRespScram(
@@ -257,6 +321,9 @@ async def login_ex(
         case PAMCode.PAM_SUCCESS:
             if cred is None:
                 raise CallError(f"{mechanism}: authentication succeeded without credentials")
+
+            if await refuse_connectd_credentials(context, app, auth_ctx, cred):
+                return AuthRespAuthErr(response_type="AUTH_ERR")
 
             await session_manager.login(app, cred)
 

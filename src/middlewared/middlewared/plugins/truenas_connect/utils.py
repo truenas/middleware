@@ -82,6 +82,10 @@ def get_unset_payload() -> dict[str, typing.Any]:
         'status': Status.DISABLED.name,
         'certificate': None,
         'last_heartbeat_failure_datetime': None,
+        'remote_access_enabled': False,
+        # A new key is created when it is needed.
+        'system_private_key': None,
+        'system_public_key': None,
     }
 
 

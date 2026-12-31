@@ -138,6 +138,8 @@ async def handle_tnc_deregistration(context: ServiceContext) -> None:
         await context.middleware.call("datastore.update", DATASTORE, tnc_config["id"], {
             "enabled": False,
         } | get_unset_payload())
+        await context.call2(context.s.auth.close_connectd_connections, None)
+        await context.call2(context.s.tn_connect.revoke_all_keys)
         await remove_tnc_license(context)
         new_entry = await context.call2(context.s.tn_connect.config)
         context.middleware.send_event("tn_connect.config", "CHANGED", fields=new_entry.model_dump())

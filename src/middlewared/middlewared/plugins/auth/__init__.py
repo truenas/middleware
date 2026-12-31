@@ -66,7 +66,13 @@ from .connect import check_permission
 from .login import login, login_ex, login_with_api_key, login_with_token
 from .me import me, set_attribute
 from .onetime_password import generate_onetime_password
-from .sessions import SessionManager, sessions_impl, terminate_other_sessions_impl, terminate_session_impl
+from .sessions import (
+    SessionManager,
+    close_connectd_connections_impl,
+    sessions_impl,
+    terminate_other_sessions_impl,
+    terminate_session_impl,
+)
 from .tokens import (
     ShellApplicationToken,
     Token,
@@ -170,6 +176,15 @@ class AuthService(Service):
         """
         await terminate_other_sessions_impl(self.session_manager, self.token_manager, app)
         return True
+
+    @private
+    async def close_connectd_connections(self, key_ids: list[str] | None) -> None:
+        """
+        Close the remote access connections of these client keys, or all of them if `None`.
+
+        This does not wait until they are closed. Closing a connection cancels its calls.
+        """
+        close_connectd_connections_impl(self.middleware, self.token_manager, key_ids)
 
     @api_method(
         AuthGenerateOnetimePasswordArgs,
