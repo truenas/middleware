@@ -14,8 +14,8 @@ Using middleware method mock is similar to using standard `unittest.mock` packag
     from middlewared.test.integration.utils import mock
 
     def test_cpu_temperatures():
-        with mock("reporting.cpu_temperatures", return_value={"0": 55, "1": 50}):
-            assert len(call("reporting.cpu_temperatures")) > 0
+        with mock("metrics.cpu_temperatures", return_value={"0": 55, "1": 50}):
+            assert len(call("metrics.cpu_temperatures")) > 0
 
 More sophisticated mock methods can be provided by passing python code string:
 

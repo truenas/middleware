@@ -903,7 +903,7 @@ def _payload_ctx(license_info, fingerprint='FP', fingerprint_raises=False):
     async def mock_call2(method, *args, **kwargs):
         if method is ctx.s.truenas.license.info_private:
             return license_info
-        if method is ctx.s.reporting.realtime.stats:
+        if method is ctx.s.metrics.system_stats:
             return {}
         if method is ctx.s.truenas.license.fingerprint:
             if fingerprint_raises:

@@ -39,6 +39,14 @@ class Method:
         return self.methodobj.new_style_returns  # type: ignore[attr-defined,no-any-return]
 
     @property
+    def removed_in(self) -> str | None:
+        """
+        :return: major TrueNAS version which removes this method or its whole service.
+        """
+        removed_in: str | None = getattr(self.methodobj, "_removed_in", None) or self.serviceobj._config.removed_in
+        return removed_in
+
+    @property
     def private(self) -> bool:
         if self._private is not None:
             return self._private

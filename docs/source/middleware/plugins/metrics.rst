@@ -15,7 +15,7 @@ Control of the daemon
 
 On an HA system, the daemon runs only on the active controller. Its unit is not enabled, because middleware starts it.
 
-* On a system without HA, ``ix-reporting.service`` calls ``reporting.start_service`` at boot.
+* On a system without HA, ``ix-reporting.service`` calls ``metrics.start_service`` at boot.
 * On an HA system, ``failover_/event.py`` starts the daemon on the controller that becomes active. It stops the daemon
   before it exports the pools.
 * ``release_system_dataset`` in ``sysdataset.py`` stops the daemon while the system dataset is replaced.
@@ -45,11 +45,12 @@ The methods and events of ``reporting`` have no data of their own.
 
 * ``plugins/reporting/translator.py`` calculates the graphs from the recorded metrics. ``GRAPHS`` has the collector and
   the fields of each graph.
-* ``reporting.realtime`` reads the kernel with the classes in ``plugins/metrics/sources.py``. Only the pool usage comes
-  from the recorded metrics.
+* ``reporting.realtime`` has the values of ``plugins/metrics/system_stats.py``, which reads the kernel. Only the pool
+  usage comes from the recorded metrics.
 * ``reporting.config`` and ``reporting.exporters`` use the settings of ``metrics``.
 
-New clients use ``metrics.query`` and ``metrics.live``.
+All of ``reporting`` and the event ``container.metrics`` are deprecated and have ``removed_in = 'v29'``. Do not use them
+in middleware. New clients use ``metrics.query`` and ``metrics.live``.
 
 Adding a collector
 ------------------

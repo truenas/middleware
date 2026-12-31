@@ -248,3 +248,14 @@ def test_older_api(version):
 )
 def test_write_roles(unprivileged_user_fixture, method, args, role, valid):
     common_checks(unprivileged_user_fixture, method, role, valid, method_args=args)
+
+
+def test_all_of_the_api_is_deprecated():
+    docs = "/usr/share/middlewared/docs/v28.0.0"
+    names = "api_methods_reporting.*.html api_events_reporting.*.html api_events_container.metrics.html"
+    # A list of methods has no roles
+    pages = set(ssh(f"cd {docs} && grep -l 'Required roles' {names}").split())
+    marked = set(ssh(f"cd {docs} && grep -l 'scheduled to be removed in v29' {names}").split())
+
+    assert {"api_methods_reporting.config.html", "api_events_reporting.exporters.query.html"} <= pages
+    assert marked == pages

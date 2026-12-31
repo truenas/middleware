@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import builtins
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+
+from truenas_pymetrics.log import RepeatLog
 
 from middlewared.api import api_method
 from middlewared.api.current import (
@@ -25,6 +27,8 @@ from .gate import GateReason, QueryGate
 from .history import list_collectors, query_history
 from .live import MetricsLiveEventSource
 from .names import EntityNames
+from .system_stats import SystemStatsReader
+from .system_stats import cpu_temperatures as _cpu_temperatures
 
 if TYPE_CHECKING:
     from middlewared.main import Middleware
@@ -48,6 +52,7 @@ class MetricsService(GenericConfigService[MetricsEntry]):
         self._svc_part = MetricsConfigServicePart(self.context)
         self._gate = QueryGate(self.logger)
         self._entity_names = EntityNames(middleware)
+        self._stats_log = RepeatLog(self.logger)
 
     @api_method(MetricsUpdateArgs, MetricsUpdateResult, check_annotations=True)
     async def do_update(self, data: MetricsUpdate) -> MetricsEntry:
@@ -121,6 +126,34 @@ class MetricsService(GenericConfigService[MetricsEntry]):
             }
         """
         return query_history(self._gate, self._entity_names, query)
+
+    @private
+    async def start_service(self) -> None:
+        """Start the daemon at boot. On an HA system, the failover starts it on the active controller."""
+        if await self.middleware.call("failover.licensed"):
+            return
+        await (await self.call2(self.s.service.control, "START", "truenas_metrics")).wait(raise_error=True)
+
+    @private
+    def disk_names(self) -> dict[str, str]:
+        """Return the name of each disk by the key of its history."""
+        return self._entity_names.disks.read()
+
+    @private
+    def cpu_temperatures(self) -> dict[str, float]:
+        """Return the temperatures that the dashboard shows. ixdiagnose collects them."""
+        return _cpu_temperatures()
+
+    @private
+    def system_stats(self) -> dict[str, Any]:
+        """Return the current use of the CPU, the memory, the disks, the network and the pools. This takes a second.
+
+        The heartbeat of TrueNAS Connect sends these values, so their names and types must stay."""
+        reader = SystemStatsReader(self.context, self._stats_log)
+        try:
+            return reader.read()
+        finally:
+            reader.close()
 
     @private
     def close_queries(self, reason: GateReason) -> None:

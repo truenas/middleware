@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from middlewared.service_exception import CallError
@@ -20,36 +22,56 @@ def test_temperatures():
 
 
 def test_temperature_agg():
+    names = [disk["name"] for disk in call("disk.query")][:3]
     with mock(
-        "reporting.netdata_graph",
+        "metrics.query",
         """
-        async def mock(self, name, query):
-            from middlewared.api.current import ReportingGetDataResponse
+        def mock(self, query):
+            from middlewared.api.current import MetricsHistory, MetricsSeries
 
-            assert name == "disktemp"
-
-            def response(identifier, aggregations):
-                return ReportingGetDataResponse(
-                    name="disktemp", identifier=identifier, data=[], aggregations=aggregations,
-                    start=1, end=86400, legend=["time", "temperature_value"],
-                )
-
-            return [
-                response("sda | Type: HDD | Model: M1 | Serial: S1", {
-                    "min": {"temperature_value": 30.0},
-                    "mean": {"temperature_value": 35.5},
-                    "max": {"temperature_value": 41.0},
-                }),
-                response("sdb | Type: HDD | Model: M2 | Serial: S2", None),
-                response("sdc | Type: HDD | Model: M3 | Serial: S3", {
-                    "min": {"temperature_value": 20.0},
-                    "mean": {"temperature_value": 20.0},
-                    "max": {"temperature_value": 20.0},
-                }),
-            ]
+            assert (query.collector, query.fields) == ("disk_temperature", ["temperature"])
+            assert query.end - query.start == 86400
+            samples = [[30000, None, 41000, 35500], [None] * 4, [0, 20000, 20000, 20000]]
+            return MetricsHistory(
+                step=300, ts=[300, 600, 900, 1200], failovers=[],
+                entities=[
+                    MetricsSeries(key=key, name=None, fields={"temperature": values}, resets=[])
+                    for key, values in zip(query.entities, samples)
+                ],
+            )
     """,
     ):
-        assert call("disk.temperature_agg", ["sda", "sdb"], 1) == {"sda": {"min": 30.0, "max": 41.0, "avg": 35.5}}
+        answer = call("disk.temperature_agg", names, 1)
+
+    # The answer is in the order of the names of the disks
+    assert set(answer) == set(names)
+    assert list(answer.values()) == [
+        # A single missing sample has the value before it
+        {"min": 30.0, "max": 41.0, "avg": 34.125},
+        {"min": None, "max": None, "avg": None},
+        {"min": 20.0, "max": 20.0, "avg": 20.0},
+    ]
+
+
+def test_temperature_agg_of_the_history():
+    disks = [disk["name"] for disk in call("disk.query")]
+    now = int(time.time())
+    history = call(
+        "metrics.query",
+        {"collector": "disk_temperature", "fields": ["temperature"], "start": now - 7 * 86400, "end": now, "points": 3000},
+    )
+    expected = {}
+    for entity in history["entities"]:
+        values = [value / 1000 for value in entity["fields"]["temperature"] if value]
+        if entity["name"] in disks:
+            expected[entity["name"]] = (min(values, default=None), max(values, default=None))
+    answer = call("disk.temperature_agg", [*disks, "sdzzz"])
+
+    assert answer.keys() == set(disks)
+    # A new sample can be there since the query
+    assert {name: (value["min"], value["max"]) for name, value in answer.items()} == expected or (
+        int(time.time()) // 300 > now // 300
+    )
 
 
 def test_temperature_alerts():

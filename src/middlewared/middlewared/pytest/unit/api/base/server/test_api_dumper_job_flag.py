@@ -14,6 +14,8 @@ class JobFlagTestResult(BaseModel):
 
 
 class FakeMethod:
+    removed_in = None
+
     def __init__(self, methodobj, name="test.method"):
         self.name = name
         self.methodobj = methodobj

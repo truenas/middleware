@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass, field
 import errno
 import functools
 import inspect
+import itertools
 import os
 import pathlib
 import re
@@ -528,13 +529,17 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
 
     def _check_removed_in(self, api_versions: list[APIVersion]):
         min_version = min([version.version for version in api_versions])
-        for method_name, method in self._get_methods():
-            if removed_in := getattr(method, "_removed_in", None):
-                if removed_in < min_version:
-                    raise ValueError(
-                        f"Method {method_name} was scheduled to be removed in API version {removed_in}. "
-                        "This API version is no longer present. Please, either remove this method, or make it private."
-                    )
+        marks = itertools.chain(
+            ((f"Method {name}", getattr(method, "_removed_in", None)) for name, method in self._get_methods()),
+            ((f"Service {name}", service._config.removed_in) for name, service in self.get_services().items()),
+            ((f"Event {name}", source.removed_in) for name, source in self.event_source_manager.event_sources.items()),
+        )
+        for name, removed_in in marks:
+            if removed_in and removed_in < min_version:
+                raise ValueError(
+                    f"{name} was scheduled to be removed in API version {removed_in}. "
+                    "This API version is no longer present. Please, either remove it, or make it private."
+                )
 
     def _create_apis(
         self,
@@ -560,18 +565,20 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
 
     def _create_api(self, version: str, method_factory: typing.Callable[[Middleware, str], Method]) -> API:
         methods = []
-        for method_name, methodobj in self._get_methods():
+        for method_name, _ in self._get_methods():
             method = method_factory(self, method_name)
 
-            if removed_in := getattr(methodobj, "_removed_in", None):
-                if version >= removed_in:
-                    method.private = True
+            if method.removed_in and version >= method.removed_in:
+                method.private = True
 
             methods.append(method)
 
         events = []
 
         for name, event in self.events:
+            if event['removed_in'] and version >= event['removed_in']:
+                event['private'] = True
+
             events.append(Event(self, name, event))
 
         for name, event_source in self.event_source_manager.event_sources.items():
@@ -587,7 +594,8 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
                 'description': description,
                 'models': event_source_models(event_source),
                 'roles': self.role_manager.roles_for_event(name),
-                'private': False,
+                'private': bool(event_source.removed_in and version >= event_source.removed_in),
+                'removed_in': event_source.removed_in,
             }))
 
         events = sorted(events, key=lambda e: e.name)
@@ -1658,13 +1666,16 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
         no_auth_required: bool = False,
         no_authz_required: bool = False,
         roles: typing.Iterable[str] | None = None,
+        removed_in: str | None = None,
     ):
         """
         All middleware events should be registered, so they are properly documented
         and can be browsed in the API documentation without having to inspect source code.
         """
         roles = roles or []
-        self.events.register(name, description, private, models, no_auth_required, no_authz_required, roles)
+        self.events.register(
+            name, description, private, models, no_auth_required, no_authz_required, roles, removed_in
+        )
 
     def send_event(self, name: str, event_type: EventType, **kwargs):
         """
