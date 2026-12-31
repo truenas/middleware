@@ -38,7 +38,7 @@ async def details_impl(context: ServiceContext, join_partitions: bool) -> DiskDe
             for disk in await context.call2(context.s.disk.query, [], QueryOptions(extra={"sed_status": True}))
         }
     in_use_disks_imported: dict[str, str] = {}
-    for in_use_disk, info in (await context.middleware.call("zpool.status", {"real_paths": True}))["disks"].items():
+    for in_use_disk, info in (await context.call2(context.s.zpool.status, None, True))["disks"].items():
         in_use_disks_imported[in_use_disk] = info["pool_name"]
 
     in_use_disks_exported: dict[str, str] = {}

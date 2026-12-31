@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from middlewared.api.base import BaseModel
-from middlewared.api.current import DiskEntry, QueryOptions
+from middlewared.api.current import DiskEntry, QueryOptions, ZpoolListOptions
 from middlewared.service_exception import MatchNotFound
 from middlewared.utils.zfs.event import ZfsConfigSyncEvent, ZfsEvent
 
@@ -46,7 +46,7 @@ async def disk_by_zfs_guid(context: ServiceContext, guid: str) -> DiskEntry | No
 
 async def sync_all_zfs_guid(context: ServiceContext) -> None:
     boot_pool = await context.call2(context.s.boot.pool_name)
-    for pool in await context.middleware.call("zpool.query_impl", {"topology": True}):
+    for pool in await context.call2(context.s.zpool.list_impl, ZpoolListOptions(topology=True)):
         if pool["name"] == boot_pool:
             continue
         try:
@@ -63,7 +63,9 @@ async def sync_zfs_guid(context: ServiceContext, pool_id_or_pool: dict[str, Any]
         pool = pool_id_or_pool
         topology = pool_id_or_pool["topology"]
     elif isinstance(pool_id_or_pool, str):
-        results = await context.middleware.call("zpool.query_impl", {"pool_names": [pool_id_or_pool], "topology": True})
+        results = await context.call2(
+            context.s.zpool.list_impl, ZpoolListOptions(pool_names=[pool_id_or_pool], topology=True)
+        )
         if not results:
             raise MatchNotFound()
         pool = results[0]
