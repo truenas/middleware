@@ -123,8 +123,8 @@ class MetricsLiveEventSource(LiveEventSource[MetricsLiveEventSourceArgs]):
     ``pool_usage`` and ``disk_temperature`` are only in ``metrics.query``, because their reads can wait for the disks.
 
     The name of an event can have at most 1,024 characters, which is enough for the keys of about 15 disks. Leave out
-    ``entities`` to get more. The collector ``arc`` has more fields than one name can have, so use a second subscription
-    for the rest.
+    ``entities`` to get more. The collectors ``arc``, ``pool_io`` and ``vdev_io`` have more fields than one name can
+    have, so use a second subscription for the rest.
 
     Example of a name:
 
