@@ -60,12 +60,15 @@ ROLES = {
 
     'MAIL_WRITE': Role(),
 
+    'METRICS_READ': Role(),
+    'METRICS_WRITE': Role(includes=['METRICS_READ']),
+
     # Interact with privilege framework
     'PRIVILEGE_READ': Role(),
     'PRIVILEGE_WRITE': Role(includes=['PRIVILEGE_READ']),
 
-    'REPORTING_READ': Role(),
-    'REPORTING_WRITE': Role(includes=['REPORTING_READ']),
+    'REPORTING_READ': Role(includes=['METRICS_READ']),
+    'REPORTING_WRITE': Role(includes=['REPORTING_READ', 'METRICS_WRITE']),
 
     'SUPPORT_READ': Role(),
     'SUPPORT_WRITE': Role(includes=['SUPPORT_READ']),

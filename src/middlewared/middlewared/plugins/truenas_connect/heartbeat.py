@@ -13,7 +13,6 @@ from truenas_connect_utils.urls import get_heartbeat_url
 from middlewared.alert.source.truenas_connect import TNCHeartbeatConnectionFailureAlert
 from middlewared.api.current import TrueNASLicenseUploadOptions
 from middlewared.service import CallError, ServiceContext
-from middlewared.utils.disks_.disk_class import iterate_disks
 from middlewared.utils.license import LicenseOrigin
 from middlewared.utils.version import parse_version_string
 
@@ -42,10 +41,8 @@ async def _heartbeat_request(
     )
 
 
-async def _build_payload(
-    context: ServiceContext, disk_mapping: dict[str, str] | None = None,
-) -> dict[str, Any]:
-    stats = await context.call2(context.s.reporting.realtime.stats, disk_mapping)
+async def _build_payload(context: ServiceContext) -> dict[str, Any]:
+    stats = await context.call2(context.s.reporting.realtime.stats)
     # We would like to add app/vm stats here as well now
     apps = await context.call2(context.s.app.query)
     vms = await context.call2(context.s.vm.query)
@@ -160,13 +157,10 @@ async def heartbeat_start_impl(context: ServiceContext) -> None:
         system_id=creds['system_id'],
         version=parse_version_string(await context.middleware.call('system.version_short')),
     )
-    disk_mapping = {i.name: i.identifier for i in iterate_disks()}
     while tnc_config['status'] in CONFIGURED_TNC_STATES:
         sleep_error = False
         try:
-            resp = await _heartbeat_request(
-                context, heartbeat_url, 'post', await _build_payload(context, disk_mapping),
-            )
+            resp = await _heartbeat_request(context, heartbeat_url, 'post', await _build_payload(context))
         except UnauthorizedError as e:
             # An error response is an ErrorResponse ({"error": ..., "data": {...}}), not the
             # heartbeat body, so the token_status reason lives under "data" when present.

@@ -1,10 +1,6 @@
-import contextlib
 import os.path
-import typing
 
 from middlewared.plugins.system_dataset.utils import SYSDATASET_PATH
-
-from .netdata.graph_base import GraphBase
 
 # https://learn.netdata.cloud/docs/netdata-agent/configuration/optimizing-metrics-database/
 # change-how-long-netdata-stores-metrics
@@ -36,15 +32,6 @@ def convert_unit(unit: str, page: int) -> int:
         'MONTH': 60 * 60 * 24 * 30,
         'YEAR': 60 * 60 * 24 * 365,
     }[unit] * page
-
-
-async def fetch_data_from_graph_plugins(
-    graph_plugins: dict[GraphBase, list[str | None]], query_params: dict[str, typing.Any], aggregate: bool,
-) -> typing.AsyncIterator[list[dict[str, typing.Any]]]:
-    for graph_plugin, identifiers in graph_plugins.items():
-        await graph_plugin.build_context()
-        with contextlib.suppress(Exception):
-            yield await graph_plugin.export_multiple_identifiers(query_params, identifiers, aggregate=aggregate)
 
 
 def get_netdata_state_path() -> str:

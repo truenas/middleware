@@ -77,6 +77,24 @@ def get_system_dataset_spec(pool_name: str, uuid: str) -> list:
             },
         },
         {
+            # truenas_metrics keeps its database here. Both controllers of an HA system use the same history, so the
+            # name has no UUID. The record size fits the writes and the queries of the database, and without it the
+            # dataset would inherit the one of the pool, for example 1M. It is in bytes, because setup_datasets
+            # compares raw values.
+            'name': os.path.join(pool_name, '.system/metrics'),
+            'props': {
+                SystemDatasetZfsProperties.MOUNTPOINT: 'legacy',
+                SystemDatasetZfsProperties.READONLY: 'off',
+                SystemDatasetZfsProperties.SNAPDIR: 'hidden',
+                SystemDatasetZfsProperties.RECORDSIZE: '131072',
+            },
+            'chown_config': {
+                'uid': 0,
+                'gid': 0,
+                'mode': 0o700,
+            },
+        },
+        {
             'name': os.path.join(pool_name, '.system/nfs'),
             'props': {
                 SystemDatasetZfsProperties.MOUNTPOINT: 'legacy',

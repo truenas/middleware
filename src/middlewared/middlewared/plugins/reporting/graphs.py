@@ -1,35 +1,41 @@
 from __future__ import annotations
 
-import collections
+from collections.abc import Mapping, Sequence
 import errno
+from itertools import batched
 import time
 import typing
 
 from middlewared.api.current import (
     GraphIdentifier,
+    MetricsQuery,
     QueryOptions,
     ReportingGetDataResponse,
     ReportingQuery,
 )
+from middlewared.plugins.metrics.history import MAX_VALUES
+from middlewared.plugins.metrics.names import CurrentDisks
 from middlewared.service import CallError, ServiceContext, ValidationErrors
+from middlewared.utils.cpu import cpu_info
+from middlewared.utils.disks_.disk_class import DiskEntry
 from middlewared.utils.filter_list import filter_list
 
-from .netdata import GRAPH_PLUGINS
-from .netdata.graph_base import GraphBase
-from .utils import convert_unit, fetch_data_from_graph_plugins
+from .translator import GRAPHS, Graph, translate
+from .utils import convert_unit
 
-if typing.TYPE_CHECKING:
-    from middlewared.main import Middleware
+T = typing.TypeVar("T")
 
-T = typing.TypeVar('T')
+# The most points of a graph, which is what the web UI can show
+POINTS = 3000
 
 
 def to_entries(
-    result: list[dict[str, typing.Any]] | dict[str, typing.Any] | int, model: type[T],
+    result: list[dict[str, typing.Any]] | dict[str, typing.Any] | int,
+    model: type[T],
 ) -> list[T] | T | int:
     # filterable result models expect the `__query_result_item__` variant of the item model,
     # not the plain item; constructing the plain model fails serialization validation.
-    constructor = typing.cast(type[T], getattr(model, '__query_result_item__', model))
+    constructor = typing.cast(type[T], getattr(model, "__query_result_item__", model))
     if isinstance(result, int):
         return result
     if isinstance(result, dict):
@@ -37,87 +43,136 @@ def to_entries(
     return [constructor(**row) for row in result]
 
 
-def build_graphs(middleware: Middleware) -> dict[str, GraphBase]:
-    return {name: klass(middleware) for name, klass in GRAPH_PLUGINS.items()}
+def disk_identifier(name: str) -> str:
+    """Return the text that names a disk in the reporting API."""
+    disk = DiskEntry(name=name, devpath=f"/dev/{name}")
+    return f"{name} | Type: {disk.media_type} | Model: {disk.model or 'Unknown'} | Serial: {disk.serial or 'Unknown'}"
 
 
-def graph_names(graphs: dict[str, GraphBase]) -> list[str]:
-    return list(graphs.keys())
+def interface_names(context: ServiceContext) -> list[str]:
+    return [interface.name for interface in context.call_sync2(context.s.interface.query)]
 
 
-def translate_query_params(query: ReportingQuery) -> dict[str, typing.Any]:
-    # TODO: Add unit tests for this please
-    start_time = 0
-    unit = query.unit
-    if unit:
+def list_graphs(
+    context: ServiceContext, disks: CurrentDisks, filters: list[typing.Any], options: QueryOptions
+) -> list[dict[str, typing.Any]] | dict[str, typing.Any] | int:
+    identifiers = {None: None, "disk": list(disks.read().values()), "interface": interface_names(context)}
+    rows = [
+        {
+            "name": graph.name,
+            "title": graph.title,
+            "vertical_label": graph.vertical_label,
+            "identifiers": graph.line_identifiers or identifiers[graph.identifiers],
+        }
+        for graph in GRAPHS.values()
+    ]
+    return filter_list(rows, filters, options.model_dump())
+
+
+def query_range(query: ReportingQuery) -> tuple[int, int]:
+    """Return the start and the end of the time range that a client asks for."""
+    if query.unit:
         verrors = ValidationErrors()
-        for i in ('start', 'end'):
-            if getattr(query, i) is not None:
+        for name in ("start", "end"):
+            if getattr(query, name) is not None:
                 verrors.add(
-                    f'reporting_query.{i}',
-                    f'{i!r} should only be used if "unit" attribute is not provided.',
+                    f"reporting_query.{name}", f'{name!r} should only be used if "unit" attribute is not provided.'
                 )
         verrors.check()
-    elif query.start is None:
-        unit = 'HOUR'
-    else:
-        start_time = int(query.start)
 
-    end_time = int(query.end or time.time())
-    return {
-        'before': end_time,
-        'after': end_time - convert_unit(unit, query.page) if unit else start_time,
-    }
+    end = query.end or int(time.time())
+    if query.start is not None:
+        return query.start, end
+    return max(1, end - convert_unit(query.unit or "HOUR", query.page)), end
 
 
-async def _export(
-    context: ServiceContext, graph_plugin: GraphBase, query: ReportingQuery,
-) -> list[dict[str, typing.Any]]:
-    query_params = translate_query_params(query)
-    await graph_plugin.build_context()
-    no_identifiers: list[str | None] = [None]
-    identifiers = await graph_plugin.get_identifiers() if graph_plugin.uses_identifiers else no_identifiers
-    return await graph_plugin.export_multiple_identifiers(query_params, identifiers or [], query.aggregate)
+def thread_keys(graph: Graph) -> list[str]:
+    """Return the keys for a graph of the CPU threads. The web UI removes the line of the whole CPU by its position,
+    which is the first one for the use and the last one for the temperature."""
+    # These are in the order of the cores
+    threads = cpu_info()["logical_to_phys"]
+    if graph.name == "cpu":
+        return ["cpu", *(f"cpu{thread}" for thread in sorted(threads))]
+    return [*(f"cpu{thread}" for thread in threads), "cpu"]
 
 
-async def netdata_graph(
-    context: ServiceContext, graphs: dict[str, GraphBase], name: str, query: ReportingQuery,
+def find_keys(
+    context: ServiceContext, disks: CurrentDisks, graph: Graph, wanted: Sequence[str | None] | None
+) -> dict[str, list[str]]:
+    """Return the keys of the entities for each wanted identifier of a graph. None stands for all identifiers."""
+    if graph.identifiers == "disk":
+        current = {text: [key] for key, text in disks.read().items()}
+        # A name alone is not enough, because after a boot it can belong to another disk
+        return current if wanted is None else {text: current[text] for text in wanted if text in current}
+    if graph.identifiers == "interface":
+        names = interface_names(context) if wanted is None else [name or graph.name for name in wanted]
+        return {name: [name] for name in names}
+    keys = [graph.key] if graph.key else thread_keys(graph)
+    if known := graph.line_identifiers:
+        return {name: keys for name in wanted or known if name in known}
+    return {identifier or graph.name: keys for identifier in wanted or [None]}
+
+
+def read_graph(
+    context: ServiceContext, graph: Graph, keys: dict[str, list[str]], start: int, end: int, aggregate: bool
 ) -> list[ReportingGetDataResponse]:
-    graph_plugin = graphs.get(name)
-    if graph_plugin is None:
-        raise CallError(f'{name!r} is not a valid graph plugin.', errno.ENOENT)
+    """Return the answer for each identifier of a graph."""
+    if not keys:
+        return []
+    # The values of a query are limited. A graph of many threads gets fewer points, and many disks get several queries.
+    size = len(graph.fields) * max(len(entities) for entities in keys.values())
+    points = min(POINTS, MAX_VALUES // size)
+    # The clock of a client can be wrong, and a client can give the end first
+    now = int(time.time())
+    first, last = sorted((min(start, now), min(end, now)))
+    answers = []
+    for batch in batched(keys.items(), MAX_VALUES // (size * points)):
+        history = context.call_sync2(
+            context.s.metrics.query,
+            MetricsQuery(
+                collector=graph.collector,
+                entities=[key for _, entities in batch for key in entities],
+                fields=graph.fields,
+                start=first,
+                end=last,
+                points=points,
+            ),
+        )
+        series = {entity.key: entity for entity in history.entities}
+        for identifier, entities in batch:
+            found = [series[key] for key in entities]
+            answers.append(translate(graph, identifier, start, end, aggregate, history.ts, found))
+    return answers
 
-    return [ReportingGetDataResponse.model_validate(d) for d in await _export(context, graph_plugin, query)]
 
-
-async def netdata_graphs(
-    graphs: dict[str, GraphBase], filters: list[typing.Any], options: QueryOptions,
-) -> list[dict[str, typing.Any]] | dict[str, typing.Any] | int:
-    return filter_list([await i.as_dict() for i in graphs.values()], filters, options.model_dump())
-
-
-async def netdata_get_data(
-    context: ServiceContext, graphs: dict[str, GraphBase], graphs_arg: list[GraphIdentifier], query: ReportingQuery,
+def get_data(
+    context: ServiceContext,
+    disks: CurrentDisks,
+    wanted: Mapping[str, Sequence[str | None] | None],
+    query: ReportingQuery,
 ) -> list[ReportingGetDataResponse]:
-    query_params = translate_query_params(query)
-    graph_plugins: dict[GraphBase, list[str | None]] = collections.defaultdict(list)
-    for graph in graphs_arg:
-        plugin = graphs.get(graph.name)
-        if plugin is None:
-            raise CallError(f'{graph.name!r} is not a valid graph plugin.', errno.ENOENT)
-        graph_plugins[plugin].append(graph.identifier)
+    """Return the answers for the wanted identifiers of each graph. None stands for all identifiers."""
+    start, end = query_range(query)
+    for name in wanted:
+        if name not in GRAPHS:
+            raise CallError(f"{name!r} is not a valid graph plugin.", errno.ENOENT)
 
-    results: list[ReportingGetDataResponse] = []
-    async for result in fetch_data_from_graph_plugins(graph_plugins, query_params, query.aggregate):
-        results.extend(ReportingGetDataResponse.model_validate(d) for d in result)
+    answers = []
+    try:
+        for name, identifiers in wanted.items():
+            keys = find_keys(context, disks, GRAPHS[name], identifiers)
+            answers += read_graph(context, GRAPHS[name], keys, start, end, query.aggregate)
+    except CallError as error:
+        # The clients of this API expect no error when the history is not available, for example during a failover
+        if error.errno != errno.EBUSY:
+            context.logger.warning("Cannot read the metrics: %s", error)
+        return []
+    return answers
 
-    return results
 
-
-async def netdata_get_all(
-    context: ServiceContext, graphs: dict[str, GraphBase], query: ReportingQuery,
-) -> list[dict[str, typing.Any]]:
-    rv: list[dict[str, typing.Any]] = []
-    for graph_plugin in graphs.values():
-        rv.extend(await _export(context, graph_plugin, query))
-    return rv
+def wanted_graphs(graphs: list[GraphIdentifier]) -> dict[str, list[str | None]]:
+    """Return the wanted identifiers of each graph."""
+    wanted: dict[str, list[str | None]] = {}
+    for graph in graphs:
+        wanted.setdefault(graph.name, []).append(graph.identifier)
+    return wanted

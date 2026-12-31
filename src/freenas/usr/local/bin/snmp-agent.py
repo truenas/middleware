@@ -7,7 +7,6 @@ from truenas_pylibzfs import kstat
 import netsnmpagent
 
 from truenas_api_client import Client
-from middlewared.utils.disk_temperatures import get_disks_temperatures_for_snmp
 
 
 def get_arcstats():
@@ -292,12 +291,16 @@ class DiskTempThread(threading.Thread):
         while True:
             try:
                 with Client() as c:
-                    netdata_metrics = c.call('netdata.get_all_metrics')
+                    temperatures = c.call('disk.temperatures')
             except Exception as e:
-                print(f"Failed to query netdata metrics: {e!r}")
+                print(f"Failed to query disk temperatures: {e!r}")
                 self.temperatures = {}
             else:
-                self.temperatures = get_disks_temperatures_for_snmp(netdata_metrics)
+                # The agent ends when a value of the table is not an integer. The table has the value 0 for a disk
+                # without a temperature.
+                self.temperatures = {
+                    name: round((celsius or 0) * 1000) for name, celsius in temperatures.items()
+                }
 
             time.sleep(self.interval)
 
@@ -426,8 +429,8 @@ if __name__ == "__main__":
             zilstat_5_thread.start()
             zilstat_10_thread.start()
 
-    # Netdata's disk plugin updates every 5 minutes.
-    # Increase the timeout to ensure values are refreshed after the plugin interval.
+    # Middleware reads the disks at most once every 5 minutes.
+    # A longer interval makes sure that each call gives new temperatures.
     disk_temp_thread = DiskTempThread(310)
     disk_temp_thread.start()
 

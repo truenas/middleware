@@ -23,18 +23,14 @@ from middlewared.api.current import (
     ReportingUpdateArgs,
     ReportingUpdateResult,
 )
+from middlewared.plugins.metrics.names import CurrentDisks
 from middlewared.service import GenericConfigService, filterable_api_method, private
 
 from .config import ReportingConfigServicePart
 from .cpu_temps import cpu_temperatures as _cpu_temperatures
 from .export import ReportingExportsService
-from .graphs import build_graphs, to_entries
-from .graphs import graph_names as _graph_names
-from .graphs import netdata_get_all as _netdata_get_all
-from .graphs import netdata_get_data as _netdata_get_data
-from .graphs import netdata_graph as _netdata_graph
-from .graphs import netdata_graphs as _netdata_graphs
-from .netdata.graph_base import GraphBase
+from .graphs import disk_identifier, list_graphs, to_entries, wanted_graphs
+from .graphs import get_data as _get_data
 from .netdata_config import netdata_state_location as _netdata_state_location
 from .netdata_config import netdata_storage_location as _netdata_storage_location
 from .netdata_config import post_dataset_mount_action as _post_dataset_mount_action
@@ -62,17 +58,20 @@ class ReportingService(GenericConfigService[ReportingEntry]):
         self.exporters = ReportingExportsService(middleware)
         self.realtime = ReportingRealtimeService(middleware)
         self._svc_part = ReportingConfigServicePart(self.context)
-        self._graphs: dict[str, GraphBase] = build_graphs(middleware)
+        self._disks = CurrentDisks(disk_identifier)
 
     @api_method(ReportingUpdateArgs, ReportingUpdateResult, check_annotations=True)
     async def do_update(self, data: ReportingUpdate) -> ReportingEntry:
         """
         Update reporting configuration settings.
+
+        These are settings of :method:`metrics.update`. A number of days outside of its limits is saved as the nearest
+        value that it allows. A change restarts the metrics service.
         """
         return await self._svc_part.do_update(data)
 
     @filterable_api_method(roles=['REPORTING_READ'], item=ReportingGraphsItem, cli_private=True, check_annotations=True)
-    async def graphs(
+    def graphs(
         self, filters: list[typing.Any], options: QueryOptions,
     ) -> list[ReportingGraphsItem] | ReportingGraphsItem | int:
         """
@@ -80,13 +79,13 @@ class ReportingService(GenericConfigService[ReportingEntry]):
         instance identifiers (if any) that can be reported on. Pass the resulting graph names to
         :method:`reporting.get_data` to retrieve the corresponding data points.
         """
-        return to_entries(await _netdata_graphs(self._graphs, filters, options), ReportingGraphsItem)
+        return to_entries(list_graphs(self.context, self._disks, filters, options), ReportingGraphsItem)
 
     @api_method(
         ReportingGetDataArgs, ReportingGetDataResult, roles=['REPORTING_READ'], cli_private=True,
         check_annotations=True,
     )
-    async def get_data(self, graphs: list[GraphIdentifier], query: ReportingQuery) -> list[ReportingGetDataResponse]:
+    def get_data(self, graphs: list[GraphIdentifier], query: ReportingQuery) -> list[ReportingGetDataResponse]:
         """
         Get reporting data for given graphs.
 
@@ -95,43 +94,43 @@ class ReportingService(GenericConfigService[ReportingEntry]):
         For the time period of the graph either ``unit`` and ``page`` OR ``start`` and ``end`` should be
         used, not both.
         """
-        return await _netdata_get_data(self.context, self._graphs, graphs, query)
+        return _get_data(self.context, self._disks, wanted_graphs(graphs), query)
 
     @api_method(
         ReportingGraphArgs, ReportingGraphResult, roles=['REPORTING_READ'], cli_private=True, check_annotations=True,
     )
-    async def graph(self, name: str, query: ReportingQuery) -> list[ReportingGetDataResponse]:
+    def graph(self, name: str, query: ReportingQuery) -> list[ReportingGetDataResponse]:
         """
         Get reporting data for ``name`` graph.
         """
-        return await _netdata_graph(self.context, self._graphs, name, query)
+        return _get_data(self.context, self._disks, {name: None}, query)
 
     @api_method(
         ReportingNetdataGraphArgs, ReportingNetdataGraphResult, roles=['REPORTING_READ'], cli_private=True,
         check_annotations=True,
     )
-    async def netdata_graph(self, name: str, query: ReportingQuery) -> list[ReportingGetDataResponse]:
+    def netdata_graph(self, name: str, query: ReportingQuery) -> list[ReportingGetDataResponse]:
         """
         Get reporting data for ``name`` graph.
         """
-        return await _netdata_graph(self.context, self._graphs, name, query)
+        return _get_data(self.context, self._disks, {name: None}, query)
 
     @filterable_api_method(
         roles=['REPORTING_READ'], item=ReportingNetdataGraphsItem, cli_private=True, check_annotations=True,
     )
-    async def netdata_graphs(
+    def netdata_graphs(
         self, filters: list[typing.Any], options: QueryOptions,
     ) -> list[ReportingNetdataGraphsItem] | ReportingNetdataGraphsItem | int:
         """
         Get reporting netdata graphs.
         """
-        return to_entries(await _netdata_graphs(self._graphs, filters, options), ReportingNetdataGraphsItem)
+        return to_entries(list_graphs(self.context, self._disks, filters, options), ReportingNetdataGraphsItem)
 
     @api_method(
         ReportingNetdataGetDataArgs, ReportingNetdataGetDataResult, roles=['REPORTING_READ'], cli_private=True,
         check_annotations=True,
     )
-    async def netdata_get_data(
+    def netdata_get_data(
         self, graphs: list[GraphIdentifier], query: ReportingQuery,
     ) -> list[ReportingGetDataResponse]:
         """
@@ -139,23 +138,11 @@ class ReportingService(GenericConfigService[ReportingEntry]):
 
         List of possible graphs can be retrieved using :method:`reporting.netdata_graphs` call.
         """
-        return await _netdata_get_data(self.context, self._graphs, graphs, query)
+        return _get_data(self.context, self._disks, wanted_graphs(graphs), query)
 
     @private
-    async def get_all(self, query: dict[str, typing.Any]) -> list[dict[str, typing.Any]]:
-        return await _netdata_get_all(self.context, self._graphs, ReportingQuery(**query))
-
-    @private
-    async def netdata_get_all(self, query: dict[str, typing.Any]) -> list[dict[str, typing.Any]]:
-        return await _netdata_get_all(self.context, self._graphs, ReportingQuery(**query))
-
-    @private
-    async def graph_names(self) -> list[str]:
-        return _graph_names(self._graphs)
-
-    @private
-    async def cpu_temperatures(self) -> dict[str, float]:
-        return await _cpu_temperatures(self.context)
+    def cpu_temperatures(self) -> dict[str, float]:
+        return _cpu_temperatures()
 
     @private
     def netdata_storage_location(self) -> str | None:

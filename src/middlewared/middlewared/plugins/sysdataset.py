@@ -2,10 +2,10 @@
 
 The system dataset is a hierarchy of ZFS datasets rooted at <pool>/.system
 
-Mount + replication primitives live in `system_dataset.mount`. This module
-is the orchestrator: pool selection, DB persistence, and the state machine
-that decides what to do when configured pool, on-disk reality, and live
-mount disagree.
+Mount primitives live in `system_dataset.mount` and the copy to another pool
+in `system_dataset.replication`. This module is the orchestrator: pool
+selection, DB persistence, and the state machine that decides what to do when
+configured pool, on-disk reality, and live mount disagree.
 
 
 ============================================================================
@@ -24,7 +24,7 @@ Terminology
                       statmount. None if nothing is mounted there. May
                       differ from configured_pool for legitimate reasons
                       (fallback overlay) or pathological ones (a prior
-                      migration crashed between DB write and mount swap).
+                      migration failed between DB write and mount swap).
 
     target_pool       The pool reconcile() will leave live at the end of
                       this call.
@@ -57,8 +57,8 @@ Terminology
 
     force_pool        Process-local override that makes config_extend
                       report `target_pool` for the duration of a fallback
-                      overlay without persisting that choice. Cleared at
-                      the start of every reconcile().
+                      overlay without persisting that choice. Cleared by
+                      every reconcile() that selects a usable pool.
 
 
 ============================================================================
@@ -126,18 +126,21 @@ Action semantics:
         churn, no service quiesce.
 
     MIGRATE_DATA
-        Snapshot live_pool/.system recursively, send to target_pool/.system
-        via local_replicate with `force=True` (zfs receive -F), then (with
-        daemon quiesce) umount SYSDATASET_PATH and mount target_pool/.system
-        there, and destroy live_pool/.system. Force receive replaces any pre-existing
-        `<target>/.system` atomically as part of the receive -- stale
-        leftovers from prior aborted migrations and child datasets not
-        in the stream get destroyed by the kernel during recv.
+        Copy live_pool/.system to target_pool/.system in two steps. The
+        first one copies everything while the services run. Then, with
+        daemon quiesce, the second one copies the changes since the first,
+        the DB gets the new pool, SYSDATASET_PATH is umounted and
+        target_pool/.system is mounted there. At the end, destroy
+        live_pool/.system. Any pre-existing `<target>/.system` is destroyed
+        before the copy.
 
-        Some destinations the kernel refuses to overwrite even with -F
-        (top-level snapshots, clones). In those cases the receive fails
-        with EZFS_EXISTS; we fall back to an explicit recursive destroy
-        of `<target>/.system` and retry the receive once.
+        The DB keeps the old pool until the copy is complete. So a crash or
+        an error in the copy leaves the system dataset on the old pool, and
+        `systemdataset.config` is right while the services run.
+
+        The datasets that the pwenc secret encrypts are not copied.
+        setup_datasets makes new empty ones, and TrueSearch builds its
+        indexes again.
 
     ABANDON_AND_REMOUNT
         With daemon quiesce, umount SYSDATASET_PATH and mount target_pool's
@@ -161,11 +164,10 @@ Caller -> action flowchart
 
     do_update({pool, pool_exclude})           (job, lock=sysdataset_update)
         |
-        +-> _validate_and_select_pool   (verrors if pool unavailable)
-        +-> write target to DB
-        +-> reconcile(authority=LIVE)
-        |       target = DB value (just written)
+        +-> _validate_and_select_pool   (verrors if pool unavailable or full)
+        +-> reconcile(authority=LIVE, new_pool=target)
         |       authority=LIVE -> user-initiated; preserve current data
+        |       writes target to DB
         +-> return config
 
     pool.pre_export(pool_being_exported)
@@ -174,6 +176,8 @@ Caller -> action flowchart
               |
               +-> _validate_and_select_pool picks the next data pool
                   (or '' for boot fallback) and the rest is do_update.
+                  If only the metrics history does not fit on the boot
+                  pool, it is deleted, so that the export can go on.
 
 The two paths converge on reconcile(); the only difference is the
 `authority` parameter -- i.e. who owns the data when they disagree.
@@ -225,6 +229,7 @@ from contextlib import contextmanager, suppress
 import enum
 import errno
 import filecmp
+import functools
 import os
 import shutil
 import stat
@@ -233,7 +238,6 @@ import uuid
 
 import truenas_os
 from truenas_os_pyutils.mount import iter_mountinfo, statmount, umount
-import truenas_pylibzfs
 
 from middlewared.api import api_method
 from middlewared.api.current import (
@@ -250,10 +254,8 @@ from middlewared.api.current import (
 from middlewared.plugins.config import PWENC_UPLOADED
 from middlewared.plugins.system_dataset.encryption import rekey_pwenc_dataset, setup_pwenc_dataset
 from middlewared.plugins.system_dataset.hierarchy import SystemDatasetZfsProperties, get_system_dataset_spec
-from middlewared.plugins.system_dataset.mount import (
-    mount_hierarchy,
-    replicate,
-)
+from middlewared.plugins.system_dataset.mount import mount_hierarchy
+from middlewared.plugins.system_dataset.replication import SystemDatasetCopy, remove_copy_snapshots
 from middlewared.plugins.system_dataset.utils import SYSDATASET_PATH, dataset_mountpoint
 from middlewared.plugins.zfs.exceptions import ZFSDestroyFailedException, ZFSPathNotFoundException
 from middlewared.plugins.zfs.utils import get_encryption_info
@@ -269,6 +271,9 @@ from middlewared.utils.zfs import query_imported_fast_impl
 # systemd writes coredumps here; we bind <SYSDATASET>/cores onto it so
 # coredumps land on persistent storage instead of the boot pool.
 _COREDUMP_PATH = '/var/lib/systemd/coredump'
+
+# The dataset under .system with the history of truenas_metrics. It can be much larger than all others together.
+_METRICS = 'metrics'
 
 
 class SysdatasetAuthority(enum.StrEnum):
@@ -423,7 +428,8 @@ class SystemDatasetService(ConfigService):
         """Update System Dataset Service Configuration.
 
         Set ``pool`` to choose which pool hosts the system dataset. Changing the
-        pool moves the system dataset and its contents to the new pool.
+        pool moves the system dataset and its contents to the new pool. Services
+        that use the system dataset stop for a short time at the end of the move.
 
         The system dataset cannot move to the boot pool while SMB Spotlight
         search or Webshare search is on.
@@ -431,28 +437,30 @@ class SystemDatasetService(ConfigService):
         job.set_progress(0, 'Validating system dataset configuration')
         data.setdefault('pool_exclude', None)
         config = await self.config()
-        new_pool = await self._validate_and_select_pool(data, config)
+        new_pool, skip = await self._validate_and_select_pool(data, config)
 
         await self.middleware.call(
-            'datastore.update', 'system.systemdataset', config['id'],
-            {'pool': new_pool or ''}, {'prefix': 'sys_'},
-        )
-
-        await self.middleware.call(
-            'systemdataset.reconcile', data['pool_exclude'], SysdatasetAuthority.LIVE, job,
+            'systemdataset.reconcile', data['pool_exclude'], SysdatasetAuthority.LIVE, job, new_pool, skip,
         )
         job.set_progress(100, 'System dataset configuration complete')
         return await self.config()
 
     async def _validate_and_select_pool(self, data, config):
-        """Validate the requested pool and return the pool name to record.
+        """Validate the requested pool. Return the pool name to record, and
+        the names under `.system` that a move does not copy.
 
         If the caller explicitly passes pool=None (e.g. pool_pre_export
         clearing the selection), pick the first usable data pool that
         isn't excluded. Returning '' lets the DB record the empty value
         and config_extend fall back to the boot pool.
+
+        The export of the last data pool must not fail only because of the
+        metrics history. So if all but the history fits on the boot pool,
+        the move does not copy the history and deletes it with the old
+        system dataset.
         """
         verrors = ValidationErrors()
+        skip = []
         new_pool = data.get('pool', config['pool'])
 
         if new_pool and new_pool != config['pool']:
@@ -487,30 +495,45 @@ class SystemDatasetService(ConfigService):
                 # No usable data pool -- clear the field so config_extend
                 # falls back to the boot pool.
                 new_pool = ''
+                boot_pool = await self.call2(self.s.boot.pool_name)
+                if config['pool'] != boot_pool and await self.destination_pool_error(boot_pool):
+                    skip = [_METRICS]
+                    if error := await self.destination_pool_error(boot_pool, skip):
+                        verrors.add('sysdataset_update.pool', error)
 
         verrors.check()
-        return new_pool
+        return new_pool, skip
 
     @private
-    async def destination_pool_error(self, new_pool):
+    async def destination_pool_error(self, new_pool, skip=()):
+        """Why the system dataset does not fit on `new_pool`, or None if it
+        fits. `skip` has the names under `.system` that are not copied.
+        """
         config = await self.config()
-        existing_dataset = new_dataset = None
-        for i in await self.call2(
-            self.s.zfs.resource.list_impl,
-            ZFSResourceQuery(paths=[config['basename'], new_pool], properties=['used', 'available']),
-        ):
-            if i['name'] == config['basename']:
-                existing_dataset = i
-            elif i['name'] == new_pool:
-                new_dataset = i
-
-        if not existing_dataset:
+        skip = set(skip)
+        if new_pool in BOOT_POOL_NAME_VALID:
+            skip.update(self._pwenc_encrypted_names(config['pool'], config['uuid']))
+        skipped = {f'{config["basename"]}/{name}' for name in skip}
+        # The move destroys an old copy on the new pool first.
+        old_copy = f'{new_pool}/.system'
+        found = {
+            i['name']: i['properties'] for i in await self.call2(
+                self.s.zfs.resource.list_impl,
+                ZFSResourceQuery(
+                    paths=[config['basename'], new_pool, old_copy, *skipped], properties=['used', 'available'],
+                ),
+            )
+        }
+        if config['basename'] not in found:
             return
-        if not new_dataset:
+        if new_pool not in found:
             return f'Dataset {new_pool} does not exist'
 
-        used = existing_dataset['properties']['used']['value']
-        available = new_dataset['properties']['available']['value']
+        used = found[config['basename']]['used']['value']
+        used -= sum(found[name]['used']['value'] for name in skipped & found.keys())
+        available = found[new_pool]['available']['value']
+        if old_copy in found:
+            available += found[old_copy]['used']['value']
         # 1.1 is a safety margin because same files won't
         # take exactly the same amount of space on a different pool
         used = int(used * 1.1)
@@ -530,7 +553,7 @@ class SystemDatasetService(ConfigService):
         return self.reconcile(exclude_pool, SysdatasetAuthority.TARGET)
 
     @private
-    def reconcile(self, exclude_pool: str | None, authority: SysdatasetAuthority, job=None):
+    def reconcile(self, exclude_pool: str | None, authority: SysdatasetAuthority, job=None, new_pool=None, skip=()):
         """Bring SYSDATASET_PATH to a known-good state.
 
         See the module docstring for the state matrix. This is the single
@@ -541,9 +564,14 @@ class SystemDatasetService(ConfigService):
         reconcile action so it can report progress. setup()/failover
         reconciles pass None and report nothing.
 
+        `new_pool`, when supplied (do_update path), is the validated pool to
+        record in the DB, or '' for no preference. `skip` has the names under
+        `.system` that a move to it leaves behind.
+
         Fires the `sysdataset.setup` hook around the work so subscribers
         (e.g. failover state UI) see exactly one in_progress=True / =False
-        pair per reconcile.
+        pair per reconcile. The first copy of a move is not part of that
+        work, because the services still run and nothing has changed yet.
 
         Serialized by `sysdataset_reconcile_lock` so concurrent callers
         (do_update, setup from pool hooks, failover) can never swap the
@@ -562,47 +590,47 @@ class SystemDatasetService(ConfigService):
         # future change that does will deadlock loudly in testing instead of
         # silently allowing a concurrent mount swap. Do NOT switch to RLock.
         with self.sysdataset_reconcile_lock:
-            self.middleware.call_hook_sync('sysdataset.setup', data={'in_progress': True})
-            try:
-                self._reconcile_impl(exclude_pool, authority, job)
-            finally:
-                self.middleware.call_hook_sync('sysdataset.setup', data={'in_progress': False})
+            self._reconcile_impl(exclude_pool, authority, job, new_pool, skip)
             return self.middleware.call_sync('systemdataset.config')
 
-    def _reconcile_impl(self, exclude_pool, authority, job=None):
+    @contextmanager
+    def _setup_hook(self):
+        self.middleware.call_hook_sync('sysdataset.setup', data={'in_progress': True})
+        try:
+            yield
+        finally:
+            self.middleware.call_hook_sync('sysdataset.setup', data={'in_progress': False})
+
+    def _reconcile_impl(self, exclude_pool, authority, job=None, new_pool=None, skip=()):
         # 1. Pick target_pool and decide whether the DB needs persistence
         #    or an overlay. See "Pool selection" in the module docstring.
-        self.force_pool = None
-        preferred = self.middleware.call_sync(
-            'datastore.config', 'system_systemdataset',
-        )['sys_pool']
-        target_pool, is_fallback = self.select_system_dataset_pool(
-            preferred_pool=preferred, exclude_pool=exclude_pool,
+        boot_pool = self.call_sync2(self.s.boot.pool_name)
+        db_config = self.middleware.call_sync(
+            'datastore.config', 'system.systemdataset', {'prefix': 'sys_'},
         )
+        is_fallback = False
+        if new_pool is not None:
+            target_pool = new_pool or boot_pool
+            if not self._pool_is_available(target_pool):
+                raise CallError(f'Pool {target_pool!r} is not available')
+        else:
+            target_pool, is_fallback = self.select_system_dataset_pool(
+                preferred_pool=db_config['pool'], exclude_pool=exclude_pool,
+            )
+            if not is_fallback and target_pool != (db_config['pool'] or boot_pool):
+                # Non-fallback drift: we're making a selection on the user's
+                # behalf (e.g. pool_post_create on a DB that had no pool
+                # picked yet). Persist directly -- we can't re-enter
+                # systemdataset.update from here because do_update holds the
+                # sysdataset_update job lock.
+                #
+                # Promote authority to SysdatasetAuthority.LIVE: the data the user can see
+                # at SYSDATASET_PATH right now (typically the boot-pool
+                # fallback) is the truth and must travel to target_pool.
+                new_pool = target_pool
+                authority = SysdatasetAuthority.LIVE
 
-        config = self.middleware.call_sync('systemdataset.config')
-        if is_fallback:
-            self.force_pool = target_pool
-            config = self.middleware.call_sync('systemdataset.config')
-        elif target_pool != config['pool']:
-            # Non-fallback drift: we're making a selection on the user's
-            # behalf (e.g. pool_post_create on a DB that had no pool
-            # picked yet). Persist directly -- we can't re-enter
-            # systemdataset.update from here because do_update holds the
-            # sysdataset_update job lock.
-            #
-            # Promote authority to SysdatasetAuthority.LIVE: the data the user can see
-            # at SYSDATASET_PATH right now (typically the boot-pool
-            # fallback) is the truth and must travel to target_pool.
-            self.logger.debug(
-                'Updating system dataset pool from %r to %r', config['pool'], target_pool,
-            )
-            self.middleware.call_sync(
-                'datastore.update', 'system.systemdataset', config['id'],
-                {'pool': target_pool}, {'prefix': 'sys_'},
-            )
-            config = self.middleware.call_sync('systemdataset.config')
-            authority = SysdatasetAuthority.LIVE
+        select = functools.partial(self._select_pool, db_config, target_pool, new_pool, is_fallback)
 
         # 2. Make sure SYSDATASET_PATH is a real directory before any mount
         #    work. Remove whatever's there if it isn't one (stale file or
@@ -616,22 +644,27 @@ class SystemDatasetService(ConfigService):
 
         # 3. Inspect live state and dispatch via the state machine.
         live_pool = self._live_pool()
+        uid = self.middleware.call_sync('systemdataset.config')['uuid']
 
-        if live_pool is None:
-            self._action_mount_fresh(target_pool, config['uuid'], job)
-        elif live_pool == target_pool:
-            self._action_reconcile_only(target_pool, config['uuid'], job)
-        elif authority == SysdatasetAuthority.LIVE:
+        if live_pool not in (None, target_pool) and authority == SysdatasetAuthority.LIVE:
             self.logger.debug(
                 'Migrating system dataset from %r to %r', live_pool, target_pool,
             )
-            self._action_migrate_data(live_pool, target_pool, config['uuid'], job)
-        else:
-            self.logger.info(
-                'Abandoning sysdataset mount on %r in favor of %r (no data copy)',
-                live_pool, target_pool,
-            )
-            self._action_abandon_and_remount(target_pool, config['uuid'], job)
+            self._action_migrate_data(live_pool, target_pool, uid, select, skip, job)
+            return
+
+        with self._setup_hook():
+            select()
+            if live_pool is None:
+                self._action_mount_fresh(target_pool, uid, job)
+            elif live_pool == target_pool:
+                self._action_reconcile_only(target_pool, uid, job)
+            else:
+                self.logger.info(
+                    'Abandoning sysdataset mount on %r in favor of %r (no data copy)',
+                    live_pool, target_pool,
+                )
+                self._action_abandon_and_remount(target_pool, uid, job)
 
     @private
     def _live_pool(self):
@@ -894,10 +927,13 @@ class SystemDatasetService(ConfigService):
         """
         self._finalize_datasets(datasets)
         self._post_mount_setup()
+        # This also finds the snapshots of a move that a crash stopped.
+        remove_copy_snapshots(datasets[0]['name'].split('/')[0])
 
     @staticmethod
-    def _job_progress(job, percent, description):
-        """Report reconcile progress when a job is driving it.
+    def _job_progress(job, percent, description=None):
+        """Report reconcile progress when a job is driving it. Without a
+        description, the job keeps the one that it has.
 
         do_update forwards its job down here; setup()/failover reconciles
         pass job=None and report nothing.
@@ -922,6 +958,18 @@ class SystemDatasetService(ConfigService):
         self._job_progress(job, 90, 'Finalizing system dataset configuration')
         self._finalize_mount(datasets)
 
+    def _select_pool(self, db_config, target_pool, new_pool, is_fallback):
+        """Make target_pool the pool that systemdataset.config reports."""
+        self.force_pool = target_pool if is_fallback else None
+        if new_pool is not None and new_pool != db_config['pool']:
+            self.logger.debug(
+                'Updating system dataset pool from %r to %r', db_config['pool'], new_pool,
+            )
+            self.middleware.call_sync(
+                'datastore.update', 'system.systemdataset', db_config['id'],
+                {'pool': new_pool}, {'prefix': 'sys_'},
+            )
+
     def _action_reconcile_only(self, target_pool, uid, job=None):
         """RECONCILE_ONLY: already correctly mounted, just ensure spec
         and post-mount fixups. No mount churn, no service quiesce.
@@ -933,94 +981,91 @@ class SystemDatasetService(ConfigService):
         self._job_progress(job, 90, 'Finalizing system dataset configuration')
         self._finalize_mount(datasets)
 
-    def _action_migrate_data(self, live_pool, target_pool, uid, job=None):
-        """MIGRATE_DATA: send live -> target and swap the mount, then destroy
-        live. The send and the swap run under one quiesce, so the copy is taken
-        from a quiescent source and the umount -> mount window is covered.
+    def _action_migrate_data(self, live_pool, target_pool, uid, select, skip, job=None):
+        """MIGRATE_DATA: copy live -> target, swap the mount, then destroy live.
 
-        Receive strategy:
-        - Try `force=True` (zfs receive -F) first. For a recursive stream
-          the kernel replaces `{target_pool}/.system` atomically as part
-          of the receive, destroying children and snapshots on dest that
-          aren't in the stream.
-        - libzfs refuses -F when the dest has top-level snapshots or is
-          a clone (EZFS_EXISTS). In that case, recursive-destroy the dest
-          (hard-failing if the destroy fails, since retrying without the
-          dataset gone is pointless) and replicate again.
+        The first copy runs while the services use the system dataset, because
+        the metrics history can take minutes. The services stop only for the
+        changes since then and for the umount -> mount window.
+
+        `select` makes target_pool the selected pool. An error before that
+        leaves everything on live_pool, and the unfinished copy is destroyed.
         """
-        # Set before entering the CM -- release_system_dataset() stops the
-        # services as its first act, so the message is live while it does.
-        self._job_progress(job, 10, 'Stopping services that use the system dataset')
-        with self.release_system_dataset():
-            self._destroy_encrypted_datasets(live_pool, uid)
-            self._job_progress(job, 25, f'Copying system dataset to {target_pool!r}')
-            try:
-                replicate(live_pool, target_pool)
-            except truenas_pylibzfs.ZFSException as e:
-                if e.code != truenas_pylibzfs.ZFSError.EZFS_EXISTS:
-                    raise
-                self.logger.warning(
-                    '%s/.system: force receive blocked by existing snapshots '
-                    'or clones; falling back to recursive destroy + retry',
-                    target_pool,
-                )
-                self._destroy_sysdataset_root(target_pool, must_succeed=True)
-                replicate(live_pool, target_pool)
+        self._job_progress(job, 5, f'Copying system dataset to {target_pool!r}')
+        copy = SystemDatasetCopy(
+            live_pool, target_pool,
+            skip=[*skip, *self._pwenc_encrypted_names(live_pool, uid)],
+            destroy=lambda path: self._destroy_tree(path, must_succeed=True),
+        )
+        selected = False
+        try:
+            copy.update(lambda done: self._job_progress(job, 5 + done * 50))
+            # The copy has no properties yet. Each change of one waits for the pool, so do not leave them for the
+            # time when the services are down.
+            self.middleware.call_sync('systemdataset.setup_datasets', target_pool, uid)
 
-            self._job_progress(job, 70, f'Configuring system dataset on {target_pool!r}')
-            datasets = self.middleware.call_sync(
-                'systemdataset.setup_datasets', target_pool, uid,
-            )
-            self._job_progress(job, 80, f'Mounting system dataset on {target_pool!r}')
-            self._swap(datasets)
-            # Last act inside the CM: the restart happens on exit, so this
-            # message is what's shown while the services come back up.
-            self._job_progress(job, 85, 'Restarting services')
+            with self._setup_hook():
+                # Set before entering the CM -- release_system_dataset() stops the
+                # services as its first act, so the message is live while it does.
+                self._job_progress(job, 60, 'Stopping services that use the system dataset')
+                with self.release_system_dataset():
+                    self._job_progress(job, 65, f'Copying the last changes to {target_pool!r}')
+                    copy.update()
+                    self._job_progress(job, 75, f'Configuring system dataset on {target_pool!r}')
+                    datasets = self.middleware.call_sync(
+                        'systemdataset.setup_datasets', target_pool, uid,
+                    )
+                    self._job_progress(job, 80, f'Mounting system dataset on {target_pool!r}')
+                    # Set first. If the DB can already have the new pool, the copy must stay.
+                    selected = True
+                    select()
+                    self._swap(datasets)
+                    # Last act inside the CM: the restart happens on exit, so this
+                    # message is what's shown while the services come back up.
+                    self._job_progress(job, 85, 'Restarting services')
 
-        self._job_progress(job, 90, 'Finalizing system dataset configuration')
-        self._finalize_mount(datasets)
+                self._job_progress(job, 90, 'Finalizing system dataset configuration')
+                self._finalize_mount(datasets)
 
-        # Drop the source. The data has moved to target_pool, so
-        # live_pool/.system has no live consumers. Best-effort: a stuck
-        # destroy here must not undo the migration -- log and leave the orphan.
-        self._job_progress(job, 95, f'Removing previous system dataset from {live_pool!r}')
-        self._destroy_sysdataset_root(live_pool, must_succeed=False)
+                # Drop the source. The data has moved to target_pool, so
+                # live_pool/.system has no live consumers. Best-effort: a stuck
+                # destroy here must not undo the migration -- log and leave the orphan.
+                self._job_progress(job, 95, f'Removing previous system dataset from {live_pool!r}')
+                if _METRICS in skip:
+                    self.logger.warning(
+                        'The metrics history did not fit on %r. It is deleted with %s/.system.', target_pool, live_pool,
+                    )
+                self._destroy_tree(f'{live_pool}/.system', must_succeed=False)
+        except Exception:
+            if not selected:
+                self._destroy_tree(f'{target_pool}/.system', must_succeed=False)
+                remove_copy_snapshots(live_pool)
+            raise
 
-    def _destroy_encrypted_datasets(self, pool, uid):
-        """Unmount and destroy the datasets of `pool` that are encrypted with
-        the pwenc secret. A replication stream with properties cannot hold an
-        encrypted dataset unless the send is raw, so these datasets are not
-        copied. setup_datasets makes new empty datasets on the target pool,
-        and TrueSearch builds its indexes again. Stop the services that use
-        them first.
+    @staticmethod
+    def _pwenc_encrypted_names(pool, uid):
+        """The names under `.system` of the datasets that are encrypted with the
+        pwenc secret. A move does not copy them. setup_datasets makes new empty
+        datasets on the target pool, and TrueSearch builds its indexes again.
         """
-        for ds in get_system_dataset_spec(pool, uid):
-            if not ds.get('pwenc_encrypted'):
-                continue
+        return [
+            os.path.basename(ds['name']) for ds in get_system_dataset_spec(pool, uid) if ds.get('pwenc_encrypted')
+        ]
 
-            with suppress(OSError):
-                umount(dataset_mountpoint(ds))
-            try:
-                self.call_sync2(self.s.zfs.resource.destroy_impl, ds['name'], recursive=True, bypass=True)
-            except ZFSPathNotFoundException:
-                pass
-
-    def _destroy_sysdataset_root(self, pool, *, must_succeed):
-        """Recursively destroy `<pool>/.system` with explicit status
+    def _destroy_tree(self, path, *, must_succeed):
+        """Recursively destroy the dataset `path` with explicit status
         handling.
 
         `ZFSPathNotFoundException` ("nothing to do") is always benign.
 
-        must_succeed=True raises CallError on any failure -- used by the
-        MIGRATE_DATA fallback where leaving the dataset behind would
-        guarantee the retry hits EZFS_EXISTS again.
+        must_succeed=True raises CallError on any failure -- used for an old
+        dataset in the place of a copy, because ZFS cannot copy over it.
 
         must_succeed=False logs a warning and returns -- used by the
         post-migration source cleanup, where the migration has already
         succeeded and a leftover .system on the source pool is
-        recoverable out of band.
+        recoverable out of band, and for a copy that failed.
         """
-        path = f'{pool}/.system'
         try:
             self.call_sync2(
                 self.s.zfs.resource.destroy_impl, path,
@@ -1099,7 +1144,7 @@ class SystemDatasetService(ConfigService):
         # the system dataset so any service that could potentially open
         # a file descriptor underneath /var/log will no longer need to be
         # stopped/restarted to allow the system dataset to migrate
-        restart = ['netdata', 'truenas_zfstierd']
+        restart = ['truenas_metrics', 'truenas_zfstierd']
         if self.call_sync2(self.s.service.started, 'nfs'):
             restart.append('nfs')
         if self.call_sync2(self.s.service.started, 'open-vm-tools'):
@@ -1111,6 +1156,7 @@ class SystemDatasetService(ConfigService):
         finished = False
 
         try:
+            self.call_sync2(self.s.metrics.close_queries, 'SYSTEM_DATASET')
             for svc in restart:
                 self.call_sync2(self.s.service.control, 'STOP', svc).wait_sync(raise_error=True)
             if truesearch:
@@ -1119,8 +1165,12 @@ class SystemDatasetService(ConfigService):
             yield
             finished = True
         finally:
+            self.call_sync2(self.s.metrics.open_queries, 'SYSTEM_DATASET')
             for svc in reversed(restart):
-                self.call_sync2(self.s.service.control, 'START', svc).wait_sync(raise_error=True)
+                # A changed setting can start truenas_metrics again during a move. It then has the old dataset open, and
+                # a START would do nothing.
+                verb = 'RESTART' if svc == 'truenas_metrics' else 'START'
+                self.call_sync2(self.s.service.control, verb, svc).wait_sync(raise_error=True)
             if truesearch and not finished:
                 self.call_sync2(self.s.truesearch.configure)
 

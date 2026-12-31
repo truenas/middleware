@@ -482,6 +482,27 @@ class TestSNMP:
                 message=f"expected {created_items['zv']} in zvolTable",
             )
 
+    def test_disk_temperature_reporting(self, init_and_start):
+        """
+        The snmp agent should list all disks with their temperatures in mC.
+        The value is 0 for a disk without a sensor, as in most virtual machines.
+        """
+        is_running, config = init_and_start
+        assert is_running
+
+        temperatures = call('disk.temperatures')
+        # The agent asks for the temperatures in a thread, so its first table can be empty.
+        disks = poll(
+            lambda: v2c_snmpwalk('1.3.6.1.4.1.50536.3.1.2'),
+            condition=lambda res: sorted(res) == sorted(temperatures),
+            timeout=30,
+            message=f"expected {sorted(temperatures)} in hddTempTable",
+        )
+        values = [int(value) for value in v2c_snmpwalk('1.3.6.1.4.1.50536.3.1.3')]
+        assert dict(zip(disks, values, strict=True)) == {
+            name: pytest.approx((celsius or 0) * 1000, abs=10_000) for name, celsius in temperatures.items()
+        }
+
 
 def test_options_may_only_be_changed_by_a_full_admin():
     """`options` lands verbatim in snmpd.conf, so SYSTEM_GENERAL_WRITE alone may not touch it (NAS-142160)."""

@@ -1,92 +1,95 @@
 from __future__ import annotations
 
-import typing
+from typing import Any
 
-from middlewared.api.base import BaseModel
 from middlewared.api.base.jsonschema import get_json_schema
 from middlewared.api.current import (
+    GraphiteExporter,
+    MetricsExportersCreate,
+    MetricsExportersUpdate,
+    MetricsGraphiteExporter,
     ReportingExporterSchema,
     ReportingExporterUpdate,
     ReportingExportsCreate,
     ReportingExportsEntry,
 )
 from middlewared.service import CRUDServicePart, ValidationErrors
-import middlewared.sqlalchemy as sa
-
-from .exporters.factory import export_factory
-
-if typing.TYPE_CHECKING:
-    from middlewared.service import ServiceContext
 
 
-class ReportingExportsModel(sa.Model):
-    __tablename__ = "reporting_exporters"
-
-    id = sa.Column(sa.Integer(), primary_key=True)
-    enabled = sa.Column(sa.Boolean())
-    name = sa.Column(sa.String())
-    attributes = sa.Column(sa.JSON(dict))
+def metrics_attributes(attributes: GraphiteExporter) -> MetricsGraphiteExporter:
+    """Return the settings that `metrics.exporters` has. The other ones belong to netdata and have no effect."""
+    return MetricsGraphiteExporter(
+        type="GRAPHITE",
+        host=attributes.destination_ip,
+        port=attributes.destination_port,
+        prefix=attributes.prefix,
+        namespace=attributes.namespace,
+    )
 
 
 class ReportingExportsServicePart(CRUDServicePart[ReportingExportsEntry]):
-    _datastore = "reporting.exporters"
+    """The exporters of `metrics.exporters` with the names that their settings had with netdata."""
+
+    _datastore = "metrics.exporters"
     _datastore_sql_filters = frozenset(("id", "name", "enabled"))
     _entry = ReportingExportsEntry
 
-    def __init__(self, context: ServiceContext) -> None:
-        super().__init__(context)
-        self._exporters: dict[str, type[BaseModel]] = {
-            k: klass.SCHEMA_MODEL for k, klass in export_factory.get_exporters().items()
-        }
+    def extend(self, data: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
+        attributes = data["attributes"]
+        if not attributes:
+            # They cannot be decrypted. `query` then leaves out the row, as the one of `metrics.exporters` does.
+            return data
+        return ReportingExportsEntry(
+            id=data["id"],
+            name=data["name"],
+            enabled=data["enabled"],
+            attributes=GraphiteExporter(
+                exporter_type="GRAPHITE",
+                destination_ip=attributes["host"],
+                destination_port=attributes["port"],
+                prefix=attributes["prefix"],
+                namespace=attributes["namespace"],
+            ),
+        ).model_dump()
 
     async def do_create(self, data: ReportingExportsCreate) -> ReportingExportsEntry:
-        await self.validate(data, "reporting_exporter_create")
-        entry = await self._create(data.model_dump())
-        if data.enabled:
-            # Only restart if this is enabled
-            await self._restart_netdata()
-        return entry
+        await self.validate("reporting_exporter_create", data)
+        exporter = await self.call2(
+            self.s.metrics.exporters.create,
+            MetricsExportersCreate(
+                name=data.name,
+                enabled=data.enabled,
+                attributes=metrics_attributes(data.attributes),
+            ),
+        )
+        return await self.get_instance(exporter.id)
 
     async def do_update(self, id_: int, data: ReportingExporterUpdate) -> ReportingExportsEntry:
-        old = await self.get_instance(id_)
-        new = old.updated(data)
-        await self.validate(new, "reporting_exporter_update", old)
-        payload = new.model_dump()
-        payload.pop("id", None)
-        entry = await self._update(id_, payload)
-        await self._restart_netdata()
-        return entry
+        new = (await self.get_instance(id_)).updated(data)
+        await self.validate("reporting_exporter_update", new, id_)
+        await self.call2(
+            self.s.metrics.exporters.update,
+            id_,
+            MetricsExportersUpdate(
+                name=new.name,
+                enabled=new.enabled,
+                attributes=metrics_attributes(new.attributes),
+            ),
+        )
+        return await self.get_instance(id_)
 
     async def do_delete(self, id_: int) -> None:
         await self.get_instance(id_)
-        await self._delete(id_)
-        await self._restart_netdata()
+        await self.call2(self.s.metrics.exporters.delete, id_)
 
     def exporter_schemas(self) -> list[ReportingExporterSchema]:
         return [
-            ReportingExporterSchema.model_validate({"schema": get_json_schema(model), "key": key})
-            for key, model in self._exporters.items()
+            ReportingExporterSchema.model_validate({"schema": get_json_schema(GraphiteExporter), "key": "GRAPHITE"})
         ]
 
-    async def validate(
-        self,
-        data: ReportingExportsEntry,
-        schema_name: str,
-        old: ReportingExportsEntry | None = None,
-    ) -> None:
+    async def validate(self, schema: str, data: ReportingExportsEntry, id_: int | None = None) -> None:
         verrors = ValidationErrors()
-        filters = [["name", "!=", old.name]] if old else []
-        filters.append(["name", "=", data.name])
-        if await self.query(filters):
-            verrors.add(f"{schema_name}.name", "Specified name is already in use")
-
-        exporter_obj = export_factory.exporter(data.attributes.exporter_type)()
-        try:
-            await exporter_obj.validate_config(data.attributes.model_dump())
-        except ValidationErrors as ve:
-            verrors.extend(ve)
-
+        if not data.name:
+            verrors.add(f"{schema}.name", "The exporter must have a name")
+        await self._ensure_unique(verrors, schema, "name", data.name, id_)
         verrors.check()
-
-    async def _restart_netdata(self) -> None:
-        await (await self.call2(self.s.service.control, "RESTART", "netdata")).wait(raise_error=True)

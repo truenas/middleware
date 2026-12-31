@@ -36,19 +36,20 @@ class GraphiteExporter(BaseModel):
     destination_port: int = Field(ge=1, le=65535, description="Port number of the Graphite server.")
     prefix: str = Field(default="scale", description="Prefix to prepend to all metric names.")
     namespace: NonEmptyString = Field(description="Namespace to organize metrics under.")
-    update_every: int = Field(default=1, ge=1, description="Interval in seconds between metric updates.")
+    update_every: int = Field(
+        default=1,
+        ge=1,
+        description="A change is ignored. `metrics.exporters` has the interval between metric updates.",
+    )
     buffer_on_failures: int = Field(
         default=10,
         ge=1,
-        description="Number of updates to buffer when Graphite server is unavailable.",
+        description="A change is ignored. The last 10 updates wait when the Graphite server is unavailable.",
     )
-    send_names_instead_of_ids: bool = Field(
-        default=True,
-        description="Whether to send human-readable names instead of internal IDs.",
-    )
+    send_names_instead_of_ids: bool = Field(default=True, description="A change is ignored.")
     matching_charts: NonEmptyString = Field(
         default="*",
-        description="Pattern to match charts for export (supports wildcards).",
+        description="A change is ignored. `metrics.exporters` has a list of the collectors to send.",
     )
 
 
