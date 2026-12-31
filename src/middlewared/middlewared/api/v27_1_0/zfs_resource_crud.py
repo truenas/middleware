@@ -384,14 +384,24 @@ class ZFSResourceDestroyArgsData(BaseModel):
     recursive: bool = Field(
         default=False,
         description=(
-            "Recursively destroy all descendants of the resource, including child datasets, snapshots, clones, and "
-            "holds."
+            "Recursively destroy all descendants of the resource, including child datasets, snapshots, and holds. "
+            "Rejected if clones of them exist elsewhere in the pool, unless `destroy_clones` is set."
         ),
+    )
+    destroy_clones: bool = Field(
+        default=False,
+        description="With `recursive`, also destroy the clones that exist elsewhere in the pool.",
     )
 
 
 class ZFSResourceDestroyArgs(BaseModel):
     data: ZFSResourceDestroyArgsData = Field(description="Parameters.")
+
+    @classmethod
+    def from_previous(cls, value):
+        # In the previous API, `recursive` also destroyed clones.
+        value["data"]["destroy_clones"] = value["data"]["recursive"]
+        return value
 
 
 class ZFSResourceDestroyResult(BaseModel):

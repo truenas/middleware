@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 SCHEMA = "zfs.resource.destroy"
 
 
-def _validate(context: ServiceContext, path: str, recursive: bool, bypass: bool) -> None:
+def _validate(context: ServiceContext, path: str, recursive: bool, destroy_clones: bool, bypass: bool) -> None:
     if os.path.isabs(path):
         raise ValidationError(
             SCHEMA,
@@ -64,6 +64,12 @@ def _validate(context: ServiceContext, path: str, recursive: bool, bypass: bool)
             )
             if snap_counts.get(path, 0) > 0:
                 raise ValidationError(SCHEMA, f"{path!r} has snapshots. {extra}", errno.ENOTEMPTY)
+    elif not destroy_clones and (clones := context.call_sync2(context.s.zfs.resource.outside_clones, path)):
+        raise ValidationError(
+            SCHEMA,
+            f"{path!r} has dependent clones: {', '.join(clones)}. Set destroy_clones=True to remove them.",
+            errno.ENOTEMPTY,
+        )
 
 
 def destroy_impl(
@@ -74,20 +80,23 @@ def destroy_impl(
     all_snapshots: bool = False,
     bypass: bool = False,
     defer: bool = False,
+    destroy_clones: bool = False,
 ) -> None:
-    _validate(context, path, recursive, bypass)
+    _validate(context, path, recursive, destroy_clones, bypass)
     _raw_destroy(tls, path, recursive, all_snapshots, bypass, defer)
 
 
 async def _destroy_with_truesearch_paused(
-    context: ServiceContext, mountpoint: str | None, path: str, recursive: bool
+    context: ServiceContext, mountpoint: str | None, data: ZFSResourceDestroyArgsData
 ) -> None:
     async with context.s.truesearch.remove_mountpoint(mountpoint):
-        await context.call2(context.s.zfs.resource.destroy_impl, path, recursive)
+        await context.call2(
+            context.s.zfs.resource.destroy_impl, data.path, data.recursive, destroy_clones=data.destroy_clones
+        )
 
 
 def destroy(context: ServiceContext, data: ZFSResourceDestroyArgsData) -> None:
-    _validate(context, data.path, data.recursive, False)
+    _validate(context, data.path, data.recursive, data.destroy_clones, False)
     rows = context.call_sync2(
         context.s.zfs.resource.list_impl,
         ZFSResourceQuery(
@@ -105,7 +114,7 @@ def destroy(context: ServiceContext, data: ZFSResourceDestroyArgsData) -> None:
     context.call_sync2(context.s.nfs.release_dataset_filesystems, data.path)
 
     try:
-        context.run_coroutine(_destroy_with_truesearch_paused(context, mountpoint, data.path, data.recursive))
+        context.run_coroutine(_destroy_with_truesearch_paused(context, mountpoint, data))
     except ZFSPathHasClonesException as e:
         raise ValidationError(
             SCHEMA,

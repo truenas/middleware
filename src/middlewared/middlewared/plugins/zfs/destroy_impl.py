@@ -8,10 +8,15 @@ import truenas_pylibzfs
 
 from middlewared.utils.filesystem import attrs as fs_attrs
 
-from .exceptions import ZFSDestroyFailedException, ZFSPathHasClonesException, ZFSPathHasHoldsException
+from .exceptions import (
+    ZFSDestroyFailedException,
+    ZFSPathHasClonesException,
+    ZFSPathHasHoldsException,
+    ZFSPathNotFoundException,
+)
 from .utils import open_resource
 
-__all__ = ("destroy_impl",)
+__all__ = ("destroy_impl", "outside_clones_impl")
 
 ZVOL_DESTROY_RETRY_INTERVAL = 0.01
 ZVOL_DESTROY_RETRY_TIMEOUT = 1.0
@@ -116,6 +121,28 @@ def _collect_mountpoints(hdl: Any, state: list[str]) -> None:
         state.append(mountpoint)
 
     hdl.iter_filesystems(callback=_collect_mountpoints_callback, state=state)
+
+
+def _collect_clones_callback(snap_hdl: Any, state: list[str]) -> Literal[True]:
+    state.extend(snap_hdl.get_clones())
+    return True
+
+
+def _collect_tree_clones_callback(hdl: Any, state: list[str]) -> Literal[True]:
+    hdl.iter_snapshots(callback=_collect_clones_callback, state=state)
+    hdl.iter_filesystems(callback=_collect_tree_clones_callback, state=state)
+    return True
+
+
+def outside_clones_impl(tls: Any, path: str) -> list[str]:
+    """Return the clones of `path` and of its descendants that are not below `path` themselves."""
+    clones: list[str] = []
+    try:
+        _collect_tree_clones_callback(open_resource(tls, path), clones)
+    except ZFSPathNotFoundException:
+        # Left to the destroy to report
+        pass
+    return [clone for clone in clones if not clone.startswith(f"{path}/")]
 
 
 def _remove_mountpoint_dirs(mountpoints: Iterable[str]) -> None:

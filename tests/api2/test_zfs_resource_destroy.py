@@ -132,7 +132,13 @@ def test_zfs_resource_destroy_with_clone():
         call("zfs.resource.destroy", {"path": source})
     assert "clone" in str(exc_info.value).lower()
 
-    call("zfs.resource.destroy", {"path": source, "recursive": True})
+    # `recursive` alone does not destroy anything outside of the dataset
+    with pytest.raises(ValidationError) as ve:
+        call("zfs.resource.destroy", {"path": source, "recursive": True})
+    assert f"{source!r} has dependent clones: {clone_name}." in ve.value.errmsg
+    assert ve.value.errno == errno.ENOTEMPTY
+
+    call("zfs.resource.destroy", {"path": source, "recursive": True, "destroy_clones": True})
     # Verify both dataset and clone are gone
     result = call("zfs.resource.list", {"paths": [source], "properties": None})
     assert len(result) == 0
@@ -274,7 +280,7 @@ def test_zfs_resource_destroy_recursive_with_undestroyable_clone_is_reported():
     ssh(f"zfs clone {clone_a}@snap_a {clone_b}")
     try:
         with pytest.raises(CallError) as ce:
-            call("zfs.resource.destroy", {"path": fs, "recursive": True})
+            call("zfs.resource.destroy", {"path": fs, "recursive": True, "destroy_clones": True})
         assert ce.value.errno == errno.EBUSY
         assert "There are clones" in ce.value.errmsg
         assert call("zfs.resource.list", {"paths": [fs], "properties": None})

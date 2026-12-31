@@ -848,7 +848,7 @@ class SystemDatasetService(ConfigService):
                     # bypass=True: <pool>/.system/cores is protected.
                     await self.call2(
                         self.s.zfs.resource.destroy_impl, dataset,
-                        recursive=True, bypass=True,
+                        recursive=True, destroy_clones=True, bypass=True,
                     )
                     await self.call2(
                         self.s.zfs.resource.create_impl,
@@ -1069,7 +1069,7 @@ class SystemDatasetService(ConfigService):
         try:
             self.call_sync2(
                 self.s.zfs.resource.destroy_impl, path,
-                recursive=True, bypass=True,
+                recursive=True, destroy_clones=True, bypass=True,
             )
         except ZFSPathNotFoundException:
             return
