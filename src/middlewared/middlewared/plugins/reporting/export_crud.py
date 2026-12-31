@@ -36,6 +36,9 @@ class ReportingExportsServicePart(CRUDServicePart[ReportingExportsEntry]):
 
     def extend(self, data: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
         attributes = data["attributes"]
+        if not attributes:
+            # They cannot be decrypted. `query` then leaves out the row, as the one of `metrics.exporters` does.
+            return data
         return ReportingExportsEntry(
             id=data["id"],
             name=data["name"],

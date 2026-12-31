@@ -739,6 +739,8 @@ class FailoverEventsService(Service):
         job.set_progress(None, extra='Configuring system dataset')
         logger.info('Configuring system dataset')
         self.run_call('systemdataset.setup')
+        # An error in one of the next steps must not keep the queries closed
+        self.run_call('metrics.open_queries', 'FAILOVER')
         logger.info('Done configuring system dataset')
 
         # Re-apply the configured timezone from the (already replicated) DB row.
@@ -833,7 +835,6 @@ class FailoverEventsService(Service):
         logger.info('Done restarting remaining services')
 
         logger.info('Restarting reporting metrics')
-        self.run_call('metrics.open_queries', 'FAILOVER')
         self.run_call('service.control', 'RESTART', 'truenas_metrics', job=True)
         logger.info('Done restarting reporting metrics')
 

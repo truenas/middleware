@@ -116,6 +116,15 @@ def running_queries():
         thread.join()
 
 
+def live_error(**kwargs):
+    """Subscribe to metrics.live with arguments that are not valid and return the error."""
+    with client() as c:
+        payload = c.event_payload()
+        c.subscribe(f"metrics.live:{json.dumps(kwargs)}", lambda *args, **kwargs: None, payload)
+        assert payload["event"].wait(30)
+        return payload["error"]
+
+
 def pool_disk_keys(name=pool):
     topology = call("pool.query", [["name", "=", name]], {"get": True})["topology"]
     names = [device["disk"] for device in call("pool.flatten_topology", topology) if device["type"] == "DISK"]
@@ -498,12 +507,16 @@ def test_live_unknown_entity():
     ],
 )
 def test_invalid_live(change, attribute):
-    name = f"metrics.live:{json.dumps({'collector': 'cpu', 'fields': ['user']} | change)}"
-    with client() as c:
-        payload = c.event_payload()
-        c.subscribe(name, lambda *args, **kwargs: None, payload)
-        assert payload["event"].wait(30)
-    assert payload["error"].startswith(f"[EINVAL] {attribute}: ")
+    error = live_error(**{"collector": "cpu", "fields": ["user"]} | change)
+    assert error.startswith(f"[EINVAL] {attribute}: ")
+
+
+def test_invalid_live_is_not_in_the_log():
+    # A new name each time, because the log keeps the ones of earlier runs
+    name = f"canary-{time.time_ns()}"
+    assert name in live_error(collector=name, fields=["user"])
+    time.sleep(1)
+    assert name not in ssh("tail -n 200 /var/log/middlewared.log")
 
 
 def test_update():

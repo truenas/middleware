@@ -162,6 +162,19 @@ def test_query():
         assert call("reporting.exporters.query", [], {"select": ["name"]}) == [{"name": "test"}, {"name": "other"}]
 
 
+def test_exporter_that_cannot_be_decrypted():
+    with exporter() as entry, exporter(name="broken") as broken:
+        [saved] = call("datastore.sql", f"SELECT attributes FROM metrics_exporters WHERE id = {broken['id']}")
+        update = f"UPDATE metrics_exporters SET attributes = ? WHERE id = {broken['id']}"
+        call("datastore.sql", update, "canary")
+        try:
+            assert call("reporting.exporters.query") == [entry]
+            assert [row["id"] for row in call("metrics.exporters.query")] == [entry["id"]]
+        finally:
+            # An exporter that cannot be read cannot be deleted either
+            call("datastore.sql", update, saved["attributes"])
+
+
 def test_delete():
     entry = call("reporting.exporters.create", {"name": "test", "enabled": False, "attributes": ATTRIBUTES})
     assert call("reporting.exporters.delete", entry["id"]) is True

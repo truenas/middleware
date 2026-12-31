@@ -177,7 +177,7 @@ Caller -> action flowchart
               +-> _validate_and_select_pool picks the next data pool
                   (or '' for boot fallback) and the rest is do_update.
                   If only the metrics history does not fit on the boot
-                  pool, it is not copied, so that the export can go on.
+                  pool, it is deleted, so that the export can go on.
 
 The two paths converge on reconcile(); the only difference is the
 `authority` parameter -- i.e. who owns the data when they disagree.
@@ -447,7 +447,7 @@ class SystemDatasetService(ConfigService):
 
     async def _validate_and_select_pool(self, data, config):
         """Validate the requested pool. Return the pool name to record, and
-        the names under `.system` that a move leaves behind.
+        the names under `.system` that a move does not copy.
 
         If the caller explicitly passes pool=None (e.g. pool_pre_export
         clearing the selection), pick the first usable data pool that
@@ -456,7 +456,8 @@ class SystemDatasetService(ConfigService):
 
         The export of the last data pool must not fail only because of the
         metrics history. So if all but the history fits on the boot pool,
-        the move leaves the history behind.
+        the move does not copy the history and deletes it with the old
+        system dataset.
         """
         verrors = ValidationErrors()
         skip = []
@@ -930,8 +931,9 @@ class SystemDatasetService(ConfigService):
         remove_copy_snapshots(datasets[0]['name'].split('/')[0])
 
     @staticmethod
-    def _job_progress(job, percent, description):
-        """Report reconcile progress when a job is driving it.
+    def _job_progress(job, percent, description=None):
+        """Report reconcile progress when a job is driving it. Without a
+        description, the job keeps the one that it has.
 
         do_update forwards its job down here; setup()/failover reconciles
         pass job=None and report nothing.

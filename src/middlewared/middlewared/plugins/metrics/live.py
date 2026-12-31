@@ -44,7 +44,13 @@ class LiveEventSource[
     """Sends the values of a reader at once and then after each interval. An error does not end the subscription."""
 
     async def run(self) -> None:
-        reader = await self.middleware.run_in_thread(self.create_reader)
+        try:
+            reader = await self.middleware.run_in_thread(self.create_reader)
+        except ValidationErrors as error:
+            # `process` would log this mistake of a client as an error of the system
+            await self.cancel()
+            await self.unsubscribe_all(error)
+            return
         log = RepeatLog(self.middleware.logger)
         try:
             while not self._cancel.is_set():

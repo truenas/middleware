@@ -11,7 +11,7 @@ import pytest
 from truenas_api_client import ClientException, ValidationErrors
 
 from middlewared.test.integration.assets.pool import another_pool
-from middlewared.test.integration.utils import call, pool, ssh
+from middlewared.test.integration.utils import call, client, pool, ssh
 
 SYSTEM_DATASET = "/var/db/system"
 MIB = 1024 * 1024
@@ -96,6 +96,25 @@ def test_move(options):
         finally:
             if mounted_pool() != pool:
                 move(pool)
+
+
+def test_progress_of_a_move():
+    progress = set()
+    with another_pool() as other:
+        try:
+            # ZFS gives the progress once a second, so the copy must take longer
+            with files(vm=3072 * MIB), client() as c:
+                c.call(
+                    "systemdataset.update",
+                    {"pool": other["name"]},
+                    job=True,
+                    callback=lambda job: progress.add((job["progress"]["percent"], job["progress"]["description"])),
+                )
+        finally:
+            if mounted_pool() != pool:
+                move(pool)
+    copying = {percent for percent, text in progress if text == f"Copying system dataset to {other['name']!r}"}
+    assert any(5 < percent <= 55 for percent in copying), progress
 
 
 def test_failed_move_changes_nothing():
