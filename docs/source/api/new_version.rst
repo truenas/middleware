@@ -67,22 +67,28 @@ name of the model in the newer version. The package build fails if there is no s
 .. important::
    Never edit a file in ``api/versions`` by hand. It says what a release did, not what it should have done.
 
-Releasing a version
--------------------
+Keeping the files up to date
+----------------------------
 
-Do this when the release branch is cut, for example ``release/28.0.0``:
+GitHub checks the files, and a check that fails has the right file attached.
 
-1. Run the "Freeze API" workflow on GitHub with the name of the release branch. It writes the schema of the release.
-2. Commit the file to ``api/versions`` on the release branch, on the stable branch and on master.
-3. Set ``CURRENT_VERSION`` in ``api/__init__.py`` on the stable branch to the next version.
+* **A stable or release branch** has the file of its own version. A pull request that changes the API there must include
+  the new file. Porting the change to master brings the file along.
+* **The 27 branches** do not have these files. When the API of ``stable/27`` changes, the next pull request on master that
+  touches the API fails until it includes the new file. This is normally the one that ports the change.
 
-If the API of a release branch changes after that, the "API versions" check of the pull request fails and has the new
-file. Commit it to the same branches as before.
+The checks cannot tell whether older clients need a converter. Look at what changed in the file to decide that.
 
-If a release has the same API as an earlier one, add an alias instead, see :doc:`aliases`.
+When a release branch is cut, for example ``release/28.0.0``:
 
-The workflow also works for the 27 branches, which do not have this code. ``middlewared --freeze-api`` writes the same file
-on a system that runs the release.
+1. Set ``CURRENT_VERSION`` in ``api/__init__.py`` on the stable branch to the next version, and add the file of that version
+   to the stable branch and to master.
+2. For a 27 release, add the line that the check asks for to ``.github/api_27_releases.txt`` on master.
+
+If a release has the same API as an earlier one, add an alias instead of a file, see :doc:`aliases`.
+
+The "Freeze API" workflow writes the file of any branch. ``middlewared --freeze-api`` writes the same file on a system that
+runs the release.
 
 Testing
 -------

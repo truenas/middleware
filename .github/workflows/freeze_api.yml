@@ -1,11 +1,22 @@
 name: Freeze API
 
-# Writes the `api/versions` file of a release. Run it when the release branch is cut.
+# Writes the `api/versions` file of a branch. `pre-merge` uses it to check that the file of `stable/27` is up to date.
 on:
+  workflow_call:
+    inputs:
+      branch:
+        type: string
+        required: true
+      image:
+        type: string
+        required: true
+      compare:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       branch:
-        description: Release branch, for example release/27.1.0
+        description: Branch, for example release/27.1.0
         required: true
       image:
         description: Tag of the middleware image for this branch
@@ -53,3 +64,14 @@ jobs:
         with:
           name: ${{ steps.freeze.outputs.file }}
           path: release/src/middlewared/${{ steps.freeze.outputs.file }}
+
+      - name: Compare it with the file in this branch
+        if: inputs.compare
+        env:
+          BRANCH: ${{ inputs.branch }}
+          FILE: ${{ steps.freeze.outputs.file }}
+        run: |
+          if ! cmp "release/src/middlewared/$FILE" "master/src/middlewared/middlewared/api/versions/$FILE"; then
+            echo "The API of $BRANCH has changed. Put the artifact of this run in api/versions/$FILE."
+            exit 1
+          fi
