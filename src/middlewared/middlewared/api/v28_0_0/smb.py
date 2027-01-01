@@ -1311,11 +1311,6 @@ class SharingSMBCreateArgs(BaseModel):
     data: SmbShareCreate = Field(description="SMB share configuration data for the new share.")
     options: SharingSMBOptions = Field(default=SharingSMBOptions(), description="Options for the path the share uses.")
 
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
-
 
 class SharingSMBCreateResult(BaseModel):
     result: SharingSMBEntry = Field(description="The created SMB share configuration.")
@@ -1329,11 +1324,6 @@ class SharingSMBUpdateArgs(BaseModel):
     id: int = Field(description="ID of the SMB share to update.")
     data: SmbShareUpdate = Field(description="Updated SMB share configuration data.")
     options: SharingSMBOptions = Field(default=SharingSMBOptions(), description="Options for the path the share uses.")
-
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
 
 
 class SharingSMBUpdateResult(BaseModel):

@@ -154,11 +154,6 @@ class ContainerDeviceCreateArgs(BaseModel):
         default=ContainerDeviceOptions(), description="Options for the path the device uses."
     )
 
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
-
 
 class ContainerDeviceCreateResult(BaseModel):
     result: ContainerDeviceEntry = Field(description="The newly created container device configuration.")
@@ -178,11 +173,6 @@ class ContainerDeviceUpdateArgs(BaseModel):
     options: ContainerDeviceOptions = Field(
         default=ContainerDeviceOptions(), description="Options for the path the device uses."
     )
-
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
 
 
 class ContainerDeviceUpdateResult(BaseModel):

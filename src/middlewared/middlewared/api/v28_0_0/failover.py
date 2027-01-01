@@ -45,11 +45,6 @@ class FailoverEntry(BaseModel):
         ),
     )
 
-    @classmethod
-    def to_previous(cls, value):
-        value["master"] = True
-        return value
-
 
 class FailoverSyncToPeer(BaseModel):
     reboot: bool = Field(default=False, description="Reboot the other controller after syncing.")

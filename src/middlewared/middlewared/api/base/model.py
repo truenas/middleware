@@ -364,24 +364,6 @@ class BaseModel(DumpableModel, metaclass=_BaseModelMetaclass):
             if not any(isinstance(metadata, SkipJsonSchema) for metadata in field.metadata)  # type: ignore[misc]
         }
 
-    @classmethod
-    def from_previous(cls, value: Any) -> Any:
-        """
-        Converts model value from a preceding API version to this API version. `value` can be modified in-place.
-        :param value: value of the same model in the preceding API version.
-        :return: value in this API version.
-        """
-        return value
-
-    @classmethod
-    def to_previous(cls, value: Any) -> Any:
-        """
-        Converts model value from this API version to a preceding API version. `value` can be modified in-place.
-        :param value: value in this API version.
-        :return: value of the same model in the preceding API version.
-        """
-        return value
-
     def updated(self, value: "BaseModel") -> Self:
         """
         Returns an updated version of this model using All the fields that are present in the `value` model and are not
@@ -432,8 +414,6 @@ def single_argument_args(name: str) -> Callable[[type[BaseModel]], type[BaseMode
                 ]
             },
         )
-        model.from_previous = klass.from_previous
-        model.to_previous = klass.to_previous
         return model  # type: ignore[no-any-return]
 
     return wrapper
@@ -473,9 +453,6 @@ def single_argument_result(klass: type | None, klass_name: str | None = None) ->
         __module__=module_name,  # type: ignore[arg-type]
         result=Annotated[klass, Field(description=f"{klass_name} return fields.")],
     )
-    if issubclass(klass, BaseModel):
-        model.from_previous = klass.from_previous  # type: ignore[method-assign]
-        model.to_previous = klass.to_previous  # type: ignore[method-assign]
     return model
 
 

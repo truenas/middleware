@@ -145,11 +145,6 @@ class CloudSyncCreateArgs(BaseModel):
     cloud_sync_create: CloudSyncCreate = Field(description="Cloud sync task configuration data.")
     options: CloudSyncOptions = Field(default=CloudSyncOptions(), description="Options for the path the task uses.")
 
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
-
 
 class CloudSyncCreateResult(BaseModel):
     result: CloudSyncEntry = Field(description="The created cloud sync task configuration.")
@@ -178,11 +173,6 @@ class CloudSyncUpdateArgs(BaseModel):
     id: int = Field(description="ID of the cloud sync task to update.")
     cloud_sync_update: CloudSyncUpdate = Field(description="Updated cloud sync task configuration data.")
     options: CloudSyncOptions = Field(default=CloudSyncOptions(), description="Options for the path the task uses.")
-
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
 
 
 class CloudSyncUpdateResult(BaseModel):

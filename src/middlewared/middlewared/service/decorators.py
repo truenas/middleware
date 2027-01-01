@@ -34,7 +34,6 @@ def filterable_api_method[**P, T](
     check_annotations: bool = False,
 ) -> Callable[[Callable[P, T]], Callable[P, T]]:
     def filterable_internal(fn: Callable[P, T]) -> Callable[P, T]:
-        register_models = []
         if item:
             name = item.__name__
             if name.endswith("Entry"):
@@ -48,8 +47,6 @@ def filterable_api_method[**P, T](
                 raise RuntimeError(f"{item=!r} class name must end with `Entry` or `Item`")
 
             returns = query_result(item, name)
-            if not private:
-                register_models = [(returns, query_result, item.__name__)]
         else:
             if not private:
                 raise ValueError('Public methods may not use GenericQueryResult.')
@@ -62,7 +59,6 @@ def filterable_api_method[**P, T](
             pass_thread_local_storage=pass_thread_local_storage,
             check_annotations=check_annotations,
         )(fn)
-        wrapped._register_models = register_models
         return wrapped
 
     return filterable_internal

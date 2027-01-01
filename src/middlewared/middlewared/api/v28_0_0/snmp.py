@@ -62,11 +62,6 @@ class SNMPEntry(BaseModel):
     )
     zilstat: bool = Field(description="Whether to enable ZFS dataset statistics collection for SNMP.")
 
-    @classmethod
-    def to_previous(cls, value):
-        value["loglevel"] = 4  # -LOw
-        return value
-
 
 class SNMPUpdate(SNMPEntry, metaclass=ForUpdateMetaclass):
     """Changes to the SNMP service configuration.

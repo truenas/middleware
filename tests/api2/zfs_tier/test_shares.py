@@ -108,7 +108,7 @@ def test_sharing_smb_query_tier_is_null_on_pool_without_special(tier_pool):
 
 def test_sharing_smb_update_rejects_tier_field(tier_ds):
     """SMB share update with a `tier` key is rejected: tier is Excluded()
-    on SharingSMBUpdateArgs (api/v27_0_0/smb.py:840)."""
+    on SharingSMBUpdateArgs (api/v28_0_0/smb.py)."""
     name = _unique("smb_update_tier")
     with smb_share(f"/mnt/{tier_ds}", name) as share:
         with pytest.raises(ValidationErrors):
@@ -155,7 +155,7 @@ def test_sharing_nfs_query_tier_is_null_on_pool_without_special(tier_pool):
 
 
 def test_sharing_nfs_update_rejects_tier_field(tier_ds):
-    """tier is Excluded() on the NFS update model (api/v27_0_0/nfs.py:191)."""
+    """tier is Excluded() on the NFS update model (api/v28_0_0/nfs.py)."""
     with nfs_share(tier_ds) as share:
         with pytest.raises(ValidationErrors):
             call(

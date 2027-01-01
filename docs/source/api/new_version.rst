@@ -55,7 +55,7 @@ Converters are functions in ``api/changes``, in the file of the version that **i
     downgrade = {"MyServiceEntry": ports_entry}
 
 ``upgrade`` converts parameters from the version before, and ``downgrade`` converts results to it. The key is the class
-name of the model in the newer version.
+name of the model in the newer version. The package build fails if there is no such class.
 
 * A converter runs after the defaults are filled in and before unknown fields are dropped, so it sees the old and the
   new fields.

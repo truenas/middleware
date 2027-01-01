@@ -28,12 +28,6 @@ class SystemFeatureEnabledArgs(BaseModel):
         ),
     )
 
-    @classmethod
-    def from_previous(cls, value):
-        if value.get("feature") == "VM":
-            value["feature"] = "VMS"
-        return value
-
 
 class SystemFeatureEnabledResult(BaseModel):
     result: bool = Field(description="Whether the specified feature is enabled on this system.")

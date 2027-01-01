@@ -132,9 +132,9 @@ async def do_create(self, app, data):
   - `.. tip::` — a recommendation or best practice that improves the result or experience.
   - Do **not** overuse admonitions — most docstrings need none. Reserve them for information that genuinely stands apart from the surrounding prose.
 
-**API Versioning**:
-- Multiple API versions maintained in parallel (`src/middlewared/middlewared/api/v*/`)
-- Legacy methods wrapped with `LegacyAPIMethod`
+**API Versioning** (full guide: `docs/source/api/new_version.rst`):
+- There is one set of API models, the current one. Older versions are served from generated files in `src/middlewared/middlewared/api/versions/`. Never edit those by hand.
+- When a change to a released method cannot be expressed by a schema (a renamed field, another type, a required field that is gone), add a function to `src/middlewared/middlewared/api/changes/` in the file of the version that introduces it.
 - API modules (`src/middlewared/middlewared/api/`) must not import anything from `middlewared.plugins`. Define the constants, types and validators that API models need in the API package. Put shared, version-independent definitions in `src/middlewared/middlewared/api/base/types/`.
 
 ### Data Persistence
