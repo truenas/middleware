@@ -239,7 +239,12 @@ class SMARTAlertSource(ThreadedAlertSource):
                 continue
 
             try:
-                sijson = disk.smartctl_info(return_json=True, raise_alert=False)
+                # Do not spin up a disk that is already in STANDBY/SLEEP. smartctl exits
+                # with status 2 and keeps the disk asleep; skip it until a later poll
+                # finds it awake again.
+                sijson = disk.smartctl_info(return_json=True, raise_alert=False, skip_standby=True)
+                if sijson.get("smartctl", {}).get("exit_status", 0) & 0b11:
+                    continue
                 parsed = self.parse_smart_info(sijson)
                 if parsed.unknown_device:
                     # empty SD card readers, USB bridges, etc

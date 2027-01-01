@@ -147,22 +147,36 @@ class DiskEntry:
         return cp.stdout
 
     @typing.overload
-    def smartctl_info(self, return_json: typing.Literal[True], raise_alert: bool = True) -> dict[str, typing.Any]: ...
+    def smartctl_info(
+        self, return_json: typing.Literal[True], raise_alert: bool = True, skip_standby: bool = False
+    ) -> dict[str, typing.Any]: ...
 
     @typing.overload
-    def smartctl_info(self, return_json: typing.Literal[False] = False, raise_alert: bool = True) -> str: ...
+    def smartctl_info(
+        self, return_json: typing.Literal[False] = False, raise_alert: bool = True, skip_standby: bool = False
+    ) -> str: ...
 
-    def smartctl_info(self, return_json: bool = False, raise_alert: bool = True) -> dict[str, typing.Any] | str:
+    def smartctl_info(
+        self, return_json: bool = False, raise_alert: bool = True, skip_standby: bool = False
+    ) -> dict[str, typing.Any] | str:
         """Return smartctl -x information.
 
         Args:
             return_json: If True, will return JSON serialized results.
                         If False, returns raw string output.
+            raise_alert: If True, raise on smartctl failures.
+            skip_standby: If True, pass ``-n standby`` so a disk in STANDBY/SLEEP is not
+                        spun up. smartctl then exits with status 2 and returns JSON with
+                        ``smartctl.exit_status == 2``. Callers that pass this must not
+                        raise on that exit status (use ``raise_alert=False``).
 
         Returns:
             dict | str: Parsed JSON dict if return_json=True, raw string otherwise.
         """
-        cmd = ["smartctl", "-x", self.devpath]
+        cmd = ["smartctl"]
+        if skip_standby:
+            cmd.extend(["-n", "standby"])
+        cmd.extend(["-x", self.devpath])
         if return_json:
             cmd.extend(["-jc"])
 

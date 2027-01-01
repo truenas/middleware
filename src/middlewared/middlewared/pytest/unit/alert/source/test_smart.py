@@ -136,3 +136,48 @@ def test_parse_smart_info_routes_ata():
     info = SOURCE.parse_smart_info(data)
     assert info.smart_testfail is True
     assert info.unknown_device is False
+
+
+class _FakeDisk:
+    name = "sda"
+    serial = "ZX24TZSF"
+
+    def __init__(self, sijson):
+        self.sijson = sijson
+        self.calls = []
+
+    def smartctl_info(self, **kwargs):
+        self.calls.append(kwargs)
+        return self.sijson
+
+
+def _run_check_sync(disks):
+    from types import SimpleNamespace
+
+    source = SimpleNamespace(
+        middleware=SimpleNamespace(call_sync=lambda method: False),
+        s=SimpleNamespace(disk=SimpleNamespace(get_disks=disks)),
+        call_sync2=lambda values: values,
+        parse_smart_info=SMARTAlertSource.parse_smart_info,
+        micron_phison_check=SMARTAlertSource.micron_phison_check,
+    )
+    return SMARTAlertSource.check_sync(source, None)
+
+
+def test_check_sync_skips_standby_disk():
+    """A disk that smartctl reports as STANDBY must be skipped, not woken or parsed."""
+    disk = _FakeDisk({"smartctl": {"exit_status": 2}})
+
+    assert _run_check_sync([disk]) == []
+    assert disk.calls == [{"return_json": True, "raise_alert": False, "skip_standby": True}]
+
+
+def test_check_sync_still_checks_awake_disk():
+    """exit_status 0 is parsed normally; only failed/standby statuses are skipped."""
+    data = _ata_data(attributes=[{"id": 187, "value": 100, "raw": {"value": 5}}])
+    data["smartctl"] = {"exit_status": 0}
+    disk = _FakeDisk(data)
+
+    alerts = _run_check_sync([disk])
+    assert len(alerts) == 1
+    assert disk.calls == [{"return_json": True, "raise_alert": False, "skip_standby": True}]
