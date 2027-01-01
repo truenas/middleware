@@ -1,10 +1,38 @@
+import shlex
 from time import sleep
 
 import pytest
 from auto_config import ha, password, user
-from middlewared.test.integration.utils import call, ha_test, ssh
+from middlewared.test.integration.utils import call, ha_test, poll, ssh
 from middlewared.test.integration.utils.client import truenas_server
+from middlewared.test.integration.assets.crypto import imported_certificate
 from middlewared.test.integration.assets.system import standby_syslog_to_remote_syslog
+
+TLS_PORT = 5140
+TLS_SERVER_LOG = '/tmp/syslog_tls_server.log'
+# Logs what each connection sends, next to its SNI and whether it presented a client certificate
+TLS_SERVER = """\
+import socket
+import ssl
+import sys
+
+port, cert, key, log = sys.argv[1:]
+context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+context.load_cert_chain(cert, key)
+context.load_verify_locations(cert)
+context.verify_mode = ssl.CERT_OPTIONAL
+context.sni_callback = lambda sock, name, context: setattr(sock, "sni", name)
+listener = socket.create_server(("::", int(port)), family=socket.AF_INET6, dualstack_ipv6=True)
+while True:
+    conn = listener.accept()[0]
+    try:
+        with context.wrap_socket(conn, server_side=True) as sock, open(log, "a") as f:
+            mutual = bool(sock.getpeercert())
+            while data := sock.recv(65536):
+                print(f"sni={sock.sni} mutual={mutual} {data}", file=f, flush=True)
+    except OSError:
+        pass
+"""
 
 
 # ---------------------------------------
@@ -74,6 +102,37 @@ def tls_cert(erase_syslogservers):
     """Placeholder for adding remote certs and Restore syslog to default after testing"""
     truenas_default_id = 1
     yield truenas_default_id
+
+
+@pytest.fixture(scope='module')
+def trusted_cert():
+    """
+    Certificate that the NAS trusts, valid for every address that `tls_server` is reached at.
+    It is not a CA because `tls_certificate` does not accept one.
+    """
+    pem = ssh(
+        'openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=localhost -addext basicConstraints=CA:FALSE '
+        '-addext subjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1 -keyout - 2>/dev/null'
+    )
+    cert_start = pem.index('-----BEGIN CERTIFICATE-----')
+    with imported_certificate('syslog_tls', pem[cert_start:], pem[:cert_start]) as cert:
+        call('certificate.update', cert['id'], {'add_to_trusted_store': True}, job=True)
+        yield cert
+
+
+@pytest.fixture
+def tls_server(trusted_cert):
+    """TLS syslog server that runs on the NAS and logs to `TLS_SERVER_LOG`"""
+    command = shlex.join([
+        'python3', '-c', TLS_SERVER, str(TLS_PORT), trusted_cert['certificate_path'], trusted_cert['privatekey_path'],
+        TLS_SERVER_LOG,
+    ])
+    pid = ssh(f'nohup {command} </dev/null >/dev/null 2>&1 & echo $!').split()[-1]
+    try:
+        poll(lambda: ssh(f'ss -Hltn sport = :{TLS_PORT}'), timeout=10, message='TLS syslog server is not listening')
+        yield
+    finally:
+        ssh(f'kill {pid}; rm -f {TLS_SERVER_LOG}', check=False)
 
 
 # -----------------------------------
@@ -218,6 +277,28 @@ def test_remote_syslog_function(erase_syslogservers):
         # Write a real message and confirm
         do_syslog("CANARY", "In a coal mine")
         assert check_syslog(remote_log, "In a coal mine", remote=True, timeout=20)
+
+
+@pytest.mark.parametrize('host,sni,mutual', [
+    ('localhost', 'localhost', False),
+    ('localhost', 'localhost', True),
+    ('127.0.0.1', None, False),
+    ('[::1]', None, False),
+])
+def test_remote_syslog_tls_sni(trusted_cert, tls_server, erase_syslogservers, host, sni, mutual):
+    """
+    Messages reach a TLS server, with SNI if it is configured by host name so that a TLS proxy
+    can route by it. SNI can't carry an IP address.
+    """
+    call('system.advanced.update', {'syslogservers': [{
+        'host': f'{host}:{TLS_PORT}',
+        'transport': 'TLS',
+        'tls_certificate': trusted_cert['id'] if mutual else None,
+    }]})
+    do_syslog('CANARY', 'In a TLS mine')
+
+    received = check_syslog(TLS_SERVER_LOG, 'In a TLS mine')
+    assert received and received.startswith(f'sni={sni} mutual={mutual} '), received
 
 
 @pytest.mark.parametrize('testing', ['TLS transport', 'Mutual TLS'])
