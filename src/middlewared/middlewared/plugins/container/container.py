@@ -458,7 +458,7 @@ class ContainerService(CRUDService):
             try:
                 self.call_sync2(
                     self.s.zfs.resource.destroy_impl, container['dataset'], recursive=options['recursive'],
-                    bypass=True,
+                    destroy_clones=options['recursive'], bypass=True,
                 )
             except ZFSDestroyFailedException as e:
                 raise CallError(f'Failed to delete container {container["name"]!r} dataset: {e.message}')

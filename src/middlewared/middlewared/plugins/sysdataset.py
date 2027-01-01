@@ -512,7 +512,7 @@ class SystemDatasetService(ConfigService):
                 )
             elif is_cores_ds and datasets_prop[dataset]['used']['value'] >= 1024 ** 3:
                 try:
-                    await self.call2(self.s.zfs.resource.destroy_impl, dataset, recursive=True)
+                    await self.call2(self.s.zfs.resource.destroy_impl, dataset, recursive=True, destroy_clones=True)
                     await self.middleware.call(
                         'pool.dataset.create_impl', CreateImplArgs(name=dataset, ztype='FILESYSTEM', zprops=props)
                     )

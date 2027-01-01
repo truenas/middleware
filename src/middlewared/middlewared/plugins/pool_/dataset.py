@@ -975,6 +975,14 @@ class PoolDatasetService(CRUDService):
         dataset = await self.get_instance(id_)
         audit_callback(dataset['name'])
 
+        if options['recursive'] and (clones := await self.call2(self.s.zfs.resource.outside_clones, id_)):
+            # The destroy would refuse as well, but only after the attachments are gone
+            raise ValidationError(
+                'pool.dataset.delete',
+                f'{id_!r} has dependent clones: {", ".join(clones)}. Delete or promote them first.',
+                errno.ENOTEMPTY,
+            )
+
         if mountpoint := dataset_mountpoint(dataset):
             for delegate in await self.middleware.call('pool.dataset.get_attachment_delegates_for_stop'):
                 attachments = await delegate.query(mountpoint, True)

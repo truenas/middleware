@@ -34,6 +34,7 @@ def destroy_impl(
     all_snapshots: bool = False,
     bypass: bool = False,
     defer: bool = False,
+    destroy_clones: bool = False,
 ) -> None:
     if os.path.isabs(path):
         raise ValidationError(
@@ -70,13 +71,21 @@ def destroy_impl(
             )
             if snap_counts.get(path, 0) > 0:
                 raise ValidationError(SCHEMA, f"{path!r} has snapshots. {extra}", errno.ENOTEMPTY)
+    elif not destroy_clones and (clones := context.call_sync2(context.s.zfs.resource.outside_clones, path)):
+        raise ValidationError(
+            SCHEMA,
+            f"{path!r} has dependent clones: {', '.join(clones)}. Set destroy_clones=True to remove them.",
+            errno.ENOTEMPTY,
+        )
 
     _raw_destroy(tls, path, recursive, all_snapshots, bypass, defer)
 
 
 def destroy(context: ServiceContext, data: ZFSResourceDestroyArgsData) -> None:
     try:
-        context.call_sync2(context.s.zfs.resource.destroy_impl, data.path, data.recursive)
+        context.call_sync2(
+            context.s.zfs.resource.destroy_impl, data.path, data.recursive, destroy_clones=data.destroy_clones
+        )
     except ZFSPathHasClonesException as e:
         raise ValidationError(
             f"{SCHEMA}.defer",

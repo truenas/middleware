@@ -43,7 +43,7 @@ class DockerService(Service):
         docker_config = self.middleware.call_sync('docker.config')
         self.call_sync2(
             self.s.zfs.resource.destroy_impl, os.path.join(docker_config['dataset'], 'docker'),
-            bypass=True, recursive=True,
+            bypass=True, recursive=True, destroy_clones=True,
         )
 
         job.set_progress(25, f'Rolling back to {backup_name!r} backup')
