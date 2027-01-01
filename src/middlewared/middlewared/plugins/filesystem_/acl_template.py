@@ -89,16 +89,16 @@ class ACLTemplateService(CRUDService):
 
             match ace['tag']:
                 case 'USER':
-                    users = await self.call2(self.s.user.query, [['username', '=', ace['who']]])
+                    users = await self.call2(self.s.user.query, [['username', '=', ace_who]])
                     xids = [user.uid for user in users]
                 case 'GROUP':
-                    groups = await self.call2(self.s.group.query, [['group', '=', ace['who']]])
+                    groups = await self.call2(self.s.group.query, [['group', '=', ace_who]])
                     xids = [group.gid for group in groups]
                 case _:
                     raise TypeError(f'{ace["tag"]}: unexpected ace tag.')
 
             if not xids:
-                verrors.add(f'{schema}.{idx}.who', f'{ace["who"]}: {ace["tag"].lower()} does not exist')
+                verrors.add(f'{schema}.{idx}.who', f'{ace_who}: {ace["tag"].lower()} does not exist')
                 continue
 
             ace['id'] = xids[0]
