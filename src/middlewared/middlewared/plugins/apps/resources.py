@@ -159,7 +159,9 @@ def remove_failed_resources(context: ServiceContext, app_name: str, version: str
 
     if apps_volume_ds and remove_ds:
         try:
-            context.call_sync2(context.s.zfs.resource.destroy_impl, apps_volume_ds, recursive=True, bypass=True)
+            context.call_sync2(
+                context.s.zfs.resource.destroy_impl, apps_volume_ds, recursive=True, destroy_clones=True, bypass=True
+            )
         except Exception:
             context.logger.error('Failed to remove %r app volume dataset', apps_volume_ds, exc_info=True)
 
@@ -212,7 +214,9 @@ def delete_internal_resources(
     shutil.rmtree(get_installed_app_path(app_name), ignore_errors=app_broken)
 
     if options.remove_ix_volumes and (apps_volume_ds := get_app_volume_ds(context, app_name)):
-        context.call_sync2(context.s.zfs.resource.destroy_impl, apps_volume_ds, recursive=True, bypass=True)
+        context.call_sync2(
+            context.s.zfs.resource.destroy_impl, apps_volume_ds, recursive=True, destroy_clones=True, bypass=True
+        )
 
     if send_event:
         context.middleware.send_event('app.query', 'REMOVED', id=app_name)

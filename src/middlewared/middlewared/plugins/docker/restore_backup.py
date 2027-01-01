@@ -38,7 +38,7 @@ def restore_backup(context: ServiceContext, job: Job, backup_name: str) -> None:
     assert docker_config.dataset is not None
     context.call_sync2(
         context.s.zfs.resource.destroy_impl, os.path.join(docker_config.dataset, 'docker'),
-        bypass=True, recursive=True,
+        bypass=True, recursive=True, destroy_clones=True,
     )
 
     job.set_progress(25, f'Rolling back to {backup_name!r} backup')
