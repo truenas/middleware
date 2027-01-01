@@ -36,11 +36,11 @@ import middlewared.service
 from .api import CURRENT_VERSION
 from .api.aliases import aliases as api_versions_aliases
 from .api.base.handler.dump_params import dump_params
-from .api.base.handler.frozen import frozen_versions
+from .api.base.handler.frozen import frozen_versions, thaw
 from .api.base.handler.result import serialize_result
 from .api.base.model import BaseModel
 from .api.base.server.api import API
-from .api.base.server.doc import APIDump, APIDumper, freeze, thaw
+from .api.base.server.doc import APIDump, APIDumper, freeze
 from .api.base.server.event import Event, event_source_models
 from .api.base.server.legacy_api_method import LegacyAPIMethod
 from .api.base.server.method import Method

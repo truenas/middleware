@@ -18,6 +18,7 @@ from typing import Any
 from middlewared.api import CURRENT_VERSION
 from middlewared.api.aliases import aliases
 from middlewared.api.base.model import BaseModel
+from middlewared.api.base.server.doc import inline_event_refs, inline_method_refs
 from middlewared.api.base.types.string import SECRET_VALUE
 from middlewared.service_exception import ValidationErrors
 from middlewared.utils.pydantic_ import model_json_schema
@@ -220,6 +221,20 @@ def read_frozen(version: str) -> dict[str, Any]:
     for side, name, schema in data["types"]:
         types[side][name] = schema
     return {**data, "types": types}
+
+
+def thaw(version: str, keep_refs: bool) -> dict[str, Any]:
+    """The dump that `freeze` was called with."""
+    data = read_frozen(aliases.get(version, version))
+    for section, inline in (("methods", inline_method_refs), ("events", inline_event_refs)):
+        for item in data[section]:
+            for key, schema in item["schemas"].items():
+                if defs := reachable(schema, data["types"][key if key in ("accepts", "returns") else "events"]):
+                    schema["$defs"] = defs
+            if not keep_refs:
+                # `replace_refs` changes its input, and these schemas share their types.
+                item["schemas"] = inline({key: copy.deepcopy(schema) for key, schema in item["schemas"].items()})
+    return {"version": version, "version_title": version, "methods": data["methods"], "events": data["events"]}
 
 
 @functools.cache

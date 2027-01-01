@@ -25,7 +25,7 @@ class _GenerateJsonSchema(GenerateJsonSchema):
                 if isinstance(default, Secret):
                     default = default.get_secret_value()
                 if isinstance(default, BaseModel):
-                    default = default.model_dump(expose_secrets=True)  # type: ignore[call-arg]
+                    default = BaseModel.model_dump(default, by_alias=True, context={"expose_secrets": True})
                 prop["default"] = to_jsonable_python(default)
             except (PydanticSerializationError, ValidationError):
                 pass  # `undefined`, or a model that rejects its own default

@@ -1,4 +1,3 @@
-import copy
 import inspect
 import json
 import re
@@ -6,8 +5,6 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from middlewared.api.aliases import aliases
-from middlewared.api.base.handler.frozen import reachable, read_frozen
 from middlewared.role import RoleManager
 from middlewared.utils.pydantic_ import model_json_schema
 
@@ -143,20 +140,6 @@ def freeze(dump: APIDump) -> str:
     }
     lines = (f'"{name}": [\n' + ",\n".join(map(json.dumps, items)) + "\n]" for name, items in sections.items())
     return "{\n" + ",\n".join(lines) + "\n}\n"
-
-
-def thaw(version: str, keep_refs: bool) -> dict[str, Any]:
-    """The dump that `freeze` was called with."""
-    data = read_frozen(aliases.get(version, version))
-    for section, inline in (("methods", inline_method_refs), ("events", inline_event_refs)):
-        for item in data[section]:
-            for key, schema in item["schemas"].items():
-                if defs := reachable(schema, data["types"][key if key in ("accepts", "returns") else "events"]):
-                    schema["$defs"] = defs
-            if not keep_refs:
-                # `replace_refs` changes its input, and these schemas share their types.
-                item["schemas"] = inline({key: copy.deepcopy(schema) for key, schema in item["schemas"].items()})
-    return {"version": version, "version_title": version, "methods": data["methods"], "events": data["events"]}
 
 
 class APIDumper:
