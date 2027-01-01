@@ -348,6 +348,8 @@ class ADJoinMixin:
     def _ad_grant_privileges(self, domain: str) -> None:
         """ Grant domain admins ability to manage TrueNAS """
 
+        # A concurrent health check may have restarted winbindd
+        self._ad_wait_wbclient()
         dom = wbclient.Ctx().domain()
 
         existing_privileges = self.call_sync2(
@@ -378,6 +380,12 @@ class ADJoinMixin:
         hostname = conf['configuration']['hostname']
 
         self._ad_set_spn(hostname, domain)
+
+        # Samba generates a random local SID when it first uses a new netbios name. If winbindd
+        # starts with that SID, a health check restarts it while the join is still in progress.
+        # There is no need to restart winbindd here because _ad_activate() does that below.
+        self.middleware.call_sync('smb.set_system_sid', False)
+
         # The password in secrets.tdb has been replaced so make
         # sure we have it backed up in our config.
         self.middleware.call_sync('directoryservices.secrets.backup')
