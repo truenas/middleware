@@ -1,0 +1,55 @@
+name: Freeze API
+
+# Writes the `api/versions` file of a release. Run it when the release branch is cut.
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Release branch, for example release/27.1.0
+        required: true
+      image:
+        description: Tag of the middleware image for this branch
+        required: true
+        default: "27"
+
+permissions:
+  contents: read
+
+jobs:
+  freeze:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/truenas/middleware:${{ inputs.image }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: master
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+          path: release
+
+      - name: Write the schema
+        id: freeze
+        working-directory: release/src/middlewared
+        env:
+          PYTHONPATH: .
+          FAKE_ENV: 1
+        run: |
+          if grep -q freeze-api middlewared/main.py; then
+            FILE=$(sed -n 's/^CURRENT_VERSION = "\(.*\)"/\1/p' middlewared/api/__init__.py | tr . _).json
+            python3 -m middlewared.main --freeze-api > "$FILE"
+          else
+            FILE=$(basename "$(ls -d middlewared/api/v* | sort -V | tail -1)").json
+            cp ../../../master/src/middlewared/middlewared/api/base/server/doc.py middlewared/api/base/server/
+            cp ../../../master/src/middlewared/middlewared/utils/pydantic_.py middlewared/utils/
+            python3 ../../../master/.github/freeze_api_27.py > "$FILE"
+          fi
+          echo "file=$FILE" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.freeze.outputs.file }}
+          path: release/src/middlewared/${{ steps.freeze.outputs.file }}

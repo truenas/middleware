@@ -210,9 +210,9 @@ def changes(version: str) -> tuple[Converters, Converters]:
 
 @functools.cache
 def frozen_versions() -> list[str]:
-    """Every version that has a file, oldest first."""
-    names = [path.stem.replace("_", ".") for path in (API_DIR / "versions").glob("v*.json")]
-    return sorted(names, key=lambda name: [int(part) for part in name[1:].split(".")])
+    """Every older version, oldest first. A release branch also has the file of its own version."""
+    names = {path.stem.replace("_", ".") for path in (API_DIR / "versions").glob("v*.json")}
+    return sorted(names - {CURRENT_VERSION}, key=lambda name: [int(part) for part in name[1:].split(".")])
 
 
 def read_frozen(version: str) -> dict[str, Any]:

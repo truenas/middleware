@@ -70,18 +70,19 @@ name of the model in the newer version. The package build fails if there is no s
 Releasing a version
 -------------------
 
-1. On a system that runs the release, write its schema and commit the file:
+Do this when the release branch is cut, for example ``release/28.0.0``:
 
-   .. code-block:: bash
+1. Run the "Freeze API" workflow on GitHub with the name of the release branch. It writes the schema of the release.
+2. Commit the file to ``api/versions`` on the release branch, on the stable branch and on master.
+3. Set ``CURRENT_VERSION`` in ``api/__init__.py`` on the stable branch to the next version.
 
-       middlewared --freeze-api > src/middlewared/middlewared/api/versions/v28_0_0.json
+If the API of a release branch changes after that, the "API versions" check of the pull request fails and has the new
+file. Commit it to the same branches as before.
 
-   The file has one method, event or type on each line, so the diff shows what changed.
+If a release has the same API as an earlier one, add an alias instead, see :doc:`aliases`.
 
-2. Set ``CURRENT_VERSION`` in ``api/__init__.py`` to the next version.
-
-If the API of a release changes after that, run the command again on that release and replace the file. If a release has
-the same API as an earlier one, add an alias instead, see :doc:`aliases`.
+The workflow also works for the 27 branches, which do not have this code. ``middlewared --freeze-api`` writes the same file
+on a system that runs the release.
 
 Testing
 -------
