@@ -204,11 +204,8 @@ def set(context: ServiceContext, data: ZFSResourceSetArgsData) -> ZFSResourceEnt
     for delegate in active:
         delegate.validate_set(state)
 
-    entry = validate(ZFSResourceEntry, context.call_sync2(
-            context.s.zfs.resource.set_impl,
-            updated(data, properties=state.properties, inherit=sorted(state.inherit)),
-        )
-    )
+    change = updated(data, properties=state.properties, inherit=sorted(state.inherit))
+    entry = validate(ZFSResourceEntry, context.call_sync2(context.s.zfs.resource.set_impl, change))
     failures = []
     for delegate in active:
         try:

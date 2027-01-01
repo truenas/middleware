@@ -262,10 +262,8 @@ class TestCheckFullAdminPayload:
     """The wrapper the CRUD and config services call, including how it normalises the stored entry."""
 
     def test_reads_a_stored_entry_model(self):
-        """A `generic` service returns the entry model rather than a dict, and dumping it must not raise.
-
-        Regression test: passing `expose_secrets` in `context` raises `ValueError` out of
-        `DumpableModel.model_dump`, which broke every non-FULL_ADMIN update.
+        """A `generic` service returns the entry model rather than a dict, and dumping it must not raise,
+        because that would break every non-FULL_ADMIN update.
         """
         stored = Task(name="t", extra=["--stats"])
 

@@ -2,8 +2,8 @@ import operator
 from typing import Any, Iterable, Literal
 
 from sqlalchemy import Column, ForeignKey, Table, case, func
-from truenas_api_client import ejson as json
 
+from middlewared.api.base.server.encoder import encode
 from middlewared.utils.jsonpath import JSON_PATH_PREFIX, json_path_parse
 
 from .schema import SchemaMixin
@@ -29,7 +29,7 @@ def nin(col: Column, value: Iterable):
 
 def json_extract_operand(value: Any) -> Any:
     if isinstance(value, (list, dict)):
-        return json.dumps(value, separators=(',', ':'), sort_keys=True)
+        return encode(value, separators=(',', ':'), sort_keys=True)
     return value
 
 

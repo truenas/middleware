@@ -99,7 +99,7 @@ async def test_address_pool_base_normalized_to_canonical():
     m.services.system.advanced.config = lambda *a: unchecked_object(SystemAdvancedEntry, dict(nvidia=False))
     svc = make_svc_part(m)
 
-    # read path (extend / model_validate of stored value)
+    # read path (`extend` of the stored value)
     extended = await svc.extend(dict(DB_DEFAULTS))
     assert [str(p.base) for p in extended['address_pools']] == ['172.16.0.0/12', 'fdd0::/48']
 

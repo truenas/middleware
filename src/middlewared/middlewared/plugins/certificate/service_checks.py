@@ -19,15 +19,12 @@ async def _cert_checks(
             f"{cert.name} certificate is malformed",
         )
 
-    # `cert.privatekey` is a Secret wrapper; unwrap to inspect the underlying value.
-    pk_secret = cert.privatekey
-    pk_inner = pk_secret if pk_secret is not None else None
-    if not pk_inner:
+    if not cert.privatekey:
         verrors.add(
             schema_name,
             "Selected certificate does not have a private key",
         )
-    elif not await context.to_thread(load_private_key, pk_inner):
+    elif not await context.to_thread(load_private_key, cert.privatekey):
         # certificate.query no longer parses private keys, so parse the one about to be put to use.
         verrors.add(
             schema_name,

@@ -32,6 +32,7 @@ from aiohttp.web_exceptions import HTTPPermanentRedirect
 from aiohttp.web_middlewares import normalize_path_middleware
 from truenas_api_client import json
 
+from middlewared.api.base.server.encoder import encode
 import middlewared.service
 
 from .api import CURRENT_VERSION
@@ -1364,13 +1365,13 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
                 "sess": app.session_id,
                 "time": utc_now().strftime('%Y-%m-%d %H:%M:%S.%f'),
                 "svc": "MIDDLEWARE",
-                "svc_data": json.dumps(svc_data_dict),
+                "svc_data": encode(svc_data_dict),
                 "event": event,
-                "event_data": json.dumps(event_data),
+                "event_data": encode(event_data),
                 "success": success,
             }
         }
-        return f"@cee:{json.dumps(audit_dict)}"
+        return f"@cee:{encode(audit_dict)}"
 
     def log_audit_message_sync(
         self,

@@ -195,7 +195,7 @@ class CertificateServicePart(CRUDServicePart[CertificateEntry]):
         verrors = ValidationErrors()
 
         certificate: str | None = data.certificate
-        privatekey: str | None = data.privatekey if data.privatekey else None
+        privatekey: str | None = data.privatekey
         csr: str | None = data.CSR
         passphrase: str | None = data.passphrase
 

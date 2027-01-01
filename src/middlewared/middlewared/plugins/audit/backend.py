@@ -17,6 +17,7 @@ import yaml
 from middlewared.alert.source.audit import AuditBackendSetupAlert, AuditDatabaseCorruptedAlert
 from middlewared.api import api_method
 from middlewared.api.base import Field, model
+from middlewared.api.base.server.encoder import encode
 from middlewared.api.base.types import NonEmptyString
 from middlewared.api.current import GenericQueryResult, QueryFilters, QueryOptions
 from middlewared.plugins.audit.table import AUDIT_TABLES
@@ -418,7 +419,7 @@ class AuditBackendService(Service, FilterMixin, SchemaMixin):
             with open(os.path.join(destination, member_name), 'w') as f:
                 match export_format:
                     case 'JSON':
-                        ejson.dump(batch, f, indent=4)
+                        f.write(encode(batch, indent=4))
                     case 'CSV':
                         fieldnames = batch[0].keys()
                         writer = csv.DictWriter(f, fieldnames=fieldnames)
@@ -427,7 +428,7 @@ class AuditBackendService(Service, FilterMixin, SchemaMixin):
                         for entry in batch:
                             for key in fieldnames:
                                 if isinstance(entry[key], dict):
-                                    entry[key] = ejson.dumps(entry[key])
+                                    entry[key] = encode(entry[key])
 
                             writer.writerow(entry)
                     case 'YAML':

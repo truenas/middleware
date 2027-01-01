@@ -247,7 +247,7 @@ class TNCACMEService(Service):
             else:
                 csr_details = {
                     'csr': cert.CSR,
-                    'private_key': cert.privatekey if cert.privatekey is not None else None,
+                    'private_key': cert.privatekey,
                 }
 
         resp = await self.call2(self.s.tn_connect.hostname.register_update_ips, None, True)

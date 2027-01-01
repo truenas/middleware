@@ -431,8 +431,7 @@ async def login(
         case AuthRespSuccess():
             return True
         case AuthRespOTPRequired():
-            otp_token_value = otp_token
-            if otp_token_value is None:
+            if otp_token is None:
                 return False
 
             otp_resp = await login_ex(
@@ -442,7 +441,7 @@ async def login(
                 app,
                 AuthOTPToken(
                     mechanism="OTP_TOKEN",
-                    otp_token=otp_token_value,
+                    otp_token=otp_token,
                 ),
             )
             return isinstance(otp_resp, AuthRespSuccess)
@@ -457,9 +456,8 @@ async def login_with_api_key(
     app: App,
     api_key: Secret[str],
 ) -> bool:
-    api_key_value = api_key
     try:
-        key_id = int(api_key_value.split("-")[0])
+        key_id = int(api_key.split("-")[0])
         key_entry = await context.call2(context.s.api_key.get_instance, key_id)
     except Exception:
         key_entry = None
@@ -474,7 +472,7 @@ async def login_with_api_key(
                     "credentials": "API_KEY",
                     "credentials_data": {
                         "username": None,
-                        "api_key": api_key_value,
+                        "api_key": api_key,
                     },
                 },
                 "error": "Invalid API key",

@@ -35,7 +35,6 @@ __all__ = (
     "reject_protected_path",
     "reject_snapshot_path",
     "resource_mountpoint",
-    "secret_value",
     "special_vdev_thresholds",
 )
 
@@ -147,11 +146,6 @@ def resource_mountpoint(row: dict[str, Any]) -> str | None:
 def ancestor_chain(path: str) -> list[str]:
     """Return the ancestors of `path` ordered nearest first."""
     return [i.as_posix() for i in pathlib.PurePosixPath(path).parents if i.as_posix() != "."]
-
-
-def secret_value(value: Any) -> str | None:
-    # an unset Secret field holds Secret(None), not None
-    return value if value else None
 
 
 def get_encryption_info(data: dict[str, dict[str, Any]]) -> EncryptionInfo:

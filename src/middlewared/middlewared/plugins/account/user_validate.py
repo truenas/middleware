@@ -41,7 +41,7 @@ class PasswordUpdate:
     """What a create or update must write to the password-related columns.
 
     These cannot be reported on the payload model itself: `last_password_change` and
-    `password_history` are `Excluded` fields, and `model_dump` drops those unconditionally.
+    `password_history` are fields that these models omit.
 
     `set_hashes` is `False` when the payload said nothing about the password, in which case
     the stored hashes must be left alone. Otherwise `password` is the cleartext to hash --
@@ -381,12 +381,12 @@ async def common_validation(
     """Validate a create (`old` is `None`) or update, and resolve its password columns.
 
     `new` is the account as it will exist once the operation completes: `operation` itself on create,
-    `old.updated(operation)` on update. `operation` is only consulted for what is not stored on the account
+    `updated(old, operation)` on update. `operation` is only consulted for what is not stored on the account
     (`password`, `random_password`, `home_create`, `home_mode`), for whether `shell` was sent, and for whether
     the request itself disables password login.
 
-    The password columns cannot be carried on `operation`: they are `Excluded` fields, which
-    `model_dump` drops unconditionally, so they are reported back to the caller instead.
+    The password columns cannot be carried on `operation`, which omits them, so they are reported back to the
+    caller instead.
     """
     exclude_filter = [("id", "!=", old.id)] if old else []
 

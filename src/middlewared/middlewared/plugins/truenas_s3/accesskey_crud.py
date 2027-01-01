@@ -216,8 +216,7 @@ class S3AccesskeyServicePart(CRUDServicePart[S3AccesskeyEntry]):
             # DS but no SID; fall back to the synthesized DB id (derived from the UID)
             user_identifier = str(user.id)
 
-        # an omitted Secret field arrives as None rather than Secret(None)
-        secret = (data.secret if data.secret is not None else None) or generate_s3_secret_key()
+        secret = data.secret or generate_s3_secret_key()
 
         # the post_create/post_update/post_delete hooks re-render the credentials file
         entry = await self._create(

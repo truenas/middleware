@@ -16,5 +16,5 @@ class JSONEncoder(ejson.JSONEncoder):
 
 
 def encode(data: Any, **kwargs: Any) -> str:
-    """Make the JSON that is sent to a client. Secrets of API objects are hidden."""
+    """Make JSON for a client, the audit log or the database. Secrets of API objects are hidden."""
     return json.dumps(data, cls=JSONEncoder, **kwargs)

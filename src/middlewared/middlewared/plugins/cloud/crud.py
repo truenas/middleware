@@ -40,12 +40,11 @@ def validate_task_attributes[T](
     remote: BaseRcloneRemote[T],
     attributes: dict[str, Any],
 ) -> CloudTaskAttributes:
+    """Accept only the attributes that the provider has."""
     wanted = task_attributes(remote)
     others = tuple(spec.name for spec in specs(CloudTaskAttributesBase) if spec.name not in wanted)
-    return validate(  # type: ignore[no-any-return]
-        model(omit=others)(type("CloudTaskAttributesSubset", (CloudTaskAttributesBase,), {"__module__": __name__})),
-        attributes,
-    )
+    allowed = model(omit=others)(type("CloudTaskAttributes", (CloudTaskAttributesBase,), {"__module__": __name__}))
+    return validate(CloudTaskAttributes, dump(validate(allowed, attributes), secrets=True))
 
 
 class HasCredentials(Protocol):

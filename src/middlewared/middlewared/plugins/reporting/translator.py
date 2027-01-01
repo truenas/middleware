@@ -393,12 +393,11 @@ def translate(
     if present:
         data = [[0 if value is None else value for value in row] for row in rows[present[0] : present[-1] + 1]]
     return validate(ReportingGetDataResponse, {
-            "name": graph.name,
-            "identifier": identifier,
-            "data": data,
-            "aggregations": aggregate_lines(graph, legend, data) if aggregate else None,
-            "start": start,
-            "end": end,
-            "legend": legend,
-        }
-    )
+        "name": graph.name,
+        "identifier": identifier,
+        "data": data,
+        "aggregations": aggregate_lines(graph, legend, data) if aggregate else None,
+        "start": start,
+        "end": end,
+        "legend": legend,
+    })

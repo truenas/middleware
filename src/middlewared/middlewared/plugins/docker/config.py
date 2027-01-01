@@ -118,19 +118,7 @@ class DockerConfigServicePart(ConfigServicePart[DockerEntry]):
 
                 await docker_set_status(self, Status.UNCONFIGURED.value)
 
-            db_update = dump(data)
-            db_update.pop('nvidia', None)
-            db_update.pop('migrate_applications', None)
-            # model_dump() preserves complex Python types (IPvAnyInterface, HttpUrl) that
-            # are not directly storable in SQLite. Convert them to plain strings for DB storage.
-            if 'address_pools' in db_update:
-                for pool in db_update['address_pools']:
-                    pool['base'] = str(pool['base'])
-            if 'cidr_v6' in db_update:
-                db_update['cidr_v6'] = str(db_update['cidr_v6'])
-            if 'registry_mirrors' in db_update:
-                for mirror in db_update['registry_mirrors']:
-                    mirror['url'] = str(mirror['url'])
+            db_update = dump(data, exclude=('nvidia', 'migrate_applications'))
             await self.middleware.call('datastore.update', self._datastore, old_config.id, db_update)
 
             if pool_changed:
@@ -185,7 +173,7 @@ class DockerConfigServicePart(ConfigServicePart[DockerEntry]):
             # http/insecure check is handled by the validator of DockerUpdate
             seen_registries: set[str] = set()
             for idx, registry in enumerate(new_config.registry_mirrors):
-                url = str(registry.url)
+                url = registry.url
                 if url in seen_registries:
                     verrors.add(
                         f'{schema}.registry_mirrors.{idx}',

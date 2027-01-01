@@ -739,7 +739,7 @@ async def test_handle_deregistration_unsets_and_deletes_cert():
     ctx.middleware.call = AsyncMock()
     ctx.middleware.send_event = MagicMock()
     ctx.middleware.call_hook = AsyncMock()
-    ctx.call2 = AsyncMock(return_value=MagicMock(model_dump=MagicMock(return_value={})))
+    ctx.call2 = AsyncMock(return_value={})
 
     with patch.object(
         internal, 'config_internal',

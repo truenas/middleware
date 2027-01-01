@@ -23,7 +23,7 @@ from .rules_common import (
     reject_unentitled_dedup,
 )
 from .share_presets import SHARE_PRESETS
-from .utils import ancestor_chain, get_encryption_info, pool_is_draid, secret_value
+from .utils import ancestor_chain, get_encryption_info, pool_is_draid
 
 if typing.TYPE_CHECKING:
     from middlewared.api.current import EntitlementEntry, ZFSResourceCreateArgsData, ZFSResourceCreateProperties
@@ -144,8 +144,8 @@ def resolve_create_request(
 
     encrypt = None
     if data.encryption:
-        passphrase = secret_value(data.encryption.passphrase)
-        key = secret_value(data.encryption.key)
+        passphrase = data.encryption.passphrase
+        key = data.encryption.key
         if passphrase is not None:
             encrypt = {
                 "keyformat": "passphrase",
@@ -355,8 +355,8 @@ def check_encryption(data: ZFSResourceCreateArgsData, ctx: CreateContext) -> Non
     provided = [
         name
         for name, value in (
-            ("key", secret_value(data.encryption.key)),
-            ("passphrase", secret_value(data.encryption.passphrase)),
+            ("key", data.encryption.key),
+            ("passphrase", data.encryption.passphrase),
         )
         if value is not None
     ]

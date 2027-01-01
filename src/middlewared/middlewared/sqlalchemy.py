@@ -11,6 +11,7 @@ from sqlalchemy.orm import Mapped, declarative_base, relationship
 from sqlalchemy.types import TypeDecorator, UserDefinedType
 from truenas_api_client import json
 
+from middlewared.api.base.server.encoder import encode
 from middlewared.utils.pwenc import decrypt, encrypt
 
 __all__ = ["CHAR", "Model", "Column", "Boolean", "ForeignKey", "Index", "Integer", "NativeJSON", "Mapped",
@@ -79,7 +80,7 @@ class JSON[T](TypeDecorator[T]):
         if value is None:
             if self.type is not None:
                 value = self.type()
-        result = json.dumps(value)
+        result = encode(value)
         if self.encrypted:
             result = encrypt(result)
         return result

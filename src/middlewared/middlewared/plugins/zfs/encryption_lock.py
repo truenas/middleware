@@ -37,7 +37,7 @@ from .encryption_info import (
 from .encryption_keys import retrieve_keys_from_file, store_key, stored_keys
 from .resource_ops import unload_key
 from .resource_processes_utils import processes_using_dataset_tree
-from .utils import ancestor_chain, secret_value
+from .utils import ancestor_chain
 
 if TYPE_CHECKING:
     from middlewared.common.attachment import UnlockedDataset
@@ -367,8 +367,8 @@ def unlock_summary(
             keys_supplied[k] = {"key": v, "force": False}
 
     for i, entry in enumerate(data.keys):
-        key = secret_value(entry.key)
-        passphrase = secret_value(entry.passphrase)
+        key = entry.key
+        passphrase = entry.passphrase
         if key and passphrase:
             verrors.add(f"keys.{i}.key", f"Must not be specified when passphrase for {entry.path} is supplied")
         keys_supplied[entry.path] = {"key": key or passphrase, "force": entry.force}

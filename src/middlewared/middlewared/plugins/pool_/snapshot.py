@@ -77,7 +77,7 @@ class PoolSnapshotService(CRUDService):
                 'dataset': data['dataset_dst'],
                 'properties': {k: v for k, v in properties.items() if ':' not in k},
                 'user_properties': {k: str(v) for k, v in properties.items() if ':' in k},
-            })
+            }, private=False)
         except ValidationErrors as e:
             raise rekey_validation_errors(e, source, 'pool.snapshot.clone', CLONE_FIELDS)
         try:

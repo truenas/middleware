@@ -2,6 +2,7 @@ from typing import Any
 
 from truenas_api_client import json
 
+from middlewared.api.base.server.encoder import encode
 from middlewared.service import Service
 import middlewared.sqlalchemy as sa
 
@@ -44,12 +45,10 @@ class KeyValueService(Service):
             row = await self.middleware.call("datastore.query", "system.keyvalue", [["key", "=", key]], {"get": True})
         except IndexError:
             await self.middleware.call(
-                "datastore.insert", "system.keyvalue", {"key": key, "value": json.dumps(value)}, opts
+                "datastore.insert", "system.keyvalue", {"key": key, "value": encode(value)}, opts
             )
         else:
-            await self.middleware.call(
-                "datastore.update", "system.keyvalue", row["id"], {"value": json.dumps(value)}, opts
-            )
+            await self.middleware.call("datastore.update", "system.keyvalue", row["id"], {"value": encode(value)}, opts)
 
     async def delete(self, key: str, options: dict[str, Any] | None = None) -> None:
         opts = options if options is not None else dict()
