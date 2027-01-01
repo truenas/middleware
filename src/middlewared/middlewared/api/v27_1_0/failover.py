@@ -83,6 +83,16 @@ class FailoverUpgrade(BaseModel):
         ),
     )
     resume_manual: bool = Field(default=False, description="Whether to resume a manual upgrade operation.")
+    check_profile: bool = Field(
+        default=False,
+        description=(
+            "When an update file is uploaded, compare the update profile of its release with the configured update "
+            "profile before installing. If the release is less conservative, the call fails with a `CallError` with "
+            "`errno=EAGAIN` that describes the difference, and repeating the call with `resume` and `resume_manual` "
+            "set to `true` installs it anyway. The check is skipped when the release's profile cannot be determined, "
+            "for example without access to the update server."
+        ),
+    )
 
 
 class FailoverBecomePassiveArgs(BaseModel):
