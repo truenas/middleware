@@ -1,13 +1,13 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 __all__ = ("HardwareVirtualizationVariantArgs", "HardwareVirtualizationVariantResult")
 
 
-class HardwareVirtualizationVariantArgs(BaseModel):
+@model
+class HardwareVirtualizationVariantArgs:
     pass
 
 
-class HardwareVirtualizationVariantResult(BaseModel):
+@model
+class HardwareVirtualizationVariantResult:
     result: str = Field(description="The hardware virtualization variant available on this system.")

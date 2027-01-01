@@ -8,6 +8,7 @@ from typing import Any, Literal
 
 from truenas_pymetrics.rates import busy_shares, gauges, rates
 
+from middlewared.api.base import validate
 from middlewared.api.current import MetricsSeries, ReportingGetDataResponse
 
 __all__ = ("GRAPHS", "Graph", "Line", "translate")
@@ -391,8 +392,7 @@ def translate(
     data = []
     if present:
         data = [[0 if value is None else value for value in row] for row in rows[present[0] : present[-1] + 1]]
-    return ReportingGetDataResponse.model_validate(
-        {
+    return validate(ReportingGetDataResponse, {
             "name": graph.name,
             "identifier": identifier,
             "data": data,

@@ -1,42 +1,39 @@
 from typing import Annotated
 
-from pydantic import Field, StringConstraints
-from pydantic.json_schema import SkipJsonSchema
 import pytest
 
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
+    Limits,
     NotRequired,
     Private,
-    excluded_field,
-    model_subset,
+    dump,
+    model,
+    validate,
 )
-from middlewared.api.base.handler.accept import accept_params, validate_model
-from middlewared.api.base.private import is_private_guard
+from middlewared.api.base.handler.accept import accept_params
+from middlewared.api.base.jsonschema import json_schema
+from middlewared.api.base.models import make_model
 from middlewared.api.v28_0_0.common import QueryArgs
 from middlewared.service_exception import ValidationErrors
 
 ERRMSG = "Extra inputs are not permitted"
 
 
-class Internal(BaseModel):
+@model
+class Internal:
     name: str
     bypass: Private[bool] = False
 
 
-class InternalArgs(BaseModel):
+@model
+class InternalArgs:
     data: Internal
 
 
-def model_args(model: type[BaseModel]) -> type[BaseModel]:
-    """Wrap `model` into an args model that accepts it as a single parameter."""
-
-    class Args(BaseModel):
-        data: model  # type: ignore[valid-type]
-
-    return Args
+def model_args(type_: type) -> type:
+    """Wrap a model into an args model that accepts it as a single parameter."""
+    return make_model("Args", __name__, {"data": type_})
 
 
 def test_private_field_is_rejected():
@@ -54,30 +51,23 @@ def test_private_field_is_rejected():
 
 
 def test_private_field_is_hidden_from_the_schema():
-    assert "bypass" not in Internal.model_json_schema()["properties"]
-    assert "bypass" not in Internal.schema_model_fields()
+    assert "bypass" not in json_schema(Internal)["properties"]
 
 
 def test_private_field_default_is_applied():
     assert accept_params(InternalArgs, [{"name": "ivan"}]) == [{"name": "ivan", "bypass": False}]
 
 
-def test_private_field_is_allowed_on_opt_in():
-    assert accept_params(InternalArgs, [{"name": "ivan", "bypass": True}], allow_private=True) == [
-        {"name": "ivan", "bypass": True}
-    ]
-
-
-def test_validate_model_allows_by_default():
-    """`validate_model` validates data produced by middleware itself; `accept_params` is the API boundary."""
-    assert validate_model(Internal, {"name": "ivan", "bypass": True}) == {"name": "ivan", "bypass": True}
+def test_validate_allows_by_default():
+    """`validate` checks data produced by middleware itself; `accept_params` is the API boundary."""
+    assert dump(validate(Internal, {"name": "ivan", "bypass": True}), secrets=True) == {"name": "ivan", "bypass": True}
 
     with pytest.raises(ValidationErrors):
-        validate_model(Internal, {"name": "ivan", "bypass": True}, allow_private=False)
+        validate(Internal, {"name": "ivan", "bypass": True}, private=False)
 
 
 def test_model_instance_is_not_revalidated():
-    """Internal callers that build the model themselves keep working: pydantic does not revalidate instances."""
+    """Internal callers that make the object themselves may set private fields."""
     assert accept_params(InternalArgs, [Internal(name="ivan", bypass=True)]) == [{"name": "ivan", "bypass": True}]
 
 
@@ -99,53 +89,30 @@ def test_query_options_can_be_forwarded():
     assert accept_params(QueryArgs, [[], options]) == [[], options]
 
 
-def test_skip_json_schema_field_stays_settable():
-    """Plain `SkipJsonSchema` keeps its meaning: undocumented, but not rejected."""
+def test_hidden_field_stays_settable():
+    """`hidden` only leaves the field out of the schema."""
 
-    class Model(BaseModel):
+    @model
+    class Model:
         name: str
-        undocumented: SkipJsonSchema[bool] = False
+        undocumented: bool = Field(default=False, hidden=True)
 
-    class Args(BaseModel):
+    @model
+    class Args:
         data: Model
 
     assert accept_params(Args, [{"name": "ivan", "undocumented": True}]) == [{"name": "ivan", "undocumented": True}]
-    assert "undocumented" not in Model.model_json_schema()["properties"]
-    assert "undocumented" not in Model.schema_model_fields()
-    assert not any(is_private_guard(metadata) for metadata in Model.model_fields["undocumented"].metadata)
-
-
-def test_excluded_field_is_not_guarded():
-    """`Excluded` is `SkipJsonSchema`, not `Private`, and already rejects any supplied value on its own."""
-
-    class Object(BaseModel):
-        id: int
-        name: str
-
-    class CreateObject(Object):
-        id: Excluded = excluded_field()
-
-    assert not any(is_private_guard(metadata) for metadata in CreateObject.model_fields["id"].metadata)
-
-    with pytest.raises(ValidationErrors) as ve:
-        accept_params(model_args(CreateObject), [{"id": 1, "name": "ivan"}])
-
-    assert ve.value.errors[0].errmsg == ERRMSG
+    assert "undocumented" not in json_schema(Model)["properties"]
 
 
 def test_not_required_private_field():
-    """A `NotRequired` default must not hide `Private` from the schema or from the guard.
 
-    `_annotate_not_required` folds field metadata into the annotation, where `SkipJsonSchema` stops being
-    honored, so both markers have to be kept at field level.
-    """
-
-    class Model(BaseModel):
+    @model
+    class Model:
         name: str
         bypass: Private[bool] = NotRequired
 
-    assert "bypass" not in Model.model_json_schema()["properties"]
-    assert "bypass" not in Model.schema_model_fields()
+    assert "bypass" not in json_schema(Model)["properties"]
 
     with pytest.raises(ValidationErrors) as ve:
         accept_params(model_args(Model), [{"name": "ivan", "bypass": True}])
@@ -154,35 +121,22 @@ def test_not_required_private_field():
     assert accept_params(model_args(Model), [{"name": "ivan"}]) == [{"name": "ivan"}]
 
 
-def test_not_required_constraints_are_still_folded():
-    """Keeping the markers at field level must not stop constraints from being folded into the typed arm."""
+def test_not_required_field_keeps_its_limits():
 
-    class Model(BaseModel):
-        value: Private[Annotated[str, StringConstraints(max_length=3)]] = NotRequired
+    @model
+    class Model:
+        value: Private[Annotated[str, Limits(max_length=3)]] = NotRequired
 
-    assert validate_model(Model, {"value": "abc"}) == {"value": "abc"}
+    assert dump(validate(Model, {"value": "abc"}), secrets=True) == {"value": "abc"}
 
     with pytest.raises(ValidationErrors):
-        validate_model(Model, {"value": "abcd"})
-
-
-def test_guard_is_added_once_per_field():
-    """Each subclass rebuilds its `FieldInfo` from the already-guarded one of its base."""
-
-    class Child(Internal):
-        pass
-
-    class GrandChild(Child):
-        pass
-
-    for model in (Internal, Child, GrandChild):
-        guards = [m for m in model.model_fields["bypass"].metadata if is_private_guard(m)]
-        assert len(guards) == 1, model
+        dump(validate(Model, {"value": "abcd"}), secrets=True)
 
 
 def test_subclass_may_override_the_default():
-    """The guard compares against the default of the field it is on, not the one its base declared."""
+    """The default of the field itself counts, not the one of the parent."""
 
+    @model
     class Child(Internal):
         bypass: Private[bool] = True
 
@@ -194,10 +148,9 @@ def test_subclass_may_override_the_default():
     assert ve.value.errors[0].attribute == "data.bypass"
 
 
-def test_for_update_metaclass_is_guarded():
-    """`ForUpdateMetaclass` does not go through `_BaseModelMetaclass.__new__`."""
-
-    class Update(Internal, metaclass=ForUpdateMetaclass):
+def test_private_field_of_an_update():
+    @model(update=True)
+    class Update(Internal):
         pass
 
     with pytest.raises(ValidationErrors) as ve:
@@ -207,24 +160,17 @@ def test_for_update_metaclass_is_guarded():
     assert accept_params(model_args(Update), [{"name": "ivan"}]) == [{"name": "ivan"}]
 
 
-def test_model_subset_is_guarded():
-    """`model_subset` deletes fields after the class is built; the guard travels with the field it is on."""
-    Subset = model_subset(Internal, ["name", "bypass"])
-
-    with pytest.raises(ValidationErrors) as ve:
-        accept_params(model_args(Subset), [{"name": "ivan", "bypass": True}])
-
-    assert ve.value.errors[0].attribute == "data.bypass"
-
-
 def test_nested_private_field():
-    class Options(BaseModel):
+    @model
+    class Options:
         delete_invalid_rows: Private[bool] = False
 
-    class Query(BaseModel):
+    @model
+    class Query:
         options: Options = Field(default_factory=Options)
 
-    class QueryArgs(BaseModel):
+    @model
+    class QueryArgs:
         data: Query
 
     with pytest.raises(ValidationErrors) as ve:

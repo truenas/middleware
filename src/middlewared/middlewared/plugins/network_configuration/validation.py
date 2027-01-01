@@ -3,6 +3,7 @@ from __future__ import annotations
 import ipaddress
 from typing import TYPE_CHECKING, Any, Literal
 
+from middlewared.api.base import dump
 from middlewared.service import ValidationErrors
 from middlewared.utils import are_indices_in_consecutive_order
 
@@ -56,7 +57,7 @@ async def validate_general_settings(
     It does not check the fields that `data` leaves undefined.
     """
     verrors = ValidationErrors()
-    update = data.model_dump()
+    update = dump(data)
 
     validate_nameservers(verrors, update, schema)
     await validate_gateways(context, verrors, update, schema)

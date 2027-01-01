@@ -1,6 +1,7 @@
 from datetime import time
 from typing import Any
 
+from middlewared.api.base import updated
 from middlewared.api.current import PoolResilverEntry, PoolResilverUpdate
 from middlewared.service import ConfigServicePart, ValidationErrors
 import middlewared.sqlalchemy as sa
@@ -28,7 +29,7 @@ class PoolResilverConfigServicePart(ConfigServicePart[PoolResilverEntry]):
 
     async def do_update(self, data: PoolResilverUpdate) -> PoolResilverEntry:
         old = await self.config()
-        new = old.updated(data)
+        new = updated(old, data)
         verrors = ValidationErrors()
         if not new.weekday:
             verrors.add("pool_resilver_update.weekday", "At least one weekday should be selected")

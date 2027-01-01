@@ -2,11 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
-from pydantic import Secret
-
 from middlewared.api import api_method
-from middlewared.api.base import NotRequired
-from middlewared.api.base.handler.accept import validate_model
+from middlewared.api.base import NotRequired, Secret, dump, validate
 from middlewared.api.current import (
     PoolDatasetChangeKeyArgs,
     PoolDatasetChangeKeyOptions,
@@ -77,11 +74,9 @@ class PoolDatasetService(Service):
         """
         self.call_sync2(
             self.s.zfs.resource.encryption.lock_impl,
-            validate_model(
+            validate(
                 ZFSResourceEncryptionLockArgsData,
-                {"path": id_, "force_unmount": options.force_umount},
-                dump_models=False,
-            ),
+                {"path": id_, "force_unmount": options.force_umount}),
         )
         return True
 
@@ -121,7 +116,7 @@ class PoolDatasetService(Service):
                     "recursive": ds.recursive,
                 }
             )
-        data = validate_model(
+        data = validate(
             ZFSResourceEncryptionUnlockArgsData,
             {
                 "path": id_,
@@ -130,11 +125,9 @@ class PoolDatasetService(Service):
                 "key_file": options.key_file,
                 "start_attachments": options.toggle_attachments,
                 "keys": keys,
-            },
-            dump_models=False,
-        )
+            })
         result = self.call_sync2(self.s.zfs.resource.encryption.unlock_impl, job, data)
-        return PoolDatasetUnlock(**result.model_dump())
+        return validate(PoolDatasetUnlock, dump(result))
 
     @api_method(
         PoolDatasetEncryptionSummaryArgs,
@@ -202,11 +195,9 @@ class PoolDatasetService(Service):
                     "force": ds.force,
                 }
             )
-        data = validate_model(
+        data = validate(
             ZFSResourceEncryptionUnlockSummaryArgsData,
-            {"path": id_, "force": options.force, "key_file": options.key_file, "keys": keys},
-            dump_models=False,
-        )
+            {"path": id_, "force": options.force, "key_file": options.key_file, "keys": keys})
         results = []
         for entry in self.call_sync2(self.s.zfs.resource.encryption.unlock_summary_impl, job, data):
             results.append(
@@ -241,7 +232,7 @@ class PoolDatasetService(Service):
         self.call_sync2(
             self.s.zfs.resource.encryption.export_keys_impl,
             job,
-            validate_model(ZFSResourceEncryptionExportKeysArgsData, {"path": id_}, dump_models=False),
+            validate(ZFSResourceEncryptionExportKeysArgsData, {"path": id_}),
         )
 
     @api_method(
@@ -263,7 +254,7 @@ class PoolDatasetService(Service):
         self.call_sync2(
             self.s.zfs.resource.encryption.export_replication_keys_impl,
             job,
-            validate_model(ZFSResourceEncryptionExportReplicationKeysArgsData, {"id": task_id}, dump_models=False),
+            validate(ZFSResourceEncryptionExportReplicationKeysArgsData, {"id": task_id}),
         )
 
     @api_method(
@@ -285,11 +276,10 @@ class PoolDatasetService(Service):
         key = self.call_sync2(
             self.s.zfs.resource.encryption.export_key_impl,
             job,
-            validate_model(
-                ZFSResourceEncryptionExportKeyArgsData, {"path": id_, "download": download}, dump_models=False
-            ),
+            validate(
+                ZFSResourceEncryptionExportKeyArgsData, {"path": id_, "download": download}),
         )
-        return Secret[str | None](key)
+        return key
 
     @api_method(
         PoolDatasetChangeKeyArgs,
@@ -312,7 +302,7 @@ class PoolDatasetService(Service):
         self.call_sync2(
             self.s.zfs.resource.encryption.change_key_impl,
             job,
-            validate_model(
+            validate(
                 ZFSResourceEncryptionChangeKeyArgsData,
                 {
                     "path": id_,
@@ -321,9 +311,7 @@ class PoolDatasetService(Service):
                     "pbkdf2iters": options.pbkdf2iters,
                     "passphrase": options.passphrase,
                     "key": options.key,
-                },
-                dump_models=False,
-            ),
+                }),
         )
 
     @api_method(
@@ -341,7 +329,7 @@ class PoolDatasetService(Service):
         """
         self.call_sync2(
             self.s.zfs.resource.encryption.inherit_impl,
-            validate_model(ZFSResourceEncryptionInheritArgsData, {"path": id_}, dump_models=False),
+            validate(ZFSResourceEncryptionInheritArgsData, {"path": id_}),
         )
 
     # Replication sources call this on the target over midclt, so it must keep accepting this payload.

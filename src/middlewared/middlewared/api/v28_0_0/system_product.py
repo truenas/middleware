@@ -1,8 +1,6 @@
 from typing import Literal
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, Multiline, NonEmptyString
+from middlewared.api.base import Field, Multiline, NonEmptyString, model
 
 __all__ = (
     "SystemFeatureEnabledArgs",
@@ -20,7 +18,8 @@ __all__ = (
 )
 
 
-class SystemFeatureEnabledArgs(BaseModel):
+@model
+class SystemFeatureEnabledArgs:
     feature: NonEmptyString = Field(
         description=(
             "Feature to check for availability on this system. A feature this system does not "
@@ -29,48 +28,59 @@ class SystemFeatureEnabledArgs(BaseModel):
     )
 
 
-class SystemFeatureEnabledResult(BaseModel):
+@model
+class SystemFeatureEnabledResult:
     result: bool = Field(description="Whether the specified feature is enabled on this system.")
 
 
-class SystemLicenseUpdateArgs(BaseModel):
+@model
+class SystemLicenseUpdateArgs:
     license: Multiline[NonEmptyString] = Field(description="License key to apply to the system.")
 
 
-class SystemLicenseUpdateResult(BaseModel):
+@model
+class SystemLicenseUpdateResult:
     result: None = Field(description="Returns `null` on successful license update.")
 
 
-class SystemReleaseNotesUrlArgs(BaseModel):
+@model
+class SystemReleaseNotesUrlArgs:
     version_str: NonEmptyString | None = Field(
         default=None,
         description="Version string to get release notes for. `null` for current version.",
     )
 
 
-class SystemReleaseNotesUrlResult(BaseModel):
+@model
+class SystemReleaseNotesUrlResult:
     result: str = Field(description="URL to the release notes for the specified version.")
 
 
-class SystemProductTypeArgs(BaseModel):
+@model
+class SystemProductTypeArgs:
     pass
 
 
-class SystemProductTypeResult(BaseModel):
+@model
+class SystemProductTypeResult:
     result: Literal["COMMUNITY_EDITION", "ENTERPRISE"] = Field(description="Product type of this TrueNAS system.")
 
 
-class SystemVersionArgs(BaseModel):
+@model
+class SystemVersionArgs:
     pass
 
 
-class SystemVersionResult(BaseModel):
+@model
+class SystemVersionResult:
     result: str = Field(description="Full version string of the TrueNAS system.")
 
 
-class SystemVersionShortArgs(BaseModel):
+@model
+class SystemVersionShortArgs:
     pass
 
 
-class SystemVersionShortResult(BaseModel):
+@model
+class SystemVersionShortResult:
     result: str = Field(description="Short version string of the TrueNAS system.")

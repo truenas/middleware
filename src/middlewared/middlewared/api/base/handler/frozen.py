@@ -17,11 +17,10 @@ from typing import Any
 
 from middlewared.api import CURRENT_VERSION
 from middlewared.api.aliases import aliases
-from middlewared.api.base.model import BaseModel
+from middlewared.api.base.fields import SECRET_VALUE, specs
+from middlewared.api.base.jsonschema import json_schema
 from middlewared.api.base.server.doc import inline_event_refs, inline_method_refs
-from middlewared.api.base.types.string import SECRET_VALUE
 from middlewared.service_exception import ValidationErrors
-from middlewared.utils.pydantic_ import model_json_schema
 
 type Schema = dict[str, Any]
 type Converters = dict[str, Callable[[dict[str, Any]], dict[str, Any]]]
@@ -248,8 +247,8 @@ def load(version: str) -> dict[str, Any]:
 
 
 @functools.cache
-def current(model: type[BaseModel], mode: str) -> tuple[Types, Schema]:
-    schema = model_json_schema(model, mode=mode)
+def current(model: Any, output: bool) -> tuple[Types, Schema]:
+    schema = json_schema(model, output=output)
     return Types(schema.pop("$defs", {})), schema
 
 
@@ -264,9 +263,9 @@ def steps(version: str, method: str, side: str) -> list[tuple[Types, Schema, str
     return [(load(v)[side], load(v)["methods"][method][side], v) for v in versions if has_method(v, method)]
 
 
-def upgrade_params(version: str, method: str, params: list[Any], model: type[BaseModel]) -> list[Any]:
+def upgrade_params(version: str, method: str, params: list[Any], model: Any) -> list[Any]:
     """Convert the `params` of a client of `version` to those of the current `model`."""
-    chain = [*steps(version, method, "accepts"), (*current(model, "validation"), CURRENT_VERSION)]
+    chain = [*steps(version, method, "accepts"), (*current(model, output=False), CURRENT_VERSION)]
     types, schema, _ = chain[0]
     names = list(schema["properties"])
     if len(params) > len(names):
@@ -285,13 +284,13 @@ def upgrade_params(version: str, method: str, params: list[Any], model: type[Bas
         value = Step(src, dst, True, converters).convert_model(value, old, new, renames)
 
     # Stop at the first argument that is missing, so that the current model reports it.
-    fields = [field.alias or name for name, field in model.model_fields.items()]
-    return [value[field] for field in itertools.takewhile(value.__contains__, fields)]
+    keys = [spec.key for spec in specs(model)]
+    return [value[key] for key in itertools.takewhile(value.__contains__, keys)]
 
 
-def downgrade_result(version: str, method: str, result: Any, model: type[BaseModel]) -> Any:
+def downgrade_result(version: str, method: str, result: Any, model: Any) -> Any:
     """Convert the `result` of the current `model` to that of a client of `version`."""
-    chain = [*steps(version, method, "returns"), (*current(model, "serialization"), CURRENT_VERSION)]
+    chain = [*steps(version, method, "returns"), (*current(model, output=True), CURRENT_VERSION)]
     value = {"result": result}
     for (src, old, later), (dst, new, _) in itertools.pairwise(reversed(chain)):
         value = Step(src, dst, False, changes(later)[1]).convert(value, old, new)

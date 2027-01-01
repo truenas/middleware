@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from truenas_pylibzfs import VDevType, ZFSProperty, ZPOOLProperty, ZPOOLValidationError, create_vdev_spec
 
+from middlewared.api.base import dump
 from middlewared.service_exception import ValidationError
 
 from .create_rules import SCHEMA
@@ -71,8 +72,8 @@ def create_pool(
             fields[argument].extend([field] * len(specs))
 
     # a property left as None is not sent so ZFS applies its own default
-    properties = ctx.properties.model_dump(exclude_none=True)
-    filesystem_properties = ctx.filesystem_properties.model_dump(exclude_none=True)
+    properties = dump(ctx.properties, exclude_none=True)
+    filesystem_properties = dump(ctx.filesystem_properties, exclude_none=True)
     try:
         lzh.create_pool(
             name=data.name,

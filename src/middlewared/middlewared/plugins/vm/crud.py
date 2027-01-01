@@ -10,6 +10,7 @@ import uuid
 from truenas_pylibvirt import DomainDoesNotExistError
 from truenas_pylibvirt.domain.base.configuration import parse_numeric_set
 
+from middlewared.api.base import dump, updated, validate
 from middlewared.api.current import (
     VMCreate,
     VMDeleteOptions,
@@ -139,7 +140,7 @@ class VMServicePart(CRUDServicePart[VMEntry]):
     def state_entry(self, row: dict[str, Any]) -> VMEntry:
         # State gathering only reads the VM's identity to find its libvirt domain, so the
         # runtime-only fields are filled with placeholders just to satisfy the model.
-        return VMEntry(**{
+        return validate(VMEntry, {
             **row,
             'devices': [],
             'display_available': False,
@@ -202,7 +203,7 @@ class VMServicePart(CRUDServicePart[VMEntry]):
                 updates['bootloader_ovmf'] = 'AAVMF_CODE.ms.fd' if is_aarch64 else 'OVMF_CODE_4M.secboot.fd'
 
             if updates:
-                data = data.model_copy(update=updates)
+                data = updated(data, **updates)
 
             if data.bootloader_ovmf is None:
                 verrors.add(
@@ -218,9 +219,9 @@ class VMServicePart(CRUDServicePart[VMEntry]):
 
         if data.bootloader_ovmf is None:
             if data.arch_type == VMGuestArch.AARCH64:
-                data = data.model_copy(update={'bootloader_ovmf': 'AAVMF_CODE.fd'})
+                data = updated(data, bootloader_ovmf='AAVMF_CODE.fd')
             else:
-                data = data.model_copy(update={'bootloader_ovmf': 'OVMF_CODE_4M.fd'})
+                data = updated(data, bootloader_ovmf='OVMF_CODE_4M.fd')
 
         choices_fn = bootloader_aavmf_choices if data.arch_type == VMGuestArch.AARCH64 else bootloader_ovmf_choices
         if data.bootloader_ovmf not in await self.to_thread(choices_fn):
@@ -228,13 +229,13 @@ class VMServicePart(CRUDServicePart[VMEntry]):
 
         verrors.check()
 
-        entry = await self._create(data.model_dump())
+        entry = await self._create(dump(data))
         await self.middleware.call('etc.generate', 'libvirt_guests')
         return entry
 
     async def do_update(self, id_: int, data: VMUpdate, *, audit_callback: AuditCallback) -> VMEntry:
         old = await self.get_instance(id_)
-        new = old.updated(data)
+        new = updated(old, data)
         audit_callback(new.name)
 
         if new.name != old.name:
@@ -275,9 +276,7 @@ class VMServicePart(CRUDServicePart[VMEntry]):
                 )
 
         try:
-            entry = await self._update(id_, new.model_dump(
-                exclude={'id', 'devices', 'display_available', 'status_or_null'}
-            ))
+            entry = await self._update(id_, dump(new, exclude={'id', 'devices', 'display_available', 'status_or_null'}))
         except Exception:
             if renamed:
                 try:
@@ -351,7 +350,7 @@ class VMServicePart(CRUDServicePart[VMEntry]):
         self, verrors: ValidationErrors, schema_name: str, data: VMDataT, old: VMEntry | None = None,
     ) -> VMDataT:
         if data.uuid is None:
-            data = data.model_copy(update={'uuid': str(uuid.uuid4())})
+            data = updated(data, uuid=str(uuid.uuid4()))
 
         if old is None or data.uuid != old.uuid:
             rows = await self.middleware.call('datastore.query', 'vm.vm', [])

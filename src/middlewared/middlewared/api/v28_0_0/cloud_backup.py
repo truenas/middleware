@@ -1,9 +1,13 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import ConfigDict, Field, PositiveInt, Secret
-
-from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, NonEmptyString, excluded_field
+from middlewared.api.base import (
+    Field,
+    NonEmptyString,
+    PositiveInt,
+    Secret,
+    model,
+)
 
 from .cloud import BaseCloudEntry
 from .common import CronModel
@@ -39,10 +43,12 @@ __all__ = [
 ]
 
 
+@model
 class CloudBackupCron(CronModel):
     minute: str = "00"
 
 
+@model
 class CloudBackupEntry(BaseCloudEntry):
     password: Secret[NonEmptyString] = Field(description="Password for the remote repository.")
     keep_last: PositiveInt = Field(
@@ -80,20 +86,18 @@ class CloudBackupEntry(BaseCloudEntry):
     )
 
 
+@model(omit=("id", "dataset", "relative_path", "job", "locked"))
 class CloudBackupCreate(CloudBackupEntry):
-    id: Excluded = excluded_field()
-    dataset: Excluded = excluded_field()
-    relative_path: Excluded = excluded_field()
     credentials: int = Field(description="ID of the cloud credential to use for each backup.")
-    job: Excluded = excluded_field()
-    locked: Excluded = excluded_field()
 
 
-class CloudBackupUpdate(CloudBackupCreate, metaclass=ForUpdateMetaclass):
-    absolute_paths: Excluded = excluded_field()
+@model(update=True, omit=("absolute_paths",))
+class CloudBackupUpdate(CloudBackupCreate):
+    pass
 
 
-class CloudBackupRestoreOptions(BaseModel):
+@model
+class CloudBackupRestoreOptions:
     exclude: list[str] = Field(
         default=[],
         description="Paths to exclude from a restore using `restic restore --exclude`.",
@@ -112,26 +116,25 @@ class CloudBackupRestoreOptions(BaseModel):
     )
 
 
-class CloudBackupSnapshot(BaseModel):
+@model(unknown="keep")
+class CloudBackupSnapshot:
     id: str = Field(description="Unique identifier for this cloud backup snapshot.")
     hostname: str = Field(description="Host that created the snapshot.")
     time: datetime = Field(description="Time at which the snapshot was created.")
     paths: list[str] = Field(description="Paths that the snapshot includes.")
 
-    model_config = ConfigDict(extra="allow")
 
-
-class CloudBackupSnapshotItem(BaseModel):
+@model(unknown="keep")
+class CloudBackupSnapshotItem:
     name: str = Field(description="Name of the item.")
     path: str = Field(description="Item's path in the snapshot.")
     type: Literal["dir", "file"] = Field(description="Directory or file.")
     size: int | None = Field(description="Size of the file in bytes.")
     mtime: datetime = Field(description="Last modified time.")
 
-    model_config = ConfigDict(extra="allow")
 
-
-class CloudBackupSyncOptions(BaseModel):
+@model
+class CloudBackupSyncOptions:
     dry_run: bool = Field(
         default=False,
         description="Simulate the backup without actually writing to the remote repository.",
@@ -146,42 +149,51 @@ class CloudBackupSyncOptions(BaseModel):
     )
 
 
-class CloudBackupTransferSettingChoicesArgs(BaseModel):
+@model
+class CloudBackupTransferSettingChoicesArgs:
     pass
 
 
-class CloudBackupTransferSettingChoicesResult(BaseModel):
+@model
+class CloudBackupTransferSettingChoicesResult:
     result: list[Literal["DEFAULT", "PERFORMANCE", "FAST_STORAGE"]] = Field(
         description="All possible values for `cloud_backup.create.transfer_setting`.",
     )
 
 
-class CloudBackupCreateArgs(BaseModel):
+@model
+class CloudBackupCreateArgs:
     cloud_backup: CloudBackupCreate = Field(description="Configuration for the new cloud backup task.")
 
 
-class CloudBackupCreateResult(BaseModel):
+@model
+class CloudBackupCreateResult:
     result: CloudBackupEntry = Field(description="The new cloud backup task.")
 
 
-class CloudBackupUpdateArgs(BaseModel):
+@model
+class CloudBackupUpdateArgs:
     id: int = Field(description="ID of the cloud backup task to update.")
     data: CloudBackupUpdate = Field(description="Updated configuration data for the cloud backup task.")
 
 
-class CloudBackupUpdateResult(BaseModel):
+@model
+class CloudBackupUpdateResult:
     result: CloudBackupEntry = Field(description="The updated cloud backup task.")
 
 
-class CloudBackupDeleteArgs(BaseModel):
+@model
+class CloudBackupDeleteArgs:
     id: int = Field(description="ID of the cloud backup task to delete.")
 
 
-class CloudBackupDeleteResult(BaseModel):
+@model
+class CloudBackupDeleteResult:
     result: Literal[True] = Field(description="Task successfully deleted.")
 
 
-class CloudBackupRestoreArgs(BaseModel):
+@model
+class CloudBackupRestoreArgs:
     id: int = Field(description="ID of the cloud backup task.")
     snapshot_id: str = Field(pattern="^[^-]", description="ID of the snapshot to restore.")
     subfolder: str = Field(description="Path within the snapshot to restore.")
@@ -192,49 +204,60 @@ class CloudBackupRestoreArgs(BaseModel):
     )
 
 
-class CloudBackupRestoreResult(BaseModel):
+@model
+class CloudBackupRestoreResult:
     result: None
 
 
-class CloudBackupListSnapshotsArgs(BaseModel):
+@model
+class CloudBackupListSnapshotsArgs:
     id: int = Field(description="The cloud backup task ID.")
 
 
-class CloudBackupListSnapshotsResult(BaseModel):
+@model
+class CloudBackupListSnapshotsResult:
     result: list[CloudBackupSnapshot] = Field(description="All retained backup snapshots.")
 
 
-class CloudBackupListSnapshotDirectoryArgs(BaseModel):
+@model
+class CloudBackupListSnapshotDirectoryArgs:
     id: int = Field(description="The cloud backup task ID.")
     snapshot_id: str = Field(pattern="^[^-]", description="ID of the snapshot whose contents to list.")
     path: str = Field(pattern="^[^-]", description="Path within the snapshot to list the contents of.")
 
 
-class CloudBackupListSnapshotDirectoryResult(BaseModel):
+@model
+class CloudBackupListSnapshotDirectoryResult:
     result: list[CloudBackupSnapshotItem] = Field(description="All files and directories at the given snapshot path.")
 
 
-class CloudBackupDeleteSnapshotArgs(BaseModel):
+@model
+class CloudBackupDeleteSnapshotArgs:
     id: int = Field(description="The cloud backup task ID.")
     snapshot_id: str = Field(pattern="^[^-]", description="ID of the snapshot to delete.")
 
 
-class CloudBackupDeleteSnapshotResult(BaseModel):
+@model
+class CloudBackupDeleteSnapshotResult:
     result: None
 
 
-class CloudBackupSyncArgs(BaseModel):
+@model
+class CloudBackupSyncArgs:
     id: int = Field(description="The cloud backup task ID.")
     options: CloudBackupSyncOptions = Field(default_factory=CloudBackupSyncOptions, description="Sync options.")
 
 
-class CloudBackupSyncResult(BaseModel):
+@model
+class CloudBackupSyncResult:
     result: None
 
 
-class CloudBackupAbortArgs(BaseModel):
+@model
+class CloudBackupAbortArgs:
     id: int = Field(description="ID of the cloud backup task whose backup job to abort.")
 
 
-class CloudBackupAbortResult(BaseModel):
+@model
+class CloudBackupAbortResult:
     result: bool = Field(description="The backup was successfully aborted.")

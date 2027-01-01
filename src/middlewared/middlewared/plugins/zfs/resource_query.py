@@ -3,6 +3,7 @@ from __future__ import annotations
 import pathlib
 from typing import TYPE_CHECKING, Any
 
+from middlewared.api.base import dump, validate
 from middlewared.api.current import ZFSResourceEntry, ZFSResourceQuery
 from middlewared.service_exception import ValidationError
 
@@ -67,7 +68,7 @@ def list_impl(context: ServiceContext, tls: Any, data: ZFSResourceQuery) -> list
     if data.get_tier:
         tier_enabled = context.call_sync2(context.s.zfs.tier.config).enabled
 
-    results = _raw_query(tls.lzh, data.model_dump(), tier_enabled=tier_enabled)
+    results = _raw_query(tls.lzh, dump(data), tier_enabled=tier_enabled)
     if data.nest_results:
         return nest_paths(results)
     else:
@@ -75,4 +76,6 @@ def list_impl(context: ServiceContext, tls: Any, data: ZFSResourceQuery) -> list
 
 
 def list_resources(context: ServiceContext, data: ZFSResourceQuery) -> list[ZFSResourceEntry]:
-    return [ZFSResourceEntry(**resource) for resource in context.call_sync2(context.s.zfs.resource.list_impl, data)]
+    return [
+        validate(ZFSResourceEntry, resource) for resource in context.call_sync2(context.s.zfs.resource.list_impl, data)
+    ]

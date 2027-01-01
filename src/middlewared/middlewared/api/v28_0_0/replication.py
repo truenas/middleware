@@ -1,17 +1,13 @@
 from typing import Literal
 
-from pydantic import Field
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     NonEmptyString,
     Private,
     SnapshotNameSchema,
     TcpPort,
     UniqueList,
-    excluded_field,
+    model,
     single_argument_args,
 )
 
@@ -49,11 +45,13 @@ __all__ = [
 ]
 
 
+@model
 class ReplicationTimeCronModel(TimeCronModel):
     minute: str = Field(default="00", description='"00" - "59".')
 
 
-class ReplicationLifetimeModel(BaseModel):
+@model
+class ReplicationLifetimeModel:
     schedule: CronModel = Field(description="Cron schedule for when snapshot retention policies are applied.")
     lifetime_value: int = Field(ge=1, description="Number of time units to retain snapshots.")
     lifetime_unit: Literal["HOUR", "DAY", "WEEK", "MONTH", "YEAR"] = Field(
@@ -61,7 +59,8 @@ class ReplicationLifetimeModel(BaseModel):
     )
 
 
-class ReplicationEntry(BaseModel):
+@model
+class ReplicationEntry:
     id: int = Field(description="Unique identifier for this replication task.")
     name: NonEmptyString = Field(description="Name for replication task.")
     direction: Literal["PUSH", "PULL"] = Field(description="Whether task will `PUSH` or `PULL` snapshots.")
@@ -268,8 +267,8 @@ class ReplicationEntry(BaseModel):
     )
 
 
+@model(omit=("id", "state", "job", "has_encrypted_dataset_keys"))
 class ReplicationCreate(ReplicationEntry):
-    id: Excluded = excluded_field()
     ssh_credentials: int | None = Field(default=None, description="Keychain Credential ID of type `SSH_CREDENTIALS`.")
     periodic_snapshot_tasks: UniqueList[int] = Field(
         default=[],
@@ -278,48 +277,54 @@ class ReplicationCreate(ReplicationEntry):
             "replication tasks can be bound to periodic snapshot tasks."
         ),
     )
-    state: Excluded = excluded_field()
-    job: Excluded = excluded_field()
-    has_encrypted_dataset_keys: Excluded = excluded_field()
 
 
-class ReplicationCreateArgs(BaseModel):
+@model
+class ReplicationCreateArgs:
     replication_create: ReplicationCreate = Field(description="Configuration for creating a new replication task.")
 
 
-class ReplicationCreateResult(BaseModel):
+@model
+class ReplicationCreateResult:
     result: ReplicationEntry = Field(description="The newly created replication task configuration.")
 
 
-class ReplicationUpdate(ReplicationCreate, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class ReplicationUpdate(ReplicationCreate):
     pass
 
 
-class ReplicationUpdateArgs(BaseModel):
+@model
+class ReplicationUpdateArgs:
     id: int = Field(description="ID of the replication task to update.")
     replication_update: ReplicationUpdate = Field(description="Updated configuration for the replication task.")
 
 
-class ReplicationUpdateResult(BaseModel):
+@model
+class ReplicationUpdateResult:
     result: ReplicationEntry = Field(description="The updated replication task configuration.")
 
 
-class ReplicationDeleteArgs(BaseModel):
+@model
+class ReplicationDeleteArgs:
     id: int = Field(description="ID of the replication task to delete.")
 
 
-class ReplicationDeleteResult(BaseModel):
+@model
+class ReplicationDeleteResult:
     result: bool = Field(description="Whether the replication task was successfully deleted.")
 
 
-class ReplicationRunOptions(BaseModel):
+@model
+class ReplicationRunOptions:
     really_run: Private[bool] = Field(
         default=True,
         description="Internal flag to confirm the operation should proceed.",
     )
 
 
-class ReplicationRunArgs(BaseModel):
+@model
+class ReplicationRunArgs:
     id: int = Field(description="ID of the replication task to run.")
     options: ReplicationRunOptions = Field(
         default_factory=ReplicationRunOptions,
@@ -327,16 +332,13 @@ class ReplicationRunArgs(BaseModel):
     )
 
 
-class ReplicationRunResult(BaseModel):
+@model
+class ReplicationRunResult:
     result: None = Field(description="Returns `null` on successful replication task execution.")
 
 
+@model(omit=("name", "auto", "schedule", "only_matching_schedule", "enabled"))
 class ReplicationRunOnetimeArgsData(ReplicationCreate):
-    name: Excluded = excluded_field()
-    auto: Excluded = excluded_field()
-    schedule: Excluded = excluded_field()
-    only_matching_schedule: Excluded = excluded_field()
-    enabled: Excluded = excluded_field()
     exclude_mountpoint_property: bool = Field(
         default=True,
         description="Whether to exclude the mountpoint property from replication.",
@@ -348,15 +350,18 @@ class ReplicationRunOnetimeArgsData(ReplicationCreate):
     mount: bool = Field(default=True, description="Mount destination file system.")
 
 
-class ReplicationRunOnetimeArgs(BaseModel):
+@model
+class ReplicationRunOnetimeArgs:
     replication_run_onetime: ReplicationRunOnetimeArgsData = Field(description="ReplicationRunOnetimeArgs parameters.")
 
 
-class ReplicationRunOnetimeResult(BaseModel):
+@model
+class ReplicationRunOnetimeResult:
     result: None = Field(description="Returns `null` on successful one-time replication execution.")
 
 
-class ReplicationListDatasetsArgs(BaseModel):
+@model
+class ReplicationListDatasetsArgs:
     transport: Literal["SSH", "SSH+NETCAT", "LOCAL"] = Field(
         description="Transport method to use for listing datasets.",
     )
@@ -366,11 +371,13 @@ class ReplicationListDatasetsArgs(BaseModel):
     )
 
 
-class ReplicationListDatasetsResult(BaseModel):
+@model
+class ReplicationListDatasetsResult:
     result: list[str] = Field(description="Array of dataset names available for replication.")
 
 
-class ReplicationCreateDatasetArgs(BaseModel):
+@model
+class ReplicationCreateDatasetArgs:
     dataset: str = Field(description="Name of the dataset to create.")
     transport: Literal["SSH", "SSH+NETCAT", "LOCAL"] = Field(
         description="Transport method to use for dataset creation.",
@@ -381,20 +388,24 @@ class ReplicationCreateDatasetArgs(BaseModel):
     )
 
 
-class ReplicationCreateDatasetResult(BaseModel):
+@model
+class ReplicationCreateDatasetResult:
     result: None = Field(description="Returns `null` on successful dataset creation.")
 
 
-class ReplicationListNamingSchemasArgs(BaseModel):
+@model
+class ReplicationListNamingSchemasArgs:
     pass
 
 
-class ReplicationListNamingSchemasResult(BaseModel):
+@model
+class ReplicationListNamingSchemasResult:
     result: list[str] = Field(description="Array of available snapshot naming schema patterns.")
 
 
 @single_argument_args("count_eligible_manual_snapshots")
-class ReplicationCountEligibleManualSnapshotsArgs(BaseModel):
+@model
+class ReplicationCountEligibleManualSnapshotsArgs:
     datasets: list[str] = Field(min_length=1, description="Array of dataset names to count snapshots for.")
     naming_schema: list[SnapshotNameSchema] = Field(
         default=[],
@@ -413,18 +424,21 @@ class ReplicationCountEligibleManualSnapshotsArgs(BaseModel):
     )
 
 
-class ReplicationEligibleManualSnapshots(BaseModel):
+@model
+class ReplicationEligibleManualSnapshots:
     total: int = Field(description="Total number of snapshots found.")
     eligible: int = Field(description="Number of snapshots eligible for replication.")
 
 
-class ReplicationCountEligibleManualSnapshotsResult(BaseModel):
+@model
+class ReplicationCountEligibleManualSnapshotsResult:
     result: ReplicationEligibleManualSnapshots = Field(
         description="ReplicationCountEligibleManualSnapshotsResult return fields.",
     )
 
 
-class ReplicationTargetUnmatchedSnapshotsArgs(BaseModel):
+@model
+class ReplicationTargetUnmatchedSnapshotsArgs:
     direction: Literal["PUSH", "PULL"] = Field(description="Direction of replication to check for unmatched snapshots.")
     source_datasets: list[str] = Field(min_length=1, description="Array of source dataset names.")
     target_dataset: str = Field(description="Target dataset name to check for unmatched snapshots.")
@@ -437,7 +451,8 @@ class ReplicationTargetUnmatchedSnapshotsArgs(BaseModel):
     )
 
 
-class ReplicationTargetUnmatchedSnapshotsResult(BaseModel):
+@model
+class ReplicationTargetUnmatchedSnapshotsResult:
     result: dict[str, list[str]] = Field(
         examples=[
             {

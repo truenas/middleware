@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from truenas_authenticator import AuthenticatorStage as TrueNASAuthenticatorStage
 from truenas_pypam import PAMCode
 
+from middlewared.api.base import dump
 from middlewared.api.base.server.app import App
 from middlewared.api.current import (
     ApiKeyEntry,
@@ -129,7 +130,7 @@ def login_ex_password_plain(
         )
         return (resp, cred)
 
-    resp = pam_hdl.authenticate(auth_data.username, auth_data.password.get_secret_value())
+    resp = pam_hdl.authenticate(auth_data.username, auth_data.password)
     if (
         resp.code == PAMCode.PAM_SUCCESS
         and resp.user_info is not None
@@ -215,7 +216,7 @@ def login_ex_api_key_plain(
     _login_ex_base_args_check(middleware, app, auth_ctx)
     pam_hdl = ApiKeyPamAuthenticator(username=auth_data.username, origin=app.origin)
     auth_ctx.pam_hdl = pam_hdl
-    api_key = auth_data.api_key.get_secret_value()
+    api_key = auth_data.api_key
     cred = None
     cred_type = CredentialType.API_KEY
 
@@ -285,7 +286,7 @@ def login_ex_api_key_plain(
             # Now perform API access check
             user_info = middleware.call_sync2(middleware.services.auth.authenticate_user, resp.user_info)
             if user_info and key:
-                cred = ApiKeySessionManagerCredentials(user_info, key.model_dump(), CURRENT_AAL.level, pam_hdl)
+                cred = ApiKeySessionManagerCredentials(user_info, dump(key), CURRENT_AAL.level, pam_hdl)
             else:
                 pam_hdl.end()
                 resp = TrueNASAuthenticatorResponse(
@@ -295,7 +296,7 @@ def login_ex_api_key_plain(
     if resp.code != PAMCode.PAM_SUCCESS:
         audit_key: dict[str, Any] | str = "<INVALID>"
         if key:
-            audit_key = key.model_dump()
+            audit_key = dump(key)
 
         middleware.log_audit_message_sync(
             app,
@@ -341,7 +342,7 @@ def login_ex_oath_token(
     if not isinstance(auth_ctx.pam_hdl, UserPamAuthenticator):
         raise RuntimeError("Expected UserPamAuthenticator for OATH token authentication")
 
-    resp = auth_ctx.pam_hdl.authenticate_oath(auth_data.otp_token.get_secret_value())
+    resp = auth_ctx.pam_hdl.authenticate_oath(auth_data.otp_token)
     data = auth_ctx.auth_data
     auth_ctx.auth_data = None
     auth_ctx.next_mech = None
@@ -405,7 +406,7 @@ def login_ex_token_plain(
     cred_type = CredentialType.TOKEN
 
     # Tokens don't use OATH plumbing
-    token_str = auth_data.token.get_secret_value()
+    token_str = auth_data.token
     token = token_manager.get(token_str, app.origin)
     if token is None:
         sleep(CURRENT_AAL.get_delay_interval())
@@ -555,7 +556,7 @@ def login_ex_scram(
                     )
                     cred = ApiKeySessionManagerCredentials(
                         user_info,
-                        key.model_dump(),
+                        dump(key),
                         CURRENT_AAL.level,
                         auth_ctx.pam_hdl,
                     )

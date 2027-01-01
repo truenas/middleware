@@ -1,21 +1,18 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import Field, Secret
-
 from middlewared.api.base import (
-    BaseModel,
     ContainerXID,
     EmailString,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     LocalUID,
     LocalUsername,
     LongString,
     Multiline,
     NonEmptyString,
     RemoteUsername,
-    excluded_field,
+    Secret,
+    model,
 )
 from middlewared.plugins.account.constants import DEFAULT_HOME_PATH
 
@@ -57,7 +54,8 @@ __all__ = [
 ]
 
 
-class UserEntry(BaseModel):
+@model
+class UserEntry:
     id: int = Field(
         description=(
             "This is the API identifier for the user. Use this ID for `user.update` and `user.delete` API calls. This "
@@ -247,6 +245,7 @@ class UserEntry(BaseModel):
     )
 
 
+@model
 class UserCreateUpdateResult(UserEntry):
     password: NonEmptyString | None = Field(
         description=(
@@ -256,22 +255,25 @@ class UserCreateUpdateResult(UserEntry):
     )
 
 
+@model(
+    omit=(
+        "id",
+        "unixhash",
+        "smbhash",
+        "builtin",
+        "local",
+        "immutable",
+        "twofactor_auth_configured",
+        "sid",
+        "last_password_change",
+        "password_age",
+        "password_history",
+        "password_change_required",
+        "roles",
+        "api_keys",
+    ),
+)
 class UserCreate(UserEntry):
-    id: Excluded = excluded_field()
-    unixhash: Excluded = excluded_field()
-    smbhash: Excluded = excluded_field()
-    builtin: Excluded = excluded_field()
-    local: Excluded = excluded_field()
-    immutable: Excluded = excluded_field()
-    twofactor_auth_configured: Excluded = excluded_field()
-    sid: Excluded = excluded_field()
-    last_password_change: Excluded = excluded_field()
-    password_age: Excluded = excluded_field()
-    password_history: Excluded = excluded_field()
-    password_change_required: Excluded = excluded_field()
-    roles: Excluded = excluded_field()
-    api_keys: Excluded = excluded_field()
-
     uid: LocalUID | None = Field(
         default=None,
         description="UNIX UID. If not provided, it is automatically filled with the next one available.",
@@ -317,7 +319,8 @@ class UserCreate(UserEntry):
     random_password: bool = Field(default=False, description="Generate a random 20 character password for the user.")
 
 
-class UserGetUserObjData(BaseModel):
+@model
+class UserGetUserObjData:
     pw_name: str = Field(description="Name of the user.")
     pw_gecos: str = Field(description="Full username or comment field.")
     pw_dir: str = Field(description="User home directory.")
@@ -337,36 +340,42 @@ class UserGetUserObjData(BaseModel):
     local: bool = Field(description="The account is local to TrueNAS or provided by a directory service.")
 
 
-class UserUpdate(UserCreate, metaclass=ForUpdateMetaclass):
-    uid: Excluded = excluded_field()
-    group_create: Excluded = excluded_field()
+@model(update=True, omit=("uid", "group_create"))
+class UserUpdate(UserCreate):
+    pass
 
 
-class UserCreateArgs(BaseModel):
+@model
+class UserCreateArgs:
     user_create: UserCreate = Field(description="Configuration for creating a new user account.")
 
 
-class UserCreateResult(BaseModel):
+@model
+class UserCreateResult:
     result: UserCreateUpdateResult = Field(description="The newly created user account with password information.")
 
 
-class UserUpdateArgs(BaseModel):
+@model
+class UserUpdateArgs:
     id: int = Field(description="ID of the user account to update.")
     user_update: UserUpdate = Field(description="Updated configuration for the user account.")
 
 
-class UserUpdateResult(BaseModel):
+@model
+class UserUpdateResult:
     result: UserCreateUpdateResult = Field(description="The updated user account with password information.")
 
 
-class UserDeleteOptions(BaseModel):
+@model
+class UserDeleteOptions:
     delete_group: bool = Field(
         default=True,
         description="Delete the user primary group if it is not being used by any other user.",
     )
 
 
-class UserDeleteArgs(BaseModel):
+@model
+class UserDeleteArgs:
     id: int = Field(description="ID of the user account to delete.")
     options: UserDeleteOptions = Field(
         default_factory=UserDeleteOptions,
@@ -374,18 +383,21 @@ class UserDeleteArgs(BaseModel):
     )
 
 
-class UserDeleteResult(BaseModel):
+@model
+class UserDeleteResult:
     result: int = Field(description="ID of the deleted user account.")
 
 
-class UserShellChoicesArgs(BaseModel):
+@model
+class UserShellChoicesArgs:
     group_ids: list[int] = Field(
         default=[],
         description="Array of group IDs to filter shell choices. Empty array returns all shells.",
     )
 
 
-class UserShellChoicesResult(BaseModel):
+@model
+class UserShellChoicesResult:
     result: dict[str, str] = Field(
         examples=[
             {
@@ -402,7 +414,8 @@ class UserShellChoicesResult(BaseModel):
     )
 
 
-class UserGetUserObj(BaseModel):
+@model
+class UserGetUserObj:
     username: str | None = Field(
         default=None,
         description="Username to lookup. Either `username` or `uid` must be specified.",
@@ -415,45 +428,54 @@ class UserGetUserObj(BaseModel):
     sid_info: bool = Field(default=False, description="Retrieve SID and domain information for the user.")
 
 
-class UserGetUserObjArgs(BaseModel):
+@model
+class UserGetUserObjArgs:
     get_user_obj: UserGetUserObj = Field(
         default_factory=UserGetUserObj,
         description="UserGetUserObj parameters.",
     )
 
 
-class UserGetUserObjResult(BaseModel):
+@model
+class UserGetUserObjResult:
     result: UserGetUserObjData = Field(description="User account information in Unix passwd format.")
 
 
-class UserGetNextUidArgs(BaseModel):
+@model
+class UserGetNextUidArgs:
     pass
 
 
-class UserGetNextUidResult(BaseModel):
+@model
+class UserGetNextUidResult:
     result: int = Field(description="Next available UID for creating a new local user account.")
 
 
-class UserHasLocalAdministratorSetUpArgs(BaseModel):
+@model
+class UserHasLocalAdministratorSetUpArgs:
     pass
 
 
-class UserHasLocalAdministratorSetUpResult(BaseModel):
+@model
+class UserHasLocalAdministratorSetUpResult:
     result: bool = Field(description="Whether a local administrator account has been configured on this system.")
 
 
-class UserSetupLocalAdministratorEC2Options(BaseModel):
+@model
+class UserSetupLocalAdministratorEC2Options:
     instance_id: NonEmptyString = Field(description="EC2 instance identifier for cloud-specific administrator setup.")
 
 
-class UserSetupLocalAdministratorOptions(BaseModel):
+@model
+class UserSetupLocalAdministratorOptions:
     ec2: UserSetupLocalAdministratorEC2Options | None = Field(
         default=None,
         description="Cloud platform-specific options for administrator setup. `null` for standard setup.",
     )
 
 
-class UserSetupLocalAdministratorArgs(BaseModel):
+@model
+class UserSetupLocalAdministratorArgs:
     username: Literal["root", "truenas_admin"] = Field(description="Administrator username to configure.")
     password: Secret[str] = Field(description="Password for the administrator account.")
     options: UserSetupLocalAdministratorOptions = Field(
@@ -462,11 +484,13 @@ class UserSetupLocalAdministratorArgs(BaseModel):
     )
 
 
-class UserSetupLocalAdministratorResult(BaseModel):
+@model
+class UserSetupLocalAdministratorResult:
     result: None = Field(description="Returns `null` on successful administrator account setup.")
 
 
-class UserSetPassword(BaseModel):
+@model
+class UserSetPassword:
     username: str = Field(description="Username of the account to change password for.")
     old_password: Secret[str | None] = Field(
         default=None,
@@ -475,15 +499,18 @@ class UserSetPassword(BaseModel):
     new_password: Secret[NonEmptyString] = Field(description="New password to set for the user account.")
 
 
-class UserSetPasswordArgs(BaseModel):
+@model
+class UserSetPasswordArgs:
     set_password_data: UserSetPassword = Field(description="UserSetPassword parameters.")
 
 
-class UserSetPasswordResult(BaseModel):
+@model
+class UserSetPasswordResult:
     result: None = Field(description="Returns `null` on successful password change.")
 
 
-class UserTwofactorConfigEntry(BaseModel):
+@model
+class UserTwofactorConfigEntry:
     provisioning_uri: str | None = Field(
         description=(
             "QR code URI for setting up two-factor authentication in authenticator apps. `null` if not available."
@@ -496,16 +523,19 @@ class UserTwofactorConfigEntry(BaseModel):
     otp_digits: int = Field(description="Number of digits in the generated one-time password codes.")
 
 
-class UserUnset2faSecretArgs(BaseModel):
+@model
+class UserUnset2faSecretArgs:
     username: str = Field(description="Username to disable two-factor authentication for.")
     force: bool = Field(default=False, description="Allow updating security settings even if HA standby node is down.")
 
 
-class UserUnset2faSecretResult(BaseModel):
+@model
+class UserUnset2faSecretResult:
     result: None = Field(description="Returns `null` on successful two-factor authentication removal.")
 
 
-class TwofactorOptions(BaseModel, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class TwofactorOptions:
     otp_digits: int = Field(ge=6, le=8, description="Represents number of allowed digits in the OTP.")
     interval: Literal[30, 60] = Field(
         description=(
@@ -515,7 +545,8 @@ class TwofactorOptions(BaseModel, metaclass=ForUpdateMetaclass):
     )
 
 
-class UserRenew2faSecretArgs(BaseModel):
+@model
+class UserRenew2faSecretArgs:
     username: str = Field(description="Username to renew two-factor authentication secret for.")
     twofactor_options: TwofactorOptions = Field(
         description="Configuration options for the new two-factor authentication setup.",
@@ -523,11 +554,13 @@ class UserRenew2faSecretArgs(BaseModel):
     force: bool = Field(default=False, description="Allow updating security settings even if HA standby node is down.")
 
 
+@model
 class UserRenew2faSecret(UserEntry):
     twofactor_config: UserTwofactorConfigEntry = Field(
         description="New two-factor authentication configuration with provisioning details.",
     )
 
 
-class UserRenew2faSecretResult(BaseModel):
+@model
+class UserRenew2faSecretResult:
     result: UserRenew2faSecret = Field(description="The user account with its new two-factor configuration.")

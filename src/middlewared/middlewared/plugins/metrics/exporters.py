@@ -6,6 +6,7 @@ from truenas_pymetrics.collectors import COLLECTORS
 from truenas_pymetrics.exporters import ExporterConfig, GraphiteConfig
 
 from middlewared.api import api_method
+from middlewared.api.base import dump, updated
 from middlewared.api.current import (
     MetricsExportersCreate,
     MetricsExportersCreateArgs,
@@ -59,18 +60,18 @@ class MetricsExportersServicePart(CRUDServicePart[MetricsExportersEntry]):
 
     async def do_create(self, data: MetricsExportersCreate) -> MetricsExportersEntry:
         await self.validate("metrics_exporter_create", data)
-        exporter = await self._create(data.model_dump())
+        exporter = await self._create(dump(data))
         if exporter.enabled:
             await restart_daemon(self)
         return exporter
 
     async def do_update(self, id_: int, data: MetricsExportersUpdate) -> MetricsExportersEntry:
         old = await self.get_instance(id_)
-        new = old.updated(data)
+        new = updated(old, data)
         if new == old:
             return old
         await self.validate("metrics_exporter_update", new, id_)
-        exporter = await self._update(id_, new.model_dump(exclude={"id"}))
+        exporter = await self._update(id_, dump(new, exclude={"id"}))
         if old.enabled or new.enabled:
             await restart_daemon(self)
         return exporter

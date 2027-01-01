@@ -7,8 +7,7 @@ from traceback import format_exception
 from types import AsyncGeneratorType, GeneratorType
 from typing import TYPE_CHECKING, Any, Callable
 
-from truenas_api_client import json
-
+from middlewared.api.base.server.encoder import encode
 from middlewared.api.base.server.legacy_api_method import LegacyAPIMethod
 from middlewared.api.base.server.ws_handler.rpc import (
     RpcWebSocketApp,
@@ -61,7 +60,7 @@ class WebSocketApplication(RpcWebSocketApp):
         self.__subscribed: dict[str, str] = {}
 
     def _send(self, data: dict[str, Any]):
-        run_coro_threadsafe(self.response.send_str(json.dumps(data)), loop=self.loop)
+        run_coro_threadsafe(self.response.send_str(encode(data)), loop=self.loop)
 
     def _tb_error(self, exc_info: OptExcInfo) -> dict:
         klass = exc_info[0]

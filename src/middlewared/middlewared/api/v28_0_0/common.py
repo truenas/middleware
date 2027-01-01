@@ -3,14 +3,14 @@ from __future__ import annotations
 from datetime import datetime, time
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, Field, model_validator
-
 from middlewared.api.base import (
-    BaseModel,
+    Field,
     JsonSchemaExtra,
     Private,
     TimeString,
     croniter_for_schedule,
+    dump,
+    model,
     validate_filters,
 )
 
@@ -39,11 +39,12 @@ QueryFilters = Annotated[
             [["OR", [["name", "=", "bob"], ["name", "=", "larry"]]]],
         ],
     ),
-    AfterValidator(validate_filters),
+    validate_filters,
 ]
 
 
-class QueryOptions(BaseModel):
+@model
+class QueryOptions:
     """ Query options customize the results returned by a query method. More complete documentation with examples \
     are covered in the "Query methods" section of the TrueNAS API documentation. """
 
@@ -115,17 +116,20 @@ class QueryOptions(BaseModel):
     )
 
 
+@model
 class QueryOptionsGet(QueryOptions):
     get: Literal[True]
     count: Literal[False]
 
 
+@model
 class QueryOptionsCount(QueryOptions):
     count: Literal[True]
     get: Literal[False]
 
 
-class QueryArgs(BaseModel):
+@model
+class QueryArgs:
     filters: QueryFilters = Field(
         default=[],
         description=QF_DOC,
@@ -136,11 +140,13 @@ class QueryArgs(BaseModel):
     )
 
 
-class GenericQueryResult(BaseModel):
+@model
+class GenericQueryResult:
     result: list[dict] | dict | int
 
 
-class CronModel(BaseModel):
+@model
+class CronModel:
     """
     Each field can either be a single value or a comma-separated list of values.
     A "*" represents the full list of values.
@@ -152,33 +158,29 @@ class CronModel(BaseModel):
     month: str = Field(default="*", description='"1" (January) - "12" (December).')
     dow: str = Field(default="*", description='"1" (Monday) - "7" (Sunday).')
 
-    @model_validator(mode="after")
-    def validate_attrs(self):
+    def verify(self) -> None:
         try:
-            croniter_for_schedule(self.model_dump())
+            croniter_for_schedule(dump(self))
         except Exception as e:
             raise ValueError(f"Please ensure fields match cron syntax - {e}")
 
-        return self
 
-
+@model
 class TimeCronModel(CronModel):
     begin: TimeString = Field(default="00:00", description="Start time for the time window in HH:MM format.")
     end: TimeString = Field(default="23:59", description="End time for the time window in HH:MM format.")
 
-    @model_validator(mode="after")
-    def validate_time(self):
+    def verify(self) -> None:
+        super().verify()
         begin = time(*map(int, self.begin.split(":")))
         end = time(*map(int, self.end.split(":")))
 
         assert begin <= end, "Begin time should be less than or equal to end time"
 
-        iter_ = croniter_for_schedule(self.model_dump())
+        iter_ = croniter_for_schedule(dump(self))
         for i in range(24 * 60):
             d = iter_.get_next(datetime)
             if begin <= d.time() <= end:
                 break
         else:
             assert False, "Specified schedule does not match specified time interval"
-
-        return self

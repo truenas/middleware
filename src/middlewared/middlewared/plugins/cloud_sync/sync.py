@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from middlewared.api.base import dump
 from middlewared.api.current import (
     CloudSyncCreate,
     CloudSyncEntry,
@@ -68,7 +69,7 @@ def _sync(
     local_path = cloud_sync.path
     local_direction = FsLockDirection.READ if cloud_sync.direction == "PUSH" else FsLockDirection.WRITE
 
-    remote_path = get_remote_path(remote, cloud_sync.attributes.model_dump())
+    remote_path = get_remote_path(remote, dump(cloud_sync.attributes))
     remote_direction = FsLockDirection.READ if cloud_sync.direction == "PULL" else FsLockDirection.WRITE
 
     directions = {

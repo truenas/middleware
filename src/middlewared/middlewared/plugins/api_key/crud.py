@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 import truenas_pyfilter as _tf
 
+from middlewared.api.base import dump, validate
 from middlewared.api.current import (
     ApiKeyCreate,
     ApiKeyEntry,
@@ -213,7 +214,7 @@ class ApiKeyServicePart(CRUDServicePart[ApiKeyEntry]):
             self,
             self._datastore,
             "api_key_create",
-            data.model_dump(),
+            dump(data),
             verrors,
         )
         users = await self.call2(
@@ -251,10 +252,9 @@ class ApiKeyServicePart(CRUDServicePart[ApiKeyEntry]):
         entry = await self._create(ds_data)
         await self.middleware.call("etc.generate", "pam")
 
-        with_key = ApiKeyEntryWithKey(
-            **entry.model_dump(expose_secrets=True),
-            key=f"{entry.id}-{raw_key}",
-            client_key=auth_data["client_key"],
+        with_key = validate(
+            ApiKeyEntryWithKey,
+            {**dump(entry, secrets=True), "key": f"{entry.id}-{raw_key}", "client_key": auth_data["client_key"]},
         )
         return with_key
 
@@ -276,10 +276,10 @@ class ApiKeyServicePart(CRUDServicePart[ApiKeyEntry]):
 
         api_key_privilege_check(app, old.username or "", "api_key.update")
 
-        update_dict = data.model_dump(exclude_unset=True)
+        update_dict = dump(data)
         reset = update_dict.pop("reset", False)
 
-        merged = old.model_dump(expose_secrets=True)
+        merged = dump(old, secrets=True)
         merged.update(update_dict)
 
         verrors = ValidationErrors()
@@ -306,10 +306,9 @@ class ApiKeyServicePart(CRUDServicePart[ApiKeyEntry]):
         entry = await self._update(id_, merged)
         await self.middleware.call("etc.generate", "pam")
         await check_status(self)
-        return ApiKeyEntryWithKey(
-            **entry.model_dump(expose_secrets=True),
-            key=f"{entry.id}-{raw_key}",
-            client_key=auth_data["client_key"],
+        return validate(
+            ApiKeyEntryWithKey,
+            {**dump(entry, secrets=True), "key": f"{entry.id}-{raw_key}", "client_key": auth_data["client_key"]},
         )
 
     async def do_delete(
@@ -355,9 +354,9 @@ class ApiKeyServicePart(CRUDServicePart[ApiKeyEntry]):
             elif key_info[0].revoked:
                 verrors.add("api_key_convert_raw_key", "Key is revoked.")
             else:
-                salt = b64decode(key_info[0].salt.get_secret_value())
+                salt = b64decode(key_info[0].salt)
 
         verrors.check()
 
         scram = await self.to_thread(generate_api_key_auth_data, key_data, salt_in=salt)
-        return ApiKeyScramData(api_key_id=key_id, **scram)
+        return validate(ApiKeyScramData, {"api_key_id": key_id, **scram})

@@ -14,7 +14,7 @@ import os
 import smtplib
 import typing
 
-from middlewared.api.base.model import _NotRequired
+from middlewared.api.base import dump, updated
 from middlewared.api.current import MailEntry, MailSendMessage, MailUpdate
 from middlewared.service import CallError, NetworkActivityDisabled, ServiceContext, ValidationError
 from middlewared.utils import ProductName
@@ -40,7 +40,7 @@ def send(
     request: MailSendMessage,
     extra_config: MailUpdate,
 ) -> None:
-    message = {k: v for k, v in request.model_dump().items() if not isinstance(v, _NotRequired)}
+    message = dump(request)
 
     gc = context.middleware.call_sync("datastore.config", "network.globalconfiguration")
     hostname = f"{gc['gc_hostname']}.{gc['gc_domain']}"
@@ -64,7 +64,7 @@ def send(
             )
         )
 
-    config = context.call_sync2(context.s.mail.config).updated(extra_config)
+    config = updated(context.call_sync2(context.s.mail.config), extra_config)
 
     from_addr_ = from_addr(config)
 
@@ -215,7 +215,7 @@ def sendmail(
     timeout: int = 300,
     local_hostname: str | None = None,
 ) -> None:
-    oauth = config.oauth.get_secret_value()
+    oauth = config.oauth
     if oauth and oauth.provider == "gmail":
         gmail.send(context, msg, config)
     else:

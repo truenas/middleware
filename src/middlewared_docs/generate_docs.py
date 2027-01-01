@@ -15,14 +15,12 @@ import typing
 from bs4 import BeautifulSoup, Tag
 from json_schema_for_humans.generate import generate_from_filename
 from json_schema_for_humans.generation_configuration import GenerationConfiguration
-
 from middlewared.fake_env import setup_fake_middleware_env
 
 setup_fake_middleware_env()
 
-from middlewared.api.base.server.doc import APIDump, APIDumpMethod, APIDumpEvent
-
 from changelog import Changelog, SchemaChange, compute_changelog
+from middlewared.api.base.server.doc import APIDump, APIDumpEvent, APIDumpMethod
 
 logger = logging.getLogger(__name__)
 
@@ -409,7 +407,15 @@ def main(output_dir):
             text=True,
         ).stdout
     )
-    apis = [APIDump.model_validate(api_dump) for api_dump in data["versions"]]
+    apis = [
+        APIDump(
+            version=api_dump["version"],
+            version_title=api_dump["version_title"],
+            methods=[APIDumpMethod(**method) for method in api_dump["methods"]],
+            events=[APIDumpEvent(**event) for event in api_dump["events"]],
+        )
+        for api_dump in data["versions"]
+    ]
     apis_sorted = sorted(apis, key=lambda api: api.version)
 
     # Compute changelogs between versions

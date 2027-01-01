@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ipaddress
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import InterfaceIPInUseOptions, LXCConfigEntry, LXCConfigUpdate
 from middlewared.service import ConfigServicePart, ValidationErrors
 import middlewared.sqlalchemy as sa
@@ -34,10 +35,10 @@ class LXCConfigServicePart(ConfigServicePart[LXCConfigEntry]):
 
     async def do_update(self, data: LXCConfigUpdate) -> LXCConfigEntry:
         old_config = await self.config()
-        config = old_config.updated(data)
+        config = updated(old_config, data)
 
         if config.bridge in ("", BRIDGE_AUTO):
-            config = config.model_copy(update={"bridge": None})
+            config = updated(config, bridge=None)
 
         verrors = ValidationErrors()
 
@@ -72,6 +73,6 @@ class LXCConfigServicePart(ConfigServicePart[LXCConfigEntry]):
 
         verrors.check()
 
-        await self.middleware.call("datastore.update", self._datastore, old_config.id, config.model_dump())
+        await self.middleware.call("datastore.update", self._datastore, old_config.id, dump(config))
 
         return await self.config()

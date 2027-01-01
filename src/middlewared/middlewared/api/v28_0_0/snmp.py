@@ -1,28 +1,27 @@
 from typing import Annotated, Literal
 
-from pydantic import EmailStr, Field, Secret
-from pydantic.types import StringConstraints
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    EmailStr,
+    Field,
     FullAdmin,
+    Limits,
     Multiline,
-    excluded_field,
+    Secret,
+    model,
 )
 
 __all__ = ["SNMPEntry", "SNMPUpdate", "SNMPUpdateArgs", "SNMPUpdateResult"]
 
 _CONTACT_PATTERN = r"^[-_a-zA-Z0-9\s]*$"
 _COMMUNITY_PATTERN = r"^[!\$%&()\+\-_={}\[\]<>,\.\?a-zA-Z0-9\s]*$"
-_V3SecretString = Annotated[str, StringConstraints(pattern=r'^[^"]*$')]
+_V3SecretString = Annotated[str, Limits(pattern=r'^[^"]*$')]
 
 
-class SNMPEntry(BaseModel):
+@model
+class SNMPEntry:
     id: int = Field(description="Placeholder identifier.  Not used as there is only one.")
     location: str = Field(description="A comment describing the physical location of the server.")
-    contact: EmailStr | Annotated[str, StringConstraints(pattern=_CONTACT_PATTERN)] = Field(
+    contact: EmailStr | Annotated[str, Limits(pattern=_CONTACT_PATTERN)] = Field(
         description="Contact information for the system administrator (email or name).",
     )
     traps: bool = Field(description="Whether SNMP traps are enabled.")
@@ -63,25 +62,27 @@ class SNMPEntry(BaseModel):
     zilstat: bool = Field(description="Whether to enable ZFS dataset statistics collection for SNMP.")
 
 
-class SNMPUpdate(SNMPEntry, metaclass=ForUpdateMetaclass):
+@model(update=True, omit=("id",))
+class SNMPUpdate(SNMPEntry):
     """Changes to the SNMP service configuration.
 
     A double quote is rejected on the two secrets quoted into the `createUser` line of `snmpd.conf`.
     It would otherwise let the caller append directives, `rwcommunity` say, that `options` is marked to deny.
     """
 
-    id: Excluded = excluded_field()
     location: str
-    contact: EmailStr | Annotated[str, StringConstraints(pattern=_CONTACT_PATTERN)]
+    contact: EmailStr | Annotated[str, Limits(pattern=_CONTACT_PATTERN)]
     community: str = Field(pattern=_COMMUNITY_PATTERN)
     v3_username: str = Field(max_length=20)
     v3_password: Secret[_V3SecretString]
     v3_privpassphrase: Secret[_V3SecretString | None] = Field(default=None)
 
 
-class SNMPUpdateArgs(BaseModel):
+@model
+class SNMPUpdateArgs:
     snmp_update: SNMPUpdate = Field(description="Data to update the SNMP service configuration.")
 
 
-class SNMPUpdateResult(BaseModel):
+@model
+class SNMPUpdateResult:
     result: SNMPEntry = Field(description="The updated SNMP service configuration.")

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import (
     SharingWebshareCreate,
     SharingWebshareEntry,
@@ -67,7 +68,7 @@ class SharingWebsharePart(SharingServicePart[SharingWebshareEntry]):
         old = await self.get_instance(id_)
         audit_callback(old.name)
 
-        new = old.updated(data)
+        new = updated(old, data)
         entry = await self._update(id_, await self._validated_row("sharing_webshare_update", new, options, old))
 
         await reload_webshare(self)
@@ -100,4 +101,4 @@ class SharingWebsharePart(SharingServicePart[SharingWebshareEntry]):
             await self.call2(self.s.filesystem.compatibility.validate_path, verrors, data.path, "sharing.webshare")
         verrors.check()
 
-        return {**data.model_dump(), **path}
+        return {**dump(data), **path}

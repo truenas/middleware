@@ -1,33 +1,37 @@
 import typing
 
-from pydantic import Field
 import pytest
 
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, OneOf, model
 from middlewared.api.base.server.doc import APIDumper
 
 
-class KeepRefsSharedOptions(BaseModel):
+@model
+class KeepRefsSharedOptions:
     verbose: bool = False
 
 
-class KeepRefsPasswordLogin(BaseModel):
+@model
+class KeepRefsPasswordLogin:
     mechanism: typing.Literal["PASSWORD_PLAIN"]
     username: str
     options: KeepRefsSharedOptions = Field(default_factory=KeepRefsSharedOptions)
 
 
-class KeepRefsTokenLogin(BaseModel):
+@model
+class KeepRefsTokenLogin:
     mechanism: typing.Literal["TOKEN_PLAIN"]
     token: str
 
 
-class KeepRefsTestArgs(BaseModel):
-    login_data: typing.Annotated[KeepRefsPasswordLogin | KeepRefsTokenLogin, Field(discriminator="mechanism")]
+@model
+class KeepRefsTestArgs:
+    login_data: typing.Annotated[KeepRefsPasswordLogin | KeepRefsTokenLogin, OneOf("mechanism")]
     options: KeepRefsSharedOptions = Field(default_factory=KeepRefsSharedOptions)
 
 
-class KeepRefsTestResult(BaseModel):
+@model
+class KeepRefsTestResult:
     result: KeepRefsSharedOptions
 
 
@@ -101,7 +105,7 @@ async def test_keep_refs_method_schemas():
     }
 
     # Positional call parameters are derivable from the properties order.
-    assert list(accepts["properties"]) == list(KeepRefsTestArgs.schema_model_fields())
+    assert list(accepts["properties"]) == ["login_data", "options"]
 
     assert_refs_resolve(schemas["returns"])
 

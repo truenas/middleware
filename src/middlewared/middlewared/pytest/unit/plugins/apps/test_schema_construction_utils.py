@@ -33,13 +33,13 @@ Test Coverage Checklist for schema_construction_utils.py
 ✅ NotRequired - Non-required fields without defaults get NotRequired
 ✅ List default_factory - Non-required lists default to empty list
 ✅ Dict default_factory - Non-required dicts default to empty dict
-✅ Nested models - Dict fields with attrs create nested Pydantic models
+✅ Nested models - Dict fields with attrs create nested models
 ✅ Union types - List items with multiple types
 ✅ Secret wrapper - Private fields wrapped in Secret type
 ✅ Annotated types - $ref metadata preserved in Annotated types
 
 ## Core Functions:
-✅ generate_pydantic_model - Creates Pydantic models from schema
+✅ generate_model - Creates models from schema
 ✅ process_schema_field - Processes individual field types
 ✅ create_field_info_from_schema - Creates Field info with constraints
 ✅ construct_schema - Main entry point with validation
@@ -98,12 +98,12 @@ Remember each schema should follow the following json schema:
     }
 }
 """
-
-from pydantic import ValidationError
 import pytest
 
 from middlewared.api.base import NotRequired
-from middlewared.plugins.apps.schema_construction_utils import NOT_PROVIDED, construct_schema, generate_pydantic_model
+from middlewared.plugins.apps.schema_construction_utils import NOT_PROVIDED, construct_schema
+from middlewared.pytest.unit.plugins.apps.questions import generate_model
+from middlewared.service_exception import ValidationErrors
 
 
 # Basic field type tests
@@ -111,7 +111,7 @@ def test_boolean_field_with_default():
     schema = [
         {'variable': 'enabled', 'schema': {'type': 'boolean', 'default': True}}
     ]
-    model = generate_pydantic_model(schema, 'TestBool', NOT_PROVIDED)
+    model = generate_model(schema, 'TestBool', NOT_PROVIDED)
     # Default value
     m = model()
     assert m.enabled is True
@@ -126,7 +126,7 @@ def test_string_field_variations():
         {'variable': 'description', 'schema': {'type': 'string', 'default': 'No description'}},
         {'variable': 'optional_note', 'schema': {'type': 'string', 'required': False}}
     ]
-    model = generate_pydantic_model(schema, 'TestStrings', NOT_PROVIDED)
+    model = generate_model(schema, 'TestStrings', NOT_PROVIDED)
 
     # Valid with required field
     m = model(name='Test')
@@ -139,7 +139,7 @@ def test_string_field_variations():
     assert m2.description == 'Custom description'
 
     # Missing required field should fail
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(description='Only description')
 
 
@@ -147,12 +147,12 @@ def test_required_int_field():
     schema = [
         {'variable': 'count', 'schema': {'type': 'int', 'required': True}}
     ]
-    model = generate_pydantic_model(schema, 'TestInt', NOT_PROVIDED)
+    model = generate_model(schema, 'TestInt', NOT_PROVIDED)
     # Valid
     m = model(count=5)
     assert m.count == 5
     # Missing required should raise
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model()
 
 
@@ -160,7 +160,7 @@ def test_optional_string_field():
     schema = [
         {'variable': 'name', 'schema': {'type': 'string', 'required': False}}
     ]
-    model = generate_pydantic_model(schema, 'TestOptStr', NOT_PROVIDED)
+    model = generate_model(schema, 'TestOptStr', NOT_PROVIDED)
     # No value: attribute omitted or None
     m = model()
     assert m.name is NotRequired
@@ -174,12 +174,12 @@ def test_list_of_ints():
         'variable': 'numbers',
         'schema': {'type': 'list', 'items': [{'schema': {'type': 'int'}, 'variable': 'number'}]}
     }]
-    model = generate_pydantic_model(schema, 'TestList', NOT_PROVIDED)
+    model = generate_model(schema, 'TestList', NOT_PROVIDED)
     # valid list
     m = model(numbers=[1, 2, 3])
     assert m.numbers == [1, 2, 3]
     # wrong element type
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(numbers=['a', 2])
 
 
@@ -203,7 +203,7 @@ def test_nested_dict_with_defaults():
             }
         }
     ]
-    model = generate_pydantic_model(schema, 'TestNestedDefaults', NOT_PROVIDED)
+    model = generate_model(schema, 'TestNestedDefaults', NOT_PROVIDED)
     m = model()
     # default_factory should instantiate nested model with defaults
     assert isinstance(m.config, object)
@@ -231,12 +231,12 @@ def test_nested_dict_with_required_subfield():
             }
         }
     ]
-    model = generate_pydantic_model(schema, 'TestNestedReq', NOT_PROVIDED)
+    model = generate_model(schema, 'TestNestedReq', NOT_PROVIDED)
     # instantiation without info should raise (missing required nested)
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model()
     # instantiation with partial nested missing 'name' should raise
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(info={})
     # instantiation with required field works
     m2 = model(info={'name': 'Alice'})
@@ -249,7 +249,7 @@ def test_text_field_type():
     schema = [
         {'variable': 'content', 'schema': {'type': 'text', 'required': True}}
     ]
-    model = generate_pydantic_model(schema, 'TestText', NOT_PROVIDED)
+    model = generate_model(schema, 'TestText', NOT_PROVIDED)
     # Should accept long text
     long_text = 'x' * 10000  # 10KB text
     model(content=long_text)
@@ -259,13 +259,13 @@ def test_path_field_type():
     schema = [
         {'variable': 'file_path', 'schema': {'type': 'path', 'required': True}}
     ]
-    model = generate_pydantic_model(schema, 'TestPath', NOT_PROVIDED)
+    model = generate_model(schema, 'TestPath', NOT_PROVIDED)
     # Valid absolute path
     m = model(file_path='/etc/passwd')
     assert m.file_path == '/etc/passwd'
 
     # Relative path should fail
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(file_path='relative/path')
 
 
@@ -273,7 +273,7 @@ def test_hostpath_field_type():
     schema = [
         {'variable': 'host_dir', 'schema': {'type': 'hostpath', 'required': True}}
     ]
-    model = generate_pydantic_model(schema, 'TestHostPath', NOT_PROVIDED)
+    model = generate_model(schema, 'TestHostPath', NOT_PROVIDED)
     # HostPath type validates actual paths on the system and returns Path objects
     # For unit tests, we'll use paths that should exist
     m = model(host_dir='/tmp')
@@ -297,7 +297,7 @@ def test_path_field_with_length_constraints():
             }
         }
     ]
-    model = generate_pydantic_model(schema, 'TestPathLengthConstraints', NOT_PROVIDED)
+    model = generate_model(schema, 'TestPathLengthConstraints', NOT_PROVIDED)
 
     # Valid path within length bounds
     m = model(config_path='/etc/config')
@@ -313,22 +313,22 @@ def test_path_field_with_length_constraints():
     assert m_max.config_path == long_path
 
     # Too short - less than 5 characters
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(config_path='/ab')
     assert 'Value should have at least 5 items' in str(exc_info.value)
 
     # Too long - more than 50 characters
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(config_path='/' + 'a' * 50)
     assert 'Value should have at most 50 items' in str(exc_info.value)
 
     # Still must be absolute path
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(config_path='relative/path/long/enough')
     assert 'Path must be absolute' in str(exc_info.value)
 
     # Empty string should fail min_length validation
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(config_path='')
     assert 'Value should have at least 5 items' in str(exc_info.value)
 
@@ -346,7 +346,7 @@ def test_hostpath_field_with_length_constraints():
             }
         }
     ]
-    model = generate_pydantic_model(schema, 'TestHostPathLengthConstraints', NOT_PROVIDED)
+    model = generate_model(schema, 'TestHostPathLengthConstraints', NOT_PROVIDED)
 
     # Valid hostpath within length bounds
     m = model(data_dir='/tmp')
@@ -362,12 +362,12 @@ def test_hostpath_field_with_length_constraints():
     assert str(m_max.data_dir) == '/tmp'
 
     # Empty string should fail min_length validation
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(data_dir='')
     assert 'Value should have at least 4 items' in str(exc_info.value)
 
     # Too short non-empty path
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(data_dir='/a')
     # This will now fail because of length validation happening first
     assert 'Value should have at least 4 items' in str(exc_info.value)
@@ -375,7 +375,7 @@ def test_hostpath_field_with_length_constraints():
     # Too long - more than 30 characters (if path exists)
     # Note: This test is tricky because hostpath validates actual existence
     # We can't easily test max_length without a real long path that exists
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(data_dir='/this/is/a/very/long/path/that/exceeds/limit')
     # This will fail either because of length or non-existence
     errors = str(exc_info.value)
@@ -389,7 +389,7 @@ def test_ipaddr_field_type():
     schema = [
         {'variable': 'ip', 'schema': {'type': 'ipaddr', 'required': True}}
     ]
-    model = generate_pydantic_model(schema, 'TestIP', NOT_PROVIDED)
+    model = generate_model(schema, 'TestIP', NOT_PROVIDED)
 
     # Valid IPv4
     m = model(ip='192.168.1.1')
@@ -400,7 +400,7 @@ def test_ipaddr_field_type():
     assert str(m2.ip) == '::1'
 
     # Invalid IP should fail
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(ip='not.an.ip')
 
 
@@ -408,9 +408,9 @@ def test_uri_field_type():
     schema = [
         {'variable': 'url', 'schema': {'type': 'uri', 'required': True}}
     ]
-    model = generate_pydantic_model(schema, 'TestURI', NOT_PROVIDED)
+    model = generate_model(schema, 'TestURI', NOT_PROVIDED)
 
-    # Valid URIs - Pydantic URL type normalizes URLs (adds trailing slash)
+    # Valid URIs - the URL type normalizes URLs (adds trailing slash)
     m = model(url='https://example.com')
     assert str(m.url) == 'https://example.com/'
 
@@ -418,7 +418,7 @@ def test_uri_field_type():
     assert str(m2.url) == 'ftp://files.example.org/data'
 
     # Invalid URI should fail
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(url='not a uri')
 
 
@@ -427,7 +427,7 @@ def test_int_field_with_constraints():
     schema = [
         {'variable': 'port', 'schema': {'type': 'int', 'min': 1, 'max': 65535, 'required': True}}
     ]
-    model = generate_pydantic_model(schema, 'TestIntConstraints', NOT_PROVIDED)
+    model = generate_model(schema, 'TestIntConstraints', NOT_PROVIDED)
 
     # Valid values
     m = model(port=8080)
@@ -441,10 +441,10 @@ def test_int_field_with_constraints():
     assert m_max.port == 65535
 
     # Out of range should fail
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(port=0)
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(port=65536)
 
 
@@ -452,7 +452,7 @@ def test_string_field_with_length_constraints():
     schema = [
         {'variable': 'username', 'schema': {'type': 'string', 'min_length': 3, 'max_length': 20, 'required': True}}
     ]
-    model = generate_pydantic_model(schema, 'TestStringConstraints', NOT_PROVIDED)
+    model = generate_model(schema, 'TestStringConstraints', NOT_PROVIDED)
 
     # Valid lengths
     m = model(username='john')
@@ -466,11 +466,11 @@ def test_string_field_with_length_constraints():
     assert m_max.username == 'a' * 20
 
     # Too short
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(username='ab')
 
     # Too long
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(username='a' * 21)
 
 
@@ -480,7 +480,7 @@ def test_nullable_fields():
         {'variable': 'nullable_int', 'schema': {'type': 'int', 'null': True, 'required': True}},
         {'variable': 'nullable_string', 'schema': {'type': 'string', 'null': True, 'default': None}}
     ]
-    model = generate_pydantic_model(schema, 'TestNullable', NOT_PROVIDED)
+    model = generate_model(schema, 'TestNullable', NOT_PROVIDED)
 
     # None values should be accepted
     m = model(nullable_int=None)
@@ -499,7 +499,7 @@ def test_private_fields():
         {'variable': 'password', 'schema': {'type': 'string', 'private': True, 'required': True}},
         {'variable': 'api_key', 'schema': {'type': 'string', 'private': True, 'null': True, 'default': None}}
     ]
-    model = generate_pydantic_model(schema, 'TestPrivate', NOT_PROVIDED)
+    model = generate_model(schema, 'TestPrivate', NOT_PROVIDED)
 
     # Should accept values
     m = model(password='secret123')
@@ -538,7 +538,7 @@ def test_private_string_with_length_constraints():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestPrivateLength', NOT_PROVIDED)
+    model = generate_model(schema, 'TestPrivateLength', NOT_PROVIDED)
     # Test valid lengths
     m1 = model(api_token='1234567890')  # Exactly 10 chars (min)
     assert m1.api_token == '1234567890'
@@ -554,25 +554,25 @@ def test_private_string_with_length_constraints():
     assert m3.secret_key == 'mysecret'
 
     # Test too short - should fail
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(api_token='short')  # Only 5 chars, min is 10
     assert 'at least 10 characters' in str(exc_info.value)
     assert 'api_token' in str(exc_info.value)
 
     # Test too long - should fail
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(api_token='a' * 51)  # 51 chars, max is 50
     assert 'at most 50 characters' in str(exc_info.value)
     assert 'api_token' in str(exc_info.value)
 
     # Test secret_key too short
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(api_token='valid_token', secret_key='abc')  # Only 3 chars, min is 5
     assert 'at least 5 characters' in str(exc_info.value)
     assert 'secret_key' in str(exc_info.value)
 
     # Test secret_key too long
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(api_token='valid_token', secret_key='a' * 21)  # 21 chars, max is 20
     assert 'at most 20 characters' in str(exc_info.value)
     assert 'secret_key' in str(exc_info.value)
@@ -606,7 +606,7 @@ def test_private_string_complex_validation():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestPrivateComplex', NOT_PROVIDED)
+    model = generate_model(schema, 'TestPrivateComplex', NOT_PROVIDED)
     # Valid license key
     m1 = model(license_key='ABCD-1234-WXYZ-5678')
     assert m1.license_key == 'ABCD-1234-WXYZ-5678'
@@ -618,22 +618,22 @@ def test_private_string_complex_validation():
     assert m2.optional_secret == 'mysecret123'
 
     # Invalid format (lowercase letters)
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(license_key='abcd-1234-wxyz-5678')
     assert 'license_key' in str(exc_info.value)
 
     # Wrong length (too short)
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(license_key='ABC-123-XYZ-456')  # Only 15 chars
     assert 'at least 19 characters' in str(exc_info.value)
 
     # Wrong length (too long)
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(license_key='ABCD-1234-WXYZ-56789')  # 20 chars
     assert 'at most 19 characters' in str(exc_info.value)
 
     # Optional secret too short
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(license_key='ABCD-1234-WXYZ-5678', optional_secret='short')
     assert 'at least 8 characters' in str(exc_info.value)
     assert 'optional_secret' in str(exc_info.value)
@@ -644,16 +644,11 @@ def test_field_with_ref_metadata():
     schema = [
         {'variable': 'cert_id', 'schema': {'type': 'int', '$ref': ['certificate.query'], 'required': True}}
     ]
-    model = generate_pydantic_model(schema, 'TestRef', NOT_PROVIDED)
+    model = generate_model(schema, 'TestRef', NOT_PROVIDED)
 
     # Should accept int values
     m = model(cert_id=123)
     assert m.cert_id == 123
-
-    # $ref metadata is no longer stored in pydantic model after commit 78cf7c7799
-    # The field should still work correctly, just without the metadata
-    field_info = model.model_fields['cert_id']
-    assert field_info is not None
 
 
 # Empty collections tests
@@ -661,7 +656,7 @@ def test_empty_list_default():
     schema = [
         {'variable': 'items', 'schema': {'type': 'list', 'required': False}}
     ]
-    model = generate_pydantic_model(schema, 'TestEmptyList', NOT_PROVIDED)
+    model = generate_model(schema, 'TestEmptyList', NOT_PROVIDED)
 
     # Should default to empty list
     m = model()
@@ -676,7 +671,7 @@ def test_empty_dict_default():
     schema = [
         {'variable': 'config', 'schema': {'type': 'dict', 'required': False}}
     ]
-    model = generate_pydantic_model(schema, 'TestEmptyDict', NOT_PROVIDED)
+    model = generate_model(schema, 'TestEmptyDict', NOT_PROVIDED)
 
     # Should default to empty dict
     m = model()
@@ -736,7 +731,7 @@ def test_dict_containing_list_of_dicts():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestComplexEnvs', NOT_PROVIDED)
+    model = generate_model(schema, 'TestComplexEnvs', NOT_PROVIDED)
 
     # Test with empty list (default)
     m1 = model()
@@ -750,12 +745,12 @@ def test_dict_containing_list_of_dicts():
         ]
     })
     assert len(m2.home_assistant.additional_envs) == 2
-    # List items are Pydantic models, not dicts
+    # List items are models, not dicts
     assert m2.home_assistant.additional_envs[0].name == 'DEBUG'
     assert m2.home_assistant.additional_envs[0].value == 'true'
 
     # Test validation - missing required field
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(home_assistant={
             'additional_envs': [
                 {'name': 'DEBUG'}  # missing 'value'
@@ -803,7 +798,7 @@ def test_list_of_dicts_with_multiple_fields():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestDevices', NOT_PROVIDED)
+    model = generate_model(schema, 'TestDevices', NOT_PROVIDED)
 
     # Test with valid devices
     m = model(devices=[
@@ -811,7 +806,7 @@ def test_list_of_dicts_with_multiple_fields():
         {'host_device': '/dev/ttyUSB1', 'container_device': '/dev/ttyACM1'}
     ])
     assert len(m.devices) == 2
-    # List items are Pydantic models, not dicts
+    # List items are models, not dicts
     assert m.devices[0].host_device == '/dev/ttyUSB0'
     assert m.devices[1].container_device == '/dev/ttyACM1'
 
@@ -876,7 +871,7 @@ def test_deeply_nested_structure():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestDeepNesting', NOT_PROVIDED)
+    model = generate_model(schema, 'TestDeepNesting', NOT_PROVIDED)
 
     # Test with nested data
     m = model(app_config={
@@ -892,7 +887,7 @@ def test_deeply_nested_structure():
         }
     })
 
-    # Navigate the deep structure - list items are Pydantic models
+    # Navigate the deep structure - list items are models
     assert m.app_config.database.connections[0].settings.host == 'db.example.com'
     assert m.app_config.database.connections[0].settings.port == 3306
 
@@ -927,14 +922,14 @@ def test_list_with_enum_constraints():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestEnumList', NOT_PROVIDED)
+    model = generate_model(schema, 'TestEnumList', NOT_PROVIDED)
 
     # Test with valid enum values
     m = model(apt_packages=['ffmpeg', 'smbclient'])
     assert m.apt_packages == ['ffmpeg', 'smbclient']
 
     # Test with invalid enum value
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(apt_packages=['ffmpeg', 'invalid-package'])
 
 
@@ -980,7 +975,7 @@ def test_mixed_field_types_in_dict():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestMixedTypes', NOT_PROVIDED)
+    model = generate_model(schema, 'TestMixedTypes', NOT_PROVIDED)
 
     # Test with all field types
     m = model(server_config={
@@ -1024,18 +1019,18 @@ def test_list_items_with_length_constraints():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestConstrainedListItems', NOT_PROVIDED)
+    model = generate_model(schema, 'TestConstrainedListItems', NOT_PROVIDED)
 
     # Valid language codes
     m = model(tesseract_languages=['eng', 'chi-sim', 'fra'])
     assert m.tesseract_languages == ['eng', 'chi-sim', 'fra']
 
     # Too short
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(tesseract_languages=['en'])  # 2 chars, min is 3
 
     # Too long
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(tesseract_languages=['eng-long'])  # 8 chars, max is 7
 
 
@@ -1066,7 +1061,7 @@ def test_list_with_min_max_constraints():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestListMinMax', NOT_PROVIDED)
+    model = generate_model(schema, 'TestListMinMax', NOT_PROVIDED)
 
     # Valid: 1-5 ports
     m1 = model(ports=[8080])
@@ -1079,12 +1074,12 @@ def test_list_with_min_max_constraints():
     assert m3.ports == [80, 443, 8080, 8443, 9000]
 
     # Invalid: empty list (min is 1)
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(ports=[])
     assert 'at least 1 item' in str(exc_info.value).lower()
 
     # Invalid: too many items (max is 5)
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(ports=[80, 443, 8080, 8443, 9000, 9090])
     assert 'at most 5 items' in str(exc_info.value).lower()
 
@@ -1111,7 +1106,7 @@ def test_list_with_only_min_constraint():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestListMin', NOT_PROVIDED)
+    model = generate_model(schema, 'TestListMin', NOT_PROVIDED)
 
     # Valid: 2 or more tags
     m = model(tags=['web', 'api'])
@@ -1121,7 +1116,7 @@ def test_list_with_only_min_constraint():
     assert len(m2.tags) == 4
 
     # Invalid: less than 2 tags
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(tags=['single'])
 
 
@@ -1147,7 +1142,7 @@ def test_list_with_only_max_constraint():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestListMax', NOT_PROVIDED)
+    model = generate_model(schema, 'TestListMax', NOT_PROVIDED)
 
     # Valid: 0-3 DNS servers
     m1 = model(dns_servers=[])
@@ -1157,7 +1152,7 @@ def test_list_with_only_max_constraint():
     assert len(m2.dns_servers) == 2
 
     # Invalid: more than 3 servers
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(dns_servers=['8.8.8.8', '8.8.4.4', '1.1.1.1', '1.0.0.1'])
 
 
@@ -1309,14 +1304,14 @@ def test_show_if_basic_boolean_condition():
     ]
 
     # Test 1: When publish is False, web_port should not be required
-    model1 = generate_pydantic_model(schema[0]['schema']['attrs'], 'TestShowIf1', {'publish': False})
+    model1 = generate_model(schema[0]['schema']['attrs'], 'TestShowIf1', {'publish': False})
     m1 = model1(publish=False)
     # web_port should be NotRequired when publish is False
     assert hasattr(m1, 'web_port')
     assert m1.web_port is NotRequired
 
     # Test 2: When publish is True, web_port should use its default
-    model2 = generate_pydantic_model(schema[0]['schema']['attrs'], 'TestShowIf2', {'publish': True})
+    model2 = generate_model(schema[0]['schema']['attrs'], 'TestShowIf2', {'publish': True})
     m2 = model2(publish=True)
     assert m2.web_port == 8080
 
@@ -1367,7 +1362,7 @@ def test_show_if_multiple_conditions():
     ]
 
     # Test 1: Both conditions false - field should be NotRequired
-    model1 = generate_pydantic_model(
+    model1 = generate_model(
         schema[0]['schema']['attrs'], 'TestMultiCond1',
         {'mode': 'basic', 'advanced_enabled': False}
     )
@@ -1375,7 +1370,7 @@ def test_show_if_multiple_conditions():
     assert m1.advanced_setting is NotRequired
 
     # Test 2: One condition true, one false - field should still be NotRequired
-    model2 = generate_pydantic_model(
+    model2 = generate_model(
         schema[0]['schema']['attrs'], 'TestMultiCond2',
         {'mode': 'advanced', 'advanced_enabled': False}
     )
@@ -1383,7 +1378,7 @@ def test_show_if_multiple_conditions():
     assert m2.advanced_setting is NotRequired
 
     # Test 3: Both conditions true - field should use default
-    model3 = generate_pydantic_model(
+    model3 = generate_model(
         schema[0]['schema']['attrs'], 'TestMultiCond3',
         {'mode': 'advanced', 'advanced_enabled': True}
     )
@@ -1439,14 +1434,14 @@ def test_show_if_with_different_operators():
     ]
 
     # Test != operator
-    model1 = generate_pydantic_model(
+    model1 = generate_model(
         schema[0]['schema']['attrs'], 'TestOps1',
         {'status': 'disabled', 'count': 5}
     )
     m1 = model1(status='disabled', count=5)
     assert m1.show_on_not_equal is NotRequired
 
-    model2 = generate_pydantic_model(
+    model2 = generate_model(
         schema[0]['schema']['attrs'], 'TestOps2',
         {'status': 'active', 'count': 5}
     )
@@ -1454,7 +1449,7 @@ def test_show_if_with_different_operators():
     assert m2.show_on_not_equal == 'shown'
 
     # Test > operator
-    model3 = generate_pydantic_model(
+    model3 = generate_model(
         schema[0]['schema']['attrs'], 'TestOps3',
         {'status': 'active', 'count': 15}
     )
@@ -1507,7 +1502,7 @@ def test_show_if_nested_structure():
     ]
 
     # When enable_postgres is False, postgres fields should be NotRequired
-    model1 = generate_pydantic_model(
+    model1 = generate_model(
         schema[0]['schema']['attrs'], 'TestNested1',
         {'enable_postgres': False}
     )
@@ -1516,7 +1511,7 @@ def test_show_if_nested_structure():
     assert m1.postgres_port is NotRequired
 
     # When enable_postgres is True, fields should have defaults
-    model2 = generate_pydantic_model(
+    model2 = generate_model(
         schema[0]['schema']['attrs'], 'TestNested2',
         {'enable_postgres': True}
     )
@@ -1564,7 +1559,7 @@ def test_show_if_with_list_fields():
     ]
 
     # When monitoring disabled, list should be NotRequired
-    model1 = generate_pydantic_model(
+    model1 = generate_model(
         schema[0]['schema']['attrs'], 'TestListShowIf1',
         {'enable_monitoring': False}
     )
@@ -1572,7 +1567,7 @@ def test_show_if_with_list_fields():
     assert m1.monitoring_endpoints is NotRequired
 
     # When monitoring enabled, list should use default empty list
-    model2 = generate_pydantic_model(
+    model2 = generate_model(
         schema[0]['schema']['attrs'], 'TestListShowIf2',
         {'enable_monitoring': True}
     )
@@ -1612,7 +1607,7 @@ def test_hidden_field_behavior():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestHidden', NOT_PROVIDED)
+    model = generate_model(schema, 'TestHidden', NOT_PROVIDED)
 
     # Hidden fields should still work normally in the model
     m = model()
@@ -1647,7 +1642,7 @@ def test_immutable_string_field():
     ]
 
     # First time creation - no old values, immutable has no effect
-    model_create = generate_pydantic_model(schema, 'TestImmutableCreate', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestImmutableCreate', NOT_PROVIDED, NOT_PROVIDED)
     m1 = model_create()
     assert m1.dataset_name == 'data'
     assert m1.description == 'My dataset'
@@ -1660,7 +1655,7 @@ def test_immutable_string_field():
     old_values = {'dataset_name': 'original-data', 'description': 'Original description'}
     # Test with new_values to simulate real usage through construct_schema
     new_values = {'dataset_name': 'changed-data', 'description': 'New description'}
-    model_update = generate_pydantic_model(schema, 'TestImmutableUpdate', new_values, old_values)
+    model_update = generate_model(schema, 'TestImmutableUpdate', new_values, old_values)
 
     # Can only set the immutable field to its original value
     m3 = model_update(dataset_name='original-data', description='New description')
@@ -1672,8 +1667,8 @@ def test_immutable_string_field():
     try:
         m_fail = model_update(dataset_name='changed-data')
         # If we get here, the immutable validation is not working!
-        assert False, f"Expected ValidationError but model was created with dataset_name={m_fail.dataset_name}"
-    except ValidationError as exc_info:
+        assert False, f"Expected ValidationErrors but model was created with dataset_name={m_fail.dataset_name}"
+    except ValidationErrors as exc_info:
         assert 'dataset_name' in str(exc_info)
 
 
@@ -1692,20 +1687,20 @@ def test_immutable_int_field():
     ]
 
     # Creation - can set any value
-    model_create = generate_pydantic_model(schema, 'TestImmutableIntCreate', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestImmutableIntCreate', NOT_PROVIDED, NOT_PROVIDED)
     m1 = model_create(port=9090)
     assert m1.port == 9090
 
     # Update - locked to old value
     old_values = {'port': 3000}
-    model_update = generate_pydantic_model(schema, 'TestImmutableIntUpdate', NOT_PROVIDED, old_values)
+    model_update = generate_model(schema, 'TestImmutableIntUpdate', NOT_PROVIDED, old_values)
 
     # Must use the old value
     m2 = model_update(port=3000)
     assert m2.port == 3000
 
     # Cannot change to different value
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update(port=4000)
 
 
@@ -1724,20 +1719,20 @@ def test_immutable_boolean_field():
     ]
 
     # Creation
-    model_create = generate_pydantic_model(schema, 'TestImmutableBoolCreate', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestImmutableBoolCreate', NOT_PROVIDED, NOT_PROVIDED)
     m1 = model_create(enabled=True)
     assert m1.enabled is True
 
     # Update - locked to old value
     old_values = {'enabled': True}
-    model_update = generate_pydantic_model(schema, 'TestImmutableBoolUpdate', NOT_PROVIDED, old_values)
+    model_update = generate_model(schema, 'TestImmutableBoolUpdate', NOT_PROVIDED, old_values)
 
     # Must match old value
     m2 = model_update(enabled=True)
     assert m2.enabled is True
 
     # Cannot flip the boolean
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update(enabled=False)
 
 
@@ -1756,20 +1751,20 @@ def test_immutable_path_field():
     ]
 
     # Creation
-    model_create = generate_pydantic_model(schema, 'TestImmutablePathCreate', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestImmutablePathCreate', NOT_PROVIDED, NOT_PROVIDED)
     m1 = model_create(install_path='/usr/local/app')
     assert m1.install_path == '/usr/local/app'
 
     # Update - locked to old value
     old_values = {'install_path': '/opt/myapp'}
-    model_update = generate_pydantic_model(schema, 'TestImmutablePathUpdate', NOT_PROVIDED, old_values)
+    model_update = generate_model(schema, 'TestImmutablePathUpdate', NOT_PROVIDED, old_values)
 
     # Must use old path
     m2 = model_update(install_path='/opt/myapp')
     assert str(m2.install_path) == '/opt/myapp'
 
     # Cannot change path
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update(install_path='/new/path')
 
 
@@ -1789,7 +1784,7 @@ def test_immutable_field_with_null():
     ]
 
     # Creation - can set to null or value
-    model_create = generate_pydantic_model(schema, 'TestImmutableNullCreate', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestImmutableNullCreate', NOT_PROVIDED, NOT_PROVIDED)
     m1 = model_create(optional_id=None)
     assert m1.optional_id is None
 
@@ -1798,17 +1793,17 @@ def test_immutable_field_with_null():
 
     # Update with null old value - must remain null
     old_values = {'optional_id': None}
-    model_update1 = generate_pydantic_model(schema, 'TestImmutableNullUpdate1', NOT_PROVIDED, old_values)
+    model_update1 = generate_model(schema, 'TestImmutableNullUpdate1', NOT_PROVIDED, old_values)
     m3 = model_update1(optional_id=None)
     assert m3.optional_id is None
 
     # Update with non-null old value - locked to that value
     old_values2 = {'optional_id': 'XYZ789'}
-    model_update2 = generate_pydantic_model(schema, 'TestImmutableNullUpdate2', NOT_PROVIDED, old_values2)
+    model_update2 = generate_model(schema, 'TestImmutableNullUpdate2', NOT_PROVIDED, old_values2)
     m4 = model_update2(optional_id='XYZ789')
     assert m4.optional_id == 'XYZ789'
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update2(optional_id='CHANGED')
 
 
@@ -1829,7 +1824,7 @@ def test_immutable_not_supported_types():
     ]
 
     old_values = {'config': {'key': 'old_value'}}
-    model = generate_pydantic_model(schema_dict, 'TestImmutableDict', NOT_PROVIDED, old_values)
+    model = generate_model(schema_dict, 'TestImmutableDict', NOT_PROVIDED, old_values)
     # Should allow changes since dict is not a supported immutable type
     m = model(config={'key': 'new_value'})
     assert m.config.key == 'new_value'
@@ -1847,7 +1842,7 @@ def test_immutable_not_supported_types():
     ]
 
     old_values = {'items': ['a', 'b']}
-    model = generate_pydantic_model(schema_list, 'TestImmutableList', NOT_PROVIDED, old_values)
+    model = generate_model(schema_list, 'TestImmutableList', NOT_PROVIDED, old_values)
     # Should allow changes since list is not a supported immutable type
     m = model(items=['x', 'y', 'z'])
     assert m.items == ['x', 'y', 'z']
@@ -1884,14 +1879,14 @@ def test_immutable_nested_fields():
     ]
 
     # Creation - can set any values
-    model_create = generate_pydantic_model(schema, 'TestImmutableNestedCreate', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestImmutableNestedCreate', NOT_PROVIDED, NOT_PROVIDED)
     m1 = model_create(database={'host': 'db.example.com', 'port': 3306})
     assert m1.database.host == 'db.example.com'
     assert m1.database.port == 3306
 
     # Update - nested immutable field is locked
     old_values = {'database': {'host': 'prod.db.com', 'port': 5432}}
-    model_update = generate_pydantic_model(schema, 'TestImmutableNestedUpdate', NOT_PROVIDED, old_values)
+    model_update = generate_model(schema, 'TestImmutableNestedUpdate', NOT_PROVIDED, old_values)
 
     # Can change non-immutable port but not immutable host
     m2 = model_update(database={'host': 'prod.db.com', 'port': 3307})
@@ -1899,7 +1894,7 @@ def test_immutable_nested_fields():
     assert m2.database.port == 3307
 
     # Cannot change immutable nested field
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update(database={'host': 'new.db.com', 'port': 5432})
 
 
@@ -1979,7 +1974,7 @@ def test_enum_field_basic():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestEnum', NOT_PROVIDED)
+    model = generate_model(schema, 'TestEnum', NOT_PROVIDED)
 
     # Default value works
     m = model()
@@ -1990,7 +1985,7 @@ def test_enum_field_basic():
     assert m2.log_level == 'debug'
 
     # Invalid enum values should fail
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(log_level='invalid')
     assert 'log_level' in str(exc_info.value)
 
@@ -2043,7 +2038,7 @@ def test_complex_show_if_with_list_and_dict():
     ]
 
     # When type is 'local', advanced_settings should be NotRequired
-    model1 = generate_pydantic_model(
+    model1 = generate_model(
         schema[0]['schema']['attrs'], 'TestComplexShowIf1',
         {'type': 'local'}
     )
@@ -2051,7 +2046,7 @@ def test_complex_show_if_with_list_and_dict():
     assert m1.advanced_settings is NotRequired
 
     # When type is 'advanced', advanced_settings should use default empty list
-    model2 = generate_pydantic_model(
+    model2 = generate_model(
         schema[0]['schema']['attrs'], 'TestComplexShowIf2',
         {'type': 'advanced'}
     )
@@ -2094,7 +2089,7 @@ def test_field_with_dollar_ref():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestRef', NOT_PROVIDED)
+    model = generate_model(schema, 'TestRef', NOT_PROVIDED)
 
     # Test timezone with ref
     m1 = model()
@@ -2106,14 +2101,6 @@ def test_field_with_dollar_ref():
 
     m3 = model(certificate_id=123)
     assert m3.certificate_id == 123
-
-    # $ref metadata is no longer stored in pydantic model after commit 78cf7c7799
-    # Fields should still work correctly, just without the metadata
-    tz_field = model.model_fields['timezone']
-    assert tz_field is not None
-
-    cert_field = model.model_fields['certificate_id']
-    assert cert_field is not None
 
 
 def test_string_field_with_valid_chars():
@@ -2129,7 +2116,7 @@ def test_string_field_with_valid_chars():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestValidChars', NOT_PROVIDED)
+    model = generate_model(schema, 'TestValidChars', NOT_PROVIDED)
 
     # Valid usernames
     m1 = model(username='john_doe')
@@ -2142,15 +2129,15 @@ def test_string_field_with_valid_chars():
     assert m3.username == 'test-user'
 
     # Invalid usernames should fail
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(username='123invalid')  # Starts with number
     assert 'Value does not match' in str(exc_info.value)
 
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(username='a')  # Too short
     assert 'Value does not match' in str(exc_info.value)
 
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(username='user@name')  # Contains invalid character
     assert 'Value does not match' in str(exc_info.value)
 
@@ -2169,7 +2156,7 @@ def test_valid_chars_with_different_patterns():
         }
     ]
 
-    model_email = generate_pydantic_model(schema_email, 'TestEmail', NOT_PROVIDED)
+    model_email = generate_model(schema_email, 'TestEmail', NOT_PROVIDED)
 
     # Valid emails
     m1 = model_email(email='user@example.com')
@@ -2179,10 +2166,10 @@ def test_valid_chars_with_different_patterns():
     assert m2.email == 'test.user+tag@sub.domain.org'
 
     # Invalid emails
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_email(email='invalid.email')
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_email(email='@example.com')
 
     # Alphanumeric pattern
@@ -2197,17 +2184,17 @@ def test_valid_chars_with_different_patterns():
         }
     ]
 
-    model_alpha = generate_pydantic_model(schema_alphanumeric, 'TestAlpha', NOT_PROVIDED)
+    model_alpha = generate_model(schema_alphanumeric, 'TestAlpha', NOT_PROVIDED)
 
     # Valid codes
     m3 = model_alpha(code='ABC123')
     assert m3.code == 'ABC123'
 
     # Invalid codes
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_alpha(code='abc123')  # Lowercase not allowed
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_alpha(code='ABC-123')  # Dash not allowed
 
 
@@ -2225,7 +2212,7 @@ def test_valid_chars_with_nullable_field():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestNullableValidChars', NOT_PROVIDED)
+    model = generate_model(schema, 'TestNullableValidChars', NOT_PROVIDED)
 
     # Null is allowed
     m1 = model(optional_code=None)
@@ -2236,10 +2223,10 @@ def test_valid_chars_with_nullable_field():
     assert m2.optional_code == 'ABC123'
 
     # Invalid pattern
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(optional_code='ABC12')  # Too short
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(optional_code='abc123')  # Lowercase
 
 
@@ -2257,7 +2244,7 @@ def test_valid_chars_with_default_value():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestDefaultValidChars', NOT_PROVIDED)
+    model = generate_model(schema, 'TestDefaultValidChars', NOT_PROVIDED)
 
     # Default value is valid
     m1 = model()
@@ -2271,10 +2258,10 @@ def test_valid_chars_with_default_value():
     assert m3.version == '10.20.30'
 
     # Invalid versions
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(version='1.0')  # Missing patch version
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(version='v1.0.0')  # Has 'v' prefix
 
 
@@ -2293,7 +2280,7 @@ def test_valid_chars_with_length_constraints():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestValidCharsLength', NOT_PROVIDED)
+    model = generate_model(schema, 'TestValidCharsLength', NOT_PROVIDED)
 
     # Valid codes
     m1 = model(product_code='ABC-123')
@@ -2303,18 +2290,18 @@ def test_valid_chars_with_length_constraints():
     assert m2.product_code == 'PROD-12345'
 
     # Invalid pattern
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(product_code='abc-123')  # Lowercase
     assert 'Value does not match' in str(exc_info.value)
 
     # Too short (even if pattern matches)
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(product_code='AB-1')
     # Could fail on either length or pattern
     assert 'at least 5 characters' in str(exc_info.value) or 'Value does not match' in str(exc_info.value)
 
     # Too long
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(product_code='ABC-1234567')
     assert 'at most 10 characters' in str(exc_info.value)
 
@@ -2333,7 +2320,7 @@ def test_valid_chars_with_private_field():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestPrivateValidChars', NOT_PROVIDED)
+    model = generate_model(schema, 'TestPrivateValidChars', NOT_PROVIDED)
 
     # Valid API key
     valid_key = 'a' * 16 + 'B' * 16  # 32 chars
@@ -2341,11 +2328,11 @@ def test_valid_chars_with_private_field():
     assert m.api_key == valid_key
 
     # Invalid pattern (special characters)
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(api_key='a' * 16 + 'B' * 15 + '!')  # Contains !
 
     # Invalid length
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(api_key='a' * 31)  # Too short
 
 
@@ -2378,7 +2365,7 @@ def test_valid_chars_in_nested_structure():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestNestedValidChars', NOT_PROVIDED)
+    model = generate_model(schema, 'TestNestedValidChars', NOT_PROVIDED)
 
     # Valid values
     m = model(network={
@@ -2389,7 +2376,7 @@ def test_valid_chars_in_nested_structure():
     assert m.network.ip_address == '192.168.1.100'
 
     # Invalid hostname
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(network={
             'hostname': 'My-Server',  # Uppercase not allowed
             'ip_address': '192.168.1.100'
@@ -2422,26 +2409,26 @@ def test_valid_chars_with_immutable_field():
     ]
 
     # Creation - must match pattern
-    model_create = generate_pydantic_model(schema, 'TestImmutableValidChars', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestImmutableValidChars', NOT_PROVIDED, NOT_PROVIDED)
 
     # Valid instance ID
     m1 = model_create(instance_id='i-1234abcd')
     assert m1.instance_id == 'i-1234abcd'
 
     # Invalid pattern
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_create(instance_id='i-1234ABCD')  # Uppercase not allowed
 
     # Update - immutable and must still match pattern
     old_values = {'instance_id': 'i-abcd1234'}
-    model_update = generate_pydantic_model(schema, 'TestImmutableValidCharsUpdate', NOT_PROVIDED, old_values)
+    model_update = generate_model(schema, 'TestImmutableValidCharsUpdate', NOT_PROVIDED, old_values)
 
     # Must use exact old value (which should be valid)
     m2 = model_update(instance_id='i-abcd1234')
     assert m2.instance_id == 'i-abcd1234'
 
     # Cannot change even to another valid pattern
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update(instance_id='i-5678efgh')
 
 
@@ -2458,7 +2445,7 @@ def test_valid_chars_error_message():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestValidCharsError', NOT_PROVIDED)
+    model = generate_model(schema, 'TestValidCharsError', NOT_PROVIDED)
 
     # Valid ZIP codes
     m1 = model(zipcode='12345')
@@ -2468,14 +2455,13 @@ def test_valid_chars_error_message():
     assert m2.zipcode == '12345-6789'
 
     # Invalid ZIP codes with specific error checking
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(zipcode='1234')  # Too short
 
     # Check that the error mentions pattern matching
-    error_dict = exc_info.value.errors()[0]
-    assert error_dict['type'] == 'assertion_error'
-    assert 'Value does not match' in error_dict['msg']
-    assert 'zipcode' in error_dict['loc']
+    error = exc_info.value.errors[0]
+    assert 'Value does not match' in error.errmsg
+    assert error.attribute == 'zipcode'
 
 
 def test_valid_chars_with_construct_schema():
@@ -2542,7 +2528,7 @@ def test_string_enum_basic():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestStringEnum', NOT_PROVIDED)
+    model = generate_model(schema, 'TestStringEnum', NOT_PROVIDED)
 
     # Default value works
     m1 = model()
@@ -2556,7 +2542,7 @@ def test_string_enum_basic():
     assert m3.log_level == 'error'
 
     # Invalid enum value should fail
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(log_level='trace')  # Not in enum
     assert 'log_level' in str(exc_info.value)
 
@@ -2580,7 +2566,7 @@ def test_string_enum_with_null():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestEnumNull', NOT_PROVIDED)
+    model = generate_model(schema, 'TestEnumNull', NOT_PROVIDED)
 
     # Null is allowed because it's in the enum
     m1 = model(optional_priority=None)
@@ -2591,7 +2577,7 @@ def test_string_enum_with_null():
     assert m2.optional_priority == 'high'
 
     # Invalid value should fail
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(optional_priority='urgent')
 
 
@@ -2612,10 +2598,10 @@ def test_string_enum_required():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestEnumRequired', NOT_PROVIDED)
+    model = generate_model(schema, 'TestEnumRequired', NOT_PROVIDED)
 
     # Must provide a value
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model()
 
     # Valid value works
@@ -2636,7 +2622,7 @@ def test_enum_empty_list():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestEmptyEnum', NOT_PROVIDED)
+    model = generate_model(schema, 'TestEmptyEnum', NOT_PROVIDED)
 
     # Should work as a regular string field
     m1 = model()
@@ -2666,14 +2652,14 @@ def test_enum_with_immutable():
 
     # Update mode with old values - immutable should take precedence
     old_values = {'app_type': 'api'}
-    model = generate_pydantic_model(schema, 'TestEnumImmutable', NOT_PROVIDED, old_values)
+    model = generate_model(schema, 'TestEnumImmutable', NOT_PROVIDED, old_values)
 
     # Must use the old value
     m1 = model(app_type='api')
     assert m1.app_type == 'api'
 
     # Cannot change to other enum value
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(app_type='web')
 
 
@@ -2709,7 +2695,7 @@ def test_enum_in_nested_dict():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestNestedEnum', NOT_PROVIDED)
+    model = generate_model(schema, 'TestNestedEnum', NOT_PROVIDED)
 
     # Default values
     m1 = model()
@@ -2721,7 +2707,7 @@ def test_enum_in_nested_dict():
     assert m2.database.type == 'mysql'
 
     # Invalid enum value
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(database={'type': 'mongodb'})
 
 
@@ -2751,14 +2737,14 @@ def test_enum_in_list_items():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestListEnum', NOT_PROVIDED)
+    model = generate_model(schema, 'TestListEnum', NOT_PROVIDED)
 
     # Valid list of enum values
     m1 = model(log_levels=['debug', 'info', 'error'])
     assert m1.log_levels == ['debug', 'info', 'error']
 
     # Invalid value in list
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(log_levels=['debug', 'verbose'])  # 'verbose' not in enum
 
 
@@ -2780,14 +2766,14 @@ def test_enum_with_valid_chars():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestEnumValidChars', NOT_PROVIDED)
+    model = generate_model(schema, 'TestEnumValidChars', NOT_PROVIDED)
 
     # Valid enum value that matches pattern
     m = model(region_code='US-EAST')
     assert m.region_code == 'US-EAST'
 
     # Invalid enum value
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(region_code='US-CENTRAL')  # Not in enum
 
 
@@ -2825,7 +2811,7 @@ def test_enum_with_show_if():
     ]
 
     # When use_custom is False, preset should have enum constraint
-    model1 = generate_pydantic_model(
+    model1 = generate_model(
         schema[0]['schema']['attrs'], 'TestEnumShowIf1',
         {'use_custom': False}
     )
@@ -2833,11 +2819,11 @@ def test_enum_with_show_if():
     assert m1.preset == 'large'
 
     # Invalid enum value should fail
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model1(use_custom=False, preset='xlarge')
 
     # When use_custom is True, preset is NotRequired
-    model2 = generate_pydantic_model(
+    model2 = generate_model(
         schema[0]['schema']['attrs'], 'TestEnumShowIf2',
         {'use_custom': True}
     )
@@ -2885,7 +2871,7 @@ def test_enum_with_minio_example():
         }
     ]
 
-    model = generate_pydantic_model(schema, 'TestMinioExample', NOT_PROVIDED)
+    model = generate_model(schema, 'TestMinioExample', NOT_PROVIDED)
 
     # Test defaults
     m1 = model()
@@ -2901,7 +2887,7 @@ def test_enum_with_minio_example():
     assert m2.service.console_port_protocol == 'http'
 
     # Invalid protocol should fail
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model(service={'api_port_protocol': 'tcp'})
 
 
@@ -3000,7 +2986,7 @@ def test_construct_schema_with_uri():
     # Test valid HTTPS URL
     result = construct_schema(item_version_details, {'webhook_url': 'https://example.com'}, False)
     assert len(result['verrors'].errors) == 0
-    # Pydantic normalizes URLs by adding trailing slash
+    # The URL type normalizes URLs by adding trailing slash
     assert result['new_values']['webhook_url'] == 'https://example.com/'
 
     # Test URL with path
@@ -3131,7 +3117,7 @@ def test_construct_schema_with_hostpath_special_devices():
     }
 
     # Test /dev/null - this is a character device, not a file or directory
-    # This SHOULD pass but currently FAILS with pydantic's FilePath/DirectoryPath validators
+    # This must pass: any kind of path is fine
     result = construct_schema(
         item_version_details,
         {
@@ -3480,14 +3466,14 @@ def test_boolean_type_coercion():
     """Test that boolean fields coerce string values due to strict=False in BaseModel.
 
     This is intentional behavior for backward compatibility. The BaseModel in
-    pydantic_utils.py has strict=False which enables automatic type coercion.
+    Catalog questions convert values like these, which API models do not.
     """
     schema = [
         {'variable': 'enabled', 'schema': {'type': 'boolean', 'required': True}},
         {'variable': 'public', 'schema': {'type': 'boolean', 'default': False}}
     ]
 
-    model = generate_pydantic_model(schema, 'TestBoolCoercion', NOT_PROVIDED)
+    model = generate_model(schema, 'TestBoolCoercion', NOT_PROVIDED)
 
     # Test various string values that get coerced to boolean
     test_cases = [
@@ -3529,7 +3515,7 @@ def test_int_type_coercion():
         {'variable': 'count', 'schema': {'type': 'int', 'default': 10}}
     ]
 
-    model = generate_pydantic_model(schema, 'TestIntCoercion', NOT_PROVIDED)
+    model = generate_model(schema, 'TestIntCoercion', NOT_PROVIDED)
 
     # Test string numbers get coerced to integers
     m1 = model(port='8080')
@@ -3546,12 +3532,12 @@ def test_int_type_coercion():
     assert m3.port == 3000
 
     # Test that invalid strings fail validation
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(port='not_a_number')
     assert 'port' in str(exc_info.value)
 
     # Test that out of range values fail even when coerced
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(port='70000')  # Exceeds max
     assert 'port' in str(exc_info.value)
 
@@ -3654,14 +3640,14 @@ def test_string_type_no_int_coercion():
         {'variable': 'name', 'schema': {'type': 'string', 'required': True}}
     ]
 
-    model = generate_pydantic_model(schema, 'TestStringNoCoercion', NOT_PROVIDED)
+    model = generate_model(schema, 'TestStringNoCoercion', NOT_PROVIDED)
 
     # String values work fine
     m1 = model(name='test')
     assert m1.name == 'test'
 
     # But integers are NOT automatically coerced to strings
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model(name=12345)
     assert 'name' in str(exc_info.value)
     assert 'string' in str(exc_info.value).lower()

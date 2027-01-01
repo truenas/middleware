@@ -14,6 +14,7 @@ from truenas_pylibvirt import (
 )
 from truenas_pylibvirt import Error as PyLibvirtError
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import (
     ContainerEntry,
     ContainerFilesystemDevice,
@@ -129,7 +130,7 @@ def start(context: ServiceContext, id_: int) -> None:
 
     if container.memory is None:
         # LXC requires <memory> and shows it as MemTotal, so "no limit" has to be the host's RAM.
-        container = container.model_copy(update={"memory": get_memory_info()["total"] // 1024 ** 2})
+        container = updated(container, memory=get_memory_info()["total"] // 1024 ** 2)
 
     pylibvirt_obj = pylibvirt_container(context, container, True)
 
@@ -206,7 +207,7 @@ def stop(context: ServiceContext, id_: int, options: ContainerStopOptions) -> No
 def pylibvirt_container(
     context: ServiceContext, container: ContainerEntry, check_ds: bool = False
 ) -> ContainerDomain:
-    data = container.model_dump()
+    data = dump(container)
 
     data.pop("id", None)
     data.pop("status", None)

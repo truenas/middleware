@@ -207,7 +207,7 @@ class DirectoryServices(ConfigService):
             config_out['configuration'][key.removeprefix('ipa_')] = data[key]
 
         if not config_out['configuration']['smb_domain']:
-            # sa.JSON will convert null to empty dict, but our pydantic model expects None in this
+            # sa.JSON will convert null to empty dict, but our API model expects None in this
             # situation (rather than empty dict)
             config_out['configuration']['smb_domain'] = None
 

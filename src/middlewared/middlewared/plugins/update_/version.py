@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 
+from middlewared.api.base import dump, validate
 from middlewared.api.current import UpdateAvailableVersion, UpdateStatusNewVersion
 from middlewared.service import ServiceContext
 
@@ -25,7 +26,7 @@ async def available_versions(context: ServiceContext) -> list[UpdateAvailableVer
                     train=train,
                     version=await version_from_manifest(
                         context,
-                        ReleaseManifest(**{**manifest.model_dump(), "train": train, "version": version})
+                        validate(ReleaseManifest, {**dump(manifest), "train": train, "version": version})
                     ),
                 ))
 
@@ -39,7 +40,7 @@ async def can_update_to(context: ServiceContext, version: str) -> bool:
 async def version_from_manifest(context: ServiceContext, manifest: ReleaseManifest) -> UpdateStatusNewVersion:
     return UpdateStatusNewVersion(
         version=manifest.version,
-        manifest=manifest.model_dump(),
+        manifest=dump(manifest),
         release_notes=await release_notes(context, manifest.train, manifest.filename),
         release_notes_url=await context.middleware.call("system.release_notes_url", manifest.version),
     )

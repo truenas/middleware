@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from middlewared.api.base import dump
 from middlewared.common.attachment.certificate import CertificateServiceAttachmentDelegate
 from middlewared.common.ports import ServicePortDelegate
 
@@ -29,7 +30,7 @@ class KMIPServicePortDelegate(ServicePortDelegate):
     title = 'KMIP Service'
 
     async def config(self) -> dict[str, Any]:
-        return (await self.call2(self.s.kmip.config)).model_dump()
+        return dump(await self.call2(self.s.kmip.config))
 
 
 async def setup(middleware: Middleware) -> None:

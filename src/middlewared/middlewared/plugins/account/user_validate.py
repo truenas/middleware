@@ -13,6 +13,7 @@ from middlewared.async_validators import check_path_resides_within_volume
 from middlewared.plugins.idmap_.idmap_constants import BASE_SYNTHETIC_DATASTORE_ID
 from middlewared.service import ValidationErrors
 from middlewared.utils.crypto import generate_string
+from middlewared.utils.lang import undefined
 from middlewared.utils.path import is_child_realpath
 from middlewared.utils.security import MAX_PASSWORD_HISTORY
 from middlewared.utils.service.path import check_path_service_write_allowed
@@ -69,9 +70,9 @@ async def _resolve_password(
     An update that omits `password` means "keep the stored hashes".
     """
     result = PasswordUpdate()
-    if old is None or "password" in operation.model_fields_set:
+    if old is None or operation.password is not undefined:
         result.set_hashes = True
-        result.password = operation.password.get_secret_value()
+        result.password = operation.password
     changed = False
 
     if operation.random_password is True:
@@ -90,7 +91,7 @@ async def _resolve_password(
         if old is None:
             history = None
         else:
-            history = (old.password_history.get_secret_value() or []) + [old.unixhash.get_secret_value()]
+            history = (old.password_history or []) + [old.unixhash]
 
         await password_security_validate(context, schema, verrors, result.password, history)
         changed = True
@@ -102,8 +103,8 @@ async def _resolve_password(
             # We store a number of hashes equal to the maximum possible value
             # of the password history parameter so that admins can bump the
             # history value up and have it take actual effect.
-            password_history = list(old.password_history.get_secret_value() or [])
-            password_history.append(old.unixhash.get_secret_value())
+            password_history = list(old.password_history or [])
+            password_history.append(old.unixhash)
             while len(password_history) > MAX_PASSWORD_HISTORY:
                 password_history.pop(0)
 
@@ -496,7 +497,7 @@ async def common_validation(
             [
                 not new.password_disabled,
                 not new.locked,
-                old.unixhash.get_secret_value() != "*",
+                old.unixhash != "*",
             ]
         )
 
@@ -529,7 +530,7 @@ async def common_validation(
             verrors.add(f"{schema}.home", "SSH password login requires a valid home path.")
 
     # `home_mode` is not stored on the account, so on update there is only something to check if it was sent.
-    if old is None or "home_mode" in operation.model_fields_set:
+    if old is None or operation.home_mode is not undefined:
         try:
             o = int(operation.home_mode, 8)
             assert o & 0o777 == o
@@ -594,7 +595,7 @@ async def common_validation(
     # Builtin accounts are allowed to preserve their invalid shell: they ship with shells such as /bin/false or
     # /bin/sync that are not offered as choices. Any other shell is checked when it is sent or when the groups
     # change, because the TrueNAS Console shell is offered to privileged accounts only.
-    if "shell" in operation.model_fields_set or membership_changed:
+    if operation.shell is not undefined or membership_changed:
         if new.shell not in await context.call2(context.s.user.shell_choices, group_ids):
             if old is None or not old.builtin or new.shell != old.shell:
                 verrors.add(f"{schema}.shell", "Please select a valid shell.")

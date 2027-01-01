@@ -1,5 +1,6 @@
 import pytest
 
+from middlewared.api.base.validation import unchecked_object
 from middlewared.api.current import (
     ContainerDeviceEntry,
     ContainerEntry,
@@ -12,28 +13,28 @@ from middlewared.pytest.unit.middleware import Middleware
 
 
 def fs_device(source, id_=1, container_id=1):
-    return ContainerDeviceEntry.model_construct(
+    return unchecked_object(ContainerDeviceEntry, dict(
         id=id_,
         container=container_id,
-        attributes=ContainerFilesystemDevice.model_construct(dtype="FILESYSTEM", source=source, target="/data"),
-    )
+        attributes=unchecked_object(ContainerFilesystemDevice, dict(dtype="FILESYSTEM", source=source, target="/data")),
+    ))
 
 
 def nic_device():
-    return ContainerDeviceEntry.model_construct(
-        id=2, container=1, attributes=ContainerNICDevice.model_construct(dtype="NIC")
-    )
+    return unchecked_object(ContainerDeviceEntry, dict(
+        id=2, container=1, attributes=unchecked_object(ContainerNICDevice, dict(dtype="NIC"))
+    ))
 
 
 def container(dataset, devices=None, state="STOPPED", autostart=True, id_=1, name="c"):
-    return ContainerEntry.model_construct(
+    return unchecked_object(ContainerEntry, dict(
         id=id_,
         name=name,
         dataset=dataset,
         autostart=autostart,
         devices=devices or [],
-        status=ContainerStatus.model_construct(state=state),
-    )
+        status_or_null=unchecked_object(ContainerStatus, dict(state=state)),
+    ))
 
 
 def test_storage_paths_gathers_root_and_filesystem_sources():

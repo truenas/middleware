@@ -1,20 +1,23 @@
 from __future__ import annotations
 
-from middlewared.api.base import BaseModel, LongString, Multiline
+from middlewared.api.base import LongString, Multiline, model
 
 
-class JWKCreate(BaseModel):
+@model
+class JWKCreate:
     key_size: int = 2048
     public_exponent: int = 65537
 
 
-class ACMERegistrationBody(BaseModel):
+@model
+class ACMERegistrationBody:
     id: int
     status: str
     key: Multiline[LongString]
 
 
-class ACMERegistrationEntry(BaseModel):
+@model
+class ACMERegistrationEntry:
     id: int
     uri: str
     directory: str
@@ -26,15 +29,18 @@ class ACMERegistrationEntry(BaseModel):
     body: ACMERegistrationBody
 
 
-class ACMERegistrationCreate(BaseModel):
+@model
+class ACMERegistrationCreate:
     tos: bool = False
     JWK_create: JWKCreate = JWKCreate()
     acme_directory_uri: str
 
 
-class ACMERegistrationCreateArgs(BaseModel):
+@model
+class ACMERegistrationCreateArgs:
     acme_registration_create: ACMERegistrationCreate
 
 
-class ACMERegistrationCreateResult(BaseModel):
+@model
+class ACMERegistrationCreateResult:
     result: ACMERegistrationEntry

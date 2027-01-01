@@ -2,9 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import Secret
-
 from middlewared.api import api_method
+from middlewared.api.base import Secret
 from middlewared.api.current import (
     ZFSResourceEncryptionChangeKeyArgs,
     ZFSResourceEncryptionChangeKeyArgsData,
@@ -156,7 +155,7 @@ class ZFSResourceEncryptionService(Service):
 
         Passphrases are never stored, so they cannot be exported.
         """
-        return Secret[str | None](self.call_sync2(self.s.zfs.resource.encryption.export_key_impl, job, data))
+        return self.call_sync2(self.s.zfs.resource.encryption.export_key_impl, job, data)
 
     @api_method(
         ZFSResourceEncryptionExportKeysArgs,

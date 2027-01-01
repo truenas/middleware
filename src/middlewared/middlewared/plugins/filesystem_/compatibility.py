@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, Any
 
+from middlewared.api.base import dump
 from middlewared.api.current import ContainerFilesystemDevice, FilesystemCompatibilityPathConsumer, QueryOptions
 from middlewared.plugins.apps.ix_apps.host_paths import get_host_paths
 from middlewared.service import Service, ValidationErrors, private
@@ -94,7 +95,7 @@ class FilesystemCompatibilityService(Service):
         A task that only reads its path is not a consumer."""
         options = QueryOptions(extra={"retrieve_locked_info": False})
         consumers = []
-        for share in await self.middleware.call("sharing.smb.query", [["enabled", "=", True]], options.model_dump()):
+        for share in await self.middleware.call("sharing.smb.query", [["enabled", "=", True]], dump(options)):
             if share["path"].startswith("/"):
                 consumers.append(
                     FilesystemCompatibilityPathConsumer(

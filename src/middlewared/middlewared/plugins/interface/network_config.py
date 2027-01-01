@@ -5,6 +5,7 @@ from typing import Literal
 
 from truenas_pynetif.address.netlink import get_default_route, netlink_route
 
+from middlewared.api.base import dump
 from middlewared.api.current import InterfaceSaveNetworkConfigArgs
 from middlewared.service import CallError, ServiceContext
 
@@ -42,7 +43,7 @@ async def save_network_config(ctx: ServiceContext, config: InterfaceSaveNetworkC
     gw = ip_address(config.ipv4gateway)
     new_config = {
         "gc_ipv4gateway": gw.exploded,
-        **{"gc_" + k: v for k, v in config.model_dump(exclude={"ipv4gateway"}).items()},
+        **{"gc_" + k: v for k, v in dump(config, exclude={"ipv4gateway"}).items()},
     }
     for iface in await ctx.middleware.call("datastore.query", "network.interfaces"):
         gw_reachable = False

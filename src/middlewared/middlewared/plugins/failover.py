@@ -15,7 +15,7 @@ import truenas_pylibzfs
 
 from middlewared.alert.source.failover_sync import FailoverKeysSyncFailedAlert, FailoverKMIPKeysSyncFailedAlert
 from middlewared.api import Event, api_method
-from middlewared.api.base.handler.accept import validate_model
+from middlewared.api.base import validate
 from middlewared.api.current import (
     FailoverBecomePassiveArgs,
     FailoverBecomePassiveResult,
@@ -620,11 +620,9 @@ class FailoverService(ConfigService):
                 zfs_keys.append({'path': name, 'passphrase': passphrase})
         # validate_model reports a bad cached passphrase without echoing its value into the job error.
         # Attachments are left alone: the failover process restarts services and regenerates configs itself
-        data = validate_model(
+        data = validate(
             ZFSResourceEncryptionUnlockArgsData,
-            {'path': pool_name, 'recursive': True, 'start_attachments': False, 'keys': zfs_keys},
-            dump_models=False,
-        )
+            {'path': pool_name, 'recursive': True, 'start_attachments': False, 'keys': zfs_keys})
         unlock_job = await self.call2(self.s.zfs.resource.encryption.unlock, data)
         return await job.wrap(unlock_job)
 

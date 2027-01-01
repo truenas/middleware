@@ -1,8 +1,15 @@
 from typing import Any, Literal, TypeAlias
 
-from pydantic import ConfigDict, Field, RootModel, Secret
-
-from middlewared.api.base import BaseModel, FullAdmin, LongString, Multiline, NonEmptyString, single_argument_result
+from middlewared.api.base import (
+    Field,
+    FullAdmin,
+    LongString,
+    Multiline,
+    NonEmptyString,
+    Secret,
+    model,
+    single_argument_result,
+)
 
 from .catalog import CatalogAppInfo
 from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
@@ -93,25 +100,29 @@ __all__ = [
 CONTAINER_STATES: TypeAlias = Literal["crashed", "created", "exited", "running", "starting"]
 
 
-class HostPorts(BaseModel):
+@model
+class HostPorts:
     host_port: int = Field(description="The port number on the host system.")
     host_ip: str = Field(description="The IP address on the host system that the port is bound to.")
 
 
-class UsedPorts(BaseModel):
+@model
+class UsedPorts:
     container_port: int = Field(description="The port number inside the container.")
     protocol: str = Field(examples=["tcp", "udp"], description="The network protocol used.")
     host_ports: list[HostPorts] = Field(description="Array of host port mappings for this container port.")
 
 
-class AppVolumes(BaseModel):
+@model
+class AppVolumes:
     source: str = Field(description="The source path or volume name on the host system.")
     destination: str = Field(description="The mount path inside the container.")
     mode: str = Field(description="The mount mode (e.g., 'rw' for read-write, 'ro' for read-only).")
-    type_: str = Field(alias="type", examples=["bind", "volume"], description="The volume type.")
+    type_: str = Field(api_name="type", examples=["bind", "volume"], description="The volume type.")
 
 
-class AppContainerDetails(BaseModel):
+@model
+class AppContainerDetails:
     id: str = Field(description="Unique identifier for the container.")
     service_name: str = Field(description="Name of the service this container provides.")
     image: str = Field(description="Docker image name and tag used by this container.")
@@ -120,15 +131,15 @@ class AppContainerDetails(BaseModel):
     volume_mounts: list[AppVolumes] = Field(description="Array of volume mounts configured for this container.")
 
 
-class AppNetworks(BaseModel):
+@model(unknown="keep")
+class AppNetworks:
     Name: str = Field(description="The name of the Docker network.")
     Id: str = Field(description="Unique identifier for the Docker network.")
     Labels: dict = Field(description="Key-value pairs of labels associated with the network.")
 
-    model_config = ConfigDict(extra="allow")
 
-
-class AppActiveWorkloads(BaseModel):
+@model
+class AppActiveWorkloads:
     containers: int = Field(description="Total number of containers currently running for this application.")
     used_ports: list[UsedPorts] = Field(description="Array of all port mappings used by the application.")
     used_host_ips: list[str] = Field(description="Array of host IP addresses in use by the application.")
@@ -140,7 +151,8 @@ class AppActiveWorkloads(BaseModel):
     networks: list[AppNetworks] = Field(description="Array of Docker networks associated with the application.")
 
 
-class AppEntry(BaseModel):
+@model
+class AppEntry:
     name: NonEmptyString = Field(description="The display name of the application.")
     id: NonEmptyString = Field(description="Unique identifier for the application instance.")
     state: Literal["CRASHED", "DEPLOYING", "ERROR", "RUNNING", "STOPPED", "STOPPING"] = Field(
@@ -203,24 +215,22 @@ class AppEntry(BaseModel):
     )
 
 
-class AppCreate(BaseModel):
+@model
+class AppCreate:
     custom_app: bool = Field(
         default=False,
         description="Whether to create a custom application (`true`) or install from catalog (`false`).",
     )
     values: Secret[dict] = Field(
         default_factory=dict,
-        validate_default=True,
         description="Configuration values for the application installation.",
     )
     custom_compose_config: FullAdmin[Secret[dict]] = Field(
         default_factory=dict,
-        validate_default=True,
         description="Docker Compose configuration as a structured object for custom applications.",
     )
     custom_compose_config_string: FullAdmin[Secret[Multiline[LongString]]] = Field(
         default="",
-        validate_default=True,
         description="Docker Compose configuration as a YAML string for custom applications.",
     )
     catalog_app: str | None = Field(
@@ -252,7 +262,8 @@ class AppCreate(BaseModel):
     )
 
 
-class AppOptions(BaseModel):
+@model
+class AppOptions:
     force_path_conflicts: bool = Field(
         default=True,  # FIXME: Set to False when UI part is ready
         description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
@@ -260,34 +271,35 @@ class AppOptions(BaseModel):
     )
 
 
-class AppCreateArgs(BaseModel):
+@model
+class AppCreateArgs:
     app_create: AppCreate = Field(description="AppCreate parameters.")
     options: AppOptions = Field(default=AppOptions(), description="Options for the path the app uses.")
 
 
-class AppCreateResult(BaseModel):
+@model
+class AppCreateResult:
     result: AppEntry = Field(description="The newly created application entry with all configuration details.")
 
 
-class AppUpdate(BaseModel):
+@model
+class AppUpdate:
     values: Secret[dict] = Field(
         default_factory=dict,
-        validate_default=True,
         description="Updated configuration values for the application.",
     )
     custom_compose_config: FullAdmin[Secret[dict]] = Field(
         default_factory=dict,
-        validate_default=True,
         description="Updated Docker Compose configuration as a structured object.",
     )
     custom_compose_config_string: FullAdmin[Secret[Multiline[LongString]]] = Field(
         default="",
-        validate_default=True,
         description="Updated Docker Compose configuration as a YAML string.",
     )
 
 
-class AppUpdateArgs(BaseModel):
+@model
+class AppUpdateArgs:
     app_name: NonEmptyString = Field(description="Name of the application to update.")
     update: AppUpdate = Field(
         default=AppUpdate(),
@@ -296,11 +308,13 @@ class AppUpdateArgs(BaseModel):
     options: AppOptions = Field(default=AppOptions(), description="Options for the path the app uses.")
 
 
-class AppUpdateResult(BaseModel):
+@model
+class AppUpdateResult:
     result: AppEntry = Field(description="The updated application entry with new configuration details.")
 
 
-class AppPathCompatibilityChecksArgs(BaseModel):
+@model
+class AppPathCompatibilityChecksArgs:
     data: AppCreate | AppUpdate = Field(description="The data of the `app.create` or `app.update` call to check.")
     app_name: str | None = Field(
         default=None,
@@ -308,13 +322,15 @@ class AppPathCompatibilityChecksArgs(BaseModel):
     )
 
 
-class AppPathCompatibilityChecksResult(BaseModel):
+@model
+class AppPathCompatibilityChecksResult:
     result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
         description="Every path with the consumers that conflict with an app on it. The list is empty when none does.",
     )
 
 
-class AppDelete(BaseModel):
+@model
+class AppDelete:
     remove_images: bool = Field(
         default=True,
         description="Whether to remove Docker images associated with the application.",
@@ -326,7 +342,8 @@ class AppDelete(BaseModel):
     )
 
 
-class AppDeleteArgs(BaseModel):
+@model
+class AppDeleteArgs:
     app_name: NonEmptyString = Field(description="Name of the application to delete.")
     options: AppDelete = Field(
         default=AppDelete(),
@@ -334,65 +351,80 @@ class AppDeleteArgs(BaseModel):
     )
 
 
-class AppDeleteResult(BaseModel):
+@model
+class AppDeleteResult:
     result: Literal[True] = Field(description="Returns `true` when the application is successfully deleted.")
 
 
-class AppConfigArgs(BaseModel):
+@model
+class AppConfigArgs:
     app_name: NonEmptyString = Field(description="Name of the application to retrieve configuration for.")
 
 
-class AppConfigResult(BaseModel):
+@model
+class AppConfigResult:
     result: dict[str, Any] = Field(description="The current configuration object for the application.")
 
 
-class AppConvertToCustomArgs(BaseModel):
+@model
+class AppConvertToCustomArgs:
     app_name: NonEmptyString = Field(description="Name of the catalog application to convert to a custom application.")
 
 
-class AppConvertToCustomResult(BaseModel):
+@model
+class AppConvertToCustomResult:
     result: AppEntry = Field(description="The application entry after conversion to a custom application.")
 
 
-class AppStopArgs(BaseModel):
+@model
+class AppStopArgs:
     app_name: NonEmptyString = Field(description="Name of the application to stop.")
 
 
-class AppStopResult(BaseModel):
+@model
+class AppStopResult:
     result: None = Field(description="Returns `null` when the application is successfully stopped.")
 
 
-class AppStartArgs(BaseModel):
+@model
+class AppStartArgs:
     app_name: NonEmptyString = Field(description="Name of the application to start.")
 
 
-class AppStartResult(BaseModel):
+@model
+class AppStartResult:
     result: None = Field(description="Returns `null` when the application is successfully started.")
 
 
-class AppRedeployArgs(BaseModel):
+@model
+class AppRedeployArgs:
     app_name: NonEmptyString = Field(
         description="Name of the application to redeploy (stop, pull latest images, and restart).",
     )
 
 
-class AppRedeployResult(BaseModel):
+@model
+class AppRedeployResult:
     result: AppEntry = Field(description="The application entry after successful redeployment.")
 
 
-class AppOutdatedDockerImagesArgs(BaseModel):
+@model
+class AppOutdatedDockerImagesArgs:
     app_name: NonEmptyString = Field(description="Name of the application to check for outdated Docker images.")
 
 
-class AppOutdatedDockerImagesResult(BaseModel):
+@model
+class AppOutdatedDockerImagesResult:
     result: list[NonEmptyString] = Field(description="Array of Docker image names that have updates available.")
 
 
-class AppPullImages(BaseModel):
+@model
+class AppPullImages:
     redeploy: bool = Field(default=True, description="Whether to redeploy the application after pulling new images.")
 
 
-class AppPullImagesArgs(BaseModel):
+@model
+class AppPullImagesArgs:
     app_name: NonEmptyString = Field(description="Name of the application to pull images for.")
     options: AppPullImages = Field(
         default=AppPullImages(),
@@ -400,18 +432,21 @@ class AppPullImagesArgs(BaseModel):
     )
 
 
-class AppPullImagesResult(BaseModel):
+@model
+class AppPullImagesResult:
     result: None = Field(description="Returns `null` when the application images are successfully pulled.")
 
 
-class AppContainerIDOptions(BaseModel):
+@model
+class AppContainerIDOptions:
     alive_only: bool = Field(
         default=True,
         description="Whether to return only running/active containers (`true`) or include all containers (`false`).",
     )
 
 
-class AppContainerIdsArgs(BaseModel):
+@model
+class AppContainerIdsArgs:
     app_name: NonEmptyString = Field(description="Name of the application to get container IDs for.")
     options: AppContainerIDOptions = Field(
         default=AppContainerIDOptions(),
@@ -419,38 +454,42 @@ class AppContainerIdsArgs(BaseModel):
     )
 
 
-class ContainerDetails(BaseModel):
+@model
+class ContainerDetails:
     id: NonEmptyString = Field(description="Unique identifier for the container.")
     service_name: NonEmptyString = Field(description="Name of the service this container provides.")
     image: NonEmptyString = Field(description="Docker image name and tag used by this container.")
     state: CONTAINER_STATES = Field(description="Current state of the container.")
 
 
-class AppContainerResponse(RootModel[dict[str, ContainerDetails]]):
-    """Object mapping container IDs to their detailed information."""
-
-    pass
+type AppContainerResponse = dict[str, ContainerDetails]
+"""Object mapping container IDs to their detailed information."""
 
 
-class AppContainerIdsResult(BaseModel):
+@model
+class AppContainerIdsResult:
     result: AppContainerResponse = Field(description="Object containing container ID to details mappings.")
 
 
-class AppContainerConsoleChoicesArgs(BaseModel):
+@model
+class AppContainerConsoleChoicesArgs:
     app_name: NonEmptyString = Field(description="Name of the application to get console choices for.")
 
 
-class AppContainerConsoleChoicesResult(BaseModel):
+@model
+class AppContainerConsoleChoicesResult:
     result: AppContainerResponse = Field(
         description="Object containing container choices available for console access.",
     )
 
 
-class AppCertificateChoicesArgs(BaseModel):
+@model
+class AppCertificateChoicesArgs:
     pass
 
 
-class AppCertificate(BaseModel):
+@model
+class AppCertificate:
     id: int = Field(description="Unique identifier for the certificate.")
     name: NonEmptyString = Field(description="Display name of the certificate.")
 
@@ -458,54 +497,65 @@ class AppCertificate(BaseModel):
 AppCertificateChoices = list[AppCertificate]
 
 
-class AppCertificateChoicesResult(BaseModel):
+@model
+class AppCertificateChoicesResult:
     result: AppCertificateChoices = Field(
         description="Array of available certificates that can be used by applications.",
     )
 
 
-class AppUsedPortsArgs(BaseModel):
+@model
+class AppUsedPortsArgs:
     pass
 
 
-class AppUsedPortsResult(BaseModel):
+@model
+class AppUsedPortsResult:
     result: list[int] = Field(description="Array of port numbers currently in use by any application.")
 
 
-class AppUsedHostIpsArgs(BaseModel):
+@model
+class AppUsedHostIpsArgs:
     pass
 
 
-class AppUsedHostIpsResult(BaseModel):
+@model
+class AppUsedHostIpsResult:
     result: dict[str, list[str]] = Field(
         description="Object mapping application names to arrays of host IP addresses they use.",
     )
 
 
-class AppIpChoicesArgs(BaseModel):
+@model
+class AppIpChoicesArgs:
     pass
 
 
 AppIpChoices = dict[NonEmptyString, NonEmptyString]
 
 
-class AppIpChoicesResult(BaseModel):
+@model
+class AppIpChoicesResult:
     result: AppIpChoices = Field(description="Object mapping IP addresses to their descriptive names.")
 
 
-class AppAvailableSpaceArgs(BaseModel):
+@model
+class AppAvailableSpaceArgs:
     pass
 
 
-class AppAvailableSpaceResult(BaseModel):
+@model
+class AppAvailableSpaceResult:
     result: int = Field(description="Available disk space in bytes for application storage.")
 
 
-class AppGpuChoicesArgs(BaseModel):
+@model
+class AppGpuChoicesArgs:
     pass
 
 
-class GPU(BaseModel):
+@model
+class GPU:
     vendor: NonEmptyString | None = Field(
         examples=["NVIDIA", "AMD", "Intel"],
         description="GPU vendor name. `null` if not detected.",
@@ -523,15 +573,16 @@ class GPU(BaseModel):
     )
 
 
-class AppGPUResponse(RootModel[dict[str, GPU]]):
-    pass
+type AppGPUResponse = dict[str, GPU]
 
 
-class AppGpuChoicesResult(BaseModel):
+@model
+class AppGpuChoicesResult:
     result: AppGPUResponse = Field(description="Object mapping GPU identifiers to their detailed information.")
 
 
-class AppRollbackOptions(BaseModel):
+@model
+class AppRollbackOptions:
     app_version: NonEmptyString = Field(description="Target version to rollback to.")
     rollback_snapshot: bool = Field(
         default=True,
@@ -539,31 +590,35 @@ class AppRollbackOptions(BaseModel):
     )
 
 
-class AppRollbackArgs(BaseModel):
+@model
+class AppRollbackArgs:
     app_name: NonEmptyString = Field(description="Name of the application to rollback.")
     options: AppRollbackOptions = Field(description="Rollback options.")
 
 
-class AppRollbackResult(BaseModel):
+@model
+class AppRollbackResult:
     result: AppEntry = Field(description="The application entry after successful rollback.")
 
 
-class AppRollbackVersionsArgs(BaseModel):
+@model
+class AppRollbackVersionsArgs:
     app_name: NonEmptyString = Field(description="Name of the application to get rollback versions for.")
 
 
-class AppRollbackVersionsResult(BaseModel):
+@model
+class AppRollbackVersionsResult:
     result: list[NonEmptyString] = Field(description="Array of version strings available for rollback.")
 
 
-class AppUpgradeOptions(BaseModel):
+@model
+class AppUpgradeOptions:
     app_version: NonEmptyString = Field(
         default="latest",
         description="Target version to upgrade to. Use 'latest' for the newest available version.",
     )
     values: Secret[dict] = Field(
         default_factory=dict,
-        validate_default=True,
         description="Configuration values to apply during the upgrade.",
     )
     snapshot_hostpaths: bool = Field(
@@ -578,7 +633,8 @@ class AppUpgradeOptions(BaseModel):
     )
 
 
-class AppUpgradeArgs(BaseModel):
+@model
+class AppUpgradeArgs:
     app_name: NonEmptyString = Field(description="Name of the application to upgrade.")
     options: AppUpgradeOptions = Field(
         default=AppUpgradeOptions(),
@@ -586,11 +642,13 @@ class AppUpgradeArgs(BaseModel):
     )
 
 
-class AppUpgradeResult(BaseModel):
+@model
+class AppUpgradeResult:
     result: AppEntry = Field(description="The application entry after successful upgrade.")
 
 
-class AppUpgradeBulkEntry(BaseModel):
+@model
+class AppUpgradeBulkEntry:
     app_name: NonEmptyString = Field(description="Name of the application to upgrade.")
     options: AppUpgradeOptions = Field(
         default=AppUpgradeOptions(),
@@ -598,11 +656,13 @@ class AppUpgradeBulkEntry(BaseModel):
     )
 
 
-class AppUpgradeBulkArgs(BaseModel):
+@model
+class AppUpgradeBulkArgs:
     apps: list[AppUpgradeBulkEntry] = Field(description="List of applications to upgrade, each with its own options.")
 
 
-class AppBulkUpgradeJobResult(BaseModel):
+@model
+class AppBulkUpgradeJobResult:
     app_name: NonEmptyString = Field(description="Name of the application.")
     error: Multiline[LongString] | None = Field(
         description="Error message if the upgrade failed, or `null` on success.",
@@ -610,20 +670,23 @@ class AppBulkUpgradeJobResult(BaseModel):
     result: AppEntry | None = Field(description="The application entry after upgrade, or `null` if the upgrade failed.")
 
 
-class AppUpgradeBulkResult(BaseModel):
+@model
+class AppUpgradeBulkResult:
     result: list[AppBulkUpgradeJobResult] = Field(
         description="Per-app upgrade results in the same order as the input list.",
     )
 
 
-class AppUpgradeSummaryOptions(BaseModel):
+@model
+class AppUpgradeSummaryOptions:
     app_version: NonEmptyString = Field(
         default="latest",
         description="Target version to generate upgrade summary for. Use 'latest' for the newest available version.",
     )
 
 
-class AppUpgradeSummaryArgs(BaseModel):
+@model
+class AppUpgradeSummaryArgs:
     app_name: NonEmptyString = Field(description="Name of the application to get upgrade summary for.")
     options: AppUpgradeSummaryOptions = Field(
         default=AppUpgradeSummaryOptions(),
@@ -631,12 +694,14 @@ class AppUpgradeSummaryArgs(BaseModel):
     )
 
 
-class AppVersionInfo(BaseModel):
+@model
+class AppVersionInfo:
     version: str = Field(description="Version of the app.")
     human_version: str = Field(description="Human-readable version of the app.")
 
 
-class AppUpgradeSummary(BaseModel):
+@model
+class AppUpgradeSummary:
     latest_version: str = Field(description="Latest version available for the app.")
     latest_human_version: str = Field(description="Latest human readable version available for the app.")
     upgrade_version: str = Field(description="Version user has requested to be upgraded at.")
@@ -647,10 +712,12 @@ class AppUpgradeSummary(BaseModel):
     )
 
 
-class AppUpgradeSummaryResult(BaseModel):
+@model
+class AppUpgradeSummaryResult:
     result: AppUpgradeSummary = Field(description="App upgrade summary.")
 
 
+@model
 class AppAvailableItem(CatalogAppInfo):
     catalog: NonEmptyString = Field(description="Name of the catalog this application comes from.")
     installed: bool = Field(description="Whether this application is currently installed on the system.")
@@ -665,30 +732,36 @@ class AppAvailableItem(CatalogAppInfo):
     )
 
 
+@model
 class AppLatestItem(AppAvailableItem):
     """Represents the latest version of an available application."""
 
     pass
 
 
-class AppCategoriesArgs(BaseModel):
+@model
+class AppCategoriesArgs:
     pass
 
 
-class AppCategoriesResult(BaseModel):
+@model
+class AppCategoriesResult:
     result: list[NonEmptyString] = Field(description="Array of available application category names.")
 
 
-class AppSimilarArgs(BaseModel):
+@model
+class AppSimilarArgs:
     app_name: NonEmptyString = Field(description="Name of the application to find similar apps for.")
     train: NonEmptyString = Field(examples=["stable", "enterprise"], description="The catalog train to search within.")
 
 
-class AppSimilarResult(BaseModel):
+@model
+class AppSimilarResult:
     result: list[AppAvailableItem] = Field(description="Array of applications similar to the requested one.")
 
 
-class AppContainerLogsFollowTailEventSourceArgs(BaseModel):
+@model
+class AppContainerLogsFollowTailEventSourceArgs:
     tail_lines: int | None = Field(
         default=500,
         ge=1,
@@ -701,22 +774,26 @@ class AppContainerLogsFollowTailEventSourceArgs(BaseModel):
 
 
 @single_argument_result
-class AppContainerLogsFollowTailEventSourceEvent(BaseModel):
+@model
+class AppContainerLogsFollowTailEventSourceEvent:
     data: Multiline[str] = Field(description="The log line content.")
     timestamp: str | None = Field(description="Timestamp of the log entry. `null` if not available.")
 
 
-class AppStatsEventSourceArgs(BaseModel):
+@model
+class AppStatsEventSourceArgs:
     interval: int = Field(default=2, ge=2, description="Interval in seconds between statistics updates.")
 
 
-class AppStatsEventSourceEvent(BaseModel):
+@model
+class AppStatsEventSourceEvent:
     result: list["AppStatsEventSourceEventItem"] = Field(
         description="Array of statistics for each running application.",
     )
 
 
-class AppStatsEventSourceEventItem(BaseModel):
+@model
+class AppStatsEventSourceEventItem:
     app_name: str = Field(description="Name of the application these statistics are for.")
     cpu_usage: int = Field(description="Percentage of cpu used by an app.")
     memory: int = Field(description="Current memory (in bytes) used by an app.")
@@ -726,15 +803,14 @@ class AppStatsEventSourceEventItem(BaseModel):
     blkio: "AppStatsEventSourceEventItemBlkio" = Field(description="Block I/O statistics for the application.")
 
 
-class AppStatsEventSourceEventItemNetwork(BaseModel):
+@model
+class AppStatsEventSourceEventItemNetwork:
     interface_name: str = Field(description="Name of the interface used by the app.")
     rx_bytes: int = Field(description="Received bytes/s by an interface.")
     tx_bytes: int = Field(description="Transmitted bytes/s by an interface.")
 
 
-class AppStatsEventSourceEventItemBlkio(BaseModel):
+@model
+class AppStatsEventSourceEventItemBlkio:
     read: int = Field(description="Blkio read bytes.")
     write: int = Field(description="Blkio write bytes.")
-
-
-AppStatsEventSourceEvent.model_rebuild()

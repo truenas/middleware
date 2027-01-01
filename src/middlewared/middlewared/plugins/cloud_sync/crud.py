@@ -10,6 +10,7 @@ from middlewared.alert.base import (
     AlertLevel,
     OneShotAlertClass,
 )
+from middlewared.api.base import updated
 from middlewared.api.current import (
     CloudSyncCreate,
     CloudSyncEntry,
@@ -129,7 +130,7 @@ class CloudSyncServicePart(CloudTaskServiceMixin[CloudSyncEntry, CloudSyncCreate
         # `entry` is polymorphic here (create/update/entry model *or* `CloudSyncListDirectory`), all of which
         # carry the encryption fields; typing it `Any` keeps the override compatible with the base signature.
         if entry.encryption:
-            if not entry.encryption_password.get_secret_value():
+            if not entry.encryption_password:
                 verrors.add(f"{name}.encryption_password", "This field is required when encryption is enabled")
 
         super()._basic_validate(verrors, name, entry)
@@ -181,7 +182,7 @@ class CloudSyncServicePart(CloudTaskServiceMixin[CloudSyncEntry, CloudSyncCreate
                         filename_encryption=entry.filename_encryption,
                         encryption_password=entry.encryption_password,
                         encryption_salt=entry.encryption_salt,
-                        attributes=entry.attributes.model_copy(update={"folder": folder_parent}),
+                        attributes=updated(entry.attributes, folder=folder_parent),
                         args=entry.args,
                     ),
                 )

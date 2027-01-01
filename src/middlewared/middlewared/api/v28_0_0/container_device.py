@@ -1,15 +1,12 @@
 from typing import Annotated, Literal, TypeAlias
 
-from pydantic import ConfigDict, Discriminator, Field
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     MACAddress,
     Multiline,
     NonEmptyString,
-    excluded_field,
+    OneOf,
+    model,
 )
 
 from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
@@ -46,7 +43,8 @@ __all__ = [
 ]
 
 
-class ContainerFilesystemDevice(BaseModel):
+@model
+class ContainerFilesystemDevice:
     dtype: Literal["FILESYSTEM"] = Field(description="Device type identifier for FILESYSTEM devices.")
     target: NonEmptyString = Field(
         pattern=r"^[^{}]*$",
@@ -59,20 +57,22 @@ class ContainerFilesystemDevice(BaseModel):
     )
 
 
-class ContainerGPUDevice(BaseModel):
+@model
+class ContainerGPUDevice:
     dtype: Literal["GPU"] = Field(description="Device type identifier for GPU devices.")
     gpu_type: Literal["AMD", "INTEL", "NVIDIA"] = Field(description="GPU device type.")
     pci_address: NonEmptyString = Field(description="PCI address of the GPU device on the host system.")
 
 
-class ContainerNICDevice(BaseModel):
+@model
+class ContainerNICDevice:
     dtype: Literal["NIC"] = Field(description="Device type identifier for network interface cards.")
     trust_guest_rx_filters: bool = Field(
         default=False,
         description="Whether to trust guest OS receive filter settings for better performance.",
     )
     type_: Literal["E1000", "VIRTIO"] = Field(
-        alias="type",
+        api_name="type",
         default="E1000",
         description="Network interface controller type. `E1000` for Intel compatibility, `VIRTIO` for performance.",
     )
@@ -91,7 +91,8 @@ class ContainerNICDevice(BaseModel):
     )
 
 
-class USBAttributes(BaseModel):
+@model
+class USBAttributes:
     vendor_id: NonEmptyString = Field(
         pattern="^0x.*",
         description="USB vendor identifier in hexadecimal format (e.g., '0x1d6b' for Linux Foundation).",
@@ -102,7 +103,8 @@ class USBAttributes(BaseModel):
     )
 
 
-class ContainerUSBDevice(BaseModel):
+@model
+class ContainerUSBDevice:
     dtype: Literal["USB"] = Field(description="Device type identifier for USB devices.")
     usb: USBAttributes | None = Field(
         default=None,
@@ -115,21 +117,24 @@ class ContainerUSBDevice(BaseModel):
 
 
 ContainerDeviceType: TypeAlias = Annotated[
-    ContainerFilesystemDevice | ContainerGPUDevice | ContainerNICDevice | ContainerUSBDevice, Discriminator("dtype")
+    ContainerFilesystemDevice | ContainerGPUDevice | ContainerNICDevice | ContainerUSBDevice, OneOf("dtype")
 ]
 
 
-class ContainerDeviceEntry(BaseModel):
+@model
+class ContainerDeviceEntry:
     id: int = Field(description="Unique identifier for the containers device.")
     attributes: ContainerDeviceType = Field(description="Device-specific configuration attributes.")
     container: int = Field(description="ID of the container this device belongs to.")
 
 
+@model(omit=("id",))
 class ContainerDeviceCreate(ContainerDeviceEntry):
-    id: Excluded = excluded_field()
+    pass
 
 
-class ContainerDeviceOptions(BaseModel):
+@model
+class ContainerDeviceOptions:
     force_path_conflicts: bool = Field(
         default=True,  # FIXME: Set to False when UI part is ready
         description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
@@ -137,35 +142,41 @@ class ContainerDeviceOptions(BaseModel):
     )
 
 
-class ContainerDevicePathCompatibilityChecksArgs(BaseModel):
+@model
+class ContainerDevicePathCompatibilityChecksArgs:
     paths: list[NonEmptyString] = Field(description="The host paths a container wants to use.")
 
 
-class ContainerDevicePathCompatibilityChecksResult(BaseModel):
+@model
+class ContainerDevicePathCompatibilityChecksResult:
     result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
         description="Every path with the consumers that conflict with a container on it. "
         "The list is empty when none does.",
     )
 
 
-class ContainerDeviceCreateArgs(BaseModel):
+@model
+class ContainerDeviceCreateArgs:
     container_device_create: ContainerDeviceCreate = Field(description="Container device creation parameters.")
     options: ContainerDeviceOptions = Field(
         default=ContainerDeviceOptions(), description="Options for the path the device uses."
     )
 
 
-class ContainerDeviceCreateResult(BaseModel):
+@model
+class ContainerDeviceCreateResult:
     result: ContainerDeviceEntry = Field(description="The newly created container device configuration.")
 
 
-class ContainerDeviceUpdate(ContainerDeviceCreate, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class ContainerDeviceUpdate(ContainerDeviceCreate):
     # This will still get validated when update itself is called based off how we have
     # logic to validate different device types
     attributes: dict
 
 
-class ContainerDeviceUpdateArgs(BaseModel):
+@model
+class ContainerDeviceUpdateArgs:
     id: int = Field(description="ID of the container device to update.")
     container_device_update: ContainerDeviceUpdate = Field(
         description="Updated configuration for the container device.",
@@ -175,17 +186,20 @@ class ContainerDeviceUpdateArgs(BaseModel):
     )
 
 
-class ContainerDeviceUpdateResult(BaseModel):
+@model
+class ContainerDeviceUpdateResult:
     result: ContainerDeviceEntry = Field(description="The updated container device configuration.")
 
 
-class ContainerDeviceDeleteOptions(BaseModel):
+@model
+class ContainerDeviceDeleteOptions:
     force: bool = Field(default=False, description="Force deletion even if the device is in use.")
     raw_file: bool = Field(default=False, description="Delete the underlying raw disk file when removing the device.")
     zvol: bool = Field(default=False, description="Delete the underlying ZFS volume when removing the device.")
 
 
-class ContainerDeviceDeleteArgs(BaseModel):
+@model
+class ContainerDeviceDeleteArgs:
     id: int = Field(description="ID of the container device to delete.")
     options: ContainerDeviceDeleteOptions = Field(
         default=ContainerDeviceDeleteOptions(),
@@ -193,38 +207,46 @@ class ContainerDeviceDeleteArgs(BaseModel):
     )
 
 
-class ContainerDeviceDeleteResult(BaseModel):
+@model
+class ContainerDeviceDeleteResult:
     result: bool = Field(description="Whether the container device was successfully deleted.")
 
 
-class ContainerDeviceDiskChoicesArgs(BaseModel):
+@model
+class ContainerDeviceDiskChoicesArgs:
     pass
 
 
-class ContainerDeviceDiskChoices(BaseModel):
-    model_config = ConfigDict(extra="allow")
+@model(unknown="keep")
+class ContainerDeviceDiskChoices:
+    pass
 
 
-class ContainerDeviceDiskChoicesResult(BaseModel):
+@model
+class ContainerDeviceDiskChoicesResult:
     result: ContainerDeviceDiskChoices = Field(
         description="Available disk devices and storage volumes for container attachment.",
     )
 
 
-class ContainerDeviceNicAttachChoicesArgs(BaseModel):
+@model
+class ContainerDeviceNicAttachChoicesArgs:
     pass
 
 
-class ContainerDeviceNicAttachChoices(BaseModel):
+@model
+class ContainerDeviceNicAttachChoices:
     BRIDGE: list[str] = Field(description="Available bridge interfaces for NIC attachment.")
     MACVLAN: list[str] = Field(description="Available parent interfaces for creating MACVLAN NIC devices.")
 
 
-class ContainerDeviceNicAttachChoicesResult(BaseModel):
+@model
+class ContainerDeviceNicAttachChoicesResult:
     result: ContainerDeviceNicAttachChoices = Field(description="Available NIC attach choices.")
 
 
-class USBCapability(BaseModel):
+@model
+class USBCapability:
     product: str | None = Field(description="USB product name. `null` if not available.")
     product_id: str | None = Field(description="USB product identifier. `null` if not available.")
     vendor: str | None = Field(description="USB vendor name. `null` if not available.")
@@ -233,7 +255,8 @@ class USBCapability(BaseModel):
     device: str | None = Field(description="USB device number on bus. `null` if not available.")
 
 
-class USBPassthroughDevice(BaseModel):
+@model
+class USBPassthroughDevice:
     capability: USBCapability = Field(description="USB device capability and identification information.")
     available: bool = Field(description="Whether the USB device is available for passthrough to virtual machines.")
     error: Multiline[str] | None = Field(
@@ -242,19 +265,23 @@ class USBPassthroughDevice(BaseModel):
     description: Multiline[str] = Field(description="Human-readable description of the USB device.")
 
 
-class ContainerDeviceUsbChoicesArgs(BaseModel):
+@model
+class ContainerDeviceUsbChoicesArgs:
     pass
 
 
-class ContainerDeviceUsbChoicesResult(BaseModel):
+@model
+class ContainerDeviceUsbChoicesResult:
     result: dict[str, USBPassthroughDevice] = Field(
         description="Object of available USB devices for passthrough with their detailed information.",
     )
 
 
-class ContainerDeviceGpuChoicesArgs(BaseModel):
+@model
+class ContainerDeviceGpuChoicesArgs:
     pass
 
 
-class ContainerDeviceGpuChoicesResult(BaseModel):
+@model
+class ContainerDeviceGpuChoicesResult:
     result: dict[str, str] = Field(description="Available GPU(s) for container attachment.")

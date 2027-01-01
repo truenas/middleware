@@ -1,28 +1,36 @@
 from unittest.mock import Mock
 
-from pydantic import Field
 import pytest
 
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
+from middlewared.api.base.fields import specs
 from middlewared.api.base.server.event import event_source_models
 from middlewared.event import EventSource
 
 
-class Args(BaseModel):
+@model
+class Args:
     pass
 
 
-class Entry(BaseModel):
+@model
+class Entry:
     name: str = Field(description="Name.")
 
 
-class EntryEvent(BaseModel):
+@model
+class EntryEvent:
     result: Entry = Field(description="Entry.")
 
 
-class EntryWithIdEvent(BaseModel):
+@model
+class EntryWithIdEvent:
     id: str = Field(description="Entry ID.")
     result: Entry = Field(description="Entry.")
+
+
+def field(model, name):
+    return next(spec for spec in specs(model) if spec.name == name)
 
 
 class DefaultEventSource(EventSource):
@@ -48,9 +56,9 @@ def test_default_event_source_documents_added_fields_only():
     assert list(models) == ["Subscription parameters", "ADDED"]
     assert models["Subscription parameters"] is Args
     assert models["ADDED"].__name__ == "EntryEvent"
-    assert list(models["ADDED"].model_fields) == ["fields"]
-    assert models["ADDED"].model_fields["fields"].annotation is Entry
-    assert models["ADDED"].model_fields["fields"].description == "Entry."
+    assert [spec.name for spec in specs(models["ADDED"])] == ["fields"]
+    assert field(models["ADDED"], "fields").type is Entry
+    assert field(models["ADDED"], "fields").metadata["description"] == "Entry."
 
 
 def test_collection_event_source_documents_each_event_type_with_id():
@@ -62,12 +70,12 @@ def test_collection_event_source_documents_each_event_type_with_id():
         "EntryWithIdChangedEvent",
         "EntryWithIdRemovedEvent",
     ]
-    assert list(models["ADDED"].model_fields) == ["id", "fields"]
-    assert list(models["CHANGED"].model_fields) == ["id", "fields"]
-    assert list(models["REMOVED"].model_fields) == ["id"]
-    assert models["CHANGED"].model_fields["id"].annotation is str
-    assert models["CHANGED"].model_fields["id"].description == "Entry ID."
-    assert models["CHANGED"].model_fields["fields"].annotation is Entry
+    assert [spec.name for spec in specs(models["ADDED"])] == ["id", "fields"]
+    assert [spec.name for spec in specs(models["CHANGED"])] == ["id", "fields"]
+    assert [spec.name for spec in specs(models["REMOVED"])] == ["id"]
+    assert field(models["CHANGED"], "id").type is str
+    assert field(models["CHANGED"], "id").metadata["description"] == "Entry ID."
+    assert field(models["CHANGED"], "fields").type is Entry
 
 
 def test_first_declared_event_type_keeps_bare_name():

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import typing
 
+from middlewared.api.base import dump, updated, validate
 from middlewared.api.current import UpdateConfigSafeEntry, UpdateEntry, UpdateUpdate
 from middlewared.service import ConfigServicePart, ValidationErrors
 import middlewared.sqlalchemy as sa
@@ -36,7 +37,7 @@ class UpdateConfigPart(ConfigServicePart[UpdateEntry]):
 
         if data["profile"] is None:
             if allow_null_profile:
-                return UpdateConfigSafeEntry(**data)
+                return validate(UpdateConfigSafeEntry, data)
             else:
                 await self.middleware.call(
                     'datastore.update',
@@ -47,12 +48,12 @@ class UpdateConfigPart(ConfigServicePart[UpdateEntry]):
                 )
                 return await super().config()
 
-        return UpdateEntry(**data)
+        return validate(UpdateEntry, data)
 
     async def do_update(self, data: UpdateUpdate) -> UpdateEntry:
         old = await self.config()
 
-        new = old.updated(data)
+        new = updated(old, data)
 
         verrors = ValidationErrors()
         profiles = await self.call2(self.s.update.profile_choices)
@@ -67,7 +68,7 @@ class UpdateConfigPart(ConfigServicePart[UpdateEntry]):
             'datastore.update',
             self._datastore,
             old.id,
-            new.model_dump(),
+            dump(new),
             {'prefix': self._datastore_prefix},
         )
 
@@ -76,7 +77,7 @@ class UpdateConfigPart(ConfigServicePart[UpdateEntry]):
 
         if new.profile != old.profile:
             self.middleware.send_event(
-                'update.status', 'CHANGED', status=(await self.call2(self.s.update.status)).model_dump()
+                'update.status', 'CHANGED', status=dump(await self.call2(self.s.update.status))
             )
 
             await self.call2(self.s.alert.alert_source_clear_run, "HasUpdate")

@@ -1,15 +1,15 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, excluded_field
+from middlewared.api.base import Field, model
 
 __all__ = ["TwoFactorAuthEntry", "TwoFactorAuthUpdate", "TwoFactorAuthUpdateArgs", "TwoFactorAuthUpdateResult"]
 
 
-class TwoFactorAuthServices(BaseModel):
+@model
+class TwoFactorAuthServices:
     ssh: bool = Field(default=False, description="Whether two-factor authentication is required for SSH connections.")
 
 
-class TwoFactorAuthEntry(BaseModel):
+@model
+class TwoFactorAuthEntry:
     enabled: bool = Field(description="Whether two-factor authentication is enabled system-wide.")
     services: TwoFactorAuthServices = Field(
         description="Configuration for which services require two-factor authentication.",
@@ -18,19 +18,21 @@ class TwoFactorAuthEntry(BaseModel):
     id: int = Field(description="Unique identifier for the two-factor authentication configuration.")
 
 
-class TwoFactorAuthUpdate(TwoFactorAuthEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
+@model(update=True, omit=("id",))
+class TwoFactorAuthUpdate(TwoFactorAuthEntry):
     force: bool = Field(
         default=False,
         description="Allow updating security settings even if HA standby node is down. This option is not stored.",
     )
 
 
-class TwoFactorAuthUpdateArgs(BaseModel):
+@model
+class TwoFactorAuthUpdateArgs:
     auth_twofactor_update: TwoFactorAuthUpdate = Field(
         description="Updated two-factor authentication configuration settings.",
     )
 
 
-class TwoFactorAuthUpdateResult(BaseModel):
+@model
+class TwoFactorAuthUpdateResult:
     result: TwoFactorAuthEntry = Field(description="The updated two-factor authentication configuration.")

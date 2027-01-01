@@ -1,6 +1,4 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, ForUpdateMetaclass
+from middlewared.api.base import Field, model
 
 __all__ = [
     "SystemDatasetEntry",
@@ -11,7 +9,8 @@ __all__ = [
 ]
 
 
-class SystemDatasetEntry(BaseModel):
+@model
+class SystemDatasetEntry:
     id: int = Field(description="Unique identifier for the system dataset configuration.")
     pool: str = Field(description="Name of the pool hosting the system dataset.")
     pool_set: bool = Field(description="Whether a pool has been explicitly set for the system dataset.")
@@ -20,7 +19,8 @@ class SystemDatasetEntry(BaseModel):
     path: str | None = Field(description="Filesystem path to the system dataset. `null` if not mounted.")
 
 
-class SystemDatasetUpdate(BaseModel, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class SystemDatasetUpdate:
     pool: str | None = Field(
         description="The name of a valid pool configured in the system to host the system dataset.",
     )
@@ -29,17 +29,21 @@ class SystemDatasetUpdate(BaseModel, metaclass=ForUpdateMetaclass):
     )
 
 
-class SystemDatasetPoolChoicesArgs(BaseModel):
+@model
+class SystemDatasetPoolChoicesArgs:
     include_current_pool: bool = Field(default=True, description="Include the currently set pool in the result.")
 
 
-class SystemDatasetPoolChoicesResult(BaseModel):
+@model
+class SystemDatasetPoolChoicesResult:
     result: dict[str, str] = Field(description="Names of pools that can be used for configuring system dataset.")
 
 
-class SystemDatasetUpdateArgs(BaseModel):
+@model
+class SystemDatasetUpdateArgs:
     data: SystemDatasetUpdate = Field(description="Updated configuration for the system dataset.")
 
 
-class SystemDatasetUpdateResult(BaseModel):
+@model
+class SystemDatasetUpdateResult:
     result: SystemDatasetEntry = Field(description="The updated system dataset configuration.")

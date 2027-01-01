@@ -4,15 +4,17 @@ import time
 from typing import Any
 
 from middlewared.api import api_method
-from middlewared.api.base import BaseModel
+from middlewared.api.base import model
 from middlewared.service import CallError, Service, job
 
 
-class TestArgs(BaseModel):
+@model
+class TestArgs:
     arg: Any
 
 
-class TestResult(BaseModel):
+@model
+class TestResult:
     result: Any
 
 

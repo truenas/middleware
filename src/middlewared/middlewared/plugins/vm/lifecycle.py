@@ -8,6 +8,7 @@ import typing
 from truenas_pylibvirt import Error as PyLibvirtError
 from truenas_pylibvirt import Time, VmBootloader, VmCpuMode, VmVideoModel
 
+from middlewared.api.base import dump
 from middlewared.api.current import VMEntry, VMStartOptions, VMStopOptions
 from middlewared.service import CallError, ServiceContext
 from middlewared.utils.libvirt.utils import ACTIVE_STATES
@@ -118,7 +119,7 @@ def restart_vm(context: ServiceContext, id_: int) -> None:
 def pylibvirt_vm(
     context: ServiceContext, vm: VMEntry, start_config: VMStartOptions | None = None,
 ) -> VmDomain:
-    data = vm.model_dump(expose_secrets=True)
+    data = dump(vm, secrets=True)
     data.pop('display_available', None)
     data.pop('status', None)
     data.pop('autostart', None)
@@ -141,7 +142,7 @@ def pylibvirt_vm(
     return VmDomain(
         VmDomainConfiguration(**data),
         context.middleware,
-        start_config.model_dump() if start_config is not None else None,
+        dump(start_config) if start_config is not None else None,
     )
 
 

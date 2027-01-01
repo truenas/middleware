@@ -3,6 +3,7 @@ from __future__ import annotations
 import typing
 from typing import Any
 
+from middlewared.api.base import dump, updated, validate
 from middlewared.api.current import (
     DockerAddressPool,
     DockerEntry,
@@ -50,16 +51,16 @@ class DockerConfigServicePart(ConfigServicePart[DockerEntry]):
     async def extend(self, data: dict[str, Any]) -> dict[str, Any]:
         data['dataset'] = applications_ds_name(data['pool']) if data.get('pool') else None
         data['nvidia'] = (await self.call2(self.s.system.advanced.config)).nvidia
-        data['address_pools'] = [DockerAddressPool.model_validate(p) for p in data.get('address_pools', [])]
-        data['registry_mirrors'] = [DockerRegistryMirror.model_validate(m) for m in data.get('registry_mirrors', [])]
+        data['address_pools'] = [validate(DockerAddressPool, p) for p in data.get('address_pools', [])]
+        data['registry_mirrors'] = [validate(DockerRegistryMirror, m) for m in data.get('registry_mirrors', [])]
         return data
 
     async def do_update(self, job: Job, data: DockerUpdate) -> DockerEntry:
         old_config = await self.config()
-        new_config = old_config.updated(data)
+        new_config = updated(old_config, data)
 
         # migrate_applications is only on DockerUpdate, not DockerEntry
-        update_dict = data.model_dump()
+        update_dict = dump(data)
         migrate_apps = update_dict.get('migrate_applications', False)
 
         # nvidia is stored in system.advanced, not docker datastore
@@ -117,7 +118,7 @@ class DockerConfigServicePart(ConfigServicePart[DockerEntry]):
 
                 await docker_set_status(self, Status.UNCONFIGURED.value)
 
-            db_update = data.model_dump()
+            db_update = dump(data)
             db_update.pop('nvidia', None)
             db_update.pop('migrate_applications', None)
             # model_dump() preserves complex Python types (IPvAnyInterface, HttpUrl) that
@@ -176,12 +177,12 @@ class DockerConfigServicePart(ConfigServicePart[DockerEntry]):
             # When changed, new_config.address_pools contains DockerAddressPool objects from DockerUpdate
             validate_address_pools(
                 await self.call2(self.s.interface.ip_in_use, InterfaceIPInUseOptions(static=True)),
-                [pool.model_dump() for pool in new_config.address_pools],
+                [dump(pool) for pool in new_config.address_pools],
             )
 
         if new_config.registry_mirrors != old_config.registry_mirrors:
             # When changed, new_config.registry_mirrors contains DockerRegistryMirror objects from DockerUpdate
-            # http/insecure check is handled by DockerUpdate Pydantic model validator
+            # http/insecure check is handled by the validator of DockerUpdate
             seen_registries: set[str] = set()
             for idx, registry in enumerate(new_config.registry_mirrors):
                 url = str(registry.url)

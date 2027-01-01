@@ -1,6 +1,8 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, excluded_field, single_argument_args
+from middlewared.api.base import (
+    Field,
+    model,
+    single_argument_args,
+)
 
 __all__ = [
     "ISCSIGlobalEntry",
@@ -16,7 +18,8 @@ __all__ = [
 ]
 
 
-class ISCSIGlobalEntry(BaseModel):
+@model
+class ISCSIGlobalEntry:
     id: int = Field(description="Unique identifier for the global iSCSI configuration.")
     basename: str = Field(description="Base name prefix for iSCSI target IQNs.")
     isns_servers: list[str] = Field(description="Array of iSNS (Internet Storage Name Service) server addresses.")
@@ -48,39 +51,48 @@ class ISCSIGlobalEntry(BaseModel):
 
 
 @single_argument_args("iscsi_update")
-class ISCSIGlobalUpdateArgs(ISCSIGlobalEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
+@model(update=True, omit=("id",))
+class ISCSIGlobalUpdateArgs(ISCSIGlobalEntry):
+    pass
 
 
-class ISCSIGlobalUpdateResult(BaseModel):
+@model
+class ISCSIGlobalUpdateResult:
     result: ISCSIGlobalEntry = Field(description="The updated global iSCSI configuration.")
 
 
-class ISCSIGlobalAluaEnabledArgs(BaseModel):
+@model
+class ISCSIGlobalAluaEnabledArgs:
     pass
 
 
-class ISCSIGlobalAluaEnabledResult(BaseModel):
+@model
+class ISCSIGlobalAluaEnabledResult:
     result: bool = Field(description="Returns `true` if ALUA is enabled, `false` otherwise.")
 
 
-class ISCSIGlobalIserEnabledArgs(BaseModel):
+@model
+class ISCSIGlobalIserEnabledArgs:
     pass
 
 
-class ISCSIGlobalIserEnabledResult(BaseModel):
+@model
+class ISCSIGlobalIserEnabledResult:
     result: bool = Field(description="Returns `true` if iSER is enabled, `false` otherwise.")
 
 
-class ISCSIGlobalClientCountArgs(BaseModel):
+@model
+class ISCSIGlobalClientCountArgs:
     pass
 
 
-class ISCSIGlobalClientCountResult(BaseModel):
+@model
+class ISCSIGlobalClientCountResult:
     result: int = Field(description="Number of currently connected iSCSI clients.")
 
 
-class ISCSIGlobalSessionsItem(BaseModel):
+@model
+class ISCSIGlobalSessionsItem:
     initiator: str = Field(description="iSCSI Qualified Name (IQN) of the initiator.")
     initiator_addr: str = Field(description="IP address of the initiator.")
     initiator_alias: str | None = Field(description="Alias name of the initiator or `null` if not set.")

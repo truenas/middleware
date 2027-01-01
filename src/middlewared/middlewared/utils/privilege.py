@@ -4,7 +4,7 @@ from collections.abc import Collection, Iterable, Mapping
 import enum
 from typing import TYPE_CHECKING, Any
 
-from middlewared.api.base.full_admin import RESTRICTION
+from middlewared.api.base.fields import FULL_ADMIN_RULE
 from middlewared.auth import TruenasNodeSessionManagerCredentials
 from middlewared.role import ROLES
 from middlewared.utils.lang import Undefined
@@ -203,7 +203,7 @@ def check_full_admin_fields(
         if value == current:
             continue
 
-        verrors.add('.'.join((schema_name, *path)), RESTRICTION)
+        verrors.add('.'.join((schema_name, *path)), FULL_ADMIN_RULE)
 
 
 def _lookup(data: Any, path: Iterable[str]) -> Any:
@@ -213,7 +213,6 @@ def _lookup(data: Any, path: Iterable[str]) -> Any:
     `check_annotations`, hence the attribute fallback.
     """
     for key in path:
-        data = _unwrap_secret(data)
         if isinstance(data, Mapping):
             if key not in data:
                 return _NOT_SUPPLIED
@@ -225,20 +224,8 @@ def _lookup(data: Any, path: Iterable[str]) -> Any:
                 return _NOT_SUPPLIED
 
     if isinstance(data, Undefined):
-        # An unset field of a `ForUpdateMetaclass` model instance, which `check_annotations` methods receive.
+        # An unset field of the model of an update, which `check_annotations` methods receive.
         # The caller did not supply it.
         return _NOT_SUPPLIED
-
-    return _unwrap_secret(data)
-
-
-def _unwrap_secret(data: Any) -> Any:
-    """Unwrap a validated `Secret`, so it compares equal to the plain value a raw payload holds.
-
-    Applied at every step, not just the last: the field walker descends into `Secret[SomeModel]`, so a marked
-    field can sit behind one.
-    """
-    if hasattr(data, 'get_secret_value'):
-        return data.get_secret_value()
 
     return data

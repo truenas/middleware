@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from middlewared.api.base import dump
 from middlewared.api.current import (
     AppEntry,
     AppOptions,
@@ -69,7 +70,7 @@ def rollback(context: ServiceContext, job: Job, app_name: str, options: AppRollb
     context.call_sync2(context.s.alert.alert_source_clear_run, 'PathUsedByMultipleServices')
     context.middleware.send_event(
         'app.query', 'CHANGED', id=app_name,
-        fields=context.call_sync2(context.s.app.get_instance, app_name).model_dump()
+        fields=dump(context.call_sync2(context.s.app.get_instance, app_name))
     )
     context.call_sync2(context.s.app.stop, app_name).wait_sync()
     try:

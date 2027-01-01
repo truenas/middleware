@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 import truenas_pylibzfs
 from truenas_pylicensed.features import LicenseFeature
 
+from middlewared.api.base import dump, updated, validate
 from middlewared.api.current import ZFSResourceEntry, ZFSResourceQuery
 from middlewared.service_exception import CallError, ValidationError
 
@@ -66,7 +67,7 @@ def set_impl(tls: Any, data: ZFSResourceSetArgsData) -> dict[str, Any]:
     # libzfs refuses a numeric 0 for quota and refquota and requires the word none; the other limits accept 0
     properties = {
         name: "none" if name in ("quota", "refquota") and value == 0 else value
-        for name, value in data.properties.model_dump(exclude_none=True).items()
+        for name, value in dump(data.properties, exclude_none=True).items()
     }
     natives, user_names = touched_names(data)
 
@@ -203,10 +204,9 @@ def set(context: ServiceContext, data: ZFSResourceSetArgsData) -> ZFSResourceEnt
     for delegate in active:
         delegate.validate_set(state)
 
-    entry = ZFSResourceEntry(
-        **context.call_sync2(
+    entry = validate(ZFSResourceEntry, context.call_sync2(
             context.s.zfs.resource.set_impl,
-            data.model_copy(update={"properties": state.properties, "inherit": sorted(state.inherit)}),
+            updated(data, properties=state.properties, inherit=sorted(state.inherit)),
         )
     )
     failures = []

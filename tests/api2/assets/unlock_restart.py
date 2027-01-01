@@ -1,6 +1,5 @@
 from middlewared.test.integration.utils import call, ssh
 
-
 PASSPHRASE = "12345678"
 
 
@@ -37,6 +36,7 @@ def model_mock(expression):
     # Python building the models, is evaluated inside the mock body, which middleware execs
     # server-side where the models are importable.
     return f"""
+        from middlewared.api.base.validation import unchecked_object
         from middlewared.api.current import *
 
         def mock(self, *args):

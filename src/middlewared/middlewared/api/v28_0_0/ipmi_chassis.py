@@ -1,13 +1,12 @@
 from typing import Literal
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 __all__ = ["IpmiChassisIdentifyArgs", "IpmiChassisIdentifyResult", "IpmiChassisInfoArgs", "IpmiChassisInfoResult"]
 
 
-class IPMIChassisInfo(BaseModel):
+@model
+class IPMIChassisInfo:
     system_power: str = Field(examples=["on", "off"], description="Current system power state.")
     power_overload: str = Field(description="Power overload status indicator.")
     interlock: str = Field(description="Chassis interlock status.")
@@ -18,11 +17,12 @@ class IPMIChassisInfo(BaseModel):
     chassis_intrusion: str = Field(description="Chassis intrusion detection status.")
     front_panel_lockout: str = Field(description="Front panel lockout status indicator.")
     drive_fault: str = Field(description="Drive fault status indicator.")
-    cooling_fan_fault: str = Field(alias="cooling/fan_fault", description="Cooling fan fault status indicator.")
+    cooling_fan_fault: str = Field(api_name="cooling/fan_fault", description="Cooling fan fault status indicator.")
     chassis_identify_state: str = Field(description="Current chassis identify LED state.")
 
 
-class IpmiChassisIdentifyRequest(BaseModel):
+@model
+class IpmiChassisIdentifyRequest:
     verb: Literal["ON", "OFF"] = Field(default="ON", description="Action to perform on the chassis identify LED.")
     apply_remote: bool = Field(
         default=False,
@@ -32,31 +32,36 @@ class IpmiChassisIdentifyRequest(BaseModel):
     )
 
 
-class IpmiChassisIdentifyArgs(BaseModel):
+@model
+class IpmiChassisIdentifyArgs:
     data: IpmiChassisIdentifyRequest = Field(
         default_factory=IpmiChassisIdentifyRequest,
         description="Request parameters for IPMI chassis identify operation.",
     )
 
 
-class IpmiChassisIdentifyResult(BaseModel):
+@model
+class IpmiChassisIdentifyResult:
     result: None = Field(description="Returns `null` when the chassis identify operation completes successfully.")
 
 
-class IpmiChassisInfoRequest(BaseModel):
+@model
+class IpmiChassisInfoRequest:
     query_remote: bool = Field(
-        alias="query-remote",
+        api_name="query-remote",
         default=False,
         description="Whether to query remote IPMI chassis information on HA systems.",
     )
 
 
-class IpmiChassisInfoArgs(BaseModel):
+@model
+class IpmiChassisInfoArgs:
     data: IpmiChassisInfoRequest = Field(
         default_factory=IpmiChassisInfoRequest,
         description="Request parameters for IPMI chassis information.",
     )
 
 
-class IpmiChassisInfoResult(BaseModel):
+@model
+class IpmiChassisInfoResult:
     result: IPMIChassisInfo | dict = Field(description="IPMI chassis information or raw dictionary if parsing fails.")

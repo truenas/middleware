@@ -1,6 +1,7 @@
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
+from middlewared.api.base import dump, is_model
 from middlewared.api.base.handler.full_admin import full_admin_fields, full_admin_payload_fields
 from middlewared.service_exception import ValidationErrors
 from middlewared.utils.privilege import (
@@ -48,11 +49,10 @@ async def check_full_admin_payload(
         return
 
     old = await get_old() if get_old is not None else None
-    if old is not None and hasattr(old, "model_dump"):
+    if old is not None and is_model(old):
         # A `generic` service hands back the entry model rather than a dict. Dump it so that its values compare
-        # equal to the raw ones in `data` (in particular, so that `Secret` fields yield what they wrap).
-        # `expose_secrets` is an explicit parameter of `DumpableModel.model_dump`, which rejects it in `context`.
-        old = old.model_dump(expose_secrets=True, warnings=False)
+        # equal to the raw ones in `data`.
+        old = dump(old, secrets=True)
 
     verrors = ValidationErrors()
     check_full_admin_fields(schema_name, fields, data, old, verrors)

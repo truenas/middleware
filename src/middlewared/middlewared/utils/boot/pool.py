@@ -24,7 +24,7 @@ class BootPoolState:
     plugins, including pure sync helpers that have no middleware handle. Consumers must go
     through the accessors below — never bind the internal attributes at import time (which
     happens before detection runs). The ``middleware`` handle is only ever a parameter (never
-    imported), so this module stays free of heavy middleware/pydantic imports and remains cheap
+    imported), so this module stays free of heavy middleware imports and remains cheap
     for its low-level consumers to import.
     """
 

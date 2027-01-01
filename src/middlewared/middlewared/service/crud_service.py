@@ -4,15 +4,15 @@ import asyncio
 import errno
 import functools
 import sys
-from typing import TYPE_CHECKING, Annotated, Any, overload
-
-from pydantic import Field, create_model
+from typing import TYPE_CHECKING, Any, overload
 
 from middlewared.api import API_LOADING_FORBIDDEN, api_method
-from middlewared.api.base.model import (
-    BaseModel,
+from middlewared.api.base import Field, dump, is_model, query_result_item, validate
+from middlewared.api.base.fields import specs
+from middlewared.api.base.models import (
     added_event_model,
     changed_event_model,
+    make_model,
     query_result,
     removed_event_model,
 )
@@ -37,23 +37,20 @@ if TYPE_CHECKING:
 POST_EXTEND_OPTS = ('count', 'get', 'limit', 'offset', 'select', 'order_by')
 
 
-def get_instance_args(entry: type[BaseModel], primary_key: str = "id") -> type[BaseModel]:
-    return create_model(
+def primary_key_type(entry: type[Any], primary_key: str) -> Any:
+    return next(spec.type for spec in specs(entry) if spec.name == primary_key)
+
+
+def get_instance_args(entry: type[Any], primary_key: str = "id") -> type[Any]:
+    return make_model(
         entry.__name__.removesuffix("Entry") + "GetInstanceArgs",
-        __base__=(BaseModel,),
-        __module__=entry.__module__,
-        id=Annotated[entry.model_fields[primary_key].annotation, Field()],
-        options=Annotated[QueryOptions, Field(default_factory=QueryOptions)],
+        entry.__module__,
+        {"id": primary_key_type(entry, primary_key), "options": (QueryOptions, Field(default_factory=QueryOptions))},
     )
 
 
-def get_instance_result(entry: type[BaseModel]) -> type[BaseModel]:
-    return create_model(
-        entry.__name__.removesuffix("Entry") + "GetInstanceResult",
-        __base__=(BaseModel,),
-        __module__=entry.__module__,
-        result=Annotated[entry, Field()],
-    )
+def get_instance_result(entry: type[Any]) -> type[Any]:
+    return make_model(entry.__name__.removesuffix("Entry") + "GetInstanceResult", entry.__module__, {"result": entry})
 
 
 class CRUDServiceMetabase(ServiceBase):
@@ -98,7 +95,7 @@ class CRUDServiceMetabase(ServiceBase):
             # `query` (e.g. to document it), which leaves `get_instance` inherited from a
             # different module, so every module we are about to decorate out of needs them.
             if is_generic_crud:
-                pk = entry.model_fields[config.datastore_primary_key].annotation
+                pk = primary_key_type(entry, config.datastore_primary_key)
                 for method in (klass.query, klass.get_instance):
                     mod = sys.modules[method.__module__].__dict__
                     mod['E'] = entry
@@ -214,9 +211,9 @@ class CRUDService[E](ServiceChangeMixin, Service, metaclass=CRUDServiceMetabase)
             return result
 
         if get:
-            return self._config.entry.__query_result_item__(**result)
+            return validate(query_result_item(self._config.entry), result)
 
-        return [self._config.entry.__query_result_item__(**item) for item in result]
+        return [validate(query_result_item(self._config.entry), item) for item in result]
 
     @pass_app(message_id=True)
     async def create(self, app, audit_callback, message_id, data, *args):
@@ -252,8 +249,8 @@ class CRUDService[E](ServiceChangeMixin, Service, metaclass=CRUDServiceMetabase)
 
     async def _get_crud_wrapper_func(self, func, action, event_type, oid=None):
         def send_event(rv):
-            if isinstance(rv, BaseModel):
-                rv = rv.model_dump()
+            if is_model(rv):
+                rv = dump(rv)
             if self._config.event_send and (action == 'delete' or isinstance(rv, dict) and 'id' in rv):
                 kwargs = {'id': oid or rv['id']}
                 if isinstance(rv, dict):
@@ -402,7 +399,7 @@ class CRUDService[E](ServiceChangeMixin, Service, metaclass=CRUDServiceMetabase)
 
 class GenericCRUDService[E, PK = int](CRUDService[E]):
     """
-    CRUDService subclass for generic services that use Pydantic models (QueryOptions)
+    CRUDService subclass for generic services that use API models (QueryOptions)
     instead of raw dicts. Provides properly typed query/get_instance signatures.
 
     Services with ``generic = True`` should inherit from this class instead of

@@ -2,12 +2,13 @@ from typing import Literal
 
 import pytest
 
-from middlewared.api.base import BaseModel, HttpUrl
+from middlewared.api.base import HttpUrl, model
 from middlewared.api.base.handler.accept import accept_params
 from middlewared.service_exception import ValidationErrors
 
 
-class Provider(BaseModel):
+@model
+class Provider:
     endpoint: Literal[""] | HttpUrl
 
 
@@ -16,5 +17,5 @@ def test_discriminator_error():
         accept_params(Provider, ["google.com"])
 
     assert {e.attribute: e.errmsg for e in ve.value.errors} == {
-        "endpoint": "Input should be '' or Input should be a valid URL, relative URL without a base"
+        "endpoint": "Input should be '' or Value error, URL scheme should be 'http' or 'https'"
     }

@@ -1,6 +1,7 @@
 import pytest
 
-from middlewared.api.base import BaseModel, LibvirtUUID
+from middlewared.api.base import LibvirtUUID, model
+from middlewared.api.base.fields import specs
 from middlewared.api.base.handler.accept import accept_params
 from middlewared.api.v28_0_0.container import ContainerCreate, ContainerEntry
 from middlewared.api.v28_0_0.vm import VMCreate, VMEntry
@@ -8,7 +9,8 @@ from middlewared.service_exception import ValidationErrors
 from middlewared.utils.libvirt.utils import same_uuid
 
 
-class LibvirtUUIDModel(BaseModel):
+@model
+class LibvirtUUIDModel:
     uuid: LibvirtUUID
 
 
@@ -61,11 +63,11 @@ def test_libvirt_uuid_accepts_non_v4(value, expected):
 
 @pytest.mark.parametrize("entry,create", [(VMEntry, VMCreate), (ContainerEntry, ContainerCreate)])
 def test_entry_is_plain_str_and_create_validates(entry, create):
-    entry_field = entry.model_fields["uuid"]
-    assert entry_field.annotation is str
-    assert entry_field.metadata == []
+    entry_field = next(spec for spec in specs(entry) if spec.name == "uuid")
+    assert (entry_field.type, entry_field.marks) == (str, [])
 
-    assert create.model_fields["uuid"].annotation == LibvirtUUID | None
+    create_field = next(spec for spec in specs(create) if spec.name == "uuid")
+    assert create_field.type == LibvirtUUID | None
 
 
 @pytest.mark.parametrize(

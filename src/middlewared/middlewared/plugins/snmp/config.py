@@ -3,6 +3,7 @@ import os
 import subprocess
 from typing import Any
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import QueryOptions, SNMPEntry, SNMPUpdate
 from middlewared.plugins.snmp.utils_snmp_user import (
     SNMPSystem,
@@ -105,7 +106,7 @@ class SNMPServicePart(SystemServicePart[SNMPEntry]):
         await self.to_thread(_add_system_user)
 
         if config.v3_username:
-            await self.to_thread(add_snmp_user, config.model_dump(expose_secrets=True))
+            await self.to_thread(add_snmp_user, dump(config, secrets=True))
 
         await (await self.call2(self.s.service.control, "START", "snmp")).wait(raise_error=True)
 
@@ -118,7 +119,7 @@ class SNMPServicePart(SystemServicePart[SNMPEntry]):
             await self.init_v3_user()
 
         old = await self.config()
-        new = old.updated(data)
+        new = updated(old, data)
 
         verrors = ValidationErrors()
 
@@ -132,24 +133,24 @@ class SNMPServicePart(SystemServicePart[SNMPEntry]):
                 verrors.add("snmp_update.v3_username", "This field is required when SNMPv3 is enabled")
             if not new.v3_authtype:
                 verrors.add("snmp_update.v3_authtype", "This field is required when SNMPv3 is enabled")
-            if not new.v3_password.get_secret_value():
+            if not new.v3_password:
                 verrors.add("snmp_update.v3_password", "This field is required when SNMPv3 is enabled")
 
         # Get the above fixed first
         verrors.check()
 
-        v3_password = new.v3_password.get_secret_value()
+        v3_password = new.v3_password
         if v3_password and len(v3_password) < 8:
             verrors.add("snmp_update.v3_password", "Password must contain at least 8 characters")
 
-        if new.v3_privproto and not new.v3_privpassphrase.get_secret_value():
+        if new.v3_privproto and not new.v3_privpassphrase:
             verrors.add(
                 "snmp_update.v3_privpassphrase", "This field is required when SNMPv3 private protocol is specified"
             )
 
         verrors.check()
 
-        new_payload = new.model_dump(expose_secrets=True)
+        new_payload = dump(new, secrets=True)
 
         # To delete the v3 user:
         #   From the UI: In the following order, clear the username field, then uncheck the v3 checkbox
@@ -179,7 +180,7 @@ class SNMPServicePart(SystemServicePart[SNMPEntry]):
         # Manage update to SNMP v3 user
         if new_payload["v3"]:
             # v3 is enabled: re-init the user if any of the v3_* settings changed
-            old_payload = old.model_dump(expose_secrets=True)
+            old_payload = dump(old, secrets=True)
             new_v3 = {k: v for k, v in new_payload.items() if k.startswith("v3_")}
             old_v3 = {k: v for k, v in old_payload.items() if k.startswith("v3_")}
             if set(new_v3.items()) ^ set(old_v3.items()):

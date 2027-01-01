@@ -20,7 +20,7 @@ class OpsGenieAlertService(ProThreadedAlertService[OpsGenieServiceModel]):
     def create_alert(self, alert: Alert[Any]) -> None:
         r = requests.post(
             f"{self.api_url}/v2/alerts",
-            headers={"Authorization": f"GenieKey {self.attributes.api_key.get_secret_value()}",
+            headers={"Authorization": f"GenieKey {self.attributes.api_key}",
                      "Content-type": "application/json"},
             data=json.dumps({
                 "message": ellipsis(alert.formatted, 130),
@@ -35,7 +35,7 @@ class OpsGenieAlertService(ProThreadedAlertService[OpsGenieServiceModel]):
         r = requests.delete(
             f"{self.api_url}/v2/alerts/{alert.uuid}",
             params={"identifierType": "alias"},
-            headers={"Authorization": f"GenieKey {self.attributes.api_key.get_secret_value()}"},
+            headers={"Authorization": f"GenieKey {self.attributes.api_key}"},
             timeout=INTERNET_TIMEOUT,
         )
         r.raise_for_status()

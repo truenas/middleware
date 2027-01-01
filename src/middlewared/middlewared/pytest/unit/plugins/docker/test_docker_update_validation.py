@@ -4,6 +4,7 @@ from unittest.mock import patch
 import pytest
 from truenas_pylicensed.features import LicenseFeature
 
+from middlewared.api.base.validation import unchecked_object
 from middlewared.api.current import DockerEntry
 from middlewared.plugins.docker.config import DockerConfigServicePart
 from middlewared.pytest.unit.entitlements import install_entitlements_for_column
@@ -105,8 +106,8 @@ SYSTEM_STATE = {
 @pytest.mark.parametrize('system_state,new_config,old_config,migrate_apps,error_msgs', [
     (
         SYSTEM_STATE,
-        DockerEntry.model_construct(**DEFAULTS, pool='test', dataset='test/ix-apps', address_pools=[]),
-        DockerEntry.model_construct(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[]),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='test', dataset='test/ix-apps', address_pools=[])),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[])),
         True,
         []
     ),
@@ -115,22 +116,22 @@ SYSTEM_STATE = {
             **SYSTEM_STATE,
             'import_query_pool': {}
         },
-        DockerEntry.model_construct(**DEFAULTS, pool='test', dataset='test/ix-apps', address_pools=[]),
-        DockerEntry.model_construct(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[]),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='test', dataset='test/ix-apps', address_pools=[])),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[])),
         True,
         ['Pool not found.']
     ),
     (
         SYSTEM_STATE,
-        DockerEntry.model_construct(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[]),
-        DockerEntry.model_construct(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[]),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[])),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[])),
         True,
         ['Migration of applications dataset only happens when a new pool is configured.']
     ),
     (
         SYSTEM_STATE,
-        DockerEntry.model_construct(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[]),
-        DockerEntry.model_construct(**DEFAULTS, pool=None, dataset=None, address_pools=[]),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[])),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool=None, dataset=None, address_pools=[])),
         True,
         ['A pool must have been configured previously for ix-apps dataset migration.']
     ),
@@ -159,8 +160,8 @@ SYSTEM_STATE = {
             ],
 
         },
-        DockerEntry.model_construct(**DEFAULTS, pool='test', dataset='test/ix-apps', address_pools=[]),
-        DockerEntry.model_construct(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[]),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='test', dataset='test/ix-apps', address_pools=[])),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[])),
         True,
         ["Migration of 'tank/ix-apps' to 'test' not possible as test/ix-apps already exists."]
     ),
@@ -170,8 +171,8 @@ SYSTEM_STATE = {
             'available_dataset': [],
 
         },
-        DockerEntry.model_construct(**DEFAULTS, pool='test', dataset='test/ix-apps', address_pools=[]),
-        DockerEntry.model_construct(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[]),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='test', dataset='test/ix-apps', address_pools=[])),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[])),
         True,
         ["'tank/ix-apps' does not exist, migration not possible."]
     ),
@@ -191,8 +192,8 @@ SYSTEM_STATE = {
             ],
 
         },
-        DockerEntry.model_construct(**DEFAULTS, pool='test', dataset='test/ix-apps', address_pools=[]),
-        DockerEntry.model_construct(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[]),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='test', dataset='test/ix-apps', address_pools=[])),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[])),
         True,
         ["'tank/ix-apps' is encrypted which is not a supported configuration"]
     ),
@@ -211,8 +212,8 @@ SYSTEM_STATE = {
                 }
             ],
         },
-        DockerEntry.model_construct(**DEFAULTS, pool='test', dataset='test/ix-apps', address_pools=[]),
-        DockerEntry.model_construct(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[]),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='test', dataset='test/ix-apps', address_pools=[])),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[])),
         True,
         ["'tank/ix-apps' can only be migrated to a destination pool which is \"KEY\" encrypted."]
     ),
@@ -239,8 +240,8 @@ SYSTEM_STATE = {
                 }
             ]
         },
-        DockerEntry.model_construct(**DEFAULTS, pool='test', dataset='test/ix-apps', address_pools=[]),
-        DockerEntry.model_construct(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[]),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='test', dataset='test/ix-apps', address_pools=[])),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[])),
         True,
         []
     ),
@@ -267,8 +268,8 @@ SYSTEM_STATE = {
                 }
             ]
         },
-        DockerEntry.model_construct(**DEFAULTS, pool='test', dataset='test/ix-apps', address_pools=[]),
-        DockerEntry.model_construct(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[]),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='test', dataset='test/ix-apps', address_pools=[])),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[])),
         True,
         ["Migration not possible as 'test' is locked"]
     ),
@@ -287,8 +288,8 @@ SYSTEM_STATE = {
                 }
             ],
         },
-        DockerEntry.model_construct(**DEFAULTS, pool='test', dataset='test/ix-apps', address_pools=[]),
-        DockerEntry.model_construct(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[]),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='test', dataset='test/ix-apps', address_pools=[])),
+        unchecked_object(DockerEntry, dict(**DEFAULTS, pool='tank', dataset='tank/ix-apps', address_pools=[])),
         True,
         [
             "Migration not possible as 'test' is locked",

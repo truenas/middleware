@@ -1,8 +1,11 @@
 from typing import Literal
 
-from pydantic import Field, Secret
-
-from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, IscsiAuthType, excluded_field
+from middlewared.api.base import (
+    Field,
+    IscsiAuthType,
+    Secret,
+    model,
+)
 
 __all__ = [
     "iSCSITargetAuthCredentialEntry",
@@ -15,7 +18,8 @@ __all__ = [
 ]
 
 
-class iSCSITargetAuthCredentialEntry(BaseModel):
+@model
+class iSCSITargetAuthCredentialEntry:
     id: int = Field(description="Unique identifier for the iSCSI authentication credential.")
     tag: int = Field(
         description=(
@@ -59,36 +63,44 @@ class iSCSITargetAuthCredentialEntry(BaseModel):
     )
 
 
+@model(omit=("id",))
 class IscsiAuthCreate(iSCSITargetAuthCredentialEntry):
-    id: Excluded = excluded_field()
-
-
-class iSCSITargetAuthCredentialCreateArgs(BaseModel):
-    data: IscsiAuthCreate = Field(description="iSCSI authentication credential configuration data for creation.")
-
-
-class iSCSITargetAuthCredentialCreateResult(BaseModel):
-    result: iSCSITargetAuthCredentialEntry = Field(description="The created iSCSI authentication credential.")
-
-
-class IscsiAuthUpdate(IscsiAuthCreate, metaclass=ForUpdateMetaclass):
     pass
 
 
-class iSCSITargetAuthCredentialUpdateArgs(BaseModel):
+@model
+class iSCSITargetAuthCredentialCreateArgs:
+    data: IscsiAuthCreate = Field(description="iSCSI authentication credential configuration data for creation.")
+
+
+@model
+class iSCSITargetAuthCredentialCreateResult:
+    result: iSCSITargetAuthCredentialEntry = Field(description="The created iSCSI authentication credential.")
+
+
+@model(update=True)
+class IscsiAuthUpdate(IscsiAuthCreate):
+    pass
+
+
+@model
+class iSCSITargetAuthCredentialUpdateArgs:
     id: int = Field(description="ID of the iSCSI authentication credential to update.")
     data: IscsiAuthUpdate = Field(description="Updated iSCSI authentication credential configuration data.")
 
 
-class iSCSITargetAuthCredentialUpdateResult(BaseModel):
+@model
+class iSCSITargetAuthCredentialUpdateResult:
     result: iSCSITargetAuthCredentialEntry = Field(description="The updated iSCSI authentication credential.")
 
 
-class iSCSITargetAuthCredentialDeleteArgs(BaseModel):
+@model
+class iSCSITargetAuthCredentialDeleteArgs:
     id: int = Field(description="ID of the iSCSI authentication credential to delete.")
 
 
-class iSCSITargetAuthCredentialDeleteResult(BaseModel):
+@model
+class iSCSITargetAuthCredentialDeleteResult:
     result: Literal[True] = Field(
         description="Returns `true` when the iSCSI authentication credential is successfully deleted.",
     )

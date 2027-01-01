@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from middlewared.api.base import dump
 from middlewared.api.current import AppEntry
 from middlewared.common.attachment.certificate import CertificateCRUDServiceAttachmentDelegate
 from middlewared.service import Service
@@ -48,7 +49,7 @@ class AppCertificateService(Service):
         apps_having_outdated_certs = []
         filters = filters or []
         certs = {
-            c.id: c.model_dump(expose_secrets=True)
+            c.id: dump(c, secrets=True)
             for c in await self.call2(self.s.certificate.query)
         }
         config = await self.middleware.run_in_thread(get_collective_config)

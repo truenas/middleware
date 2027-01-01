@@ -1,6 +1,4 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 __all__ = [
     "SystemGeneralKbdmapChoicesArgs",
@@ -8,9 +6,11 @@ __all__ = [
 ]
 
 
-class SystemGeneralKbdmapChoicesArgs(BaseModel):
+@model
+class SystemGeneralKbdmapChoicesArgs:
     pass
 
 
-class SystemGeneralKbdmapChoicesResult(BaseModel):
+@model
+class SystemGeneralKbdmapChoicesResult:
     result: dict[str, str] = Field(description="Object of available keyboard layout codes and their descriptive names.")

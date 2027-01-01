@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import errno
 
+from middlewared.api.base import validate
 from middlewared.api.current import VMGetVmemoryInUse, VMGetVmMemoryInfo
 from middlewared.service import CallError, ServiceContext
 from middlewared.utils.libvirt.utils import ACTIVE_STATES
@@ -31,7 +32,7 @@ async def get_vmemory_in_use(context: ServiceContext) -> VMGetVmemoryInUse:
         elif guest.autostart:
             memory_allocation['PRD'] += guest.memory * 1024 * 1024
 
-    return VMGetVmemoryInUse(**memory_allocation)
+    return validate(VMGetVmemoryInUse, memory_allocation)
 
 
 async def get_available_memory(context: ServiceContext, overcommit: bool) -> int:

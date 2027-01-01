@@ -23,8 +23,7 @@ def make_context(trains):
     catalog.label = OFFICIAL_LABEL
     catalog.location = "/mnt/tank/ix-apps/catalogs/TRUENAS"
 
-    catalog_apps = MagicMock()
-    catalog_apps.root = trains
+    catalog_apps = trains
 
     async def call2(f, *args, **kwargs):
         if f is context.s.catalog.config:

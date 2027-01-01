@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from middlewared.api.base import EmptyDict
+from middlewared.api.current import EmptyDict
 from middlewared.plugins.truenas_connect.utils import TNC_CERT_PREFIX
 
 if TYPE_CHECKING:

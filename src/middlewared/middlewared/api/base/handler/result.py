@@ -1,41 +1,32 @@
 import logging
-import typing
+from typing import Any
 
-from pydantic import ValidationError
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base.models import dump
+from middlewared.api.base.validation import validate
 from middlewared.service_exception import ValidationErrors
 
-from .remove_secrets import remove_secrets
+from .redact import redact
 
 logger = logging.getLogger(__name__)
 
 __all__ = ["serialize_result"]
 
 
-def serialize_result(
-    model: type[BaseModel],
-    result: typing.Any,
-    expose_secrets: bool,
-    allow_fallback: bool,
-) -> typing.Any:
+def serialize_result(model: Any, result: Any, expose_secrets: bool, allow_fallback: bool) -> Any:
     """
     Serializes a `result` of the method execution using the corresponding `model`.
 
-    :param model: `BaseModel` that defines method return value.
+    :param model: model of the method return value.
     :param result: method return value.
     :param expose_secrets: if false, will replace `Secret` parameters with a placeholder.
     :param allow_fallback: if false, a serialization error will raise an exception.
     :return: serialized method execution result.
     """
     try:
-        return model(result=result).model_dump(expose_secrets=expose_secrets)["result"]  # type: ignore[call-arg]
-    except (ValidationError, ValidationErrors) as e:
+        return dump(validate(model, {"result": result}), secrets=expose_secrets)["result"]
+    except ValidationErrors as e:
         if not allow_fallback:
             raise
 
-        logger.warning(f"Serialization error when serializing {model}: {e}. Falling back to `remove_secrets`")
-        if expose_secrets:
-            return result
-        else:
-            return remove_secrets(model, {"result": result})["result"]
+        logger.warning(f"Serialization error when serializing {model}: {e}. Falling back to `redact`")
+        return result if expose_secrets else redact(model, {"result": result})["result"]

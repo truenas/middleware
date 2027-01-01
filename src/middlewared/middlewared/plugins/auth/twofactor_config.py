@@ -5,6 +5,7 @@ import contextlib
 from dataclasses import dataclass
 from typing import Any
 
+from middlewared.api.base import updated
 from middlewared.api.current import TwoFactorAuthEntry, TwoFactorAuthUpdate
 from middlewared.service import CallError, ConfigServicePart, ServiceContext
 from middlewared.service.ha_synchronization import (
@@ -70,7 +71,7 @@ class TwoFactorAuthServicePart(ConfigServicePart[TwoFactorAuthEntry]):
         security = await self.call2(self.s.system.security.config)
 
         old_config = await self.config()
-        config = old_config.updated(data)
+        config = updated(old_config, data)
 
         if security.enable_gpos_stig:
             if not config.enabled:

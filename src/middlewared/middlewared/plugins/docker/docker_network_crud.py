@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from middlewared.api.base import dump
 from middlewared.api.current import DockerNetworkEntry, QueryOptions
 from middlewared.plugins.apps.ix_apps.docker.networks import list_networks
 from middlewared.service import CRUDServicePart
@@ -29,7 +30,7 @@ class DockerNetworkServicePart(CRUDServicePart[DockerNetworkEntry, str]):
                 for network in await self.to_thread(list_networks)
             ]
 
-        result = filter_list(networks_data, filters, options.model_dump())
+        result = filter_list(networks_data, filters, dump(options))
         if isinstance(result, int):
             return result
         if isinstance(result, dict):

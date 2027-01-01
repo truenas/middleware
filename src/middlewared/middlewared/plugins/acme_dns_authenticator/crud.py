@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
+from middlewared.api.base import dump, validate
 from middlewared.api.base.jsonschema import get_json_schema
 from middlewared.api.current import (
     ACMEDNSAuthenticatorCreate,
@@ -14,9 +15,6 @@ import middlewared.sqlalchemy as sa
 
 from .authenticators.base import Authenticator
 from .authenticators.factory import auth_factory
-
-if TYPE_CHECKING:
-    from middlewared.api.base import BaseModel
 
 
 class ACMEDNSAuthenticatorModel(sa.Model):
@@ -31,20 +29,20 @@ class DNSAuthenticatorServicePart(CRUDServicePart[DNSAuthenticatorEntry]):
     _datastore = 'system.acmednsauthenticator'
     _datastore_sql_filters = frozenset(('id', 'name'))
     _entry = DNSAuthenticatorEntry
-    _schemas: dict[str, type[BaseModel]] | None = None
+    _schemas: dict[str, type[Any]] | None = None
 
     async def do_create(self, data: ACMEDNSAuthenticatorCreate) -> DNSAuthenticatorEntry:
-        data_dict = data.model_dump(expose_secrets=True)
+        data_dict = dump(data, secrets=True)
         await self._validate(data_dict, 'dns_authenticator_create')
         return await self._create(data_dict)
 
     async def do_update(self, id_: int, data: ACMEDNSAuthenticatorUpdate) -> DNSAuthenticatorEntry:
         old = await self.get_instance(id_)
-        old_dict = old.model_dump(expose_secrets=True)
+        old_dict = dump(old, secrets=True)
         original_name = old_dict['name']
         original_authenticator = old_dict['attributes']['authenticator']
 
-        update_dict = data.model_dump(expose_secrets=True, exclude_unset=True)
+        update_dict = dump(data, secrets=True)
         old_dict.update(update_dict)
 
         await self._validate(
@@ -92,7 +90,7 @@ class DNSAuthenticatorServicePart(CRUDServicePart[DNSAuthenticatorEntry]):
     def get_authenticator_internal(authenticator_name: str) -> type[Authenticator]:
         return auth_factory.authenticator(authenticator_name)
 
-    def get_authenticator_schemas(self) -> dict[str, type[BaseModel]]:
+    def get_authenticator_schemas(self) -> dict[str, type[Any]]:
         if self._schemas:
             return self._schemas
         authenticators = auth_factory.get_authenticators()
@@ -102,6 +100,6 @@ class DNSAuthenticatorServicePart(CRUDServicePart[DNSAuthenticatorEntry]):
     def authenticator_schemas(self) -> list[ACMEDNSAuthenticatorSchema]:
         schemas = self.get_authenticator_schemas()
         return [
-            ACMEDNSAuthenticatorSchema.model_validate({'schema': get_json_schema(model)[0], 'key': key})
+            validate(ACMEDNSAuthenticatorSchema, {'schema': get_json_schema(model)[0], 'key': key})
             for key, model in schemas.items()
         ]

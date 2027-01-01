@@ -1,6 +1,4 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, NonEmptyString
+from middlewared.api.base import Field, NonEmptyString, model
 
 from .alert import AlertLevel
 from .alertservice_attributes import AlertServiceAttributes
@@ -19,7 +17,8 @@ __all__ = [
 ]
 
 
-class AlertServiceCreate(BaseModel):
+@model
+class AlertServiceCreate:
     name: NonEmptyString = Field(description="Human-readable name for the alert service.")
     attributes: AlertServiceAttributes = Field(
         description="Service-specific configuration attributes (credentials, endpoints, etc.).",
@@ -30,43 +29,52 @@ class AlertServiceCreate(BaseModel):
     enabled: bool = Field(default=True, description="Whether the alert service is active and will send notifications.")
 
 
+@model
 class AlertServiceEntry(AlertServiceCreate):
     id: int = Field(description="Unique identifier for the alert service.")
     type__title: str = Field(description="Human-readable title for the alert service type.")
 
 
-class AlertServiceCreateArgs(BaseModel):
+@model
+class AlertServiceCreateArgs:
     alert_service_create: AlertServiceCreate = Field(
         description="Alert service configuration data for the new service.",
     )
 
 
-class AlertServiceUpdateArgs(BaseModel):
+@model
+class AlertServiceUpdateArgs:
     id: int = Field(description="ID of the alert service to update.")
     alert_service_update: AlertServiceCreate = Field(description="Updated alert service configuration data.")
 
 
-class AlertServiceDeleteArgs(BaseModel):
+@model
+class AlertServiceDeleteArgs:
     id: int = Field(description="ID of the alert service to delete.")
 
 
-class AlertServiceTestArgs(BaseModel):
+@model
+class AlertServiceTestArgs:
     alert_service_create: AlertServiceCreate = Field(
         description="Alert service configuration to test for connectivity and functionality.",
     )
 
 
-class AlertServiceCreateResult(BaseModel):
+@model
+class AlertServiceCreateResult:
     result: AlertServiceEntry = Field(description="The created alert service configuration.")
 
 
-class AlertServiceUpdateResult(BaseModel):
+@model
+class AlertServiceUpdateResult:
     result: AlertServiceEntry = Field(description="The updated alert service configuration.")
 
 
-class AlertServiceDeleteResult(BaseModel):
+@model
+class AlertServiceDeleteResult:
     result: bool = Field(description="Returns `true` when the alert service is successfully deleted.")
 
 
-class AlertServiceTestResult(BaseModel):
+@model
+class AlertServiceTestResult:
     result: bool = Field(description="Returns `true` if the alert service test was successful.")

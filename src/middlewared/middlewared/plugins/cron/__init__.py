@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal
 
 from middlewared.api import api_method
+from middlewared.api.base import validate
 from middlewared.api.current import (
     CronJobCreate,
     CronJobCreateArgs,
@@ -83,7 +84,7 @@ class CronJobService(GenericCRUDService[CronJobEntry]):
         stdout: bool = True, stderr: bool = True
     ) -> list[str]:
         if not isinstance(schedule, CronJobSchedule):
-            schedule = CronJobSchedule(**schedule)
+            schedule = validate(CronJobSchedule, schedule)
         return _construct_cron_command(schedule, user, command, stdout, stderr)
 
 

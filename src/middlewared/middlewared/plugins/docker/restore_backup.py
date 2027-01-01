@@ -24,7 +24,7 @@ logger = logging.getLogger('app_lifecycle')
 
 
 def restore_backup(context: ServiceContext, job: Job, backup_name: str) -> None:
-    backup = list_backups(context).root.get(backup_name)
+    backup = list_backups(context).get(backup_name)
     if not backup:
         raise CallError(f'Backup {backup_name!r} not found', errno=errno.ENOENT)
 

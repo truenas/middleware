@@ -2,6 +2,7 @@ from base64 import b64decode
 import struct
 
 from middlewared.api import Event, api_method
+from middlewared.api.base import validate
 from middlewared.api.current import (
     DirectoryServicesCacheRefreshArgs,
     DirectoryServicesCacheRefreshResult,
@@ -133,7 +134,7 @@ class DirectoryServices(Service):
             ['state', '=', 'RUNNING']
         ]], ['service', 'in', DEPENDENT_SERVICES]]):
             self.call_sync2(
-                self.s.service.control, 'RESTART', svc.service, ServiceOptions(**DEF_SVC_OPTS)
+                self.s.service.control, 'RESTART', svc.service, validate(ServiceOptions, DEF_SVC_OPTS)
             ).wait_sync(raise_error=True)
 
     @private

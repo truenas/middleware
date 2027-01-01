@@ -2,27 +2,27 @@ from __future__ import annotations
 
 import ipaddress
 
-from middlewared.api.base import BaseModel
+from middlewared.api.base import updated
 from middlewared.api.current import InterfaceCreate, InterfaceEntry
 from middlewared.service import CallError, ServiceContext, ValidationErrors
+from middlewared.utils.lang import undefined
 
 from .choices import nic_attach_users
 from .interface_types import InterfaceType, validate_name
 
 
-def reset_failover_fields[T: BaseModel](data: T) -> T:
+def reset_failover_fields[T](data: T) -> T:
     """Return a copy of `data` with the failover fields cleared.
 
     A system without an HA license stores every interface in this state.
     """
-    return data.model_copy(
-        update={
-            "failover_critical": False,
-            "failover_group": None,
-            "failover_aliases": [],
-            "failover_vhid": None,
-            "failover_virtual_aliases": [],
-        }
+    return updated(
+        data,
+        failover_critical=False,
+        failover_group=None,
+        failover_aliases=[],
+        failover_vhid=None,
+        failover_virtual_aliases=[],
     )
 
 
@@ -54,7 +54,7 @@ async def validate_interface(
     ifaces = {i.name: i for i in await ctx.call2(ctx.s.interface.query, _get_filters("id"))}
     ds_ifaces = await ctx.middleware.call("datastore.query", "network.interfaces", _get_filters("int_interface"))
 
-    if "name" in data.model_fields_set and data.name in ifaces:
+    if data.name is not undefined and data.name in ifaces:
         verrors.add(f"{schema_name}.name", "Interface name is already in use.")
 
     if data.ipv4_dhcp and any(x["int_dhcp"] and not ifaces[x["int_interface"]].fake for x in ds_ifaces):
@@ -85,7 +85,7 @@ async def validate_interface(
                 if getattr(data, k):
                     verrors.add(f"{schema_name}.{k}", f"Interface in use by {lag_name}. {str(v[0]) + str(v[1])}")
     elif itype == "BRIDGE":
-        if "name" in data.model_fields_set:
+        if data.name is not undefined:
             try:
                 validate_name(InterfaceType.BRIDGE, data.name)
             except ValueError as e:
@@ -114,7 +114,7 @@ async def validate_interface(
                     "(NIC device attached directly to it). Attach the device to the bridge instead.",
                 )
     elif itype == "LINK_AGGREGATION":
-        if "name" in data.model_fields_set:
+        if data.name is not undefined:
             try:
                 validate_name(InterfaceType.LINK_AGGREGATION, data.name)
             except ValueError as e:
@@ -145,7 +145,7 @@ async def validate_interface(
             elif member in ds_ifaces_set:
                 verrors.add(_schema, f"Interface {member} is currently in use")
     elif itype == "VLAN":
-        if "name" in data.model_fields_set:
+        if data.name is not undefined:
             try:
                 validate_name(InterfaceType.VLAN, data.name)
             except ValueError as e:

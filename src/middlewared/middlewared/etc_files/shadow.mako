@@ -13,7 +13,7 @@
         user for user in users
         if 'FULL_ADMIN' in user.roles
         and not user.password_disabled
-        and user.unixhash.get_secret_value() != '*'
+        and user.unixhash != '*'
         and not user.locked
     ]
 
@@ -37,13 +37,13 @@
 
     def get_passwd(entry: UserEntry) -> str | None:
         if entry.username == 'root' and root_always_enabled:
-            return entry.unixhash.get_secret_value()
+            return entry.unixhash
         if entry.password_disabled:
             return "*"
         elif entry.locked:
             return "!"
 
-        return entry.unixhash.get_secret_value()
+        return entry.unixhash
 
 %>\
 % for user in sorted(users, key=lambda user: (not user.builtin, user.uid)):

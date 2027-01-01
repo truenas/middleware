@@ -5,10 +5,10 @@ import errno
 import random
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import Secret
 from truenas_pypam import PAMCode
 import truenas_pyscram
 
+from middlewared.api.base import Secret
 from middlewared.api.base.server.ws_handler.rpc import RpcWebSocketApp
 from middlewared.api.current import (
     AuthApiKeyPlain,
@@ -431,7 +431,7 @@ async def login(
         case AuthRespSuccess():
             return True
         case AuthRespOTPRequired():
-            otp_token_value = otp_token.get_secret_value()
+            otp_token_value = otp_token
             if otp_token_value is None:
                 return False
 
@@ -442,7 +442,7 @@ async def login(
                 app,
                 AuthOTPToken(
                     mechanism="OTP_TOKEN",
-                    otp_token=Secret(otp_token_value),
+                    otp_token=otp_token_value,
                 ),
             )
             return isinstance(otp_resp, AuthRespSuccess)
@@ -457,7 +457,7 @@ async def login_with_api_key(
     app: App,
     api_key: Secret[str],
 ) -> bool:
-    api_key_value = api_key.get_secret_value()
+    api_key_value = api_key
     try:
         key_id = int(api_key_value.split("-")[0])
         key_entry = await context.call2(context.s.api_key.get_instance, key_id)

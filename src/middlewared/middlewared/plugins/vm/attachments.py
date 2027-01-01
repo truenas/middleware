@@ -3,6 +3,7 @@ from __future__ import annotations
 import os.path
 from typing import TYPE_CHECKING, Any, Iterable
 
+from middlewared.api.base import dump
 from middlewared.api.current import (
     VMCDROMDevice,
     VMDeviceEntry,
@@ -254,7 +255,7 @@ class VMBlockStorageDelegate(BlockStorageDelegate):
                 path=device.attributes.path,
                 id=device.id,
                 description=f'VM {vms[device.vm]}',
-                data=device.model_dump(),
+                data=dump(device),
             ))
 
         return uses

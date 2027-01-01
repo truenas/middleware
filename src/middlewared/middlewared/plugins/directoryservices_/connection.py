@@ -3,6 +3,7 @@ import ipaddress
 from os import curdir as dot
 import socket
 
+from middlewared.api.base import validate
 from middlewared.api.current import NetworkConfigurationUpdate, QueryOptions, ServiceOptions
 from middlewared.auth import TruenasNodeSessionManagerCredentials
 from middlewared.job import Job
@@ -67,10 +68,10 @@ class DomainConnection(
         for svc in DSType(service_type).services:
             if svc == 'sssd' and not enabled:
                 self.call_sync2(
-                    self.s.service.control, 'STOP', svc, ServiceOptions(**DEF_SVC_OPTS)
+                    self.s.service.control, 'STOP', svc, validate(ServiceOptions, DEF_SVC_OPTS)
                 ).wait_sync(raise_error=True)
             elif not self.call_sync2(
-                self.s.service.control, 'RESTART', svc, ServiceOptions(**DEF_SVC_OPTS)
+                self.s.service.control, 'RESTART', svc, validate(ServiceOptions, DEF_SVC_OPTS)
             ).wait_sync(raise_error=True):
                 raise CallError(f'{svc}: service is not running after restart.')
 

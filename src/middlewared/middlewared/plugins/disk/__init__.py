@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, Literal, overload
 from truenas_pydisk.info import Temperature
 
 from middlewared.api import Event, api_method
-from middlewared.api.base import BaseModel
+from middlewared.api.base import model
 from middlewared.api.current import (
     Alert,
     DeviceDisk,
@@ -91,23 +91,27 @@ if TYPE_CHECKING:
 __all__ = ("DiskService",)
 
 
-class DiskCopySettingsArgs(BaseModel):
+@model
+class DiskCopySettingsArgs:
     old: DiskEntry
     new_identifier: str
     copy_settings: bool
     copy_description: bool
 
 
-class DiskCopySettingsResult(BaseModel):
+@model
+class DiskCopySettingsResult:
     result: None
 
 
-class DiskPowerManagementArgs(BaseModel):
+@model
+class DiskPowerManagementArgs:
     dev: str
     disk: DiskEntry | None = None
 
 
-class DiskPowerManagementResult(BaseModel):
+@model
+class DiskPowerManagementResult:
     result: None
 
 

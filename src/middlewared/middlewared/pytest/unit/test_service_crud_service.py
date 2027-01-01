@@ -1,7 +1,6 @@
-from pydantic import Secret
 import pytest
 
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Secret, model
 from middlewared.api.base.handler.result import serialize_result
 from middlewared.service.crud_service import query_result
 
@@ -14,7 +13,8 @@ from middlewared.service.crud_service import query_result
     (10, 10),
 ])
 def test_query_result(result, serialized):
-    class Entry(BaseModel):
+    @model
+    class Entry:
         username: str
         password: Secret[str]
 

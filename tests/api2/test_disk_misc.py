@@ -86,7 +86,7 @@ def test_temperature_alerts():
             def alert(klass, device):
                 return Alert(
                     uuid=device, source="", klass=klass, args={{"device": f"/dev/{{device}}"}}, node="Controller A",
-                    key="", datetime=datetime(2026, 1, 1), last_occurrence=datetime(2026, 1, 1), dismissed=False,
+                    key="", datetime_=datetime(2026, 1, 1), last_occurrence=datetime(2026, 1, 1), dismissed=False,
                     mail=None, text="", id=device, level="CRITICAL", formatted=None, one_shot=False,
                 )
 

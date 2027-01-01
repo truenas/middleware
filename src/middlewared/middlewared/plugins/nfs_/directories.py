@@ -2,7 +2,7 @@ import errno
 import os
 import shutil
 
-from middlewared.api.base import BaseModel
+from middlewared.api.base import model
 from middlewared.service import ServiceContext
 
 from .status import clear_nfs3_rmtab
@@ -11,20 +11,24 @@ from .utils import NFSServicePathInfo
 BuiltinName = int | str | None
 
 
-class NFSNameToIdConversionArgs(BaseModel):
+@model
+class NFSNameToIdConversionArgs:
     name: BuiltinName
     name_type: str = "user"
 
 
-class NFSNameToIdConversionResult(BaseModel):
+@model
+class NFSNameToIdConversionResult:
     result: BuiltinName
 
 
-class NFSSetupDirectoriesArgs(BaseModel):
+@model
+class NFSSetupDirectoriesArgs:
     pass
 
 
-class NFSSetupDirectoriesResult(BaseModel):
+@model
+class NFSSetupDirectoriesResult:
     result: None
 
 

@@ -2,6 +2,8 @@ import asyncio
 from collections.abc import Awaitable
 from typing import Any
 
+from middlewared.api.base import dump, validate
+
 from .config_service import get_or_insert_lock
 from .part import ServicePart
 
@@ -16,7 +18,7 @@ class ConfigServicePart[E](ServicePart):
     _entry: type[E]
 
     async def config(self) -> E:
-        return self._entry(**await self._get_or_insert())
+        return validate(self._entry, await self._get_or_insert())
 
     def extend(self, data: dict[str, Any]) -> dict[str, Any] | Awaitable[dict[str, Any]]:
         return data
@@ -51,7 +53,7 @@ class ConfigServicePart[E](ServicePart):
         return data
 
     async def _update(self, new: E) -> None:
-        db_payload = new.model_dump(expose_secrets=True)
+        db_payload = dump(new, secrets=True)
         db_payload.pop("id", None)
 
         await self.middleware.call(

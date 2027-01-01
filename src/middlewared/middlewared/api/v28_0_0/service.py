@@ -1,8 +1,6 @@
 from typing import Literal
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 __all__ = [
     "ServiceVerb",
@@ -31,7 +29,8 @@ __all__ = [
 ServiceVerb = Literal["START", "STOP", "RESTART", "RELOAD"]
 
 
-class ServiceEntry(BaseModel):
+@model
+class ServiceEntry:
     id: int = Field(description="Unique identifier for the service.")
     service: str = Field(description="Name of the system service.")
     enable: bool = Field(description="Whether the service is enabled to start on boot.")
@@ -39,7 +38,8 @@ class ServiceEntry(BaseModel):
     pids: list[int] = Field(description="Array of process IDs associated with this service.")
 
 
-class ServiceOptions(BaseModel):
+@model
+class ServiceOptions:
     ha_propagate: bool = Field(
         default=True,
         description="Whether to propagate the service operation to the HA peer in a high-availability setup.",
@@ -51,11 +51,13 @@ class ServiceOptions(BaseModel):
     )
 
 
-class ServiceUpdate(BaseModel):
+@model
+class ServiceUpdate:
     enable: bool = Field(description="Whether the service should start on boot.")
 
 
-class ServiceControlArgs(BaseModel):
+@model
+class ServiceControlArgs:
     verb: ServiceVerb = Field(description="The service operation to perform.")
     service: str = Field(description="Name of the service to control.")
     options: ServiceOptions = Field(
@@ -64,7 +66,8 @@ class ServiceControlArgs(BaseModel):
     )
 
 
-class ServiceControlResult(BaseModel):
+@model
+class ServiceControlResult:
     result: bool = Field(
         description=(
             'For "START", "RESTART", "RELOAD", indicate whether the service is running after performing the '
@@ -73,7 +76,8 @@ class ServiceControlResult(BaseModel):
     )
 
 
-class ServiceReloadArgs(BaseModel):
+@model
+class ServiceReloadArgs:
     service: str = Field(description="Name of the service to reload.")
     options: ServiceOptions = Field(
         default_factory=ServiceOptions,
@@ -81,11 +85,13 @@ class ServiceReloadArgs(BaseModel):
     )
 
 
-class ServiceReloadResult(BaseModel):
+@model
+class ServiceReloadResult:
     result: bool = Field(description="The service is running after reload.")
 
 
-class ServiceRestartArgs(BaseModel):
+@model
+class ServiceRestartArgs:
     service: str = Field(description="Name of the service to restart.")
     options: ServiceOptions = Field(
         default_factory=ServiceOptions,
@@ -93,11 +99,13 @@ class ServiceRestartArgs(BaseModel):
     )
 
 
-class ServiceRestartResult(BaseModel):
+@model
+class ServiceRestartResult:
     result: bool = Field(description="The service is running after the restart.")
 
 
-class ServiceStartArgs(BaseModel):
+@model
+class ServiceStartArgs:
     service: str = Field(description="Name of the service to start.")
     options: ServiceOptions = Field(
         default_factory=ServiceOptions,
@@ -105,27 +113,33 @@ class ServiceStartArgs(BaseModel):
     )
 
 
-class ServiceStartResult(BaseModel):
+@model
+class ServiceStartResult:
     result: bool = Field(description="`true` if the service started successfully.")
 
 
-class ServiceStartedArgs(BaseModel):
+@model
+class ServiceStartedArgs:
     service: str = Field(description="Name of the service to check if running.")
 
 
-class ServiceStartedResult(BaseModel):
+@model
+class ServiceStartedResult:
     result: bool = Field(description="Service is running.")
 
 
-class ServiceStartedOrEnabledArgs(BaseModel):
+@model
+class ServiceStartedOrEnabledArgs:
     service: str = Field(description="Name of the service to check if running or enabled.")
 
 
-class ServiceStartedOrEnabledResult(BaseModel):
+@model
+class ServiceStartedOrEnabledResult:
     result: bool = Field(description="Service is running or set to start on boot.")
 
 
-class ServiceStopArgs(BaseModel):
+@model
+class ServiceStopArgs:
     service: str = Field(description="Name of the service to stop.")
     options: ServiceOptions = Field(
         default_factory=ServiceOptions,
@@ -133,14 +147,17 @@ class ServiceStopArgs(BaseModel):
     )
 
 
-class ServiceStopResult(BaseModel):
+@model
+class ServiceStopResult:
     result: bool = Field(description="`true` if the service stopped successfully.")
 
 
-class ServiceUpdateArgs(BaseModel):
+@model
+class ServiceUpdateArgs:
     id_or_name: int | str = Field(description="ID or name of the service to update.")
     service_update: ServiceUpdate = Field(description="Updated configuration for the service.")
 
 
-class ServiceUpdateResult(BaseModel):
+@model
+class ServiceUpdateResult:
     result: int = Field(description="The service ID.")

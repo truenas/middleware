@@ -7,12 +7,11 @@ import json
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, TypeAlias
 from uuid import uuid4
 
-from middlewared.api.base.handler.accept import validate_model
+from middlewared.api.base import dump, validate
 from middlewared.event import EventSource
 from middlewared.service_exception import ValidationErrors
 
 if TYPE_CHECKING:
-    from middlewared.api.base import BaseModel
     from middlewared.api.base.server.ws_handler.rpc import RpcWebSocketApp
     from middlewared.main import Middleware
 
@@ -134,7 +133,7 @@ class EventSourceManager:
             subscriber.terminate(e)
             return
 
-        key = typed_arg.model_dump_json()
+        key = json.dumps(dump(typed_arg), default=str)
         self.idents[ident] = IdentData(subscriber, name, key)
         self.subscriptions[name][key].add(ident)
 
@@ -154,7 +153,7 @@ class EventSourceManager:
         except Exception:
             self.middleware.logger.exception("EventSource %r:%r send_initial_state() failed", name, key)
 
-    def _parse_arg(self, event_source: type[EventSource[Any]], arg: str | None) -> BaseModel:
+    def _parse_arg(self, event_source: type[EventSource[Any]], arg: str | None) -> Any:
         data = {}
         if arg is not None:
             try:
@@ -164,7 +163,7 @@ class EventSourceManager:
                 verrors.add("", str(e))
                 raise verrors
 
-        return validate_model(event_source.args, data, dump_models=False)
+        return validate(event_source.args, data)
 
     async def unsubscribe(self, ident: str, error: Exception | None = None) -> None:
         ident_data = self.idents.pop(ident, None)

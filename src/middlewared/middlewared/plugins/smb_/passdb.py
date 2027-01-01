@@ -1,6 +1,7 @@
 from typing import Any
 
 from middlewared.alert.source.smb import SMBUserMissingHashAlert
+from middlewared.api.base import dump
 from middlewared.service import Service, filterable_api_method, job, private
 from middlewared.utils.sid import get_domain_rid
 
@@ -81,7 +82,7 @@ class SMBService(Service):
         broken_entries = []
 
         for user in self.call_sync2(self.s.user.query, [("smb", "=", True), ('local', '=', True)]):
-            entry = user.model_dump(expose_secrets=True)
+            entry = dump(user, secrets=True)
             existing_entry = pdb_entries.pop(get_domain_rid(entry['sid']), None)
             try:
                 to_update.append(user_entry_to_passdb_entry(server_name, entry, existing_entry))

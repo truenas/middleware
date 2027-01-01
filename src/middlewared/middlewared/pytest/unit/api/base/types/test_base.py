@@ -1,9 +1,8 @@
 from contextlib import nullcontext
 
-from pydantic import Secret
 import pytest
 
-from middlewared.api.base import BaseModel, LongString, TimeString
+from middlewared.api.base import LongString, Secret, TimeString, model
 from middlewared.api.base.handler.accept import accept_params
 from middlewared.service_exception import ValidationErrors
 
@@ -12,7 +11,8 @@ from middlewared.service_exception import ValidationErrors
     (str, "0" * 2000, "String should have at most 1024 characters")
 ])
 def test_base_types(type_, value, error):
-    class Model(BaseModel):
+    @model
+    class Model:
         param: type_
 
     with pytest.raises(ValidationErrors) as ve:
@@ -21,12 +21,14 @@ def test_base_types(type_, value, error):
     assert ve.value.errors[0].errmsg == error
 
 
-class LongStringMethodArgs(BaseModel):
+@model
+class LongStringMethodArgs:
     str: LongString
     dict: "LongStringDict"
 
 
-class LongStringDict(BaseModel):
+@model
+class LongStringDict:
     str: LongString
     list: list[LongString]
 
@@ -36,7 +38,8 @@ def test_long_string():
     assert accept_params(LongStringMethodArgs, data) == data
 
 
-class SecretLongStringMethodArgs(BaseModel):
+@model
+class SecretLongStringMethodArgs:
     password: Secret[LongString]
 
 
@@ -44,7 +47,8 @@ def test_secret_long_string():
     assert accept_params(SecretLongStringMethodArgs, ["test"]) == ["test"]
 
 
-class LongStringDefaultMethodArgs(BaseModel):
+@model
+class LongStringDefaultMethodArgs:
     str: LongString = ""
 
 
@@ -52,7 +56,8 @@ def test_long_string_default():
     assert accept_params(LongStringDefaultMethodArgs, []) == [""]
 
 
-class TimeStringModel(BaseModel):
+@model
+class TimeStringModel:
     field: TimeString
 
 

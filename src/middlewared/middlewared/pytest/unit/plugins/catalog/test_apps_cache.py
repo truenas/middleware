@@ -67,7 +67,7 @@ def test_empty_cached_entry_is_treated_as_a_miss(exists, get_trains):
 
     result = apps(context, CatalogApps(cache=True, retrieve_all_trains=True))
 
-    assert list(result.root) == ["community"]
+    assert list(result) == ["community"]
     assert ("cache.get", CACHE_KEY) in [call.args for call in context.middleware.call_sync.call_args_list]
 
 
@@ -76,8 +76,8 @@ def test_populated_cached_entry_is_a_hit():
 
     result = apps(context, CatalogApps(cache=True, cache_only=True))
 
-    assert list(result.root) == ["community"]
-    assert result.root["community"].root["actual-budget"].name == "actual-budget"
+    assert list(result) == ["community"]
+    assert result["community"]["actual-budget"].name == "actual-budget"
     assert "cache.put" not in called_methods(context)
 
 
@@ -86,7 +86,7 @@ def test_populated_cached_entry_is_a_hit():
 def test_empty_train_data_is_never_cached(exists, get_trains):
     context = make_context()
 
-    assert apps(context, CatalogApps(cache=True, retrieve_all_trains=True)).root == {}
+    assert apps(context, CatalogApps(cache=True, retrieve_all_trains=True)) == {}
 
     assert "cache.put" not in called_methods(context)
 

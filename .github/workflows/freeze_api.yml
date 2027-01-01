@@ -55,7 +55,6 @@ jobs:
           else
             FILE=$(basename "$(ls -d middlewared/api/v* | sort -V | tail -1)").json
             cp ../../../master/src/middlewared/middlewared/api/base/server/doc.py middlewared/api/base/server/
-            cp ../../../master/src/middlewared/middlewared/utils/pydantic_.py middlewared/utils/
             python3 ../../../master/.github/freeze_api_27.py > "$FILE"
           fi
           echo "file=$FILE" >> "$GITHUB_OUTPUT"

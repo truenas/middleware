@@ -9,6 +9,7 @@ from truenas_pylibvirt.utils.pci import (
     iommu_enabled as _iommu_enabled,
 )
 
+from middlewared.api.base import validate
 from middlewared.api.current import VMDevicePassthroughDevice, VMDevicePassthroughInfo
 
 
@@ -21,8 +22,10 @@ def passthrough_device(device: str) -> VMDevicePassthroughDevice:
         data = device_details[device]
     else:
         data = {**get_pci_device_default_data(), 'error': 'Device not found'}
-    return VMDevicePassthroughDevice.model_validate(data)
+    return validate(VMDevicePassthroughDevice, data)
 
 
 def passthrough_device_choices() -> VMDevicePassthroughInfo:
-    return VMDevicePassthroughInfo.model_validate(get_all_pci_devices_details())
+    return {
+        name: validate(VMDevicePassthroughDevice, device) for name, device in get_all_pci_devices_details().items()
+    }

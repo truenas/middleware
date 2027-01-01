@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import functools
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, Generator, Iterable, Protocol, TypeAlias
 
+from middlewared.api.base import dump
 from middlewared.service import GenericSharingTaskService, LocalPathInfo, ServiceChangeMixin, SharingTaskService
 from middlewared.service.sharing_task_service_part import dataset_split
 
@@ -231,7 +232,7 @@ class LockableFSAttachmentDelegate[E: Entry](FSAttachmentDelegate[E]):
             self.datastore_model = part._datastore
             self.datastore_prefix = part._datastore_prefix
             self._resource_path = part.get_path_field
-            self._local_path_info = lambda item: part.local_path_info(item.model_dump())
+            self._local_path_info = lambda item: part.local_path_info(dump(item))
             self.crosses_mounts = part.crosses_mounts
         if not self.service:
             self.service = self.service_class._config.service  # type: ignore[attr-defined]

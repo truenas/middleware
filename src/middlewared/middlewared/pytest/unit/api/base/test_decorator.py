@@ -2,26 +2,30 @@ from typing import Annotated, Any
 
 import pytest
 
-from middlewared.api.base import BaseModel, LongString
+from middlewared.api.base import LongString, OneOf, model
 from middlewared.api.base.decorator import check_method_annotations
 
 
-class SimpleArgs(BaseModel):
+@model
+class SimpleArgs:
     name: str
     count: int
 
 
-class SimpleResult(BaseModel):
+@model
+class SimpleResult:
     result: str
 
 
-class MultipleArgs(BaseModel):
+@model
+class MultipleArgs:
     id_: int
     name: str
     enabled: bool
 
 
-class MultipleResult(BaseModel):
+@model
+class MultipleResult:
     result: dict[str, int]
 
 
@@ -136,7 +140,8 @@ class TestCheckMethodAnnotations:
 
     def test_annotated_type(self):
         """Test that Annotated types work correctly."""
-        class AnnotatedArgs(BaseModel):
+        @model
+        class AnnotatedArgs:
             name: Annotated[str, "Some metadata"]
             count: int
 
@@ -149,24 +154,25 @@ class TestCheckMethodAnnotations:
     def test_discriminated_union_annotated_alias(self):
         """A discriminated-union parameter may be annotated with its ``Annotated[..., Discriminator]`` alias.
 
-        pydantic strips the ``Discriminator`` metadata when exposing the model field's annotation, so the
+        The ``OneOf`` metadata is not a part of the type that is compared, so the
         alias must normalize to the same bare union and be accepted (as must the bare union itself).
         """
         from typing import Literal
 
-        from pydantic import Discriminator
-
-        class Cat(BaseModel):
+        @model
+        class Cat:
             type: Literal["cat"]
             meow: str
 
-        class Dog(BaseModel):
+        @model
+        class Dog:
             type: Literal["dog"]
             bark: str
 
-        Animal = Annotated[Cat | Dog, Discriminator("type")]
+        Animal = Annotated[Cat | Dog, OneOf("type")]
 
-        class AnimalArgs(BaseModel):
+        @model
+        class AnimalArgs:
             animal: Animal
 
         # Annotating the parameter with the Annotated alias must pass.
@@ -183,11 +189,13 @@ class TestCheckMethodAnnotations:
 
     def test_optional_type(self):
         """Test that Optional/None types are validated."""
-        class OptionalArgs(BaseModel):
+        @model
+        class OptionalArgs:
             name: str | None
             count: int
 
-        class OptionalResult(BaseModel):
+        @model
+        class OptionalResult:
             result: str | None
 
         def method(self, name: str | None, count: int) -> str | None:
@@ -198,10 +206,12 @@ class TestCheckMethodAnnotations:
 
     def test_no_parameters(self):
         """Test method with no parameters (besides self)."""
-        class NoArgs(BaseModel):
+        @model
+        class NoArgs:
             pass
 
-        class NoArgsResult(BaseModel):
+        @model
+        class NoArgsResult:
             result: str
 
         def method(self) -> str:
@@ -220,7 +230,8 @@ class TestCheckMethodAnnotations:
 
     def test_longstring_return_matches_str(self):
         """Test that model with LongString result accepts str annotation."""
-        class LongStringResult(BaseModel):
+        @model
+        class LongStringResult:
             result: LongString
 
         def method(self, name: str, count: int) -> str:
@@ -230,7 +241,8 @@ class TestCheckMethodAnnotations:
 
     def test_longstring_optional_return_matches_str_optional(self):
         """Test that model with LongString | None result accepts str | None annotation."""
-        class LongStringOptionalResult(BaseModel):
+        @model
+        class LongStringOptionalResult:
             result: LongString | None
 
         def method(self, name: str, count: int) -> str | None:
@@ -238,12 +250,13 @@ class TestCheckMethodAnnotations:
 
         check_method_annotations(method, 1, SimpleArgs, LongStringOptionalResult)
 
-    def test_normalize_as_inside_generic(self):
-        """Test __normalize_as__ is resolved inside list[X]."""
+    def test_entry_inside_generic(self):
+        """An item of a query result stands for its entry inside list[X]."""
         class Foo:
-            __normalize_as__ = str
+            _entry = str
 
-        class FooResult(BaseModel):
+        @model
+        class FooResult:
             result: list[Foo]
 
         def method(self, name: str, count: int) -> list[str]:
@@ -251,12 +264,13 @@ class TestCheckMethodAnnotations:
 
         check_method_annotations(method, 1, SimpleArgs, FooResult)
 
-    def test_normalize_as_inside_union_with_generic(self):
-        """Test __normalize_as__ in list[X] | X | int."""
+    def test_entry_inside_union_with_generic(self):
+        """An item of a query result stands for its entry in list[X] | X | int."""
         class Foo:
-            __normalize_as__ = str
+            _entry = str
 
-        class FooResult(BaseModel):
+        @model
+        class FooResult:
             result: list[Foo] | Foo | int
 
         def method(self, name: str, count: int) -> list[str] | str | int:
@@ -266,7 +280,8 @@ class TestCheckMethodAnnotations:
 
     def test_optional_annotation_allowed_for_field_with_default(self):
         """Test that T | None annotation is accepted when model field has a default."""
-        class ArgsWithDefaults(BaseModel):
+        @model
+        class ArgsWithDefaults:
             name: str = "default"
             count: int = 0
 
@@ -285,7 +300,8 @@ class TestCheckMethodAnnotations:
 
     def test_list_any_matches(self):
         """list[Any] in both model and function annotation matches."""
-        class ListAnyResult(BaseModel):
+        @model
+        class ListAnyResult:
             result: list[Any]
 
         def method(self, name: str, count: int) -> list[Any]:
@@ -295,7 +311,8 @@ class TestCheckMethodAnnotations:
 
     def test_dict_str_any_matches(self):
         """dict[str, Any] in both model and function annotation matches."""
-        class DictResult(BaseModel):
+        @model
+        class DictResult:
             result: dict[str, Any]
 
         def method(self, name: str, count: int) -> dict[str, Any]:
@@ -305,10 +322,12 @@ class TestCheckMethodAnnotations:
 
     def test_list_any_optional_matches(self):
         """list[Any] | None matches list[Any] with default via None relaxation."""
-        class OptionalListArgs(BaseModel):
+        @model
+        class OptionalListArgs:
             items: list[Any] = []
 
-        class DummyResult(BaseModel):
+        @model
+        class DummyResult:
             result: str
 
         def method(self, items: list[Any] | None) -> str:
@@ -318,10 +337,12 @@ class TestCheckMethodAnnotations:
 
     def test_filterable_pattern_with_model_default(self):
         """list[Any] field + model field with default matches list[Any] | None, Model | None."""
-        class Options(BaseModel):
+        @model
+        class Options:
             extra: dict[str, Any] = {}
 
-        class FilterArgs(BaseModel):
+        @model
+        class FilterArgs:
             filters: list[Any] = []
             options: Options = Options()
 

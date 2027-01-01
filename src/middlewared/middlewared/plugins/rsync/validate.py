@@ -39,13 +39,13 @@ async def get_ssh_credentials_connect_kwargs(
         verrors.add(f"{schema}.ssh_credentials", e.errmsg)
         return None
 
-    cred_attrs = ssh_credentials.attributes.get_secret_value()
+    cred_attrs = ssh_credentials.attributes
     ssh_keypair = await part.call2(
         part.s.keychaincredential.get_of_type,
         cred_attrs.private_key,
         "SSH_KEY_PAIR",
     )
-    private_key = ssh_keypair.attributes.get_secret_value().private_key
+    private_key = ssh_keypair.attributes.private_key
     if private_key is None:
         verrors.add(f"{schema}.ssh_credentials", "SSH key pair has no private key")
         return None

@@ -1,13 +1,9 @@
 from typing import Literal
 
-from pydantic import Field
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     NonEmptyString,
-    excluded_field,
+    model,
 )
 
 from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
@@ -35,7 +31,8 @@ __all__ = [
 ]
 
 
-class WebshareEntry(BaseModel):
+@model
+class WebshareEntry:
     """TrueNAS Webshare server configuration."""
 
     id: int = Field(description="Unique identifier for the Webshare service configuration.")
@@ -66,27 +63,33 @@ class WebshareEntry(BaseModel):
     )
 
 
-class WebshareUpdate(WebshareEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
-
-
-class WebshareUpdateArgs(BaseModel):
-    webshare_update: WebshareUpdate = Field(description="Updated webshare configuration data.")
-
-
-class WebshareUpdateResult(BaseModel):
-    result: WebshareEntry = Field(description="The updated Webshare service configuration.")
-
-
-class WebshareBindipChoicesArgs(BaseModel):
+@model(update=True, omit=("id",))
+class WebshareUpdate(WebshareEntry):
     pass
 
 
-class WebshareBindipChoicesResult(BaseModel):
+@model
+class WebshareUpdateArgs:
+    webshare_update: WebshareUpdate = Field(description="Updated webshare configuration data.")
+
+
+@model
+class WebshareUpdateResult:
+    result: WebshareEntry = Field(description="The updated Webshare service configuration.")
+
+
+@model
+class WebshareBindipChoicesArgs:
+    pass
+
+
+@model
+class WebshareBindipChoicesResult:
     result: dict[str, str] = Field(description="Available IP addresses that Webshare service can bind to.")
 
 
-class SharingWebshareEntry(BaseModel):
+@model
+class SharingWebshareEntry:
     """Webshare share entry on the TrueNAS server."""
 
     id: int = Field(description="Unique identifier for this Webshare share.")
@@ -139,15 +142,13 @@ class SharingWebshareEntry(BaseModel):
     )
 
 
+@model(omit=("id", "dataset", "relative_path", "locked", "tier"))
 class SharingWebshareCreate(SharingWebshareEntry):
-    id: Excluded = excluded_field()
-    dataset: Excluded = excluded_field()
-    relative_path: Excluded = excluded_field()
-    locked: Excluded = excluded_field()
-    tier: Excluded = excluded_field()
+    pass
 
 
-class SharingWebshareOptions(BaseModel):
+@model
+class SharingWebshareOptions:
     force_path_conflicts: bool = Field(
         default=True,  # FIXME: Set to False when UI part is ready
         description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
@@ -155,33 +156,39 @@ class SharingWebshareOptions(BaseModel):
     )
 
 
-class SharingWebsharePathCompatibilityChecksArgs(BaseModel):
+@model
+class SharingWebsharePathCompatibilityChecksArgs:
     paths: list[NonEmptyString] = Field(description="The host paths a Webshare share wants to use.")
 
 
-class SharingWebsharePathCompatibilityChecksResult(BaseModel):
+@model
+class SharingWebsharePathCompatibilityChecksResult:
     result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
         description="Every path with the consumers that conflict with a Webshare share on it. "
         "The list is empty when none does.",
     )
 
 
-class SharingWebshareCreateArgs(BaseModel):
+@model
+class SharingWebshareCreateArgs:
     data: SharingWebshareCreate = Field(description="Webshare share configuration data for the new share.")
     options: SharingWebshareOptions = Field(
         default=SharingWebshareOptions(), description="Options for the path the share uses."
     )
 
 
-class SharingWebshareCreateResult(BaseModel):
+@model
+class SharingWebshareCreateResult:
     result: SharingWebshareEntry = Field(description="The created Webshare share configuration.")
 
 
-class SharingWebshareUpdate(SharingWebshareCreate, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class SharingWebshareUpdate(SharingWebshareCreate):
     pass
 
 
-class SharingWebshareUpdateArgs(BaseModel):
+@model
+class SharingWebshareUpdateArgs:
     id: int = Field(description="ID of the Webshare share to update.")
     data: SharingWebshareUpdate = Field(description="Updated Webshare share configuration data.")
     options: SharingWebshareOptions = Field(
@@ -189,13 +196,16 @@ class SharingWebshareUpdateArgs(BaseModel):
     )
 
 
-class SharingWebshareUpdateResult(BaseModel):
+@model
+class SharingWebshareUpdateResult:
     result: SharingWebshareEntry = Field(description="The updated Webshare share configuration.")
 
 
-class SharingWebshareDeleteArgs(BaseModel):
+@model
+class SharingWebshareDeleteArgs:
     id: int = Field(description="ID of the Webshare share to delete.")
 
 
-class SharingWebshareDeleteResult(BaseModel):
+@model
+class SharingWebshareDeleteResult:
     result: None

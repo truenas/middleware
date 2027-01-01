@@ -1,21 +1,20 @@
 """Check that every converter in `api/changes` is for a type that exists. A typo would otherwise turn it off."""
 
+
 from middlewared.api import CURRENT_VERSION
-from middlewared.api.base import BaseModel
+from middlewared.api.base import is_model
 from middlewared.api.base.handler.frozen import changes, converter_name, frozen_versions, load
-import middlewared.api.current  # noqa: F401
+import middlewared.api.current
 
 
-def subclasses(model: type[BaseModel]) -> set[str]:
-    names = {model.__name__}
-    for cls in model.__subclasses__():
-        names |= subclasses(cls)
-    return names
+def model_names() -> set[str]:
+    """Every model of the current version, also those that are only a field of another one."""
+    return {name for name, value in vars(middlewared.api.current).items() if is_model(value)}
 
 
 def type_names(version: str, side: str) -> set[str]:
     if version == CURRENT_VERSION:
-        return subclasses(BaseModel)
+        return model_names()
     frozen = load(version)
     schemas = [*frozen[side].defs.values(), *(method[side] for method in frozen["methods"].values())]
     return {converter_name(schema) for schema in schemas}

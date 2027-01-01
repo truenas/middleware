@@ -1,19 +1,18 @@
 from typing import Annotated, Any, Literal
 
-from pydantic import Discriminator, Field, Secret, field_validator, model_validator
-
 from middlewared.api.base import (
     LDAP_DN,
     LDAP_URL,
     SID,
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
+    Limits,
     LongNonEmptyString,
     Multiline,
     NetbiosDomain,
     NonEmptyString,
-    excluded_field,
+    OneOf,
+    Secret,
+    model,
     single_argument_args,
 )
 from middlewared.plugins.idmap_.idmap_constants import TRUENAS_IDMAP_MAX, TRUENAS_IDMAP_MIN
@@ -37,18 +36,20 @@ __all__ = [
     "DirectoryServicesStatusChangedEvent",
 ]
 
-IdmapId = Annotated[int, Field(ge=TRUENAS_IDMAP_MIN, le=TRUENAS_IDMAP_MAX)]
+IdmapId = Annotated[int, Limits(ge=TRUENAS_IDMAP_MIN, le=TRUENAS_IDMAP_MAX)]
 
 DSStatus = Literal["DISABLED", "FAULTED", "LEAVING", "JOINING", "HEALTHY"]
 DSType = Literal["ACTIVEDIRECTORY", "IPA", "LDAP"]
 
 
-class DirectoryServicesStatusArgs(BaseModel):
+@model
+class DirectoryServicesStatusArgs:
     pass
 
 
-class DirectoryServicesStatus(BaseModel):
-    dstype: DSType | None = Field(alias="type", description="The type of enabled directory service.")
+@model
+class DirectoryServicesStatus:
+    dstype: DSType | None = Field(api_name="type", description="The type of enabled directory service.")
     status: DSStatus | None = Field(
         default=None,
         description=(
@@ -65,15 +66,18 @@ class DirectoryServicesStatus(BaseModel):
     )
 
 
-class DirectoryServicesStatusResult(BaseModel):
+@model
+class DirectoryServicesStatusResult:
     result: DirectoryServicesStatus
 
 
-class DirectoryServicesCacheRefreshArgs(BaseModel):
+@model
+class DirectoryServicesCacheRefreshArgs:
     pass
 
 
-class DirectoryServicesCacheRefreshResult(BaseModel):
+@model
+class DirectoryServicesCacheRefreshResult:
     result: None
 
 
@@ -82,7 +86,8 @@ class DirectoryServicesCacheRefreshResult(BaseModel):
 # strings.
 
 
-class IdmapDomainBase(BaseModel):
+@model
+class IdmapDomainBase:
     name: NetbiosDomain | None = Field(
         default=None,
         examples=["IXDOM"],
@@ -100,17 +105,15 @@ class IdmapDomainBase(BaseModel):
         description="The highest UID or GID that the idmap backend can assign.",
     )
 
-    @model_validator(mode="after")
-    def check_ranges(self):
+    def verify(self) -> None:
         if self.range_low >= self.range_high:
             raise ValueError("The low range must be less than high range")
 
         if (self.range_high - self.range_low) < 10000:
             raise ValueError("The domain range must include at least 10,000 IDs")
 
-        return self
 
-
+@model
 class IPA_SMBDomain(IdmapDomainBase):
     """ This is a special idmap backend used when TrueNAS joins an IPA domain. The remote IPA server provides the \
     configuration information during the domain join process."""
@@ -132,6 +135,7 @@ class IPA_SMBDomain(IdmapDomainBase):
     )
 
 
+@model
 class AD_Idmap(IdmapDomainBase):
     """ The AD backend reads UID and GID mappings from an Active Directory server that uses pre-existing RFC2307 / SFU \
     schema extensions. The administrator must add mappings for users and groups in Active Directory before use.
@@ -165,6 +169,7 @@ class AD_Idmap(IdmapDomainBase):
     )
 
 
+@model
 class LDAP_Idmap(IdmapDomainBase):
     """The LDAP backend reads and writes UID / GID mapping tables from an external LDAP server."""
 
@@ -190,6 +195,7 @@ class LDAP_Idmap(IdmapDomainBase):
     )
 
 
+@model
 class RFC2307_Idmap(IdmapDomainBase):
     """ The RFC2307 backend reads ID mappings from RFC2307 attributes on a standalone LDAP server. This backend is \
     read-only. Use the `AD` idmap backend if the server is an Active Directory domain controller. """
@@ -221,6 +227,7 @@ class RFC2307_Idmap(IdmapDomainBase):
     )
 
 
+@model
 class RID_Idmap(IdmapDomainBase):
     """ The RID backend uses an algorithm to map UIDs and GIDs to SIDs. It determines the UID or GID by adding the RID \
     value from the Windows Account SID to the base value in range_low. RID values in an Active Directory domain can be \
@@ -241,6 +248,7 @@ class RID_Idmap(IdmapDomainBase):
     )
 
 
+@model
 class BuiltinDomainTdb(IdmapDomainBase):
     """ Idmap ranges and information for BUILTIN, system accounts, and other accounts not explicitly mapped to a known \
     domain. """
@@ -252,10 +260,11 @@ class BuiltinDomainTdb(IdmapDomainBase):
     )
 
 
-DomainIdmap = Annotated[AD_Idmap | LDAP_Idmap | RFC2307_Idmap | RID_Idmap, Discriminator("idmap_backend")]
+DomainIdmap = Annotated[AD_Idmap | LDAP_Idmap | RFC2307_Idmap | RID_Idmap, OneOf("idmap_backend")]
 
 
-class PrimaryDomainIdmap(BaseModel):
+@model
+class PrimaryDomainIdmap:
     builtin: BuiltinDomainTdb = Field(
         default=BuiltinDomainTdb(),
         description=(
@@ -274,7 +283,8 @@ class PrimaryDomainIdmap(BaseModel):
     )
 
 
-class CredKRBPrincipal(BaseModel):
+@model
+class CredKRBPrincipal:
     credential_type: Literal[DSCredType.KERBEROS_PRINCIPAL] = Field(
         description="Credential type identifier for Kerberos principal authentication.",
     )
@@ -286,7 +296,8 @@ class CredKRBPrincipal(BaseModel):
     )
 
 
-class CredKRBUser(BaseModel):
+@model
+class CredKRBUser:
     credential_type: Literal[DSCredType.KERBEROS_USER] = Field(
         description="Credential type identifier for Kerberos user authentication.",
     )
@@ -301,7 +312,8 @@ class CredKRBUser(BaseModel):
     )
 
 
-class CredLDAPPlain(BaseModel):
+@model
+class CredLDAPPlain:
     credential_type: Literal[DSCredType.LDAP_PLAIN] = Field(
         description="Credential type identifier for LDAP plain text authentication.",
     )
@@ -309,13 +321,15 @@ class CredLDAPPlain(BaseModel):
     bindpw: Secret[NonEmptyString] = Field(description="Password for the bind DN used for LDAP authentication.")
 
 
-class CredLDAPAnonymous(BaseModel):
+@model
+class CredLDAPAnonymous:
     credential_type: Literal[DSCredType.LDAP_ANONYMOUS] = Field(
         description="Anonymous LDAP authentication with no credentials required.",
     )
 
 
-class CredLDAPMTLS(BaseModel):
+@model
+class CredLDAPMTLS:
     credential_type: Literal[DSCredType.LDAP_MTLS] = Field(
         description="Credential type identifier for LDAP mutual TLS authentication.",
     )
@@ -325,12 +339,33 @@ class CredLDAPMTLS(BaseModel):
 
 
 DSCred = Annotated[
-    CredKRBUser | CredKRBPrincipal | CredLDAPPlain | CredLDAPAnonymous | CredLDAPMTLS, Discriminator("credential_type")
+    CredKRBUser | CredKRBPrincipal | CredLDAPPlain | CredLDAPAnonymous | CredLDAPMTLS, OneOf("credential_type")
 ]
 
 
-class ActiveDirectoryConfig(BaseModel):
-    service_type: Literal["ACTIVEDIRECTORY"] = Field(exclude=True, repr=False)
+def validate_trusted_domains(value: list[DomainIdmap]) -> list[DomainIdmap]:
+    # Check for range overlaps between trusted domains
+    if any([entry.name is None for entry in value]):
+        raise ValueError("Domain name is required for trusted domains")
+
+    for idx, entry in enumerate(value):
+        for idx2, entry2 in enumerate(value.copy()):
+            if idx == idx2:
+                # skip ourselves
+                continue
+
+            if entry.range_low >= entry2.range_low and entry.range_low <= entry2.range_high:
+                raise ValueError(f"Low range for {entry.name} conflicts with range for {entry2.name}.")
+
+            if entry.range_high >= entry2.range_low and entry.range_high <= entry2.range_high:
+                raise ValueError(f"High range for {entry.name} conflicts with range for {entry2.name}.")
+
+    return value
+
+
+@model
+class ActiveDirectoryConfig:
+    service_type: Literal["ACTIVEDIRECTORY"] = Field(exclude=True)
     hostname: NonEmptyString = Field(
         description='Hostname of TrueNAS server to register in Active Directory. Example: "truenasnyc".',
     )
@@ -389,7 +424,7 @@ class ActiveDirectoryConfig(BaseModel):
             "all trusted domains."
         ),
     )
-    trusted_domains: list[DomainIdmap] = Field(
+    trusted_domains: Annotated[list[DomainIdmap], validate_trusted_domains] = Field(
         default=[],
         examples=[
             {"name": "BROOK", "idmap_backend": "RID", "range_low": 200000001, "range_high": 300000000},
@@ -398,29 +433,9 @@ class ActiveDirectoryConfig(BaseModel):
         description="Configuration for trusted domains.",
     )
 
-    @field_validator("trusted_domains")
-    @classmethod
-    def validate_trusted_domains(cls, value):
-        # Check for range overlaps between trusted domains
-        if any([entry.name is None for entry in value]):
-            raise ValueError("Domain name is required for trusted domains")
 
-        for idx, entry in enumerate(value):
-            for idx2, entry2 in enumerate(value.copy()):
-                if idx == idx2:
-                    # skip ourselves
-                    continue
-
-                if entry.range_low >= entry2.range_low and entry.range_low <= entry2.range_high:
-                    raise ValueError(f"Low range for {entry.name} conflicts with range for {entry2.name}.")
-
-                if entry.range_high >= entry2.range_low and entry.range_high <= entry2.range_high:
-                    raise ValueError(f"High range for {entry.name} conflicts with range for {entry2.name}.")
-
-        return value
-
-
-class LDAPSearchBases(BaseModel):
+@model
+class LDAPSearchBases:
     """Optional search paths to limit LDAP searches for attribute types."""
 
     base_user: LDAP_DN | None = Field(
@@ -437,7 +452,8 @@ class LDAPSearchBases(BaseModel):
     )
 
 
-class LDAPMapPasswd(BaseModel):
+@model
+class LDAPMapPasswd:
     """ Optional attribute mappings for non-compliant LDAP servers to generate passwd entries. \
     A value of null means to use the default according to the selected LDAP `schema`. """
 
@@ -462,7 +478,8 @@ class LDAPMapPasswd(BaseModel):
     )
 
 
-class LDAPMapShadow(BaseModel):
+@model
+class LDAPMapShadow:
     """ Optional attribute mappings for non-compliant LDAP servers to generate shadow entries. \
     A value of null means to use the default according to the selected LDAP `schema`. """
 
@@ -510,7 +527,8 @@ class LDAPMapShadow(BaseModel):
     )
 
 
-class LDAPMapGroup(BaseModel):
+@model
+class LDAPMapGroup:
     """ Optional attribute mappings for non-compliant LDAP servers to generate group entries. \
     A value of null means to use the default according to the selected LDAP `schema`. """
 
@@ -525,7 +543,8 @@ class LDAPMapGroup(BaseModel):
     )
 
 
-class LDAPMapNetgroup(BaseModel):
+@model
+class LDAPMapNetgroup:
     """Optional attribute mappings for non-compliant LDAP servers to generate netgroup entries."""
 
     netgroup_object_class: NonEmptyString | None = Field(
@@ -542,7 +561,8 @@ class LDAPMapNetgroup(BaseModel):
     )
 
 
-class LDAPAttributeMaps(BaseModel):
+@model
+class LDAPAttributeMaps:
     passwd: LDAPMapPasswd = Field(
         default=LDAPMapPasswd(),
         description="LDAP attribute mappings for passwd/user entries.",
@@ -558,8 +578,9 @@ class LDAPAttributeMaps(BaseModel):
     )
 
 
-class LDAPConfig(BaseModel):
-    service_type: Literal["LDAP"] = Field(exclude=True, repr=False)
+@model
+class LDAPConfig:
+    service_type: Literal["LDAP"] = Field(exclude=True)
     server_urls: list[LDAP_URL] = Field(
         description=(
             "List of LDAP server URIs used for LDAP binds. Each URI must begin with ldap:// or ldaps:// and may use "
@@ -579,7 +600,7 @@ class LDAPConfig(BaseModel):
     )
     ldap_schema: Literal["RFC2307", "RFC2307BIS"] = Field(
         default="RFC2307",
-        alias="schema",
+        api_name="schema",
         description="The type of LDAP attribute schema that the remote LDAP server uses.",
     )
     search_bases: LDAPSearchBases = Field(
@@ -609,8 +630,9 @@ class LDAPConfig(BaseModel):
     )
 
 
-class IPAConfig(BaseModel):
-    service_type: Literal["IPA"] = Field(exclude=True, repr=False)
+@model
+class IPAConfig:
+    service_type: Literal["IPA"] = Field(exclude=True)
     target_server: NonEmptyString = Field(
         description=(
             "The name of the IPA server that TrueNAS uses to build URLs when it joins or leaves the IPA domain. "
@@ -640,7 +662,8 @@ class IPAConfig(BaseModel):
     )
 
 
-class DirectoryServicesEntry(BaseModel):
+@model
+class DirectoryServicesEntry:
     id: int = Field(description="Unique identifier for the directory services configuration.")
     service_type: DSType | None = Field(
         description=(
@@ -740,12 +763,8 @@ class DirectoryServicesEntry(BaseModel):
         description="The service_type specific configuration for the directory sevices plugin.",
     )
 
-    @model_validator(mode="before")
     @classmethod
-    def parse_configuration(cls, data_in: Any) -> Any:
-        if not isinstance(data_in, dict):
-            return data_in
-
+    def prepare(cls, data_in: dict[str, Any]) -> dict[str, Any]:
         # insert the currently-configured service_type into the configuration
         # dict so that the discriminator works as expected.
         if "configuration" in data_in and isinstance(data_in["configuration"], dict):
@@ -758,7 +777,8 @@ class DirectoryServicesEntry(BaseModel):
 
 
 @single_argument_args("directoryservices_update")
-class DirectoryServicesUpdateArgs(DirectoryServicesEntry, metaclass=ForUpdateMetaclass):
+@model(update=True, omit=("id",))
+class DirectoryServicesUpdateArgs(DirectoryServicesEntry):
     """ Update the directory services configuration with the specified payload. If service_type is set to null and \
     enable is false, then the all existing directory service configuration will be cleared.
 
@@ -777,7 +797,6 @@ class DirectoryServicesUpdateArgs(DirectoryServicesEntry, metaclass=ForUpdateMet
     is `HEALTHY`, use `directoryservices.leave` to remove the account and clear the directory services \
     configuration. """
 
-    id: Excluded = excluded_field()
     force: bool = Field(
         default=False,
         description=(
@@ -819,8 +838,7 @@ class DirectoryServicesUpdateArgs(DirectoryServicesEntry, metaclass=ForUpdateMet
                 if credential_type.startswith("LDAP"):
                     raise ValueError("LDAP authentication methods are only supported for the LDAP service type.")
 
-    @model_validator(mode="after")
-    def validate_ds(self):
+    def verify(self) -> None:
         if self.service_type == undefined and self.enable is not False:
             raise ValueError("service_type is required in update payloads")
 
@@ -838,39 +856,45 @@ class DirectoryServicesUpdateArgs(DirectoryServicesEntry, metaclass=ForUpdateMet
         if self.enable is True:
             self.__check_configuration_type(self.service_type, self.configuration)
 
-        return self
 
-
-class DirectoryServicesUpdateResult(BaseModel):
+@model
+class DirectoryServicesUpdateResult:
     result: DirectoryServicesEntry = Field(description="The updated directory services configuration.")
 
 
 @single_argument_args("credential")
-class DirectoryServicesLeaveArgs(BaseModel):
+@model
+class DirectoryServicesLeaveArgs:
     credential: CredKRBUser = Field(
         description="Kerberos user credentials with administrative privileges to leave the domain.",
     )
 
 
-class DirectoryServicesLeaveResult(BaseModel):
+@model
+class DirectoryServicesLeaveResult:
     result: None
 
 
-class DirectoryServicesCertificateChoicesArgs(BaseModel):
+@model
+class DirectoryServicesCertificateChoicesArgs:
     pass
 
 
-class DirectoryServicesCertificateChoicesResult(BaseModel):
+@model
+class DirectoryServicesCertificateChoicesResult:
     result: dict[NonEmptyString, NonEmptyString] = Field(description="IDs of certificates mapped to their names.")
 
 
-class DirectoryServicesStatusChangedEvent(BaseModel):
+@model
+class DirectoryServicesStatusChangedEvent:
     fields: DirectoryServicesStatus = Field(description="Event fields.")
 
 
-class DirectoryServicesSyncKeytabArgs(BaseModel):
+@model
+class DirectoryServicesSyncKeytabArgs:
     pass
 
 
-class DirectoryServicesSyncKeytabResult(BaseModel):
+@model
+class DirectoryServicesSyncKeytabResult:
     result: None

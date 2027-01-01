@@ -2,9 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import Secret
-
 from middlewared.api import Event, api_method, private_method
+from middlewared.api.base import Secret
 from middlewared.api.base.server.ws_handler.rpc import RpcWebSocketApp
 from middlewared.api.current import (
     AuthApiKeyPlain,

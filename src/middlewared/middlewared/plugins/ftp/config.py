@@ -1,5 +1,6 @@
 from typing import Any
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import FTPEntry, FTPUpdate
 from middlewared.async_validators import check_path_resides_within_volume, resolve_hostname, validate_port
 from middlewared.service import SystemServicePart, ValidationErrors
@@ -65,11 +66,11 @@ class FTPServicePart(SystemServicePart[FTPEntry]):
 
     async def do_update(self, data: FTPUpdate) -> FTPEntry:
         old = await self.config()
-        new = old.updated(data)
+        new = updated(old, data)
 
         await self._validate(new)
 
-        update = new.model_dump()
+        update = dump(new)
         update.pop("id", None)
         if not new.onlyanonymous:
             update["anonpath"] = None

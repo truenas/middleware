@@ -2,7 +2,7 @@ Service Development Guide
 =========================
 
 This document outlines the process for adding new API services to the TrueNAS middleware, including
-type annotations and API BaseModel classes. The ``update_`` plugin serves as the reference
+type annotations and API models. The ``update_`` plugin serves as the reference
 implementation for these patterns.
 
 Adding a New API Plugin
@@ -69,16 +69,18 @@ To add a new API method to your service, follow these steps:
 1. Define the API Models
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
-First, create the ``Args`` and ``Result`` classes in your API module (see `API BaseModel Classes`_):
+First, create the ``Args`` and ``Result`` classes in your API module (see `API Models`_):
 
 .. code-block:: python
 
-    class MyServiceMethodArgs(BaseModel):
+    @model
+    class MyServiceMethodArgs:
         name: str = Field(description="Name parameter.")
         count: int = Field(default=10, description="Optional count with default value.")
 
 
-    class MyServiceMethodResult(BaseModel):
+    @model
+    class MyServiceMethodResult:
         result: bool = Field(description="Whether the operation succeeded.")
 
 Every field must have a description. A unit test checks this.
@@ -194,8 +196,8 @@ prefer private methods for internal service-to-service communication:
     async def internal_helper(self, name: str) -> None:
         return await internal_helper_impl(self.context, name)
 
-API BaseModel Classes
----------------------
+API Models
+----------
 
 Location
 ^^^^^^^^
@@ -215,11 +217,7 @@ Basic Structure
 
     from typing import Literal
 
-    from pydantic import Field
-
-    from middlewared.api.base import (
-        BaseModel, Excluded, excluded_field, ForUpdateMetaclass, LongString,
-    )
+    from middlewared.api.base import Field, LongString, model
 
     __all__ = [
         "MyServiceMethodArgs", "MyServiceMethodResult",
@@ -232,23 +230,27 @@ Every API method requires an ``Args`` class and a ``Result`` class:
 
 .. code-block:: python
 
-    class MyServiceMethodArgs(BaseModel):
+    @model
+    class MyServiceMethodArgs:
         pass  # For methods with no arguments
 
 
-    class MyServiceMethodResult(BaseModel):
+    @model
+    class MyServiceMethodResult:
         result: MyServiceEntry = Field(description="The service configuration.")
 
 For methods with arguments:
 
 .. code-block:: python
 
-    class MyServiceDownloadArgs(BaseModel):
+    @model
+    class MyServiceDownloadArgs:
         url: str = Field(description="URL to download from.")
         timeout: int = Field(default=30, description="Timeout in seconds.")
 
 
-    class MyServiceDownloadResult(BaseModel):
+    @model
+    class MyServiceDownloadResult:
         result: bool = Field(description="Whether the download succeeded.")
 
 Nested Models
@@ -258,14 +260,75 @@ For complex responses, create nested models:
 
 .. code-block:: python
 
-    class MyServiceStatusDetails(BaseModel):
+    @model
+    class MyServiceStatusDetails:
         state: Literal['RUNNING', 'STOPPED', 'ERROR'] = Field(description="Current state.")
         message: str | None = Field(description="Status message.")
 
 
-    class MyServiceStatus(BaseModel):
+    @model
+    class MyServiceStatus:
         code: Literal['OK', 'ERROR'] = Field(description="Status code.")
         details: MyServiceStatusDetails | None = Field(description="Detailed status information.")
+
+Create and Update Models
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+Make them from the entry. ``omit`` names the fields that a caller cannot send. With ``update=True`` every field is
+optional, and a field that the caller did not send is ``undefined``:
+
+.. code-block:: python
+
+    @model(omit=("id", "state"))
+    class MyServiceCreate(MyServiceEntry):
+        pass
+
+
+    @model(update=True)
+    class MyServiceUpdate(MyServiceCreate):
+        pass
+
+Limits and Validators
+^^^^^^^^^^^^^^^^^^^^^
+
+Limits are arguments of ``Field``, or of ``Limits`` inside a type. Any function in ``Annotated`` is a validator. It gets
+the value, and returns it or raises ``ValueError``:
+
+.. code-block:: python
+
+    def validate_even(value: int) -> int:
+        if value % 2:
+            raise ValueError("Must be even.")
+        return value
+
+
+    @model
+    class MyServiceEntry:
+        port: int = Field(ge=1, le=65535, description="TCP port.")
+        workers: Annotated[int, validate_even] = Field(description="Number of workers.")
+        names: list[Annotated[str, Limits(max_length=32)]] = Field(description="Names of the workers.")
+
+A model can also have a ``prepare`` class method, which changes the data before it is checked, and a ``verify`` method,
+which checks the finished object:
+
+.. code-block:: python
+
+    def verify(self) -> None:
+        if self.minimum > self.maximum:
+            raise ValueError("The minimum is higher than the maximum.")
+
+Using Models
+^^^^^^^^^^^^
+
+Models are dataclasses. An object is always valid, no matter how it is made:
+
+.. code-block:: python
+
+    entry = validate(MyServiceEntry, row)       # from a dict, raises `ValidationErrors`
+    options = MyServiceOptions(force=True)      # the same checks
+    new = updated(entry, data)                  # a copy with every field that `data` has
+    new = updated(new, state="ON")              # a copy with another value
+    row = dump(new, secrets=True)               # a dict, without `secrets` they are hidden
 
 Field Markers
 ^^^^^^^^^^^^^

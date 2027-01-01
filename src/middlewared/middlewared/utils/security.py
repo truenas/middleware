@@ -119,7 +119,7 @@ def shadow_parse_aging(
     # Special cases
     if (
         user.password_disabled or user.username == 'root' or
-        (user.builtin and user.unixhash.get_secret_value() == '*')
+        (user.builtin and user.unixhash == '*')
     ):
         # NAS-135872, NAS-135863: Prevent a password disabled account from being
         # disabled due to password change requirements.

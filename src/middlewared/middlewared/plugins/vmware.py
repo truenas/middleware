@@ -6,7 +6,6 @@ import ssl
 from typing import Any
 import uuid
 
-from pydantic import Secret
 from pyVim import connect
 from pyVim import task as VimTask
 from pyVmomi import vim, vmodl
@@ -14,7 +13,7 @@ from pyVmomi import vim, vmodl
 from middlewared.alert.source.vmware_login import VMWareLoginFailedAlert
 from middlewared.alert.source.vmware_snapshot import VMWareSnapshotCreateFailedAlert, VMWareSnapshotDeleteFailedAlert
 from middlewared.api import api_method
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Secret, model
 from middlewared.api.current import (
     VMWareCreateArgs,
     VMWareCreateResult,
@@ -39,19 +38,23 @@ from middlewared.utils.time_utils import utc_now
 NFS_VOLUME_TYPES = ('NFS', 'NFS41')
 
 
-class VMWarePeriodicSnapshotTaskProceedArgs(BaseModel):
+@model
+class VMWarePeriodicSnapshotTaskProceedArgs:
     context: Secret[Any]
 
 
-class VMWarePeriodicSnapshotTaskProceedResult(BaseModel):
+@model
+class VMWarePeriodicSnapshotTaskProceedResult:
     result: Any
 
 
-class VMWarePeriodicSnapshotTaskEndArgs(BaseModel):
+@model
+class VMWarePeriodicSnapshotTaskEndArgs:
     context: Secret[Any]
 
 
-class VMWarePeriodicSnapshotTaskEndResult(BaseModel):
+@model
+class VMWarePeriodicSnapshotTaskEndResult:
     result: Any
 
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import errno
 from typing import Any
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import (
     GroupEntry,
     PrivilegeCreate,
@@ -82,7 +83,7 @@ class PrivilegeServicePart(CRUDServicePart[PrivilegeEntry]):
     async def do_create(self, data: PrivilegeCreate) -> PrivilegeEntry:
         await validate_privilege(self, "privilege_create", data)
 
-        privilege = await self._create(data.model_dump())
+        privilege = await self._create(dump(data))
 
         await self.call2(self.s.alert.alert_source_clear_run, "DeprecatedCustomPrivilege")
 
@@ -92,7 +93,7 @@ class PrivilegeServicePart(CRUDServicePart[PrivilegeEntry]):
         old = await self.get_instance(id_)
         audit_callback(old.name)
 
-        new = to_payload(old).updated(data)
+        new = updated(to_payload(old), data)
 
         verrors = ValidationErrors()
 
@@ -144,7 +145,7 @@ class PrivilegeServicePart(CRUDServicePart[PrivilegeEntry]):
 
         await validate_privilege(self, "privilege_update", new, id_)
 
-        privilege = await self._update(id_, new.model_dump())
+        privilege = await self._update(id_, dump(new))
 
         await self.call2(self.s.alert.alert_source_clear_run, "DeprecatedCustomPrivilege")
 

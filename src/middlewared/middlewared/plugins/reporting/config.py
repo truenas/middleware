@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from middlewared.api.base import updated
 from middlewared.api.current import MetricsEntry, MetricsUpdate, ReportingEntry, ReportingUpdate
 from middlewared.service import ConfigServicePart
 
@@ -33,7 +34,7 @@ class ReportingConfigServicePart(ConfigServicePart[ReportingEntry]):
         return to_entry(await self.call2(self.s.metrics.config))
 
     async def do_update(self, data: ReportingUpdate) -> ReportingEntry:
-        new = (await self.config()).updated(data)
+        new = updated(await self.config(), data)
         limits = await self.call2(
             self.s.metrics.update,
             MetricsUpdate(

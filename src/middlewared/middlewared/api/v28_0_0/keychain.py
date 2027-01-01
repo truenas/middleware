@@ -1,17 +1,15 @@
 import abc
 from typing import Annotated, Literal, Union
 
-from pydantic import Discriminator, Field, Secret
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     HttpUrl,
     LongString,
     Multiline,
     NonEmptyString,
-    excluded_field,
+    OneOf,
+    Secret,
+    model,
     single_argument_args,
 )
 
@@ -49,7 +47,8 @@ __all__ = [
 ]
 
 
-class SSHKeyPair(BaseModel):
+@model
+class SSHKeyPair:
     """At least one of the two keys must be provided on creation."""
 
     private_key: Multiline[LongString] | None = Field(
@@ -62,7 +61,8 @@ class SSHKeyPair(BaseModel):
     )
 
 
-class SSHCredentials(BaseModel):
+@model
+class SSHCredentials:
     host: str = Field(description="SSH server hostname or IP address.")
     port: int = Field(default=22, description="SSH server port number.")
     username: str = Field(default="root", description="SSH username for authentication.")
@@ -73,7 +73,8 @@ class SSHCredentials(BaseModel):
     connect_timeout: int = Field(default=10, description="Connection timeout in seconds for SSH connections.")
 
 
-class KeychainCredentialEntry(BaseModel, abc.ABC):
+@model
+class KeychainCredentialEntry(abc.ABC):
     id: int = Field(description="Unique identifier for this keychain credential.")
     name: NonEmptyString = Field(description="Distinguishes this Keychain Credential from others.")
     type: Literal["SSH_KEY_PAIR", "SSH_CREDENTIALS"] = Field(
@@ -89,11 +90,13 @@ class KeychainCredentialEntry(BaseModel, abc.ABC):
     )
 
 
+@model
 class SSHKeyPairEntry(KeychainCredentialEntry):
     type: Literal["SSH_KEY_PAIR"] = Field(description="Keychain credential type identifier for SSH key pairs.")
     attributes: Secret[SSHKeyPair] = Field(description="SSH key pair attributes including public and private keys.")
 
 
+@model
 class SSHCredentialsEntry(KeychainCredentialEntry):
     type: Literal["SSH_CREDENTIALS"] = Field(
         description="Keychain credential type identifier for SSH connection credentials.",
@@ -103,55 +106,63 @@ class SSHCredentialsEntry(KeychainCredentialEntry):
     )
 
 
+@model(omit=("id",))
 class KeychainCredentialCreateSSHKeyPairEntry(SSHKeyPairEntry):
-    id: Excluded = excluded_field()
+    pass
 
 
-class KeychainCredentialUpdateSSHKeyPairEntry(KeychainCredentialCreateSSHKeyPairEntry, metaclass=ForUpdateMetaclass):
-    type: Excluded = excluded_field()
+@model(update=True, omit=("type",))
+class KeychainCredentialUpdateSSHKeyPairEntry(KeychainCredentialCreateSSHKeyPairEntry):
+    pass
 
 
+@model(omit=("id",))
 class KeychainCredentialCreateSSHCredentialsEntry(SSHCredentialsEntry):
-    id: Excluded = excluded_field()
+    pass
 
 
-class KeychainCredentialUpdateSSHCredentialsEntry(
-    KeychainCredentialCreateSSHCredentialsEntry, metaclass=ForUpdateMetaclass
-):
-    type: Excluded = excluded_field()
+@model(update=True, omit=("type",))
+class KeychainCredentialUpdateSSHCredentialsEntry(KeychainCredentialCreateSSHCredentialsEntry):
+    pass
 
 
 KeychainCredentialCreate = KeychainCredentialCreateSSHKeyPairEntry | KeychainCredentialCreateSSHCredentialsEntry
 KeychainCredentialUpdate = KeychainCredentialUpdateSSHKeyPairEntry | KeychainCredentialUpdateSSHCredentialsEntry
 
 
-class KeychainCredentialCreateArgs(BaseModel):
+@model
+class KeychainCredentialCreateArgs:
     keychain_credential_create: KeychainCredentialCreate = Field(
         description="Credential configuration data for the new keychain entry.",
     )
 
 
-class KeychainCredentialCreateResult(BaseModel):
+@model
+class KeychainCredentialCreateResult:
     result: KeychainCredentialEntry = Field(description="The newly created keychain credential entry.")
 
 
-class KeychainCredentialUpdateArgs(BaseModel):
+@model
+class KeychainCredentialUpdateArgs:
     id: int = Field(description="Unique identifier of the keychain credential to update.")
     keychain_credential_update: KeychainCredentialUpdate = Field(description="Updated credential configuration data.")
 
 
-class KeychainCredentialUpdateResult(BaseModel):
+@model
+class KeychainCredentialUpdateResult:
     result: KeychainCredentialEntry = Field(description="The updated keychain credential entry.")
 
 
-class KeychainCredentialDeleteOptions(BaseModel):
+@model
+class KeychainCredentialDeleteOptions:
     cascade: bool = Field(
         default=False,
         description="Whether to force deletion even if the credential is in use by other services.",
     )
 
 
-class KeychainCredentialDeleteArgs(BaseModel):
+@model
+class KeychainCredentialDeleteArgs:
     id: int = Field(description="Unique identifier of the keychain credential to delete.")
     options: KeychainCredentialDeleteOptions = Field(
         default=KeychainCredentialDeleteOptions(),
@@ -159,15 +170,18 @@ class KeychainCredentialDeleteArgs(BaseModel):
     )
 
 
-class KeychainCredentialDeleteResult(BaseModel):
+@model
+class KeychainCredentialDeleteResult:
     result: None
 
 
-class KeychainCredentialUsedByArgs(BaseModel):
+@model
+class KeychainCredentialUsedByArgs:
     id: int = Field(description="Unique identifier of the keychain credential to check usage for.")
 
 
-class UsedKeychainCredential(BaseModel):
+@model
+class UsedKeychainCredential:
     title: str = Field(description="Human-readable description of where the credential is being used.")
     unbind_method: Literal["delete", "disable"] = Field(
         description=(
@@ -179,32 +193,38 @@ class UsedKeychainCredential(BaseModel):
     )
 
 
-class KeychainCredentialUsedByResult(BaseModel):
+@model
+class KeychainCredentialUsedByResult:
     result: list[UsedKeychainCredential] = Field(
         description="Array of services or features using this keychain credential.",
     )
 
 
-class KeychainCredentialGenerateSshKeyPairArgs(BaseModel):
+@model
+class KeychainCredentialGenerateSshKeyPairArgs:
     pass
 
 
-class KeychainCredentialGenerateSshKeyPairResult(BaseModel):
+@model
+class KeychainCredentialGenerateSshKeyPairResult:
     result: SSHKeyPair
 
 
 @single_argument_args("keychain_remote_ssh_host_key_scan")
-class KeychainCredentialRemoteSshHostKeyScanArgs(BaseModel):
+@model
+class KeychainCredentialRemoteSshHostKeyScanArgs:
     host: NonEmptyString = Field(description="Hostname or IP address of the remote SSH server to scan.")
     port: int = Field(default=22, description="TCP port number for the SSH connection.")
     connect_timeout: int = Field(default=10, description="Connection timeout in seconds.")
 
 
-class KeychainCredentialRemoteSshHostKeyScanResult(BaseModel):
+@model
+class KeychainCredentialRemoteSshHostKeyScanResult:
     result: Multiline[LongString] = Field(description="SSH host public key retrieved from the remote server.")
 
 
-class KeychainCredentialRemoteSSHSemiautomaticSetup(BaseModel):
+@model
+class KeychainCredentialRemoteSSHSemiautomaticSetup:
     name: NonEmptyString = Field(description="Name for the SSH connection credential.")
     url: HttpUrl = Field(description="URL of the remote TrueNAS system for semi-automatic setup.")
     verify_ssl: bool = Field(
@@ -213,18 +233,15 @@ class KeychainCredentialRemoteSSHSemiautomaticSetup(BaseModel):
     )
     token: Secret[str | None] = Field(
         default=None,
-        validate_default=True,
         description="API token for authentication with the remote system or `null`.",
     )
     admin_username: str = Field(default="root", description="Administrative username for the remote system.")
     password: Secret[str | None] = Field(
         default=None,
-        validate_default=True,
         description="Password for the administrative user or `null`.",
     )
     otp_token: Secret[str | None] = Field(
         default=None,
-        validate_default=True,
         description="One-time password token for 2FA authentication or `null`.",
     )
     username: str = Field(default="root", description="Username for the SSH connection.")
@@ -235,45 +252,52 @@ class KeychainCredentialRemoteSSHSemiautomaticSetup(BaseModel):
     sudo: bool = Field(default=False, description="Whether the SSH user should use sudo for elevated privileges.")
 
 
-class KeychainCredentialRemoteSshSemiautomaticSetupArgs(BaseModel):
+@model
+class KeychainCredentialRemoteSshSemiautomaticSetupArgs:
     data: KeychainCredentialRemoteSSHSemiautomaticSetup = Field(
         description="Configuration data for semi-automatic SSH credential setup.",
     )
 
 
-class KeychainCredentialRemoteSshSemiautomaticSetupResult(BaseModel):
+@model
+class KeychainCredentialRemoteSshSemiautomaticSetupResult:
     result: SSHCredentialsEntry = Field(description="The created SSH credential configuration.")
 
 
-class KeychainCredentialSetupSSHConnectionKeyNew(BaseModel):
+@model
+class KeychainCredentialSetupSSHConnectionKeyNew:
     generate_key: Literal[True] = Field(default=True, description="Indicates a new SSH key pair should be generated.")
     name: NonEmptyString = Field(description="Name for the new SSH key credential.")
 
 
-class KeychainCredentialSetupSSHConnectionKeyExisting(BaseModel):
+@model
+class KeychainCredentialSetupSSHConnectionKeyExisting:
     generate_key: Literal[False] = Field(default=False, description="Indicates an existing SSH key should be used.")
     existing_key_id: int = Field(description="ID of the existing SSH private key credential to use.")
 
 
+@model(omit=("name", "private_key"))
 class KeychainCredentialSetupSSHConnectionSemiAutomaticSetup(KeychainCredentialRemoteSSHSemiautomaticSetup):
-    name: Excluded = excluded_field()
-    private_key: Excluded = excluded_field()
+    pass
 
 
+@model(omit=("private_key",))
 class SetupSSHConnectionManualSetup(SSHCredentials):
-    private_key: Excluded = excluded_field()
+    pass
 
 
-class SetupSSHConnectionManual(BaseModel):
+@model
+class SetupSSHConnectionManual:
     private_key: Annotated[
         Union[KeychainCredentialSetupSSHConnectionKeyNew, KeychainCredentialSetupSSHConnectionKeyExisting],
-        Discriminator("generate_key"),
+        OneOf("generate_key"),
     ] = Field(description="SSH private key configuration (new or existing).")
     connection_name: NonEmptyString = Field(description="Name for the SSH connection credential.")
     setup_type: Literal["MANUAL"] = Field(default="MANUAL", description="Setup method for the SSH connection.")
     manual_setup: SetupSSHConnectionManualSetup = Field(description="Manual SSH connection configuration parameters.")
 
 
+@model(omit=("manual_setup",))
 class SetupSSHConnectionSemiautomatic(SetupSSHConnectionManual):
     setup_type: Literal["SEMI-AUTOMATIC"] = Field(
         default="SEMI-AUTOMATIC",
@@ -282,15 +306,16 @@ class SetupSSHConnectionSemiautomatic(SetupSSHConnectionManual):
     semi_automatic_setup: KeychainCredentialSetupSSHConnectionSemiAutomaticSetup = Field(
         description="Semi-automatic SSH connection configuration parameters.",
     )
-    manual_setup: Excluded = excluded_field()
 
 
-class KeychainCredentialSetupSshConnectionArgs(BaseModel):
+@model
+class KeychainCredentialSetupSshConnectionArgs:
     options: Annotated[
         Union[SetupSSHConnectionManual, SetupSSHConnectionSemiautomatic],
-        Discriminator("setup_type"),
+        OneOf("setup_type"),
     ] = Field(description="SSH connection setup configuration (manual or semi-automatic).")
 
 
-class KeychainCredentialSetupSshConnectionResult(BaseModel):
+@model
+class KeychainCredentialSetupSshConnectionResult:
     result: SSHCredentialsEntry = Field(description="The created SSH connection credential.")

@@ -5,7 +5,7 @@ from types import MappingProxyType
 from truenas_pylicensed.features import LicenseFeature
 
 from middlewared.api import api_method
-from middlewared.api.base import BaseModel, Excluded, excluded_field
+from middlewared.api.base import model
 from middlewared.api.current import (
     PoolCreateArgs,
     PoolCreateResult,
@@ -73,18 +73,20 @@ VDEV_MAX_DISKS = MappingProxyType({
 })
 
 
+@model(omit=("id", "guid"))
 class PoolPoolNormalizeInfo(PoolEntry):
-    id: Excluded = excluded_field()
-    guid: Excluded = excluded_field()
+    pass
 
 
-class PoolPoolNormalizeInfoArgs(BaseModel):
+@model
+class PoolPoolNormalizeInfoArgs:
     pool_name: str
     sed_cache: dict | None = None
     all_sed_pool: bool | None = False
 
 
-class PoolPoolNormalizeInfoResult(BaseModel):
+@model
+class PoolPoolNormalizeInfoResult:
     result: PoolPoolNormalizeInfo
 
 

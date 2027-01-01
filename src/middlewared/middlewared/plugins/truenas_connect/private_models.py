@@ -1,8 +1,9 @@
-from middlewared.api.base import BaseModel, ForUpdateMetaclass, HttpsOnlyURL
+from middlewared.api.base import HttpsOnlyURL, model
 from middlewared.api.current import TrueNASConnectEntry
 
 
-class TrueNASConnectUpdateEnvironment(BaseModel, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class TrueNASConnectUpdateEnvironment:
     account_service_base_url: HttpsOnlyURL
     leca_service_base_url: HttpsOnlyURL
     tnc_base_url: HttpsOnlyURL
@@ -11,9 +12,11 @@ class TrueNASConnectUpdateEnvironment(BaseModel, metaclass=ForUpdateMetaclass):
     allowed_origins: list[str]
 
 
-class TrueNASConnectUpdateEnvironmentArgs(BaseModel):
+@model
+class TrueNASConnectUpdateEnvironmentArgs:
     tn_connect_update_environment: TrueNASConnectUpdateEnvironment
 
 
-class TrueNASConnectUpdateEnvironmentResult(BaseModel):
+@model
+class TrueNASConnectUpdateEnvironmentResult:
     result: TrueNASConnectEntry

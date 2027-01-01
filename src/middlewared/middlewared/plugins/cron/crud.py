@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 from typing import Any, TypeVar
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import CronJobCreate, CronJobEntry, CronJobUpdate, UserGetUserObj
 from middlewared.service import CRUDServicePart, ValidationErrors
 import middlewared.sqlalchemy as sa
@@ -44,15 +45,15 @@ class CronJobServicePart(CRUDServicePart[CronJobEntry]):
 
     async def do_create(self, data: CronJobCreate) -> CronJobEntry:
         data = await self.validate(data, 'cron_job_create')
-        cronjob_entry = await self._create(data.model_dump())
+        cronjob_entry = await self._create(dump(data))
         await (await self.call2(self.s.service.control, 'RESTART', 'cron')).wait(raise_error=True)
         return cronjob_entry
 
     async def do_update(self, id_: int, data: CronJobUpdate) -> CronJobEntry:
         old = await self.get_instance(id_)
-        new = old.updated(data)
+        new = updated(old, data)
         new = await self.validate(new, 'cron_job_update')
-        cronjob_entry = await self._update(id_, new.model_dump())
+        cronjob_entry = await self._update(id_, dump(new))
         await (await self.call2(self.s.service.control, 'RESTART', 'cron')).wait(raise_error=True)
         return cronjob_entry
 
@@ -84,7 +85,7 @@ class CronJobServicePart(CRUDServicePart[CronJobEntry]):
             elif user_data.pw_name != data.user:
                 # Normalize to the canonical name from NSS to avoid
                 # issues with backends that accept multiple name formats.
-                data = data.model_copy(update={'user': user_data.pw_name})
+                data = updated(data, user=user_data.pw_name)
 
         if not data.command:
             verrors.add(

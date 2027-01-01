@@ -5,10 +5,10 @@ check the Spotlight query that middleware sends to truesearchd for each filter. 
 
 import re
 
-import pytest
-
+from middlewared.api.base.fields import specs
 from middlewared.api.current import TruesearchEntry, TruesearchQuery
 from middlewared.utils.truesearch_filters import FIELDS, spotlight_query
+import pytest
 
 
 @pytest.mark.parametrize(
@@ -140,5 +140,5 @@ def test_every_choice_is_tested():
 
 
 def test_the_api_names_the_filter_fields_that_are_not_in_the_results():
-    doc = TruesearchQuery.model_fields["query_filters"].description
-    assert set(re.findall(r"`(\w+)`", doc)) == set(FIELDS) - set(TruesearchEntry.model_fields)
+    doc = next(spec.metadata["description"] for spec in specs(TruesearchQuery) if spec.name == "query_filters")
+    assert set(re.findall(r"`(\w+)`", doc)) == set(FIELDS) - {spec.name for spec in specs(TruesearchEntry)}

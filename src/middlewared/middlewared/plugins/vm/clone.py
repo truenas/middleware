@@ -5,6 +5,7 @@ import re
 import typing
 import uuid
 
+from middlewared.api.base import dump, validate
 from middlewared.api.current import (
     VMCreate,
     VMDeleteOptions,
@@ -126,12 +127,12 @@ async def clone_vm(context: ServiceContext, id_: int, name: str | None, *, audit
     clone_name = name if name is not None else await _next_clone_name(context, vm.name)
 
     # Build VMCreate from the existing VM entry, overriding name and uuid
-    vm_dict = vm.model_dump()
+    vm_dict = dump(vm)
     for key in ('id', 'status', 'display_available', 'devices'):
         vm_dict.pop(key, None)
     vm_dict['name'] = clone_name
     vm_dict['uuid'] = str(uuid.uuid4())  # We want to use a newer uuid here as it is supposed to be unique per VM
-    create_data = VMCreate.model_validate(vm_dict)
+    create_data = validate(VMCreate, vm_dict)
 
     created_snaps: list[str] = []
     created_clones: list[str] = []
@@ -166,7 +167,7 @@ async def clone_vm(context: ServiceContext, id_: int, name: str | None, *, audit
             )
 
         for device in vm.devices:
-            device_dict = device.model_dump(expose_secrets=True)
+            device_dict = dump(device, secrets=True)
             device_dict.pop('id', None)
             device_dict['vm'] = new_vm.id
             dtype = device.attributes.dtype
@@ -187,7 +188,7 @@ async def clone_vm(context: ServiceContext, id_: int, name: str | None, *, audit
                 context.logger.warning('RAW disks must be copied manually. Skipping...')
                 continue
 
-            await context.call2(context.s.vm.device.create, VMDeviceCreate.model_validate(device_dict))
+            await context.call2(context.s.vm.device.create, validate(VMDeviceCreate, device_dict))
     except Exception:
         # Destroy clones before their origin snapshots: a clone pins the snapshot it
         # was created from, so the snapshot can only be removed once every clone is gone.

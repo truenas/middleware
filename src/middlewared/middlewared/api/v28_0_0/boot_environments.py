@@ -1,8 +1,6 @@
 from datetime import datetime
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, NonEmptyString
+from middlewared.api.base import Field, NonEmptyString, model
 
 __all__ = [
     "BootEnvironmentEntry",
@@ -21,7 +19,8 @@ __all__ = [
 ]
 
 
-class BootEnvironmentEntry(BaseModel):
+@model
+class BootEnvironmentEntry:
     id: NonEmptyString = Field(description="The name of the boot environment referenced by the boot environment tool.")
     dataset: NonEmptyString = Field(description="The name of the zfs dataset that represents the boot environment.")
     active: bool = Field(description="This is the currently running boot environment.")
@@ -39,51 +38,63 @@ class BootEnvironmentEntry(BaseModel):
     can_activate: bool = Field(description="The given boot environment may be activated.")
 
 
-class BootEnvironmentActivate(BaseModel):
+@model
+class BootEnvironmentActivate:
     id: NonEmptyString = Field(description="Name of the boot environment to activate for next boot.")
 
 
-class BootEnvironmentActivateArgs(BaseModel):
+@model
+class BootEnvironmentActivateArgs:
     boot_environment_activate: BootEnvironmentActivate = Field(description="Boot environment activate parameters.")
 
 
-class BootEnvironmentActivateResult(BaseModel):
+@model
+class BootEnvironmentActivateResult:
     result: BootEnvironmentEntry = Field(description="The activated boot environment configuration.")
 
 
-class BootEnvironmentClone(BaseModel):
+@model
+class BootEnvironmentClone:
     id: NonEmptyString = Field(description="Name of the existing boot environment to clone from.")
     target: NonEmptyString = Field(description="Name for the new cloned boot environment.")
 
 
-class BootEnvironmentCloneArgs(BaseModel):
+@model
+class BootEnvironmentCloneArgs:
     boot_environment_clone: BootEnvironmentClone = Field(description="Boot environment clone parameters.")
 
 
-class BootEnvironmentCloneResult(BaseModel):
+@model
+class BootEnvironmentCloneResult:
     result: BootEnvironmentEntry = Field(description="The newly created cloned boot environment.")
 
 
-class BootEnvironmentDestroy(BaseModel):
+@model
+class BootEnvironmentDestroy:
     id: NonEmptyString = Field(description="Name of the boot environment to destroy.")
 
 
-class BootEnvironmentDestroyArgs(BaseModel):
+@model
+class BootEnvironmentDestroyArgs:
     boot_environment_destroy: BootEnvironmentDestroy = Field(description="Boot environment destroy parameters.")
 
 
-class BootEnvironmentDestroyResult(BaseModel):
+@model
+class BootEnvironmentDestroyResult:
     result: None = Field(description="Returns `null` when the boot environment is successfully destroyed.")
 
 
-class BootEnvironmentKeep(BaseModel):
+@model
+class BootEnvironmentKeep:
     id: NonEmptyString = Field(description="Name of the boot environment to modify.")
     value: bool = Field(description="Whether to protect this boot environment from automatic deletion.")
 
 
-class BootEnvironmentKeepArgs(BaseModel):
+@model
+class BootEnvironmentKeepArgs:
     boot_environment_destroy: BootEnvironmentKeep = Field(description="Boot environment keep parameters.")
 
 
-class BootEnvironmentKeepResult(BaseModel):
+@model
+class BootEnvironmentKeepResult:
     result: BootEnvironmentEntry = Field(description="The updated boot environment with modified keep setting.")

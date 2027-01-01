@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 import pytest
 
+from middlewared.api.base.validation import unchecked_object
 from middlewared.api.current import AppEntry
 from middlewared.api.v28_0_0.app import AppActiveWorkloads, AppVolumes
 from middlewared.plugins.apps.ix_apps.host_paths import compose_bind_sources, get_host_paths, shared_host_paths
@@ -52,15 +53,15 @@ def test_shared_host_paths():
 
 
 def volume(source):
-    return AppVolumes(source=source, destination="/data", mode="rw", type="bind")
+    return AppVolumes(source=source, destination="/data", mode="rw", type_="bind")
 
 
 def app_entry(version, sources):
-    return AppEntry.model_construct(
+    return unchecked_object(AppEntry, dict(
         name="plex",
         version=version,
-        active_workloads=AppActiveWorkloads.model_construct(volumes=[volume(source) for source in sources]),
-    )
+        active_workloads=unchecked_object(AppActiveWorkloads, dict(volumes=[volume(source) for source in sources])),
+    ))
 
 
 def test_get_host_paths_of_a_running_app():

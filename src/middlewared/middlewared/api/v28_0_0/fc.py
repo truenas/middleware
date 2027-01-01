@@ -1,6 +1,4 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 __all__ = [
     "FCCapableArgs",
@@ -8,9 +6,11 @@ __all__ = [
 ]
 
 
-class FCCapableArgs(BaseModel):
+@model
+class FCCapableArgs:
     pass
 
 
-class FCCapableResult(BaseModel):
+@model
+class FCCapableResult:
     result: bool = Field(description="Returns `true` if the system has Fibre Channel capabilities, `false` otherwise.")

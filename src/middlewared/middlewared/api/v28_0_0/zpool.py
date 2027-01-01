@@ -1,8 +1,14 @@
 from typing import Annotated, Literal
 
-from pydantic import Field, PositiveInt
-
-from middlewared.api.base import BaseModel, Excluded, Multiline, NonEmptyString, Private, excluded_field
+from middlewared.api.base import (
+    Field,
+    Limits,
+    Multiline,
+    NonEmptyString,
+    PositiveInt,
+    Private,
+    model,
+)
 
 from .zfs_resource_crud import ZFSResourceCreateProperties
 
@@ -31,7 +37,8 @@ __all__ = (
 )
 
 
-class ZpoolPropertyValue(BaseModel):
+@model
+class ZpoolPropertyValue:
     raw: str = Field(description="The raw string representation of the property.")
     source: str | None = Field(
         description="The source from where this property received its value (DEFAULT, LOCAL, NONE, etc.).",
@@ -39,7 +46,8 @@ class ZpoolPropertyValue(BaseModel):
     value: int | float | Multiline[str] | bool | None = Field(description="The native Python value of the property.")
 
 
-class ZpoolVdevStats(BaseModel):
+@model
+class ZpoolVdevStats:
     timestamp: int = Field(default=0, description="High-resolution timestamp (nanoseconds).")
     allocated: int = Field(default=0, description="Allocated space in bytes.")
     space: int = Field(default=0, description="Total space in bytes.")
@@ -68,7 +76,8 @@ class ZpoolVdevStats(BaseModel):
     physical_ashift: int | None = Field(default=None, description="Physical ashift value.")
 
 
-class ZpoolVdev(BaseModel):
+@model
+class ZpoolVdev:
     name: str = Field(description="Vdev name (e.g., 'mirror-0', '/dev/sda1').")
     vdev_type: str = Field(description="Vdev type (e.g., 'mirror', 'raidz1', 'disk').")
     guid: str = Field(description="Globally unique identifier for this vdev, a 64-bit integer as a decimal string.")
@@ -97,7 +106,8 @@ class ZpoolVdev(BaseModel):
     )
 
 
-class ZpoolTopology(BaseModel):
+@model
+class ZpoolTopology:
     data: list[ZpoolVdev] = Field(description="Array of data vdev configurations.")
     log: list[ZpoolVdev] = Field(description="Array of ZFS Intent Log (ZIL) vdev configurations.")
     cache: list[ZpoolVdev] = Field(description="Array of L2ARC cache vdev configurations.")
@@ -106,7 +116,8 @@ class ZpoolTopology(BaseModel):
     dedup: list[ZpoolVdev] = Field(description="Array of deduplication table vdev configurations.")
 
 
-class ZpoolScan(BaseModel):
+@model
+class ZpoolScan:
     function: Literal["RESILVER", "SCRUB"] = Field(description="Type of ZFS pool scan.")
     state: Literal["SCANNING", "FINISHED", "CANCELED"] = Field(description="Current lifecycle state of the scan.")
     start_time: int = Field(description="Scan start time (unix timestamp).")
@@ -122,7 +133,8 @@ class ZpoolScan(BaseModel):
     total_secs_left: int | None = Field(description="Number of seconds left (`null` if the scan is not running).")
 
 
-class ZpoolExpand(BaseModel):
+@model
+class ZpoolExpand:
     state: str = Field(description="Expansion state (e.g., SCANNING, FINISHED).")
     expanding_vdev: int = Field(description="Index of the vdev being expanded.")
     start_time: int = Field(description="Expansion start time (unix timestamp).")
@@ -134,14 +146,16 @@ class ZpoolExpand(BaseModel):
     percentage: float = Field(description="Expansion progress (between 0 and 100%).")
 
 
-class ZpoolFeature(BaseModel):
+@model
+class ZpoolFeature:
     name: str = Field(description="Feature name.")
     guid: str = Field(description="Feature GUID.")
     description: Multiline[str] = Field(description="Feature description.")
     state: str = Field(description="Feature state.")
 
 
-class ZpoolEntry(BaseModel):
+@model
+class ZpoolEntry:
     id: int | None = Field(
         default=None,
         description=(
@@ -178,7 +192,8 @@ class ZpoolEntry(BaseModel):
     features: list[ZpoolFeature] | None = Field(default=None, description="Pool feature flags.")
 
 
-class ZpoolListOptions(BaseModel):
+@model
+class ZpoolListOptions:
     pool_names: list[str] | None = Field(
         default=None,
         description="Pool names to query. `null` queries all imported pools.",
@@ -195,29 +210,35 @@ class ZpoolListOptions(BaseModel):
     full_path: Private[bool] = Field(default=True, description="Report full device paths in the topology.")
 
 
-class ZpoolListArgs(BaseModel):
+@model
+class ZpoolListArgs:
     data: ZpoolListOptions = Field(default=ZpoolListOptions(), description="Which pools to list and what to include.")
 
 
-class ZpoolListResult(BaseModel):
+@model
+class ZpoolListResult:
     result: list[ZpoolEntry]
 
 
-class ZpoolListAddedEvent(BaseModel):
+@model
+class ZpoolListAddedEvent:
     id: int = Field(description="Database id of the pool.")
     fields: ZpoolEntry = Field(description="Event fields.")
 
 
-class ZpoolListChangedEvent(BaseModel):
+@model
+class ZpoolListChangedEvent:
     id: int = Field(description="Database id of the pool.")
     fields: ZpoolEntry = Field(description="Event fields.")
 
 
-class ZpoolListRemovedEvent(BaseModel):
+@model
+class ZpoolListRemovedEvent:
     id: int = Field(description="Database id of the pool.")
 
 
-class ZpoolCreateVdev(BaseModel):
+@model
+class ZpoolCreateVdev:
     type: Literal["disk", "mirror", "raidz1", "raidz2", "raidz3", "draid1", "draid2", "draid3"] = Field(
         description=(
             "Vdev type, as `zpool create` names it and as `vdev_type` reports it. `disk` makes every listed disk "
@@ -235,7 +256,8 @@ class ZpoolCreateVdev(BaseModel):
     draid_spare_disks: int = Field(default=0, description="Distributed RAID only: number of distributed spare disks.")
 
 
-class ZpoolCreateTopology(BaseModel):
+@model
+class ZpoolCreateTopology:
     """The vdev grammar of `zpool create`, keyed the way :method:`zpool.list` reports `topology`."""
 
     data: list[ZpoolCreateVdev] = Field(
@@ -261,7 +283,8 @@ class ZpoolCreateTopology(BaseModel):
     )
 
 
-class ZpoolCreateProperties(BaseModel):
+@model
+class ZpoolCreateProperties:
     """Pool properties set at creation, as `zpool create -o property=value`. Each field is the native `zpool` \
     property name and values are handed to ZFS verbatim. A field left as null is not sent, so ZFS applies its \
     own default. Fields marked `Private` carry a TrueNAS default that only internal callers may override."""
@@ -278,7 +301,7 @@ class ZpoolCreateProperties(BaseModel):
             "unbounded, or a size in bytes. Defaults to `auto` when deduplication is enabled on the root filesystem."
         ),
     )
-    ashift: Private[Annotated[int, Field(ge=9, le=16)] | None] = Field(
+    ashift: Private[Annotated[int, Limits(ge=9, le=16)] | None] = Field(
         default=None,
         description="Sector size shift. TrueNAS pins this to 12 (4K sectors).",
     )
@@ -294,6 +317,7 @@ class ZpoolCreateProperties(BaseModel):
     )
 
 
+@model(omit=("casesensitivity", "encryption", "normalization", "snapdev", "utf8only", "volblocksize", "volsize"))
 class ZpoolCreateFilesystemProperties(ZFSResourceCreateProperties):
     """Root filesystem properties set at creation, as `zpool create -O property=value`. The same native property \
     names and values :method:`zfs.resource.create` accepts, minus the volume-only ones and `casesensitivity`, which \
@@ -305,16 +329,9 @@ class ZpoolCreateFilesystemProperties(ZFSResourceCreateProperties):
     on every root: `discard` for `posix` or `off`, `passthrough` for `nfsv4`. An explicit `aclmode` that does not \
     suit the `acltype` is refused, as :method:`zfs.resource.create` refuses it."""
 
-    casesensitivity: Excluded = excluded_field()
-    encryption: Excluded = excluded_field()
-    normalization: Excluded = excluded_field()
-    snapdev: Excluded = excluded_field()
-    utf8only: Excluded = excluded_field()
-    volblocksize: Excluded = excluded_field()
-    volsize: Excluded = excluded_field()
 
-
-class ZpoolCreate(BaseModel):
+@model
+class ZpoolCreate:
     name: NonEmptyString = Field(description="Name for the new pool.")
     topology: ZpoolCreateTopology = Field(
         examples=[
@@ -355,11 +372,13 @@ class ZpoolCreate(BaseModel):
     )
 
 
-class ZpoolCreateArgs(BaseModel):
+@model
+class ZpoolCreateArgs:
     data: ZpoolCreate = Field(description="Configuration for the new pool.")
 
 
-class ZpoolCreateResult(BaseModel):
+@model
+class ZpoolCreateResult:
     result: ZpoolEntry = Field(
         description=(
             "The new pool as :method:`zpool.list` reports it, with its topology, scan state, usage properties and "

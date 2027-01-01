@@ -1,6 +1,7 @@
 import errno
 
 from middlewared.alert.source.applications import ApplicationsConfigurationFailedAlert, ApplicationsStartFailedAlert
+from middlewared.api.base import dump
 from middlewared.api.current import DockerStatusInfo, ServiceOptions
 from middlewared.service import CallError, ServiceContext
 from middlewared.utils.filesystem.perms import enforce_mountpoint_perms
@@ -29,7 +30,7 @@ async def set_status(context: ServiceContext, new_status: str, extra: str | None
         status,
         f"{STATUS_DESCRIPTIONS[status]}:\n{extra}" if extra else STATUS_DESCRIPTIONS[status],
     )
-    context.middleware.send_event("docker.state", "CHANGED", fields=get_status().model_dump())
+    context.middleware.send_event("docker.state", "CHANGED", fields=dump(get_status()))
 
 
 async def before_start_check(context: ServiceContext) -> None:

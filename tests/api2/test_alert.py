@@ -1,10 +1,10 @@
+from datetime import datetime
 import errno
 import json
-import uuid
-from datetime import datetime
 from time import sleep
+import uuid
 
-import pytest
+from auto_config import pool_name
 from middlewared.service_exception import CallError
 from middlewared.test.integration.assets.account import user
 from middlewared.test.integration.assets.pool import dataset
@@ -20,8 +20,7 @@ from middlewared.test.integration.utils.alert import (
     run_alerts,
     submit_alerts_run,
 )
-
-from auto_config import pool_name
+import pytest
 
 ID_PATH = "/dev/disk/by-partuuid/"
 
@@ -373,13 +372,12 @@ def test_dismissed_alerts_are_not_dispatched(db_alert):
 #: `mail.send` runs on the server, so the messages it is given are recorded there.
 MAIL_FILE = "/tmp/coverage_alert_mail"
 
-# `MailSendMessage` leaves its unset fields as a sentinel that only a plain `model_dump` knows how
-# to drop, so the message cannot be dumped in JSON mode.
 RECORD_MAIL = f"""\
     async def mock(self, job, message, config=None):
         import json
+        from middlewared.api.base import dump
         with open("{MAIL_FILE}", "a") as f:
-            f.write(json.dumps(message.model_dump(), default=str) + "\\n")
+            f.write(json.dumps(dump(message), default=str) + "\\n")
 """
 
 QUOTA_SOURCE = "Quota"

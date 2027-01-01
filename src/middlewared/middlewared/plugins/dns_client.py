@@ -6,25 +6,26 @@ from typing import Literal
 
 from dns.asyncresolver import Resolver
 from dns.resolver import Answer
-from pydantic import Field
 
 from middlewared.api import api_method
-from middlewared.api.base import BaseModel, IPvAnyAddress
+from middlewared.api.base import Field, IPvAnyAddress, model
 from middlewared.api.current import QueryFilters, QueryOptions
 from middlewared.service import Service, ValidationError
 from middlewared.utils.filter_list import filter_list
 
 
-class DNSClientOptions(BaseModel):
+@model
+class DNSClientOptions:
     nameservers: list[IPvAnyAddress] = []
     lifetime: int = 12
     timeout: int = 4
     raise_error: Literal['NEVER', 'ANY_FAILURE', 'HOST_FAILURE', 'ALL_FAILURE'] = 'HOST_FAILURE'
 
 
-class DNSClientLookupItem(BaseModel):
+@model
+class DNSClientLookupItem:
     name: str
-    class_: str = Field(alias='class')
+    class_: str = Field(api_name='class')
     type: str
     ttl: int
     address: IPvAnyAddress | None = None
@@ -34,34 +35,40 @@ class DNSClientLookupItem(BaseModel):
     port: int | None = None
 
 
-class DNSClientForwardLookupData(BaseModel):
+@model
+class DNSClientForwardLookupData:
     names: list[str]
     record_types: list[Literal['A', 'AAAA', 'SRV', 'CNAME']] = ['A', 'AAAA']
     dns_client_options: DNSClientOptions = Field(default_factory=DNSClientOptions)
-    query_filters: QueryFilters = Field(alias='query-filters', default=[])
-    query_options: QueryOptions = Field(alias='query-options', default_factory=QueryOptions)
+    query_filters: QueryFilters = Field(api_name='query-filters', default=[])
+    query_options: QueryOptions = Field(api_name='query-options', default_factory=QueryOptions)
 
 
-class DNSClientForwardLookupArgs(BaseModel):
+@model
+class DNSClientForwardLookupArgs:
     data: DNSClientForwardLookupData
 
 
-class DNSClientForwardLookupResult(BaseModel):
+@model
+class DNSClientForwardLookupResult:
     result: list[DNSClientLookupItem] | DNSClientLookupItem | int
 
 
-class DNSClientReverseLookupData(BaseModel):
+@model
+class DNSClientReverseLookupData:
     addresses: list[IPvAnyAddress]
     dns_client_options: DNSClientOptions = Field(default_factory=DNSClientOptions)
-    query_filters: QueryFilters = Field(alias='query-filters', default=[])
-    query_options: QueryOptions = Field(alias='query-options', default_factory=QueryOptions)
+    query_filters: QueryFilters = Field(api_name='query-filters', default=[])
+    query_options: QueryOptions = Field(api_name='query-options', default_factory=QueryOptions)
 
 
-class DNSClientReverseLookupArgs(BaseModel):
+@model
+class DNSClientReverseLookupArgs:
     data: DNSClientReverseLookupData
 
 
-class DNSClientReverseLookupResult(BaseModel):
+@model
+class DNSClientReverseLookupResult:
     result: list[DNSClientLookupItem] | DNSClientLookupItem | int
 
 

@@ -9,8 +9,7 @@ installed.
 
 import errno
 
-import pytest
-
+from middlewared.api.base.fields import specs
 from middlewared.plugins.zfs.tier import (
     _map_info_result,
     _map_result_common,
@@ -18,6 +17,7 @@ from middlewared.plugins.zfs.tier import (
     _raise_client_error,
 )
 from middlewared.service_exception import CallError, ValidationError
+import pytest
 from truenas_zfstierd_client import RewriteClientException
 from truenas_zfstierd_common import (
     CreateJobResult,
@@ -28,7 +28,6 @@ from truenas_zfstierd_common import (
     RewriteJobStatus,
     RewriteStats,
 )
-
 
 # ----------------------------------------------------------------------------
 # Test fixtures (plain helpers; no pytest.fixture for parity with
@@ -191,8 +190,8 @@ def test_map_info_result_all_statuses_round_trip(status):
     assert out["status"] == status
 
 
-def test_map_info_result_stats_dict_keys_match_pydantic_model():
-    """The dict keys in `stats` must match ZfsTierRewriteJobStats.model_fields
+def test_map_info_result_stats_dict_keys_match_the_model():
+    """The dict keys in `stats` must match the fields of ZfsTierRewriteJobStats
     so the API gateway can validate the response without missing/extra keys."""
     from middlewared.api.current import ZfsTierRewriteJobStats
 
@@ -204,7 +203,7 @@ def test_map_info_result_stats_dict_keys_match_pydantic_model():
         error=None,
     )
     out = _map_info_result(info)
-    assert set(out["stats"].keys()) == set(ZfsTierRewriteJobStats.model_fields.keys())
+    assert set(out["stats"].keys()) == {spec.name for spec in specs(ZfsTierRewriteJobStats)}
 
 
 # ----------------------------------------------------------------------------
@@ -238,8 +237,9 @@ def test_map_result_common_recover_result():
     assert out["status"] == RewriteJobStatus.RUNNING
 
 
-def test_map_result_common_dict_keys_match_pydantic_entry():
+def test_map_result_common_dict_keys_match_the_entry():
     """Output shape matches ZfsTierRewriteJobEntry."""
+    from middlewared.api.base.fields import specs
     from middlewared.api.current import ZfsTierRewriteJobEntry
 
     result = CreateJobResult(
@@ -248,7 +248,7 @@ def test_map_result_common_dict_keys_match_pydantic_entry():
         status=RewriteJobStatus.QUEUED,
     )
     out = _map_result_common(result)
-    assert set(out.keys()) == set(ZfsTierRewriteJobEntry.model_fields.keys())
+    assert set(out.keys()) == {spec.name for spec in specs(ZfsTierRewriteJobEntry)}
 
 
 # ----------------------------------------------------------------------------

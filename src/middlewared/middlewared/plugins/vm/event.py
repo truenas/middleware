@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from middlewared.api.base import dump
+
 if TYPE_CHECKING:
     from truenas_pylibvirt.libvirtd.connection import DomainEvent
 
@@ -20,4 +22,4 @@ def vm_domain_event_callback(middleware: Middleware, event: DomainEvent) -> None
         return
 
     vm = vms[0]
-    middleware.send_event('vm.query', 'CHANGED', id=vm.id, fields=vm.model_dump())
+    middleware.send_event('vm.query', 'CHANGED', id=vm.id, fields=dump(vm))

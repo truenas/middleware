@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 import truenas_pylibzfs
 from truenas_pylicensed.features import LicenseFeature
 
+from middlewared.api.base import dump, validate
 from middlewared.api.current import (
     ZFSResourceCreateArgsData,
     ZFSResourceEntry,
@@ -210,7 +211,7 @@ def create_impl(context: ServiceContext, tls: Any, data: ZFSResourceCreateArgsDa
             ) from None
 
     props = dict()
-    for k, v in properties:
+    for k, v in dump(properties).items():
         if v is not None:
             props[k] = v
     try:
@@ -241,11 +242,7 @@ def create_impl(context: ServiceContext, tls: Any, data: ZFSResourceCreateArgsDa
     if encrypt:
         _record_key(context, path, encrypt)
 
-    requested = False
-    for _, v in data.properties:
-        if v is not None:
-            requested = True
-            break
+    requested = any(value is not None for value in dump(data.properties).values())
     report_props = list(props) if requested else []
     if encrypt:
         report_props.append("encryption")
@@ -278,7 +275,7 @@ def create_impl(context: ServiceContext, tls: Any, data: ZFSResourceCreateArgsDa
 
 def create(context: ServiceContext, data: ZFSResourceCreateArgsData) -> ZFSResourceEntry:
     try:
-        return ZFSResourceEntry(**context.call_sync2(context.s.zfs.resource.create_impl, data))
+        return validate(ZFSResourceEntry, context.call_sync2(context.s.zfs.resource.create_impl, data))
     except ZFSPathAlreadyExistsException as e:
         raise ValidationError(SCHEMA, e.message, errno.EEXIST)
     except ZFSPathNotFoundException as e:

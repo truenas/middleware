@@ -1,14 +1,12 @@
+from dataclasses import asdict, dataclass
 import inspect
 import json
 import re
 from typing import Any
 
-from pydantic import BaseModel
-
 from middlewared.role import RoleManager
-from middlewared.utils.pydantic_ import model_json_schema
 
-from ..jsonschema import replace_refs
+from ..jsonschema import json_schema, replace_refs
 from .api import API
 from .event import Event
 from .method import Method
@@ -72,14 +70,16 @@ def reflow_docstring(doc: str) -> str:
     return "\n".join(out).strip()
 
 
-class APIDump(BaseModel):
+@dataclass
+class APIDump:
     version: str
     version_title: str
     methods: list["APIDumpMethod"]
     events: list["APIDumpEvent"]
 
 
-class APIDumpMethod(BaseModel):
+@dataclass
+class APIDumpMethod:
     name: str
     roles: list[str]
     doc: str | None
@@ -91,7 +91,8 @@ class APIDumpMethod(BaseModel):
     check_pipes: bool = True
 
 
-class APIDumpEvent(BaseModel):
+@dataclass
+class APIDumpEvent:
     name: str
     roles: list[str]
     doc: str | None
@@ -124,7 +125,7 @@ def freeze(dump: APIDump) -> str:
 
     There is one method, event or type on each line, so that a diff shows what changed.
     """
-    data = dump.model_dump()
+    data = asdict(dump)
     types: dict[tuple[str, str], Any] = {}
     for item in data["methods"] + data["events"]:
         for key, schema in item["schemas"].items():
@@ -147,8 +148,8 @@ class APIDumper:
 
     By default, schemas are post-processed for the documentation builder: every `$ref` is
     replaced with an inline copy of its definition and the `$defs` tables are dropped. With
-    `keep_refs=True`, each method/event schema is instead emitted as pydantic's native
-    output — a standalone JSON Schema document that retains the `$defs` table, named model
+    `keep_refs=True`, each method/event schema is instead emitted as a
+    standalone JSON Schema document that retains the `$defs` table, named model
     definitions, and resolvable discriminator mappings — for consumers that need model
     identities (e.g. client code generators).
     """
@@ -238,8 +239,8 @@ class APIDumper:
         if accepts_model is None or returns_model is None:
             return None
 
-        accepts_json_schema = model_json_schema(accepts_model)
-        returns_json_schema = model_json_schema(returns_model, mode="serialization")
+        accepts_json_schema = json_schema(accepts_model)
+        returns_json_schema = json_schema(returns_model, output=True)
 
         schemas = {"accepts": accepts_json_schema, "returns": returns_json_schema}
         return schemas if self.keep_refs else inline_method_refs(schemas)
@@ -267,5 +268,5 @@ class APIDumper:
         )
 
     def _dump_event_schemas(self, event: Event) -> dict[str, Any]:
-        schemas = {name: model_json_schema(model) for name, model in event.event["models"].items()}
+        schemas = {name: json_schema(model) for name, model in event.event["models"].items()}
         return schemas if self.keep_refs else inline_event_refs(schemas)

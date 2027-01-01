@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, Any
 from middlewared.service import CallError
 
 if TYPE_CHECKING:
-    from middlewared.api.base import BaseModel
     from middlewared.main import Middleware
 
 
@@ -14,7 +13,7 @@ class Authenticator:
 
     NAME: str
     PROPAGATION_DELAY: float
-    SCHEMA_MODEL: type[BaseModel]
+    SCHEMA_MODEL: type[Any]
     INTERNAL: bool = False
 
     def __init__(self, middleware: Middleware, attributes: dict[str, Any]) -> None:

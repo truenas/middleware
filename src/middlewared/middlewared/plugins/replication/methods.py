@@ -3,9 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, Multiline
+from middlewared.api.base import Field, Multiline, model
 from middlewared.api.current import (
     ReplicationCountEligibleManualSnapshotsArgs,
     ReplicationCreate,
@@ -21,17 +19,20 @@ if TYPE_CHECKING:
     from middlewared.job import Job
 
 
-class ReplicationPairData(BaseModel):
+@model
+class ReplicationPairData:
     hostname: str
-    public_key: Multiline[str] = Field(alias="public-key")
+    public_key: Multiline[str] = Field(api_name="public-key")
     user: str | None = None
 
 
-class ReplicationPairArgs(BaseModel):
+@model
+class ReplicationPairArgs:
     data: ReplicationPairData
 
 
-class ReplicationPairResult(BaseModel):
+@model
+class ReplicationPairResult:
     result: dict[str, Any]
 
 

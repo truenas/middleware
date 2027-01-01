@@ -36,6 +36,7 @@ from truesearch_client.control import (
 from truesearch_client.control import request as control_request
 
 from middlewared.api import api_method
+from middlewared.api.base import dump
 from middlewared.api.current import (
     ServiceVerb,
     TruesearchDatasetStatus,
@@ -172,7 +173,7 @@ class TruesearchStatusEventSource(EventSource[TruesearchStatusEventSourceArgs]):
         if any(dataset.reason == UNSERVED for dataset in status.datasets):
             if (answer := asked(daemon_status)) is not None:
                 status = _status(rows, indexer, answer, self.locked)
-        fields = status.model_dump()
+        fields = dump(status)
         if fields != self._last and not self._cancel_sync.is_set():
             self._last = fields
             self.send_event('ADDED', fields=fields)
@@ -786,7 +787,7 @@ class TruesearchService(Service):
 
         # One lookup of the user serves all searches. A directory that is gone since the configuration file was
         # written is not refused here. truesearchd does not serve it, and a recursive query skips it.
-        details = user.model_dump()
+        details = dump(user)
         reachable = [
             search for search in searches
             if not self.middleware.call_sync(

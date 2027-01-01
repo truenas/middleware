@@ -2,6 +2,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from middlewared.api.base import validate
 from middlewared.api.current import UpdateStatus
 from middlewared.plugins.update_ import UpdateService
 from middlewared.plugins.update_.trains import Release, UpdateManifest
@@ -34,14 +35,14 @@ new_version_manifest = {
     (
         {
             "TrueNAS-SCALE-Fangtooth": {
-                "25.04.1": Release(**release_manifest, profile="MISSION_CRITICAL"),
-                "25.04.2": Release(**release_manifest, profile="MISSION_CRITICAL"),
+                "25.04.1": validate(Release, {**release_manifest, "profile": "MISSION_CRITICAL"}),
+                "25.04.2": validate(Release, {**release_manifest, "profile": "MISSION_CRITICAL"}),
             },
             "TrueNAS-SCALE-Goldfish": {
-                "25.10.0": Release(**release_manifest, profile="GENERAL"),
+                "25.10.0": validate(Release, {**release_manifest, "profile": "GENERAL"}),
             },
         },
-        UpdateStatus.model_validate({
+        validate(UpdateStatus, {
             "code": "NORMAL",
             "error": None,
             "status": {
@@ -68,15 +69,15 @@ new_version_manifest = {
     (
         {
             "TrueNAS-SCALE-Fangtooth": {
-                "25.04.1": Release(**release_manifest, profile="MISSION_CRITICAL"),
-                "25.04.2": Release(**release_manifest, profile="MISSION_CRITICAL"),
+                "25.04.1": validate(Release, {**release_manifest, "profile": "MISSION_CRITICAL"}),
+                "25.04.2": validate(Release, {**release_manifest, "profile": "MISSION_CRITICAL"}),
             },
             "TrueNAS-SCALE-Goldfish": {
-                "25.10.0": Release(**release_manifest, profile="MISSION_CRITICAL"),
-                "25.10.1": Release(**release_manifest, profile="GENERAL"),
+                "25.10.0": validate(Release, {**release_manifest, "profile": "MISSION_CRITICAL"}),
+                "25.10.1": validate(Release, {**release_manifest, "profile": "GENERAL"}),
             },
         },
-        UpdateStatus.model_validate({
+        validate(UpdateStatus, {
             "code": "NORMAL",
             "error": None,
             "status": {
@@ -103,14 +104,14 @@ new_version_manifest = {
     (
         {
             "TrueNAS-SCALE-Fangtooth": {
-                "25.04.1": Release(**release_manifest, profile="MISSION_CRITICAL"),
-                "25.04.2": Release(**release_manifest, profile="GENERAL"),
+                "25.04.1": validate(Release, {**release_manifest, "profile": "MISSION_CRITICAL"}),
+                "25.04.2": validate(Release, {**release_manifest, "profile": "GENERAL"}),
             },
             "TrueNAS-SCALE-Goldfish": {
-                "25.10.0": Release(**release_manifest, profile="GENERAL"),
+                "25.10.0": validate(Release, {**release_manifest, "profile": "GENERAL"}),
             },
         },
-        UpdateStatus.model_validate({
+        validate(UpdateStatus, {
             "code": "NORMAL",
             "error": None,
             "status": {
@@ -128,13 +129,13 @@ new_version_manifest = {
     (
         {
             "TrueNAS-SCALE-Fangtooth": {
-                "25.04.0": Release(**release_manifest, profile="MISSION_CRITICAL"),
+                "25.04.0": validate(Release, {**release_manifest, "profile": "MISSION_CRITICAL"}),
             },
             "TrueNAS-SCALE-Goldfish": {
-                "25.10.0": Release(**release_manifest, profile="GENERAL"),
+                "25.10.0": validate(Release, {**release_manifest, "profile": "GENERAL"}),
             },
         },
-        UpdateStatus.model_validate({
+        validate(UpdateStatus, {
             "code": "ERROR",
             "error": {
                 "errname": "ENOPKG",

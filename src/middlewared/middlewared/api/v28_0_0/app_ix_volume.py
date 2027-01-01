@@ -1,18 +1,19 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, NonEmptyString
+from middlewared.api.base import Field, NonEmptyString, model
 
 __all__ = ["AppsIxVolumeEntry", "AppsIxVolumeExistsArgs", "AppsIxVolumeExistsResult"]
 
 
-class AppsIxVolumeEntry(BaseModel):
+@model
+class AppsIxVolumeEntry:
     app_name: NonEmptyString = Field(description="Name of the application that owns this iX volume.")
     name: NonEmptyString = Field(description="Name of the iX volume used for persistent storage.")
 
 
-class AppsIxVolumeExistsArgs(BaseModel):
+@model
+class AppsIxVolumeExistsArgs:
     name: NonEmptyString = Field(description="Name of the iX volume to check for existence.")
 
 
-class AppsIxVolumeExistsResult(BaseModel):
+@model
+class AppsIxVolumeExistsResult:
     result: bool = Field(description="Returns `true` if the iX volume exists, `false` otherwise.")

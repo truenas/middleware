@@ -1,14 +1,15 @@
-from pydantic import Field
 
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 from middlewared.api.base.handler.accept import accept_params
 
 
 def test_default_dict():
-    class Options(BaseModel):
+    @model
+    class Options:
         force: bool = False
 
-    class MethodArgs(BaseModel):
+    @model
+    class MethodArgs:
         id: int
         options: Options = Field(default=Options())
 

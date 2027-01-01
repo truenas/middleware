@@ -1,13 +1,12 @@
-from pydantic import Field, Secret, field_validator
+from typing import Annotated
 
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     LongNonEmptyString,
     Multiline,
     NonEmptyString,
-    excluded_field,
+    Secret,
+    model,
     single_argument_args,
 )
 from middlewared.utils.directoryservices.krb5_conf import KRB5ConfSection, parse_krb_aux_params
@@ -33,16 +32,27 @@ __all__ = [
 ]
 
 
-class KerberosEntry(BaseModel):
+def validate_appdefaults(value: str) -> str:
+    parse_krb_aux_params(KRB5ConfSection.APPDEFAULTS, {}, value)
+    return value
+
+
+def validate_libdefaults(value: str) -> str:
+    parse_krb_aux_params(KRB5ConfSection.LIBDEFAULTS, {}, value)
+    return value
+
+
+@model
+class KerberosEntry:
     id: int = Field(description="Unique identifier for the Kerberos configuration.")
-    appdefaults_aux: Multiline[str] = Field(
+    appdefaults_aux: Annotated[Multiline[str], validate_appdefaults] = Field(
         description=(
             "Advanced field for manually setting additional parameters inside the appdefaults section of the krb5.conf "
             "file. These are generally not required as the required krb5.conf settings are automatically detected and "
             "set for the environment. See manpage for MIT krb5.conf."
         ),
     )
-    libdefaults_aux: Multiline[str] = Field(
+    libdefaults_aux: Annotated[Multiline[str], validate_libdefaults] = Field(
         description=(
             "Advanced field for manually setting additional parameters inside the libdefaults section of the krb5.conf "
             "file. These are generally not required as the required krb5.conf settings are automatically detected and "
@@ -50,20 +60,9 @@ class KerberosEntry(BaseModel):
         ),
     )
 
-    @field_validator("appdefaults_aux")
-    @classmethod
-    def validate_appdefaults(cls, v):
-        parse_krb_aux_params(KRB5ConfSection.APPDEFAULTS, {}, v)
-        return v
 
-    @field_validator("libdefaults_aux")
-    @classmethod
-    def validate_libdefaults(cls, v):
-        parse_krb_aux_params(KRB5ConfSection.LIBDEFAULTS, {}, v)
-        return v
-
-
-class KerberosRealmEntry(BaseModel):
+@model
+class KerberosRealmEntry:
     id: int = Field(description="Unique identifier for the Kerberos realm configuration.")
     realm: NonEmptyString = Field(
         description=(
@@ -103,7 +102,8 @@ class KerberosRealmEntry(BaseModel):
     )
 
 
-class KerberosKeytabEntry(BaseModel):
+@model
+class KerberosKeytabEntry:
     id: int = Field(description="Unique identifier for the Kerberos keytab entry.")
     name: NonEmptyString = Field(
         description=(
@@ -117,75 +117,93 @@ class KerberosKeytabEntry(BaseModel):
 
 
 @single_argument_args("kerberos_update")
-class KerberosUpdateArgs(KerberosEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
-
-
-class KerberosUpdateResult(BaseModel):
-    result: KerberosEntry = Field(description="The updated Kerberos configuration.")
-
-
-class KerberosRealmCreate(KerberosRealmEntry):
-    id: Excluded = excluded_field()
-
-
-class KerberosRealmCreateArgs(BaseModel):
-    data: KerberosRealmCreate = Field(description="Kerberos realm configuration data for creation.")
-
-
-class KerberosRealmCreateResult(BaseModel):
-    result: KerberosRealmEntry = Field(description="The created Kerberos realm configuration.")
-
-
-class KerberosRealmUpdate(KerberosRealmCreate, metaclass=ForUpdateMetaclass):
+@model(update=True, omit=("id",))
+class KerberosUpdateArgs(KerberosEntry):
     pass
 
 
-class KerberosRealmUpdateArgs(BaseModel):
+@model
+class KerberosUpdateResult:
+    result: KerberosEntry = Field(description="The updated Kerberos configuration.")
+
+
+@model(omit=("id",))
+class KerberosRealmCreate(KerberosRealmEntry):
+    pass
+
+
+@model
+class KerberosRealmCreateArgs:
+    data: KerberosRealmCreate = Field(description="Kerberos realm configuration data for creation.")
+
+
+@model
+class KerberosRealmCreateResult:
+    result: KerberosRealmEntry = Field(description="The created Kerberos realm configuration.")
+
+
+@model(update=True)
+class KerberosRealmUpdate(KerberosRealmCreate):
+    pass
+
+
+@model
+class KerberosRealmUpdateArgs:
     id: int = Field(description="ID of the Kerberos realm to update.")
     data: KerberosRealmUpdate = Field(description="Updated Kerberos realm configuration data.")
 
 
-class KerberosRealmUpdateResult(BaseModel):
+@model
+class KerberosRealmUpdateResult:
     result: KerberosRealmEntry = Field(description="The updated Kerberos realm configuration.")
 
 
-class KerberosRealmDeleteArgs(BaseModel):
+@model
+class KerberosRealmDeleteArgs:
     id: int = Field(description="ID of the Kerberos realm to delete.")
 
 
-class KerberosRealmDeleteResult(BaseModel):
+@model
+class KerberosRealmDeleteResult:
     result: None = Field(description="Returns `null` when the Kerberos realm is successfully deleted.")
 
 
+@model(omit=("id",))
 class KerberosKeytabCreate(KerberosKeytabEntry):
-    id: Excluded = excluded_field()
-
-
-class KerberosKeytabCreateArgs(BaseModel):
-    data: KerberosKeytabCreate = Field(description="Kerberos keytab configuration data for creation.")
-
-
-class KerberosKeytabCreateResult(BaseModel):
-    result: KerberosKeytabEntry = Field(description="The created Kerberos keytab entry.")
-
-
-class KerberosKeytabUpdate(KerberosKeytabCreate, metaclass=ForUpdateMetaclass):
     pass
 
 
-class KerberosKeytabUpdateArgs(BaseModel):
+@model
+class KerberosKeytabCreateArgs:
+    data: KerberosKeytabCreate = Field(description="Kerberos keytab configuration data for creation.")
+
+
+@model
+class KerberosKeytabCreateResult:
+    result: KerberosKeytabEntry = Field(description="The created Kerberos keytab entry.")
+
+
+@model(update=True)
+class KerberosKeytabUpdate(KerberosKeytabCreate):
+    pass
+
+
+@model
+class KerberosKeytabUpdateArgs:
     id: int = Field(description="ID of the Kerberos keytab entry to update.")
     data: KerberosKeytabUpdate = Field(description="Updated Kerberos keytab configuration data.")
 
 
-class KerberosKeytabUpdateResult(BaseModel):
+@model
+class KerberosKeytabUpdateResult:
     result: KerberosKeytabEntry = Field(description="The updated Kerberos keytab entry.")
 
 
-class KerberosKeytabDeleteArgs(BaseModel):
+@model
+class KerberosKeytabDeleteArgs:
     id: int = Field(description="ID of the Kerberos keytab entry to delete.")
 
 
-class KerberosKeytabDeleteResult(BaseModel):
+@model
+class KerberosKeytabDeleteResult:
     result: None = Field(description="Returns `null` when the Kerberos keytab entry is successfully deleted.")

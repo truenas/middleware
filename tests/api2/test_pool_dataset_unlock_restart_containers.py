@@ -1,5 +1,3 @@
-import pytest
-
 from assets.unlock_restart import (
     assert_started_only_after_all_deps_unlocked,
     encryption_props,
@@ -9,20 +7,21 @@ from assets.unlock_restart import (
 )
 from middlewared.test.integration.assets.pool import dataset
 from middlewared.test.integration.utils import call, mock, ssh
+import pytest
 
 
 def container_entry(dataset_name, state, sources=()):
     # A single line of Python building a `ContainerEntry`, to be evaluated by `model_mock`.
     devices = ", ".join(
-        f"ContainerDeviceEntry.model_construct(id={i}, container=1, attributes="
-        f"ContainerFilesystemDevice.model_construct("
-        f'dtype="FILESYSTEM", source={source!r}, target="/data"))'
+        f"unchecked_object(ContainerDeviceEntry, dict(id={i}, container=1, attributes="
+        f"unchecked_object(ContainerFilesystemDevice, dict("
+        f'dtype="FILESYSTEM", source={source!r}, target="/data"))))'
         for i, source in enumerate(sources, start=1)
     )
     return (
-        f'ContainerEntry.model_construct(id=1, name="test-container", autostart=True, '
+        f'unchecked_object(ContainerEntry, dict(id=1, name="test-container", autostart=True, '
         f"dataset={dataset_name!r}, devices=[{devices}], "
-        f"status=ContainerStatus.model_construct(state={state!r}))"
+        f"status=unchecked_object(ContainerStatus, dict(state={state!r}))))"
     )
 
 

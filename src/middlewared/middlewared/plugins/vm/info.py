@@ -13,6 +13,7 @@ from truenas_pylibvirt.utils import kvm_supported
 from truenas_pylibvirt.utils.cpu import get_cpu_model_choices
 from truenas_pylicensed.features import LicenseFeature
 
+from middlewared.api.base import dump, validate
 from middlewared.api.current import (
     VMDisplayDevice,
     VMDisplayDeviceInfo,
@@ -147,9 +148,9 @@ async def get_display_devices(context: ServiceContext, id_: int) -> list[VMDispl
     for device in await context.call2(
         context.s.vm.device.query, [['vm', '=', id_], ['attributes.dtype', '=', 'DISPLAY']]
     ):
-        device_dict = device.model_dump()
+        device_dict = dump(device)
         device_dict['attributes']['password_configured'] = bool(device_dict['attributes'].get('password'))
-        devices.append(VMDisplayDeviceInfo.model_validate(device_dict))
+        devices.append(validate(VMDisplayDeviceInfo, device_dict))
     return devices
 
 
@@ -172,7 +173,7 @@ def get_guest_network_interfaces(context: ServiceContext, id_: int) -> list[VMGu
         raise CallError(f'VM {id_}: {e}')
     data = json.loads(raw)
     return [
-        VMGuestNetworkInterface.model_validate({
+        validate(VMGuestNetworkInterface, {
             'name': iface.get('name', ''),
             'hardware_address': iface.get('hardware-address', ''),
             'ip_addresses': [
@@ -207,7 +208,7 @@ async def get_display_web_uri(
         for device_data in display_devices:
             if device_data.attributes.web:
                 uri_data.uri = DisplayDelegate.web_uri(
-                    device_data.model_dump(), host, protocol=protocol,
+                    dump(device_data), host, protocol=protocol,
                 )
                 uri_data.error = None
                 break

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from middlewared.api.base import dump
 from middlewared.api.current import AppCreate, AppUpdate
 from middlewared.service import ServiceContext, ValidationErrors
 
@@ -14,7 +15,7 @@ from .utils import app_version
 
 def requested_host_paths(context: ServiceContext, data: AppCreate | AppUpdate, app_name: str | None) -> list[str]:
     """Return the host paths that `app.create` or `app.update` with `data` checks."""
-    raw = data.model_dump(expose_secrets=True)
+    raw = dump(data, secrets=True)
     if isinstance(data, AppCreate):
         custom_app = data.custom_app
     else:

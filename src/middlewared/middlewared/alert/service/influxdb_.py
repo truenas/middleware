@@ -36,7 +36,7 @@ class InfluxDBAlertService(ThreadedAlertService[InfluxDBServiceModel]):
         r = requests.post(
             f"http://{self.attributes.host}:8086/write",
             params={"db": self.attributes.database},
-            auth=(self.attributes.username, self.attributes.password.get_secret_value()),
+            auth=(self.attributes.username, self.attributes.password),
             headers={"Content-Type": "application/octet-stream"},
             data="".join(make_line(self.attributes.series_name, a.formatted, a.datetime) for a in alerts).encode(),
             timeout=INTERNET_TIMEOUT,

@@ -3,7 +3,7 @@ from unittest.mock import patch
 import pytest
 
 from middlewared.api import api_method
-from middlewared.api.base import BaseModel
+from middlewared.api.base import model
 from middlewared.api.current import QueryArgs
 from middlewared.service import Service
 
@@ -12,22 +12,28 @@ from middlewared.service import Service
 @patch('middlewared.api.base.decorator.check_model_module')
 def test_valid_service_method_names(mock_check_model):
     """Test that valid service method names pass validation during class creation"""
-    class TestGetDataArgs(BaseModel):
+    @model
+    class TestGetDataArgs:
         filter: str = ''
 
-    class TestGetDataResult(BaseModel):
+    @model
+    class TestGetDataResult:
         result: dict
 
-    class TestUpdateDataArgs(BaseModel):
+    @model
+    class TestUpdateDataArgs:
         data: dict
 
-    class TestUpdateDataResult(BaseModel):
+    @model
+    class TestUpdateDataResult:
         result: dict
 
-    class TestCreateArgs(BaseModel):
+    @model
+    class TestCreateArgs:
         data: dict
 
-    class TestCreateResult(BaseModel):
+    @model
+    class TestCreateResult:
         result: dict
 
     class TestService(Service):
@@ -62,10 +68,12 @@ def test_valid_service_method_names(mock_check_model):
 @patch('middlewared.api.base.decorator.check_model_module')
 def test_invalid_service_method_names(mock_check_model):
     """Test that invalid service method names raise RuntimeError during class creation"""
-    class WrongNameArgs(BaseModel):
+    @model
+    class WrongNameArgs:
         filter: str = ''
 
-    class WrongNameResult(BaseModel):
+    @model
+    class WrongNameResult:
         result: dict
 
     with pytest.raises(RuntimeError, match="has incorrect accepts class name"):
@@ -85,7 +93,8 @@ def test_invalid_service_method_names(mock_check_model):
 @patch('middlewared.api.base.decorator.check_model_module')
 def test_service_with_query_args(mock_check_model):
     """Test that services using QueryArgs pass validation during class creation"""
-    class TestServiceWithQueryArgsGetDataResult(BaseModel):
+    @model
+    class TestServiceWithQueryArgsGetDataResult:
         result: dict
 
     class TestServiceWithQueryArgs(Service):
@@ -104,10 +113,12 @@ def test_service_with_query_args(mock_check_model):
 @patch('middlewared.api.base.decorator.check_model_module')
 def test_service_with_private_method(mock_check_model):
     """Test that private methods are skipped during validation on class creation"""
-    class TestServiceWithPrivateMethodGetDataArgs(BaseModel):
+    @model
+    class TestServiceWithPrivateMethodGetDataArgs:
         filter: str = ''
 
-    class TestServiceWithPrivateMethodGetDataResult(BaseModel):
+    @model
+    class TestServiceWithPrivateMethodGetDataResult:
         result: dict
 
     class TestServiceWithPrivateMethod(Service):

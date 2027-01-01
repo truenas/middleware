@@ -29,11 +29,11 @@ class S3RcloneRemote(BaseRcloneRemote[S3CredentialsModel]):
     def _get_client(self, credentials: S3CredentialsModel) -> AWSClient:
         client = AWSClient(
             "s3",
-            signature_version="s3" if credentials.signatures_v2.get_secret_value() else "v4",
+            signature_version="s3" if credentials.signatures_v2 else "v4",
             endpoint_url=credentials.endpoint.strip() or None,
-            region_name=credentials.region.get_secret_value().strip() or None,
-            aws_access_key_id=credentials.access_key_id.get_secret_value(),
-            aws_secret_access_key=credentials.secret_access_key.get_secret_value(),
+            region_name=credentials.region.strip() or None,
+            aws_access_key_id=credentials.access_key_id,
+            aws_secret_access_key=credentials.secret_access_key,
         )
         return client
 
@@ -46,8 +46,8 @@ class S3RcloneRemote(BaseRcloneRemote[S3CredentialsModel]):
         if attributes.encryption not in (None, "", "AES256"):
             verrors.add("encryption", 'Encryption should be null or "AES256"')
 
-        if not credentials.skip_region.get_secret_value():
-            if not credentials.region.get_secret_value().strip():
+        if not credentials.skip_region:
+            if not credentials.region.strip():
                 response = self._get_client(credentials).get_bucket_location(Bucket=attributes.bucket)
                 attributes.region = response["LocationConstraint"] or "us-east-1"
 
@@ -55,7 +55,7 @@ class S3RcloneRemote(BaseRcloneRemote[S3CredentialsModel]):
         result: dict[str, Any] = {"provider": credentials.provider or "Other"}
 
         if credentials.endpoint.rstrip("/").endswith(".scw.cloud"):
-            if credentials.max_upload_parts.get_secret_value() == 10000:
+            if credentials.max_upload_parts == 10000:
                 result["max_upload_parts"] = 1000
 
         return result
@@ -68,15 +68,15 @@ class S3RcloneRemote(BaseRcloneRemote[S3CredentialsModel]):
             signatures_v2=undefined,
         )
 
-        if not credentials.skip_region.get_secret_value():
-            if credentials.region.get_secret_value().strip():
+        if not credentials.skip_region:
+            if credentials.region.strip():
                 if not (attributes.region or "").strip():
-                    result["region"] = credentials.region.get_secret_value()
+                    result["region"] = credentials.region
             else:
                 # Some legacy tasks have region=None, it's easier to fix it here than in migration
                 result["region"] = attributes.region or "us-east-1"
         else:
-            if credentials.signatures_v2.get_secret_value():
+            if credentials.signatures_v2:
                 result["region"] = "other-v2-signature"
             else:
                 result["region"] = ""
@@ -90,14 +90,14 @@ class S3RcloneRemote(BaseRcloneRemote[S3CredentialsModel]):
     ) -> tuple[str, dict[str, str]]:
         url = credentials.endpoint.rstrip("/")
         if not url:
-            if region := attributes.region or credentials.region.get_secret_value():
+            if region := attributes.region or credentials.region:
                 url = f"s3.{region}.amazonaws.com"
             else:
                 url = "s3.amazonaws.com"
 
         env = {
-            "AWS_ACCESS_KEY_ID": credentials.access_key_id.get_secret_value(),
-            "AWS_SECRET_ACCESS_KEY": credentials.secret_access_key.get_secret_value(),
+            "AWS_ACCESS_KEY_ID": credentials.access_key_id,
+            "AWS_SECRET_ACCESS_KEY": credentials.secret_access_key,
         }
 
         return url, env

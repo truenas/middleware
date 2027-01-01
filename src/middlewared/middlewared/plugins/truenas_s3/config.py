@@ -13,6 +13,7 @@ from truenas_pylicensed.features import LicenseFeature
 
 from middlewared.alert.source.truenas_s3 import S3BucketDatasetMissingAlert
 from middlewared.api import api_method
+from middlewared.api.base import dump, updated, validate
 from middlewared.api.current import (
     InterfaceIPInUseOptions,
     S3AccesskeyEntry,
@@ -203,7 +204,7 @@ class S3ConfigPart(SystemServicePart[S3Entry]):
             data["certificate"] = data["certificate"]["id"]
         for key in ("host_id", "owner_id_seed"):
             data.pop(key, None)
-        data["listeners"] = [S3Listener.model_validate(row) for row in data["listeners"]]
+        data["listeners"] = [validate(S3Listener, row) for row in data["listeners"]]
         names = await principal_names(self.middleware, grant_principals(data["global_grants"]))
         data["global_grants"] = label_grants(data["global_grants"], names)
         return data
@@ -231,7 +232,7 @@ class S3ConfigPart(SystemServicePart[S3Entry]):
 
     async def do_update(self, data: S3Update) -> S3Entry:
         old = await self.config()
-        new = old.updated(data)
+        new = updated(old, data)
         verrors = ValidationErrors()
 
         listeners = new.listeners
@@ -300,8 +301,8 @@ class S3ConfigPart(SystemServicePart[S3Entry]):
             # the certificate files must exist before the daemon is pointed at them
             await (await self.call2(self.s.service.control, "START", "ssl")).wait(raise_error=True)
 
-        update = new.model_dump(exclude={"id"})
-        update["global_grants"] = [g.model_dump(exclude={"name"}) for g in new.global_grants]
+        update = dump(new, exclude={"id"})
+        update["global_grants"] = [dump(g, exclude={"name"}) for g in new.global_grants]
         # dedupe keeping order: the daemon refuses a repeated action
         if isinstance(update["default_audit"], list):
             update["default_audit"] = list(dict.fromkeys(update["default_audit"]))
@@ -327,7 +328,7 @@ class S3ConfigPart(SystemServicePart[S3Entry]):
         """The chosen certificate, or the UI's when none is chosen."""
         if cert_id is not None:
             return cert_id
-        return (await self.call2(self.s.system.general.config)).ui_certificate.get_secret_value()
+        return (await self.call2(self.s.system.general.config)).ui_certificate
 
     async def certificate_paths(self, cert_id: int | None) -> tuple[str | None, str | None]:
         """Paths of the certificate pair, or nothing when none is chosen."""

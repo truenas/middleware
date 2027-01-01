@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import errno
 import os
-from typing import TYPE_CHECKING, Any, Literal, cast, overload
+from typing import TYPE_CHECKING, Any, Literal, overload
 
 from catalog_reader.custom_app import get_version_details
-from pydantic import ValidationError
 
+from middlewared.api.base import dump, query_result_item, validate
 from middlewared.api.current import (
     AppCreate,
     AppDelete,
@@ -88,12 +88,12 @@ def to_app_entry(row: dict[str, Any], retrieve_config: bool) -> AppEntry:
     Reporting such an app the way one with unusable metadata is reported leaves it deletable, where
     letting the validation error escape would take app.query down for every app on the box.
     """
-    constructor = cast('type[AppEntry]', getattr(AppEntry, '__query_result_item__', AppEntry))
+    item_type: type[AppEntry] = query_result_item(AppEntry)
     try:
         # Validated rather than splatted: yaml mapping keys need not be strings, and `**row` would
         # raise TypeError before the model ever got the chance to reject the key
-        return constructor.model_validate(row)
-    except ValidationError:
+        return validate(item_type, row)
+    except ValidationErrors:
         app_name = row.get('name') or row.get('id')
         if not isinstance(app_name, str) or not app_name:
             # There is no entry we could report an app we cannot even name as. A row of this shape
@@ -103,13 +103,13 @@ def to_app_entry(row: dict[str, Any], retrieve_config: bool) -> AppEntry:
     # Its real workloads keep the ports and volumes the app is still holding on to visible to
     # conflict checks, where we can describe them
     try:
-        return constructor.model_validate(error_app_data(
+        return validate(item_type, error_app_data(
             app_name, 'METADATA_INCOMPLETE', row.get('active_workloads') or {}, retrieve_config,
         ))
-    except ValidationError:
+    except ValidationErrors:
         # The workloads are themselves what cannot be described. Everything else in the error entry
         # is a constant, so reporting no workloads at all always leaves a deletable app.
-        return constructor.model_validate(error_app_data(
+        return validate(item_type, error_app_data(
             app_name, 'METADATA_INCOMPLETE', get_default_workload_values(), retrieve_config,
         ))
 
@@ -128,7 +128,7 @@ def to_app_entries(
     for row in result:
         try:
             entries.append(to_app_entry(row, retrieve_config))
-        except ValidationError:
+        except ValidationErrors:
             # An app `to_app_entry` could not even name, which only a `select` that took away both
             # `name` and `id` produces. Leaving the row out keeps the rest of the query usable,
             # where letting the error escape returns nothing at all for every app on the box
@@ -161,7 +161,7 @@ def query_apps(
     extra = options.extra
     retrieve_config = extra.get('retrieve_config', False)
     if not context.call_sync2(context.s.docker.validate_state, False):
-        return to_app_entries(filter_list([], filters, options.model_dump()), retrieve_config)
+        return to_app_entries(filter_list([], filters, dump(options)), retrieve_config)
 
     host_ip = extra.get('host_ip')
     if app is not None and not host_ip:
@@ -184,7 +184,7 @@ def query_apps(
 
     apps = list_apps(available_apps_mapping, **kwargs)
     if not retrieve_app_schema:
-        return to_app_entries(filter_list(apps, filters, options.model_dump()), retrieve_config)
+        return to_app_entries(filter_list(apps, filters, dump(options)), retrieve_config)
 
     questions_context = context.call_sync2(context.s.catalog.get_normalized_questions_context)
     for app_entry in apps:
@@ -202,7 +202,7 @@ def query_apps(
 
         app_entry['version_details'] = version_details
 
-    return to_app_entries(filter_list(apps, filters, options.model_dump()), retrieve_config)
+    return to_app_entries(filter_list(apps, filters, dump(options)), retrieve_config)
 
 
 def get_instance(context: ServiceContext, app_name: str, options: QueryOptions | None = None) -> AppEntry:
@@ -241,7 +241,7 @@ def create_app(context: ServiceContext, job: Job, data: AppCreate, options: AppO
         raise CallError(f'Application with name {data.app_name} already exists', errno=errno.EEXIST)
 
     if data.custom_app:
-        return create_custom_app(context, job, data.model_dump(expose_secrets=True), options)
+        return create_custom_app(context, job, dump(data, secrets=True), options)
 
     app_name = data.app_name
     complete_app_details, version = resolve_catalog_version(context, data)
@@ -269,7 +269,7 @@ def create_app(context: ServiceContext, job: Job, data: AppCreate, options: AppO
                 verrors.check()
 
     return create_internal(
-        context, job, app_name, version, data.values.get_secret_value(), complete_app_details, options,
+        context, job, app_name, version, data.values, complete_app_details, options,
     )
 
 
@@ -349,7 +349,7 @@ def create_internal(
         update_app_metadata(app_name, app_version_details, migrated_app)
         context.call_sync2(context.s.app.metadata_generate).wait_sync(raise_error=True)
         entry = get_instance(context, app_name)
-        context.middleware.send_event('app.query', 'ADDED', id=app_name, fields=entry.model_dump())
+        context.middleware.send_event('app.query', 'ADDED', id=app_name, fields=dump(entry))
 
         job.set_progress(60, 'App installation in progress, pulling images')
         if dry_run is False:
@@ -390,13 +390,13 @@ def update_internal(
     version = app_version(app)
     if app.custom_app:
         if progress_keyword == 'Update':
-            new_values = validate_payload(data.model_dump(expose_secrets=True), 'app_update')
+            new_values = validate_payload(dump(data, secrets=True), 'app_update')
             validate_compose_host_paths(context, new_values, options)
         else:
             new_values = get_current_app_config(app_name, version)
     else:
         config = get_current_app_config(app_name, version)
-        config.update(data.values.get_secret_value())
+        config.update(data.values)
         app_version_details = context.call_sync2(
             context.s.catalog.app_version_details, get_installed_app_version_path(app_name, version)
         )
@@ -414,7 +414,7 @@ def update_internal(
         update_app_metadata_for_portals(app_name, version)
     job.set_progress(60, 'Configuration updated')
     context.middleware.send_event(
-        'app.query', 'CHANGED', id=app_name, fields=get_instance(context, app_name).model_dump()
+        'app.query', 'CHANGED', id=app_name, fields=dump(get_instance(context, app_name))
     )
     if trigger_compose:
         job.set_progress(70, 'Updating docker resources')

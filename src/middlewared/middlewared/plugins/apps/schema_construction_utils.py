@@ -1,18 +1,16 @@
 import contextlib
-from functools import reduce
+from functools import partial, reduce
 from operator import or_
 import re
 from typing import Annotated, Any, Callable, Literal, TypeAlias, TypedDict, Union, cast
 
-from pydantic import AfterValidator, Field, ValidationError, create_model
-from pydantic.fields import FieldInfo
-
-from middlewared.api.base import LongString, NotRequired, match_validator
-from middlewared.api.base.handler.accept import validate_model
+from middlewared.api.base import Field, Limits, LongString, Multiline, NotRequired, dump, match_validator, validate
+from middlewared.api.base.models import make_model
+from middlewared.api.base.validation import check_items, check_model
 from middlewared.service_exception import ValidationErrors
 from middlewared.utils.filter_list import filter_list
 
-from .pydantic_utils import URI, AbsolutePath, BaseModel, HostPath, IPvAnyAddress, create_length_validated_type
+from .schema_types import URI, AbsolutePath, Boolean, HostPath, Integer, IPvAnyAddress, String, length_check
 
 
 class NotProvided:
@@ -30,89 +28,19 @@ NOT_PROVIDED = NotProvided()
 USER_VALUES: TypeAlias = dict[str, Any] | NotProvided
 
 
-def _make_index_validator(item_models: list[type[BaseModel]], model_name: str) -> Callable[[Any], list[Any]]:
-    """
-    Build an index-specific validator for a list field.
-    Validates each list element with the model at the same index.
-    Raises if there are more items than models.
-    """
-    def _validate(value: Any) -> list[Any]:
-        if not isinstance(value, list):
-            raise TypeError(f'{model_name}: expected a list')
+def _make_index_validator(item_models: list[type[Any]], model_name: str) -> Callable[[list[Any]], list[Any]]:
+    """Check each item of a list with the model at the same index."""
 
+    def _validate(value: list[Any]) -> list[Any]:
         if len(value) > len(item_models):
             raise ValueError(
                 f'{model_name}: got {len(value)} items but only {len(item_models)} item models were generated'
             )
 
-        out = []
-        for idx, item in enumerate(value):
-            Model = item_models[idx]
-            try:
-                # Check if item is already a model instance (from re-validation)
-                if isinstance(item, BaseModel):
-                    # Convert model instance to dict for re-validation
-                    item = item.model_dump()
+        items = zip(item_models, dump(value, secrets=True))
+        result = check_items([(idx, item, partial(check_model, model)) for idx, (model, item) in enumerate(items)])
+        return cast(list[Any], dump(result, secrets=True))
 
-                # Use Model() to create an instance instead of validate_model which returns dict
-                validated = Model(**item)
-                # Convert validated model back to dict to match expected output format
-                out.append(validated.model_dump())
-            except ValidationError as e:
-                # Re-raise Pydantic ValidationError with adjusted locations
-                # Pydantic will handle adding the parent field name
-                errors: list[dict[str, Any]] = []
-                for err in e.errors():
-                    err_copy: dict[str, Any] = dict(err)
-                    # Prepend the index to the location tuple
-                    loc = (idx,) + err_copy.get('loc', ())
-                    err_copy['loc'] = loc
-                    if 'ctx' not in err_copy:
-                        err_copy['ctx'] = {'error': err_copy.get('msg', 'validation error')}
-                    elif 'error' not in err_copy.get('ctx', {}):
-                        err_copy['ctx']['error'] = err_copy.get('msg', 'validation error')
-                    errors.append(err_copy)
-                raise ValidationError.from_exception_data(e.title, errors)  # type: ignore[arg-type]
-            except ValidationErrors as e:
-                # Convert our ValidationErrors to Pydantic ValidationError
-                ve_errors: list[dict[str, Any]] = []
-                for error in e.errors:
-                    # Create Pydantic-compatible error dict
-                    loc = tuple(error.attribute.split('.')) if error.attribute else ()
-                    loc = (idx,) + loc
-                    ve_errors.append({
-                        'loc': loc,
-                        'msg': error.errmsg,
-                        'type': 'value_error',
-                        'ctx': {'error': error.errmsg},
-                    })
-                raise ValidationError.from_exception_data('ValidationError', ve_errors)  # type: ignore[arg-type]
-            except Exception as e:
-                # For other exceptions, create a Pydantic ValidationError
-                if hasattr(e, 'errors'):
-                    exc_errors: list[dict[str, Any]] = []
-                    for err in e.errors():
-                        err_copy = dict(err)
-                        loc = (idx,) + err_copy.get('loc', ())
-                        err_copy['loc'] = loc
-                        if 'ctx' not in err_copy:
-                            err_copy['ctx'] = {'error': err_copy.get('msg', 'validation error')}
-                        elif 'error' not in err_copy.get('ctx', {}):
-                            err_copy['ctx']['error'] = err_copy.get('msg', 'validation error')
-                        exc_errors.append(err_copy)
-                    raise ValidationError.from_exception_data(
-                        'ValidationError', exc_errors,  # type: ignore[arg-type]
-                    )
-                else:
-                    # Generic error at this index
-                    generic_error: dict[str, Any] = {
-                        'loc': (idx,), 'msg': str(e), 'type': 'value_error',
-                        'ctx': {'error': str(e)},
-                    }
-                    raise ValidationError.from_exception_data(
-                        'ValidationError', [generic_error],  # type: ignore[list-item]
-                    )
-        return out
     return _validate
 
 
@@ -129,24 +57,6 @@ def _make_index_validator(item_models: list[type[BaseModel]], model_name: str) -
 # 5) subquestions are being removed
 # 6) show_subquestions_if are being removed
 # 7) removing editable fields
-
-
-def remove_not_required(data: Any) -> Any:
-    """Recursively remove fields with NotRequired values from the data structure."""
-    if isinstance(data, dict):
-        result = {}
-        for k, v in data.items():
-            # Check if the value is the NotRequired sentinel
-            if v is NotRequired or (hasattr(v, '__class__') and v.__class__.__name__ == '_NotRequired'):
-                continue  # Skip this field
-            # Also check for string representations of NotRequired objects
-            if isinstance(v, str) and v.startswith('<middlewared.api.base.model._NotRequired object at'):
-                continue  # Skip this field
-            result[k] = remove_not_required(v)
-        return result
-    elif isinstance(data, list):
-        return [remove_not_required(item) for item in data]
-    return data
 
 
 def clean_list_item_error_paths(verrors: ValidationErrors) -> ValidationErrors:
@@ -211,15 +121,11 @@ def construct_schema(
     old_values: USER_VALUES = NOT_PROVIDED,
 ) -> ConstructSchemaResult:
     schema_name = f'app_{"update" if update else "create"}'
-    model = generate_pydantic_model(item_version_details['schema']['questions'], schema_name, new_values, old_values)
+    model = generate_model(item_version_details['schema']['questions'], schema_name, new_values, old_values)
     verrors = ValidationErrors()
     try:
-        # Validate the new values against the generated model
-        # exclude_unset=False ensures defaults are populated for fields not provided by user
-        validated = validate_model(model, new_values, exclude_unset=False, expose_secrets=False)
-        assert isinstance(validated, dict)
-        # Remove any fields that have NotRequired as their value
-        new_values = remove_not_required(validated)
+        # This also adds the defaults of the fields that the user did not provide
+        new_values = dump(validate(model, new_values))
     except ValidationErrors as e:
         # Clean up list item model names from error paths
         cleaned_errors = clean_list_item_error_paths(e)
@@ -233,12 +139,12 @@ def construct_schema(
     }
 
 
-def generate_pydantic_model(
+def generate_model(
     dict_attrs: list[dict[str, Any]], model_name: str, new_values: USER_VALUES = NOT_PROVIDED,
     old_values: USER_VALUES = NOT_PROVIDED, parent_hidden: bool = False,
-) -> type[BaseModel]:
+) -> type[Any]:
     """
-    Generate a Pydantic model from a list of dictionary attributes.
+    Generate a model from a list of dictionary attributes.
     """
     fields: dict[str, Any] = {}
     nested_models: dict[str, Any] = {}
@@ -264,7 +170,7 @@ def generate_pydantic_model(
         fields[var_name] = (field_type, field_info)
 
     # Create the model dynamically
-    model = create_model(model_name, __base__=BaseModel, **fields)
+    model = make_question_model(model_name, fields)
 
     if show_if_attrs and not parent_hidden:
         # What we want to do here is make sure that we are not injecting default values
@@ -283,14 +189,31 @@ def generate_pydantic_model(
             assert defaults is not None
             if not filter_list([defaults], show_if_attrs[attr_name]):
                 # This means we should not be injecting default values here and instead mark it as NotRequired
-                fields[attr_name][1].default = NotRequired
-                fields[attr_name][1].default_factory = None
+                fields[attr_name][1].pop('default_factory', None)
+                fields[attr_name][1]['default'] = NotRequired
                 rebuild = True
 
         if rebuild:
-            model = create_model(model_name, __base__=BaseModel, **fields)
+            model = make_question_model(model_name, fields)
 
     return model
+
+
+def make_question_model(name: str, fields: dict[str, tuple[Any, dict[str, Any]]]) -> type[Any]:
+    """:param fields: the type and the `Field` arguments of each question"""
+    # A question can have any name, also one that is not valid in Python or that means something to a model
+    return cast(
+        type[Any],
+        make_model(
+            name,
+            __name__,
+            {
+                f'field_{i}': (type_, Field(api_name=variable, **kwargs))
+                for i, (variable, (type_, kwargs)) in enumerate(fields.items())
+            },
+            unknown="keep",
+        ),
+    )
 
 
 def show_if_context(dict_attrs: list[dict[str, Any]], values: USER_VALUES) -> dict[str, Any]:
@@ -313,67 +236,54 @@ def hidden_by_show_if(schema_def: dict[str, Any], eval_context: dict[str, Any]) 
     return bool(show_if and eval_context and not filter_list([eval_context], show_if))
 
 
-def get_defaults(model: type[BaseModel], new_values: dict[str, Any]) -> dict[str, Any] | None:
+def get_defaults(model: type[Any], new_values: dict[str, Any]) -> dict[str, Any] | None:
     # We will try to get default values form the current model being passed by dumping values
     # if we are not able to do that, it is fine - it just probably means that we had
     # required fields and they were not found, in this case we will be raising a validation
     # error to the user anyways
     with contextlib.suppress(ValidationErrors):
-        result = validate_model(model, new_values)
-        assert isinstance(result, dict)
-        return result
+        return cast(dict[str, Any], dump(validate(model, new_values), secrets=True))
     return None
 
 
 def process_schema_field(
     schema_def: dict[str, Any], model_name: str, new_values: USER_VALUES, old_values: USER_VALUES,
     field_hidden: bool = False,
-) -> tuple[Any, FieldInfo, type[BaseModel] | None]:
+) -> tuple[Any, dict[str, Any], type[Any] | None]:
     """
-    Process a schema field type / field information and any nested model if applicable which was generated.
+    Process a schema field type / `Field` arguments and any nested model if applicable which was generated.
     """
     schema_type = schema_def['type']
     field_type: Any = None
-    nested_model: type[BaseModel] | None = None
+    nested_model: type[Any] | None = None
     field_info = create_field_info_from_schema(schema_def, field_hidden=field_hidden)
     match schema_type:
         case 'int':
-            field_type = int
+            field_type = Integer
         case 'string' | 'text':
-            field_type = str if schema_type == 'string' else LongString
+            field_type = String if schema_type == 'string' else Multiline[LongString]
             # We can probably have more complex logic here for string types
         case 'boolean':
-            field_type = bool
+            field_type = Boolean
         case 'ipaddr':
             field_type = IPvAnyAddress
         case 'uri':
             field_type = URI
         case 'hostpath':
-            if 'min_length' in schema_def or 'max_length' in schema_def:
-                field_type = create_length_validated_type(
-                    HostPath,
-                    min_length=schema_def.get('min_length'),
-                    max_length=schema_def.get('max_length'),
-                )
-            else:
-                field_type = HostPath
+            field_type = Annotated[HostPath, length_check(schema_def.get('min_length'), schema_def.get('max_length'))]
         case 'path':
-            if 'min_length' in schema_def or 'max_length' in schema_def:
-                field_type = create_length_validated_type(
-                    AbsolutePath,
-                    min_length=schema_def.get('min_length'),
-                    max_length=schema_def.get('max_length'),
-                )
-            else:
-                field_type = AbsolutePath
+            field_type = Annotated[
+                AbsolutePath, length_check(schema_def.get('min_length'), schema_def.get('max_length'))
+            ]
         case 'dict':
             if dict_attrs := schema_def.get('attrs', []):
                 # Pass field_hidden to nested model generation
-                field_type = nested_model = generate_pydantic_model(
+                field_type = nested_model = generate_model(
                     dict_attrs, model_name, new_values, old_values, parent_hidden=field_hidden
                 )
                 if not field_hidden:
-                    field_info.default_factory = nested_model
+                    field_info.pop('default', None)
+                    field_info['default_factory'] = partial(check_model, nested_model, {})
             else:
                 # We have a generic dict type without specific attributes
                 field_type = dict
@@ -400,7 +310,7 @@ def process_schema_field(
                     for idx, item_value in enumerate(actual_list_values):
                         # Generate model with actual values for proper show_if evaluation
                         # This ensures nested show_if conditions work correctly
-                        item_model = generate_pydantic_model(
+                        item_model = generate_model(
                             item_schema['attrs'],
                             f"{model_name}_ix_list_item_{idx}",
                             item_value if isinstance(item_value, dict) else {},
@@ -413,7 +323,7 @@ def process_schema_field(
                     if item_models:
                         # Use validator approach to avoid Union validation bugs
                         validator = _make_index_validator(item_models, model_name)
-                        field_type = Annotated[list[Any], AfterValidator(validator)]
+                        field_type = Annotated[list[Any], validator]
                     else:
                         # No models generated, fall back to regular processing
                         for item in list_items:
@@ -421,7 +331,7 @@ def process_schema_field(
                                 item['schema'], f'{model_name}_{item["variable"]}', NOT_PROVIDED, NOT_PROVIDED,
                                 field_hidden=field_hidden
                             )
-                            annotated_items.append(Annotated[item_type, item_info])
+                            annotated_items.append(Annotated[item_type, limits(item_info)])
                         if annotated_items:
                             union_type: Any = reduce(or_, annotated_items)
                             field_type = list[union_type]
@@ -435,7 +345,7 @@ def process_schema_field(
                             item['schema'], f'{model_name}_{item["variable"]}', NOT_PROVIDED, NOT_PROVIDED,
                             field_hidden=field_hidden
                         )
-                        annotated_items.append(Annotated[item_type, item_info])
+                        annotated_items.append(Annotated[item_type, limits(item_info)])
                     union_type_2: Any = reduce(or_, annotated_items)
                     field_type = list[union_type_2]
             else:
@@ -461,22 +371,16 @@ def process_schema_field(
 
     if schema_def.get('valid_chars'):
         # If valid_chars is specified, we can use a match_validator to ensure the value matches the regex
-        field_type = Annotated[field_type, AfterValidator(match_validator(re.compile(schema_def['valid_chars'])))]
+        field_type = Annotated[field_type, match_validator(re.compile(schema_def['valid_chars']))]
 
     return field_type, field_info, nested_model
 
 
-def create_field_info_from_schema(schema_def: dict[str, Any], field_hidden: bool = False) -> FieldInfo:
+def create_field_info_from_schema(schema_def: dict[str, Any], field_hidden: bool = False) -> dict[str, Any]:
     """
-    Create Pydantic Field info from schema definition.
+    Create the `Field` arguments from schema definition.
     """
     field_kwargs: dict[str, Any] = {}
-
-    if 'description' in schema_def:
-        field_kwargs['description'] = schema_def['description']
-
-    if 'title' in schema_def:
-        field_kwargs['title'] = schema_def['title']
 
     # If field is hidden by parent's show_if, make it NotRequired
     if field_hidden:
@@ -517,4 +421,8 @@ def create_field_info_from_schema(schema_def: dict[str, Any], field_hidden: bool
         if 'max' in schema_def:
             field_kwargs['le'] = schema_def['max']
 
-    return cast(FieldInfo, Field(**field_kwargs))
+    return field_kwargs
+
+
+def limits(field_kwargs: dict[str, Any]) -> Limits:
+    return Limits(**{key: value for key, value in field_kwargs.items() if key in Limits.__dataclass_fields__})

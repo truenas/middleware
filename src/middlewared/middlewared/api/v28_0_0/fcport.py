@@ -1,8 +1,11 @@
 from typing import Literal
 
-from pydantic import Field
-
-from middlewared.api.base import WWPN, BaseModel, Excluded, FibreChannelPortAlias, ForUpdateMetaclass, excluded_field
+from middlewared.api.base import (
+    WWPN,
+    FibreChannelPortAlias,
+    Field,
+    model,
+)
 
 from .common import QueryArgs, QueryOptions
 
@@ -21,7 +24,8 @@ __all__ = [
 ]
 
 
-class FCPortEntry(BaseModel):
+@model
+class FCPortEntry:
     id: int = Field(description="Unique identifier for the Fibre Channel port configuration.")
     port: FibreChannelPortAlias = Field(
         description="Alias name for the Fibre Channel port, or `alias/number` for an NPIV port.",
@@ -31,53 +35,60 @@ class FCPortEntry(BaseModel):
     target: dict | None = Field(description="Target configuration object or `null` if not configured.")
 
 
+@model(omit=("id", "wwpn", "wwpn_b", "target"))
 class FCPortCreate(FCPortEntry):
-    id: Excluded = excluded_field()
-    wwpn: Excluded = excluded_field()
-    wwpn_b: Excluded = excluded_field()
-    target: Excluded = excluded_field()
     target_id: int = Field(description="ID of the target to associate with this FC port.")
 
 
-class FCPortCreateArgs(BaseModel):
+@model
+class FCPortCreateArgs:
     fc_Port_create: FCPortCreate = Field(description="Fibre Channel port configuration data for the new port.")
 
 
-class FCPortCreateResult(BaseModel):
+@model
+class FCPortCreateResult:
     result: FCPortEntry = Field(description="The created Fibre Channel port configuration.")
 
 
-class FCPortUpdate(FCPortCreate, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class FCPortUpdate(FCPortCreate):
     pass
 
 
-class FCPortUpdateArgs(BaseModel):
+@model
+class FCPortUpdateArgs:
     id: int = Field(description="ID of the Fibre Channel port to update.")
     fc_Port_update: FCPortUpdate = Field(description="Updated Fibre Channel port configuration data.")
 
 
-class FCPortUpdateResult(BaseModel):
+@model
+class FCPortUpdateResult:
     result: FCPortEntry = Field(description="The updated Fibre Channel port configuration.")
 
 
-class FCPortDeleteArgs(BaseModel):
+@model
+class FCPortDeleteArgs:
     id: int = Field(description="ID of the Fibre Channel port to delete.")
 
 
-class FCPortDeleteResult(BaseModel):
+@model
+class FCPortDeleteResult:
     result: Literal[True] = Field(description="Returns `true` when the Fibre Channel port is successfully deleted.")
 
 
-class FCPortChoiceEntry(BaseModel):
+@model
+class FCPortChoiceEntry:
     wwpn: WWPN | None = Field(description="World Wide Port Name for port A or `null` if not available.")
     wwpn_b: WWPN | None = Field(description="World Wide Port Name for port B or `null` if not available.")
 
 
-class FCPortPortChoicesArgs(BaseModel):
+@model
+class FCPortPortChoicesArgs:
     include_used: bool = Field(default=True, description="Whether to include FC ports that are already in use.")
 
 
-class FCPortPortChoicesResult(BaseModel):
+@model
+class FCPortPortChoicesResult:
     result: dict[FibreChannelPortAlias, FCPortChoiceEntry] = Field(
         examples=[
             {
@@ -88,7 +99,8 @@ class FCPortPortChoicesResult(BaseModel):
     )
 
 
-class FCPortStatusOptionsExtra(BaseModel):
+@model
+class FCPortStatusOptionsExtra:
     with_lun_access: bool = Field(
         default=True,
         description=(
@@ -98,13 +110,16 @@ class FCPortStatusOptionsExtra(BaseModel):
     )
 
 
+@model
 class FCPortStatusOptions(QueryOptions):
     extra: FCPortStatusOptionsExtra = FCPortStatusOptionsExtra()
 
 
+@model
 class FCPortStatusArgs(QueryArgs):
     options: FCPortStatusOptions = FCPortStatusOptions()
 
 
-class FCPortStatusResult(BaseModel):
+@model
+class FCPortStatusResult:
     result: list = Field(description="Array of Fibre Channel port status information.")

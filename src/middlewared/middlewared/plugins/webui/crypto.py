@@ -1,4 +1,5 @@
 from middlewared.api import api_method
+from middlewared.api.base import dump
 from middlewared.api.current import (
     CSRProfilesModel,
     WebUICryptoCsrProfilesArgs,
@@ -47,4 +48,4 @@ class WebUICryptoService(Service):
         The profiles are advisory: they are intended to prefill the CSR form and are not applied
         by :method:`certificate.create`, which must be passed these values explicitly.
         """
-        return CSRProfilesModel().model_dump()
+        return dump(CSRProfilesModel())

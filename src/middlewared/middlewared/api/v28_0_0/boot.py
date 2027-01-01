@@ -1,6 +1,4 @@
-from pydantic import Field, PositiveInt
-
-from middlewared.api.base import BaseModel, Excluded, Multiline, excluded_field
+from middlewared.api.base import Field, Multiline, PositiveInt, model
 
 from .pool import PoolEntry
 
@@ -24,7 +22,8 @@ __all__ = [
 ]
 
 
-class BootAttachOptions(BaseModel):
+@model
+class BootAttachOptions:
     expand: bool = Field(
         default=False,
         description=(
@@ -34,12 +33,13 @@ class BootAttachOptions(BaseModel):
     )
 
 
+@model(omit=("id", "guid"))
 class BootGetState(PoolEntry):
-    id: Excluded = excluded_field()
-    guid: Excluded = excluded_field()
+    pass
 
 
-class BootAttachArgs(BaseModel):
+@model
+class BootAttachArgs:
     dev: str = Field(description="Device name or path to attach to the boot pool.")
     options: BootAttachOptions = Field(
         default_factory=BootAttachOptions,
@@ -47,54 +47,67 @@ class BootAttachArgs(BaseModel):
     )
 
 
-class BootAttachResult(BaseModel):
+@model
+class BootAttachResult:
     result: None = Field(description="Returns `null` when the disk is successfully attached to the boot pool.")
 
 
-class BootDetachArgs(BaseModel):
+@model
+class BootDetachArgs:
     dev: str = Field(description="Device name or path to detach from the boot pool.")
 
 
-class BootDetachResult(BaseModel):
+@model
+class BootDetachResult:
     result: None = Field(description="Returns `null` when the disk is successfully detached from the boot pool.")
 
 
-class BootGetDisksArgs(BaseModel):
+@model
+class BootGetDisksArgs:
     pass
 
 
-class BootGetDisksResult(BaseModel):
+@model
+class BootGetDisksResult:
     result: list[str] = Field(description="Array of disk device names that are part of the boot pool.")
 
 
-class BootGetStateArgs(BaseModel):
+@model
+class BootGetStateArgs:
     pass
 
 
-class BootGetStateResult(BaseModel):
+@model
+class BootGetStateResult:
     result: BootGetState = Field(description="Current state and configuration of the boot pool.")
 
 
-class BootReplaceArgs(BaseModel):
+@model
+class BootReplaceArgs:
     label: Multiline[str] = Field(description="Label of the disk in the boot pool to replace.")
     dev: str = Field(description="Device name or path of the replacement disk.")
 
 
-class BootReplaceResult(BaseModel):
+@model
+class BootReplaceResult:
     result: None = Field(description="Returns `null` when the disk replacement is successfully initiated.")
 
 
-class BootScrubArgs(BaseModel):
+@model
+class BootScrubArgs:
     pass
 
 
-class BootScrubResult(BaseModel):
+@model
+class BootScrubResult:
     result: None = Field(description="Returns `null` when the boot pool scrub is successfully started.")
 
 
-class BootSetScrubIntervalArgs(BaseModel):
+@model
+class BootSetScrubIntervalArgs:
     interval: PositiveInt = Field(description="Scrub interval in days (must be a positive integer).")
 
 
-class BootSetScrubIntervalResult(BaseModel):
+@model
+class BootSetScrubIntervalResult:
     result: PositiveInt = Field(description="The updated scrub interval in days.")

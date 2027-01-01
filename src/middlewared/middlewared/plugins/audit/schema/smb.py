@@ -1,69 +1,80 @@
 from typing import Literal
 
-from middlewared.api.base import BaseModel
-from middlewared.api.base.jsonschema import add_attrs, replace_refs
-from middlewared.utils.pydantic_ import model_json_schema
+from middlewared.api.base import model
+from middlewared.api.base.jsonschema import add_attrs, json_schema, replace_refs
 
 from .common import AuditEvent, AuditEventVersion, convert_schema_to_set
 
 
-class AuditEventSMBServiceData(BaseModel):
+@model
+class AuditEventSMBServiceData:
     vers: AuditEventVersion
     service: str
     session_id: str
     tcon_id: str
 
 
+@model
 class AuditEventSMB(AuditEvent):
     service: Literal['SMB']
     service_data: AuditEventSMBServiceData
 
 
-class AuditEventSMBResult(BaseModel):
+@model
+class AuditEventSMBResult:
     type: Literal['NTSTATUS', 'UNIX']
     value_raw: int
     value_parsed: str
 
 
+@model
 class AuditEventSMBResultNTStatus(AuditEventSMBResult):
     type: Literal['NTSTATUS']
 
 
+@model
 class AuditEventSMBResultUnix(AuditEventSMBResult):
     type: Literal['UNIX']
 
 
-class AuditEventSMBUnixToken(BaseModel):
+@model
+class AuditEventSMBUnixToken:
     uid: int
     gid: int
     groups: list[int]
 
 
-class AuditEventSMBRenameDstFile(BaseModel):
+@model
+class AuditEventSMBRenameDstFile:
     path: str
     stream: str
     snap: str
 
 
+@model
 class AuditEventSMBRenameSrcFile(AuditEventSMBRenameDstFile):
     file_type: Literal['BLOCK', 'CHARACTER', 'FIFO', 'REGULAR', 'DIRECTORY', 'SYMLINK']
 
 
+@model
 class AuditEventSMBFile(AuditEventSMBRenameDstFile):
     type: Literal['BLOCK', 'CHARACTER', 'FIFO', 'REGULAR', 'DIRECTORY', 'SYMLINK']
     name: str
 
 
-class AuditEventDataSMBFileHandle(BaseModel):
+@model
+class AuditEventDataSMBFileHandle:
     type: Literal['DEV_INO', 'UUID']
     value: str
 
 
-class AuditEventSMBFileHandleOuter(BaseModel):
+@model
+class AuditEventSMBFileHandleOuter:
     handle: AuditEventDataSMBFileHandle
 
 
-class AuditEventSMBAuthenticationEventData(BaseModel):
+@model
+class AuditEventSMBAuthenticationEventData:
     logonId: str
     logonType: int
     localAddress: str
@@ -88,31 +99,36 @@ class AuditEventSMBAuthenticationEventData(BaseModel):
     vers: AuditEventVersion
 
 
+@model
 class AuditEventSMBAuthentication(AuditEventSMB):
     event: Literal['AUTHENTICATION']
     event_data: AuditEventSMBAuthenticationEventData
 
 
-class AuditEventSMBConnectEventData(BaseModel):
+@model
+class AuditEventSMBConnectEventData:
     host: str
     unix_token: AuditEventSMBUnixToken
     result: AuditEventSMBResultUnix
     vers: AuditEventVersion
 
 
+@model
 class AuditEventSMBConnect(AuditEventSMB):
     event: Literal['CONNECT']
     event_data: AuditEventSMBConnectEventData
 
 
-class AuditEventSMBDisconnectOperations(BaseModel):
+@model
+class AuditEventSMBDisconnectOperations:
     create: str
     close: str
     read: str
     write: str
 
 
-class AuditEventSMBDisconnectEventData(BaseModel):
+@model
+class AuditEventSMBDisconnectEventData:
     host: str
     unix_token: AuditEventSMBUnixToken
     operations: AuditEventSMBDisconnectOperations
@@ -120,12 +136,14 @@ class AuditEventSMBDisconnectEventData(BaseModel):
     vers: AuditEventVersion
 
 
+@model
 class AuditEventSMBDisconnect(AuditEventSMB):
     event: Literal['DISCONNECT']
     event_data: AuditEventSMBDisconnectEventData
 
 
-class AuditEventSMBCreateParameters(BaseModel):
+@model
+class AuditEventSMBCreateParameters:
     DesiredAccess: str
     FileAttributes: str
     ShareAccess: str
@@ -133,7 +151,8 @@ class AuditEventSMBCreateParameters(BaseModel):
     CreateOptions: str
 
 
-class AuditEventSMBCreateEventData(BaseModel):
+@model
+class AuditEventSMBCreateEventData:
     parameters: AuditEventSMBCreateParameters
     file_type: Literal['BLOCK', 'CHARACTER', 'FIFO', 'REGULAR', 'DIRECTORY', 'SYMLINK']
     file: AuditEventSMBFile
@@ -141,31 +160,36 @@ class AuditEventSMBCreateEventData(BaseModel):
     vers: AuditEventVersion
 
 
+@model
 class AuditEventSMBCreate(AuditEventSMB):
     event: Literal['CREATE']
     event_data: AuditEventSMBCreateEventData
 
 
-class AuditEventSMBCloseOperations(BaseModel):
+@model
+class AuditEventSMBCloseOperations:
     read_cnt: str
     read_bytes: str
     write_cnt: str
     write_bytes: str
 
 
-class AuditEventSMBCloseEventData(BaseModel):
+@model
+class AuditEventSMBCloseEventData:
     file: AuditEventSMBFileHandleOuter
     operations: AuditEventSMBCloseOperations
     result: AuditEventSMBResultUnix
     vers: AuditEventVersion
 
 
+@model
 class AuditEventSMBClose(AuditEventSMB):
     event: Literal['CLOSE']
     event_data: AuditEventSMBCloseEventData
 
 
-class AuditEventSMBSetAttrEventData(BaseModel):
+@model
+class AuditEventSMBSetAttrEventData:
     attr_type: Literal['DOSMODE', 'TIMESTAMP']
     dosmode: str
     ts: dict
@@ -174,79 +198,93 @@ class AuditEventSMBSetAttrEventData(BaseModel):
     vers: AuditEventVersion
 
 
+@model
 class AuditEventSMBSetAttr(AuditEventSMB):
     event: Literal['SET_ATTR']
     event_data: AuditEventSMBSetAttrEventData
 
 
-class AuditEventSMBRenameEventData(BaseModel):
+@model
+class AuditEventSMBRenameEventData:
     src_file: AuditEventSMBRenameSrcFile
     dst_file: AuditEventSMBRenameDstFile
     result: AuditEventSMBResultUnix
     vers: AuditEventVersion
 
 
+@model
 class AuditEventSMBRename(AuditEventSMB):
     event: Literal['RENAME']
     event_data: AuditEventSMBRenameEventData
 
 
-class AuditEventSMBUnlinkEventData(BaseModel):
+@model
+class AuditEventSMBUnlinkEventData:
     file: AuditEventSMBFile
     result: AuditEventSMBResultUnix
     vers: AuditEventVersion
 
 
+@model
 class AuditEventSMBUnlink(AuditEventSMB):
     event: Literal['UNLINK']
     event_data: AuditEventSMBUnlinkEventData
 
 
-class AuditEventSMBReadEventData(BaseModel):
+@model
+class AuditEventSMBReadEventData:
     file: AuditEventSMBFileHandleOuter
     result: AuditEventSMBResultUnix
     vers: AuditEventVersion
 
 
+@model
 class AuditEventSMBRead(AuditEventSMB):
     event: Literal['READ']
     event_data: AuditEventSMBReadEventData
 
 
-class AuditEventSMBWriteEventData(BaseModel):
+@model
+class AuditEventSMBWriteEventData:
     file: AuditEventSMBFileHandleOuter
     result: AuditEventSMBResultUnix
     vers: AuditEventVersion
 
 
+@model
 class AuditEventSMBWrite(AuditEventSMB):
     event: Literal['WRITE']
     event_data: AuditEventSMBWriteEventData
 
 
-class AuditEventSMBOffloadReadEventData(BaseModel):
+@model
+class AuditEventSMBOffloadReadEventData:
     file: AuditEventSMBFileHandleOuter
     result: AuditEventSMBResultNTStatus
     vers: AuditEventVersion
 
 
+@model
 class AuditEventSMBOffloadRead(AuditEventSMB):
     event: Literal['OFFLOAD_READ']
     event_data: AuditEventSMBOffloadReadEventData
 
 
-class AuditEventSMBOffloadWriteEventData(BaseModel):
+@model
+class AuditEventSMBOffloadWriteEventData:
     file: AuditEventSMBFileHandleOuter
     result: AuditEventSMBResultNTStatus
     vers: AuditEventVersion
 
 
+@model
 class AuditEventSMBOffloadWrite(AuditEventSMB):
     event: Literal['OFFLOAD_WRITE']
     event_data: AuditEventSMBOffloadWriteEventData
 
 
-class AuditEventSMBSetACLEventData(BaseModel):
+@model
+class AuditEventSMBSetACLEventData:
     file: AuditEventSMBFile
     secinfo: str
     sd: str
@@ -254,29 +292,34 @@ class AuditEventSMBSetACLEventData(BaseModel):
     vers: AuditEventVersion
 
 
+@model
 class AuditEventSMBSetACL(AuditEventSMB):
     event: Literal['SET_ACL']
     event_data: AuditEventSMBSetACLEventData
 
 
-class AuditEventSMBFSCTLFunction(BaseModel):
+@model
+class AuditEventSMBFSCTLFunction:
     raw: str
     parsed: str
 
 
-class AuditEventSMBFSCTLEventData(BaseModel):
+@model
+class AuditEventSMBFSCTLEventData:
     function: AuditEventSMBFSCTLFunction
     file: AuditEventSMBFileHandleOuter
     result: AuditEventSMBResultNTStatus
     vers: AuditEventVersion
 
 
+@model
 class AuditEventSMBFSCTL(AuditEventSMB):
     event: Literal['FSCTL']
     event_data: AuditEventSMBFSCTLEventData
 
 
-class AuditEventSMBSetQuotaQt(BaseModel):
+@model
+class AuditEventSMBSetQuotaQt:
     type: Literal['USER', 'GROUP']
     bsize: str
     soflimit: str
@@ -285,12 +328,14 @@ class AuditEventSMBSetQuotaQt(BaseModel):
     ihardlimit: str
 
 
-class AuditEventSMBSetQuotaEventData(BaseModel):
+@model
+class AuditEventSMBSetQuotaEventData:
     qt: AuditEventSMBSetQuotaQt
     result: AuditEventSMBResultUnix
     vers: AuditEventVersion
 
 
+@model
 class AuditEventSMBSetQuota(AuditEventSMB):
     event: Literal['SET_QUOTA']
     event_data: AuditEventSMBSetQuotaEventData
@@ -303,7 +348,7 @@ class AuditEventSMBSetQuota(AuditEventSMB):
 
 
 AUDIT_EVENT_SMB_JSON_SCHEMAS = [
-    add_attrs(replace_refs(model_json_schema(event_model)))
+    add_attrs(replace_refs(json_schema(event_model)))
     for event_model in (
         AuditEventSMBAuthentication,
         AuditEventSMBConnect,

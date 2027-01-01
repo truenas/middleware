@@ -1,8 +1,6 @@
 from typing import Literal
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 # NOTE: These models back `private=True` api_methods (`boot.format`, `boot.update_initramfs`).
 # `check_model_module` requires private-method models to live OUTSIDE `middlewared.api.*`, so they
@@ -19,7 +17,8 @@ __all__ = (
 )
 
 
-class BootFormatOptions(BaseModel):
+@model
+class BootFormatOptions:
     size: int | None = Field(
         default=None,
         description="Size in bytes of the ZFS data partition. When `null`, the partition consumes the remaining space.",
@@ -30,29 +29,34 @@ class BootFormatOptions(BaseModel):
     )
 
 
-class BootFormatArgs(BaseModel):
+@model
+class BootFormatArgs:
     dev: str = Field(description="Device name to format.")
     options: BootFormatOptions = Field(
         default_factory=BootFormatOptions, description="Options for the format operation."
     )
 
 
-class BootFormatResult(BaseModel):
+@model
+class BootFormatResult:
     result: None = Field(description="Returns `null` when the device is successfully formatted.")
 
 
-class BootUpdateInitramfsOptions(BaseModel):
+@model
+class BootUpdateInitramfsOptions:
     force: bool = Field(
         default=False, description="When `true`, force a rebuild of the initramfs even if nothing changed."
     )
 
 
-class BootUpdateInitramfsArgs(BaseModel):
+@model
+class BootUpdateInitramfsArgs:
     options: BootUpdateInitramfsOptions = Field(
         default_factory=BootUpdateInitramfsOptions,
         description="Options for the initramfs update.",
     )
 
 
-class BootUpdateInitramfsResult(BaseModel):
+@model
+class BootUpdateInitramfsResult:
     result: bool = Field(description="`true` if the initramfs was updated, `false` otherwise.")

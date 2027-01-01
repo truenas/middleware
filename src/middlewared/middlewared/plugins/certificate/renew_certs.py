@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from truenas_crypto_utils.generate_self_signed import generate_self_signed_certificate
 
+from middlewared.api.base import dump
 from middlewared.service import ServiceContext
 from middlewared.utils.time_utils import utc_now
 
@@ -21,7 +22,7 @@ def renew_certs(context: ServiceContext, job: Job) -> None:
         return
 
     system_cert: CertificateEntry | None = None
-    if ui_cert_id := context.call_sync2(context.s.system.general.config).ui_certificate.get_secret_value():
+    if ui_cert_id := context.call_sync2(context.s.system.general.config).ui_certificate:
         system_cert = context.call_sync2(context.s.certificate.get_instance, ui_cert_id)
 
     system_cert_ids = []
@@ -85,7 +86,7 @@ def renew_certs(context: ServiceContext, job: Job) -> None:
                     "acme_directory_uri": cert.acme["directory"],
                     "dns_mapping": cert.domains_authenticators,
                 },
-                cert.model_dump(expose_secrets=True),
+                dump(cert, secrets=True),
             )
             cert_payload = {
                 "certificate": final_order.fullchain_pem,

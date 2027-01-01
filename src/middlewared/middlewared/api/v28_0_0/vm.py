@@ -1,18 +1,15 @@
 from typing import Literal
 
-from pydantic import Field, Secret
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     FullAdmin,
     IPvAnyAddress,
     LibvirtUUID,
     LongString,
     Multiline,
     NonEmptyString,
-    excluded_field,
+    Secret,
+    model,
 )
 from middlewared.utils.lang import undefined
 
@@ -112,7 +109,8 @@ __all__ = [
 ]
 
 
-class VMStatus(BaseModel):
+@model
+class VMStatus:
     state: NonEmptyString = Field(
         examples=["RUNNING", "STOPPED", "SUSPENDED"],
         description="Current state of the virtual machine.",
@@ -125,7 +123,8 @@ class VMStatus(BaseModel):
     )
 
 
-class VMEntry(BaseModel):
+@model
+class VMEntry:
     command_line_args: FullAdmin[str] = Field(
         default="",
         description="Additional command line arguments passed to the VM hypervisor.",
@@ -259,7 +258,7 @@ class VMEntry(BaseModel):
     display_available: bool = Field(description="Whether at least one display device is available for this VM.")
     id: int = Field(description="Unique identifier for the virtual machine.")
     status_or_null: VMStatus | None = Field(
-        alias="status",
+        api_name="status",
         description=(
             "Current runtime status information for the VM. `null` if `query-options.extra.retrieve_status` is `false`."
         ),
@@ -279,11 +278,8 @@ class VMEntry(BaseModel):
         return self.status_or_null
 
 
+@model(omit=("status_or_null", "id", "display_available", "devices"))
 class VMCreate(VMEntry):
-    status_or_null: Excluded = excluded_field()
-    id: Excluded = excluded_field()
-    display_available: Excluded = excluded_field()
-    devices: Excluded = excluded_field()
     uuid: LibvirtUUID | None = Field(
         default=None,
         description=(
@@ -305,33 +301,36 @@ class VMCreate(VMEntry):
     )
 
 
-class VMCreateArgs(BaseModel):
+@model
+class VMCreateArgs:
     vm_create: VMCreate = Field(description="VM creation parameters.")
 
 
-class VMCreateResult(BaseModel):
+@model
+class VMCreateResult:
     result: VMEntry = Field(description="The newly created virtual machine configuration.")
 
 
-class VMUpdate(VMCreate, metaclass=ForUpdateMetaclass):
-    uuid: Excluded = excluded_field()
-    bootloader_ovmf: Excluded = excluded_field()
-    enable_secure_boot: Excluded = excluded_field()
+@model(update=True, omit=("uuid", "bootloader_ovmf", "enable_secure_boot"))
+class VMUpdate(VMCreate):
     video_model: Literal["QXL", "VGA", "VIRTIO"] = Field(
         description="Emulated video adapter presented to the guest. aarch64 guests support only `VIRTIO`.",
     )
 
 
-class VMUpdateArgs(BaseModel):
+@model
+class VMUpdateArgs:
     id: int = Field(description="ID of the virtual machine to update.")
     vm_update: VMUpdate = Field(description="Updated configuration for the virtual machine.")
 
 
-class VMUpdateResult(BaseModel):
+@model
+class VMUpdateResult:
     result: VMEntry = Field(description="The updated virtual machine configuration.")
 
 
-class VMDeleteOptions(BaseModel):
+@model
+class VMDeleteOptions:
     zvols: bool = Field(default=False, description="Delete associated ZFS volumes when deleting the VM.")
     force: bool = Field(
         default=False,
@@ -341,7 +340,8 @@ class VMDeleteOptions(BaseModel):
     )
 
 
-class VMDeleteArgs(BaseModel):
+@model
+class VMDeleteArgs:
     id: int = Field(description="ID of the virtual machine to delete.")
     options: VMDeleteOptions = Field(
         default=VMDeleteOptions(),
@@ -349,31 +349,38 @@ class VMDeleteArgs(BaseModel):
     )
 
 
-class VMDeleteResult(BaseModel):
+@model
+class VMDeleteResult:
     result: None
 
 
-class VMBootloaderOvmfChoicesArgs(BaseModel):
+@model
+class VMBootloaderOvmfChoicesArgs:
     pass
 
 
-class VMBootloaderOvmfChoicesResult(BaseModel):
+@model
+class VMBootloaderOvmfChoicesResult:
     result: dict[str, str] = Field(description="Available OVMF firmware files for UEFI booting.")
 
 
-class VMBootloaderAavmfChoicesArgs(BaseModel):
+@model
+class VMBootloaderAavmfChoicesArgs:
     pass
 
 
-class VMBootloaderAavmfChoicesResult(BaseModel):
+@model
+class VMBootloaderAavmfChoicesResult:
     result: dict[str, str] = Field(description="Available AAVMF firmware files for aarch64 UEFI booting.")
 
 
-class VMBootloaderOptionsArgs(BaseModel):
+@model
+class VMBootloaderOptionsArgs:
     pass
 
 
-class VMBootloaderOptions(BaseModel):
+@model
+class VMBootloaderOptions:
     UEFI: Literal["UEFI"] = Field(default="UEFI", description="Modern UEFI firmware with secure boot support.")
     UEFI_CSM: Literal["Legacy BIOS"] = Field(
         default="Legacy BIOS",
@@ -381,43 +388,53 @@ class VMBootloaderOptions(BaseModel):
     )
 
 
-class VMBootloaderOptionsResult(BaseModel):
+@model
+class VMBootloaderOptionsResult:
     result: VMBootloaderOptions = Field(description="Supported motherboard firmware options.")
 
 
-class VMStatusArgs(BaseModel):
+@model
+class VMStatusArgs:
     id: int = Field(description="ID of the virtual machine to get status for.")
 
 
-class VMStatusResult(BaseModel):
+@model
+class VMStatusResult:
     result: VMStatus = Field(description="Current status and runtime information for the virtual machine.")
 
 
-class VMLogFilePathArgs(BaseModel):
+@model
+class VMLogFilePathArgs:
     id: int = Field(description="ID of the virtual machine to get log file path for.")
 
 
-class VMLogFilePathResult(BaseModel):
+@model
+class VMLogFilePathResult:
     result: NonEmptyString | None = Field(description="Path to the VM log file. `null` if no log file exists.")
 
 
-class VMLogFileDownloadArgs(BaseModel):
+@model
+class VMLogFileDownloadArgs:
     id: int = Field(description="ID of the virtual machine to download log file for.")
 
 
-class VMLogFileDownloadResult(BaseModel):
+@model
+class VMLogFileDownloadResult:
     result: None
 
 
-class VMGuestArchitectureAndMachineChoicesArgs(BaseModel):
+@model
+class VMGuestArchitectureAndMachineChoicesArgs:
     pass
 
 
-class VMGuestArchitectureAndMachineChoicesResult(BaseModel):
+@model
+class VMGuestArchitectureAndMachineChoicesResult:
     result: dict[str, list[str]] = Field(description="VM Guest architecture and machine choices.")
 
 
-class VMCloneArgs(BaseModel):
+@model
+class VMCloneArgs:
     id: int = Field(description="ID of the virtual machine to clone.")
     name: NonEmptyString | None = Field(
         default=None,
@@ -427,132 +444,160 @@ class VMCloneArgs(BaseModel):
     )
 
 
-class VMCloneResult(BaseModel):
+@model
+class VMCloneResult:
     result: bool = Field(description="Whether the virtual machine was successfully cloned.")
 
 
-class VMSupportsVirtualizationArgs(BaseModel):
+@model
+class VMSupportsVirtualizationArgs:
     pass
 
 
-class VMSupportsVirtualizationResult(BaseModel):
+@model
+class VMSupportsVirtualizationResult:
     result: bool = Field(description="Whether the host system supports hardware virtualization (VT-x/AMD-V).")
 
 
-class VMVirtualizationDetailsArgs(BaseModel):
+@model
+class VMVirtualizationDetailsArgs:
     pass
 
 
-class VMVirtualizationDetails(BaseModel):
+@model
+class VMVirtualizationDetails:
     supported: bool = Field(description="Whether hardware virtualization is supported and available.")
     error: Multiline[str] | None = Field(
         description="Error message if virtualization is not available. `null` if supported.",
     )
 
 
-class VMVirtualizationDetailsResult(BaseModel):
+@model
+class VMVirtualizationDetailsResult:
     result: VMVirtualizationDetails = Field(description="VM Virtualization details.")
 
 
-class VMMaximumSupportedVcpusArgs(BaseModel):
+@model
+class VMMaximumSupportedVcpusArgs:
     pass
 
 
-class VMMaximumSupportedVcpusResult(BaseModel):
+@model
+class VMMaximumSupportedVcpusResult:
     result: int = Field(description="Maximum number of virtual CPUs supported by the host system.")
 
 
-class VMFlagsArgs(BaseModel):
+@model
+class VMFlagsArgs:
     pass
 
 
-class VMFlags(BaseModel):
+@model
+class VMFlags:
     intel_vmx: bool = Field(description="Whether Intel VT-x (VMX) virtualization is available.")
     unrestricted_guest: bool = Field(description="Whether Intel unrestricted guest mode is supported.")
     amd_rvi: bool = Field(description="Whether AMD Rapid Virtualization Indexing (RVI/NPT) is available.")
     amd_asids: bool = Field(description="Whether AMD Address Space Identifiers (ASIDs) are supported.")
 
 
-class VMFlagsResult(BaseModel):
+@model
+class VMFlagsResult:
     result: VMFlags = Field(description="VM Flags.")
 
 
-class VMGetConsoleArgs(BaseModel):
+@model
+class VMGetConsoleArgs:
     id: int = Field(description="ID of the virtual machine to get console connection information for.")
 
 
-class VMGetConsoleResult(BaseModel):
+@model
+class VMGetConsoleResult:
     result: NonEmptyString = Field(description="Console connection string or command for accessing the VM console.")
 
 
-class VMCpuModelChoicesArgs(BaseModel):
+@model
+class VMCpuModelChoicesArgs:
     arch: str = Field(
         default="x86_64",
         description="Guest architecture to return CPU model choices for (e.g. 'x86_64', 'aarch64').",
     )
 
 
-class VMCpuModelChoicesResult(BaseModel):
+@model
+class VMCpuModelChoicesResult:
     result: dict[str, str] = Field(description="Available CPU models for virtual machine emulation.")
 
 
-class VMGetMemoryUsageArgs(BaseModel):
+@model
+class VMGetMemoryUsageArgs:
     id: int = Field(description="ID of the virtual machine to get memory usage for.")
 
 
-class VMGetMemoryUsageResult(BaseModel):
+@model
+class VMGetMemoryUsageResult:
     result: int = Field(description="Current memory usage of the virtual machine in bytes.")
 
 
-class VMPortWizardArgs(BaseModel):
+@model
+class VMPortWizardArgs:
     pass
 
 
-class VMPortWizard(BaseModel):
+@model
+class VMPortWizard:
     port: int = Field(description="Available server port.")
     web: int = Field(description="Web port to be used based on available port.")
 
 
-class VMPortWizardResult(BaseModel):
+@model
+class VMPortWizardResult:
     result: VMPortWizard = Field(description="VM port wizard.")
 
 
-class VMResolutionChoicesArgs(BaseModel):
+@model
+class VMResolutionChoicesArgs:
     pass
 
 
-class VMResolutionChoicesResult(BaseModel):
+@model
+class VMResolutionChoicesResult:
     result: dict[str, str] = Field(description="Object of available display resolutions for virtual machines.")
 
 
-class VMGetDisplayDevicesArgs(BaseModel):
+@model
+class VMGetDisplayDevicesArgs:
     id: int = Field(description="ID of the virtual machine to get display devices for.")
 
 
+@model
 class GetDisplayDevice(VMDisplayDevice):
     password_configured: bool = Field(description="Whether a password has been configured for display access.")
 
 
+@model
 class VMDisplayDeviceInfo(VMDeviceEntry):
     attributes: GetDisplayDevice = Field(
         description="Display device attributes including password configuration status.",
     )
 
 
-class VMGetDisplayDevicesResult(BaseModel):
+@model
+class VMGetDisplayDevicesResult:
     result: list[VMDisplayDeviceInfo] = Field(
         description="Array of display devices configured for the virtual machine.",
     )
 
 
-class VMDisplayWebURIOptions(BaseModel):
+@model
+class VMDisplayWebURIOptions:
     protocol: Literal["HTTP", "HTTPS"] = Field(
         default="HTTP",
         description="Protocol to use for the web display URI (HTTP or HTTPS).",
     )
 
 
-class VMGetDisplayWebUriArgs(BaseModel):
+@model
+class VMGetDisplayWebUriArgs:
     id: int = Field(description="ID of the virtual machine to get display web URI for.")
     host: str = Field(
         default="",
@@ -564,29 +609,35 @@ class VMGetDisplayWebUriArgs(BaseModel):
     )
 
 
-class VMGetDisplayWebUri(BaseModel):
+@model
+class VMGetDisplayWebUri:
     error: Multiline[str] | None = Field(description="Error message if URI generation failed. `null` on success.")
     uri: str | None = Field(description="Generated web URI for accessing the VM display. `null` on error.")
 
 
-class VMGetDisplayWebUriResult(BaseModel):
+@model
+class VMGetDisplayWebUriResult:
     result: VMGetDisplayWebUri = Field(description="VM display web URI for accessing the VM display.")
 
 
-class VMStartOptions(BaseModel):
+@model
+class VMStartOptions:
     overcommit: bool = Field(default=False, description="Whether to allow memory overcommitment when starting the VM.")
 
 
-class VMStartArgs(BaseModel):
+@model
+class VMStartArgs:
     id: int = Field(description="ID of the virtual machine to start.")
     options: VMStartOptions = Field(default=VMStartOptions(), description="Options controlling the VM start process.")
 
 
-class VMStartResult(BaseModel):
+@model
+class VMStartResult:
     result: None = Field(description="Returns `null` on successful VM start initiation.")
 
 
-class VMStopOptions(BaseModel):
+@model
+class VMStopOptions:
     force: bool = Field(
         default=False,
         description="Whether to force immediate shutdown without graceful shutdown attempt.",
@@ -597,85 +648,104 @@ class VMStopOptions(BaseModel):
     )
 
 
-class VMStopArgs(BaseModel):
+@model
+class VMStopArgs:
     id: int = Field(description="ID of the virtual machine to stop.")
     options: VMStopOptions = Field(default=VMStopOptions(), description="Options controlling the VM stop process.")
 
 
-class VMStopResult(BaseModel):
+@model
+class VMStopResult:
     result: None = Field(description="Returns `null` on successful VM stop initiation.")
 
 
-class VMPoweroffArgs(BaseModel):
+@model
+class VMPoweroffArgs:
     id: int = Field(description="ID of the virtual machine to power off forcefully.")
 
 
-class VMPoweroffResult(BaseModel):
+@model
+class VMPoweroffResult:
     result: None = Field(description="Returns `null` on successful VM power off initiation.")
 
 
-class VMRestartArgs(BaseModel):
+@model
+class VMRestartArgs:
     id: int = Field(description="ID of the virtual machine to restart.")
 
 
-class VMRestartResult(BaseModel):
+@model
+class VMRestartResult:
     result: None = Field(description="Returns `null` on successful VM restart initiation.")
 
 
-class VMResetArgs(BaseModel):
+@model
+class VMResetArgs:
     id: int = Field(description="ID of the virtual machine to reset.")
 
 
-class VMResetResult(BaseModel):
+@model
+class VMResetResult:
     result: None = Field(description="Returns `null` on successful VM reset.")
 
 
-class VMSuspendArgs(BaseModel):
+@model
+class VMSuspendArgs:
     id: int = Field(description="ID of the virtual machine to suspend.")
 
 
-class VMSuspendResult(BaseModel):
+@model
+class VMSuspendResult:
     result: None = Field(description="Returns `null` on successful VM suspend initiation.")
 
 
-class VMResumeArgs(BaseModel):
+@model
+class VMResumeArgs:
     id: int = Field(description="ID of the virtual machine to resume from suspended state.")
 
 
-class VMResumeResult(BaseModel):
+@model
+class VMResumeResult:
     result: None = Field(description="Returns `null` on successful VM resume initiation.")
 
 
-class VMGetVmemoryInUseArgs(BaseModel):
+@model
+class VMGetVmemoryInUseArgs:
     pass
 
 
-class VMGetVmemoryInUse(BaseModel):
+@model
+class VMGetVmemoryInUse:
     RNP: int = Field(description="Running but not provisioned, in bytes.")
     PRD: int = Field(description="Provisioned but not running, in bytes.")
     RPRD: int = Field(description="Running and provisioned, in bytes.")
 
 
-class VMGetVmemoryInUseResult(BaseModel):
+@model
+class VMGetVmemoryInUseResult:
     result: VMGetVmemoryInUse = Field(description="VM get vmemory inuse details.")
 
 
-class VMGetAvailableMemoryArgs(BaseModel):
+@model
+class VMGetAvailableMemoryArgs:
     overcommit: bool = Field(
         default=False,
         description="Whether to include overcommitted memory in available memory calculation.",
     )
 
 
-class VMGetAvailableMemoryResult(BaseModel):
+@model
+class VMGetAvailableMemoryResult:
     result: int = Field(description="Available memory for virtual machines in bytes.")
 
 
-class VMGetVmMemoryInfoArgs(BaseModel):
+@model
+class VMGetVmMemoryInfoArgs:
     id: int = Field(description="ID of the virtual machine to get memory information for.")
 
 
-class VMGetVmMemoryInfo(BaseModel):
+@model
+class VMGetVmMemoryInfo:
     minimum_memory_requested: int | None = Field(description="Minimum memory requested by the VM.")
     total_memory_requested: int = Field(description="Maximum / total memory requested by the VM.")
     overcommit_required: bool = Field(description="Overcommit of memory is required to start VM.")
@@ -695,25 +765,30 @@ class VMGetVmMemoryInfo(BaseModel):
     )
 
 
-class VMGetVmMemoryInfoResult(BaseModel):
+@model
+class VMGetVmMemoryInfoResult:
     result: VMGetVmMemoryInfo = Field(description="VM memory info.")
 
 
-class VMRandomMacArgs(BaseModel):
+@model
+class VMRandomMacArgs:
     pass
 
 
-class VMRandomMacResult(BaseModel):
+@model
+class VMRandomMacResult:
     result: str = Field(description="Randomly generated MAC address suitable for virtual machine network interfaces.")
 
 
-class VMGuestNetworkInterfaceIPAddress(BaseModel):
+@model
+class VMGuestNetworkInterfaceIPAddress:
     ip_address: IPvAnyAddress = Field(description="IP address assigned to the interface.")
     prefix: int = Field(description="Prefix length (subnet mask bits).")
     ip_address_type: Literal["IPV4", "IPV6"] = Field(description="Address family: 'IPV4' or 'IPV6'.")
 
 
-class VMGuestNetworkInterface(BaseModel):
+@model
+class VMGuestNetworkInterface:
     name: str = Field(description="Interface name as seen in the guest OS (e.g. 'eth0', 'ens3').")
     hardware_address: str = Field(description="MAC address of the interface.")
     ip_addresses: list[VMGuestNetworkInterfaceIPAddress] = Field(
@@ -721,15 +796,18 @@ class VMGuestNetworkInterface(BaseModel):
     )
 
 
-class VMGetGuestNetworkInterfacesArgs(BaseModel):
+@model
+class VMGetGuestNetworkInterfacesArgs:
     id: int = Field(description="ID of the virtual machine.")
 
 
-class VMGetGuestNetworkInterfacesResult(BaseModel):
+@model
+class VMGetGuestNetworkInterfacesResult:
     result: list[VMGuestNetworkInterface] = Field(description="Network interfaces reported by the QEMU guest agent.")
 
 
-class VMGuestExecOptions(BaseModel):
+@model
+class VMGuestExecOptions:
     command: list[NonEmptyString] = Field(
         min_length=1,
         description="Program to run in the guest, followed by its arguments. `qemu-ga` runs it without a shell.",
@@ -750,7 +828,8 @@ class VMGuestExecOptions(BaseModel):
     )
 
 
-class VMGuestExec(BaseModel):
+@model
+class VMGuestExec:
     exit_code: int | None = Field(description="Exit code of the program. `null` if a signal ended it.")
     signal: int | None = Field(description="Number of the signal that ended the program. `null` if it exited.")
     stdout: Multiline[LongString] = Field(
@@ -761,10 +840,12 @@ class VMGuestExec(BaseModel):
     )
 
 
-class VMGuestExecArgs(BaseModel):
+@model
+class VMGuestExecArgs:
     id: int = Field(description="ID of the virtual machine.")
     options: VMGuestExecOptions = Field(description="Program to run and how to run it.")
 
 
-class VMGuestExecResult(BaseModel):
+@model
+class VMGuestExecResult:
     result: VMGuestExec = Field(description="Outcome of the program.")

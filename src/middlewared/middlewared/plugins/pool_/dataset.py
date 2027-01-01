@@ -1,7 +1,5 @@
 import errno
 
-from pydantic import ValidationError as PydanticValidationError
-
 from middlewared.api import api_method
 from middlewared.api.current import (
     PoolDatasetCreateArgs,
@@ -333,23 +331,22 @@ class PoolDatasetService(CRUDService):
             for key in SHARE_PRESETS[share_type]:
                 properties.pop(key, None)
         try:
-            await self.call2(
-                self.s.zfs.resource.create,
-                ZFSResourceCreateArgsData(
-                    path=name,
-                    type=data['type'],
-                    properties=properties,
-                    user_properties=user_properties,
-                    create_ancestors=data['create_ancestors'],
-                    share_type=share_type,
-                    encryption=data['encryption_options'] if data['encryption'] else None,
-                    force_size=data.get('force_size', False),
-                ),
+            args = ZFSResourceCreateArgsData(
+                path=name,
+                type=data['type'],
+                properties=properties,
+                user_properties=user_properties,
+                create_ancestors=data['create_ancestors'],
+                share_type=share_type,
+                encryption=data['encryption_options'] if data['encryption'] else None,
+                force_size=data.get('force_size', False),
             )
-        except PydanticValidationError as e:
-            rekey_create_errors(
-                verrors, sent, [('.'.join(map(str, err['loc'])), err['msg'], errno.EINVAL) for err in e.errors()]
-            )
+        except ValidationErrors as e:
+            rekey_create_errors(verrors, sent, list(e))
+            raise verrors
+
+        try:
+            await self.call2(self.s.zfs.resource.create, args)
         except ValidationError as e:
             rekey_create_errors(verrors, sent, [(e.attribute, e.errmsg, e.errno)])
         verrors.check()
@@ -413,11 +410,12 @@ class PoolDatasetService(CRUDService):
                     inherit=inherit,
                     force_size=data.get('force_size', False),
                 )
+            except ValidationErrors as e:
+                rekey_update_errors(verrors, sent, list(e))
+                raise verrors
+
+            try:
                 await self.call2(self.s.zfs.resource.set, args)
-            except PydanticValidationError as e:
-                rekey_update_errors(
-                    verrors, sent, [('.'.join(map(str, err['loc'])), err['msg'], errno.EINVAL) for err in e.errors()]
-                )
             except ValidationError as e:
                 rekey_update_errors(verrors, sent, [(e.attribute, e.errmsg, e.errno)])
 

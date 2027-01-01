@@ -3,7 +3,6 @@ from __future__ import annotations
 import errno
 from typing import TYPE_CHECKING, Any
 
-from pydantic import Secret
 from truenas_pypam import PAMCode
 
 from middlewared.api.current import ApiKeyEntry, AuthApiKeyPlain
@@ -106,7 +105,7 @@ async def authenticate_impl(
         context.middleware,
         app=app,
         auth_ctx=auth_ctx,
-        auth_data=AuthApiKeyPlain(mechanism="API_KEY_PLAIN", username=entry.username or "root", api_key=Secret(key)),
+        auth_data=AuthApiKeyPlain(mechanism="API_KEY_PLAIN", username=entry.username or "root", api_key=key),
     )
 
     if pam_resp.code != PAMCode.PAM_SUCCESS or cred is None:

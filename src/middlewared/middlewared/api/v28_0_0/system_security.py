@@ -1,8 +1,11 @@
 from typing import Annotated, Literal
 
-from pydantic import Field, PositiveInt
-
-from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, excluded_field
+from middlewared.api.base import (
+    Field,
+    Limits,
+    PositiveInt,
+    model,
+)
 from middlewared.utils.security import MAX_PASSWORD_HISTORY, PasswordComplexity
 
 __all__ = [
@@ -25,7 +28,8 @@ PASSWORD_COMPLEXITY_CHOICES = Literal[
 ]
 
 
-class SystemSecurityEntry(BaseModel):
+@model
+class SystemSecurityEntry:
     id: int = Field(description="Unique identifier for the system security configuration.")
     enable_fips: bool = Field(description="When set, enables FIPS mode.")
     enable_gpos_stig: bool = Field(
@@ -49,7 +53,7 @@ class SystemSecurityEntry(BaseModel):
             "rapidly changing their passwords. The value of None means that there is no minimum password age."
         ),
     )
-    max_password_age: Annotated[int, Field(ge=7, le=365)] | None = Field(
+    max_password_age: Annotated[int, Limits(ge=7, le=365)] | None = Field(
         default=None,
         description=(
             "The number of days after which a password is considered to be expired. After expiration no login will be "
@@ -67,14 +71,14 @@ class SystemSecurityEntry(BaseModel):
             "a requirement for at least one character in the password to be of the specified character set type."
         ),
     )
-    min_password_length: Annotated[int, Field(ge=8)] | None = Field(
+    min_password_length: Annotated[int, Limits(ge=8)] | None = Field(
         default=None,
         description=(
             "The minimum length of passwords used for local accounts. The value of None means that there is no minimum "
             "password length."
         ),
     )
-    password_history_length: Annotated[int, Field(ge=1, le=MAX_PASSWORD_HISTORY)] | None = Field(
+    password_history_length: Annotated[int, Limits(ge=1, le=MAX_PASSWORD_HISTORY)] | None = Field(
         default=None,
         description=(
             "The number of password generations to keep in history for checks against password reuse for local user "
@@ -83,29 +87,36 @@ class SystemSecurityEntry(BaseModel):
     )
 
 
-class SystemSecurityUpdate(SystemSecurityEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
+@model(update=True, omit=("id",))
+class SystemSecurityUpdate(SystemSecurityEntry):
+    pass
 
 
-class SystemSecurityUpdateArgs(BaseModel):
+@model
+class SystemSecurityUpdateArgs:
     data: SystemSecurityUpdate = Field(description="Data to update the system security configuration.")
 
 
-class SystemSecurityUpdateResult(BaseModel):
+@model
+class SystemSecurityUpdateResult:
     result: SystemSecurityEntry = Field(description="The updated system security configuration.")
 
 
-class SystemSecurityInfoFipsAvailableArgs(BaseModel):
+@model
+class SystemSecurityInfoFipsAvailableArgs:
     pass
 
 
-class SystemSecurityInfoFipsAvailableResult(BaseModel):
+@model
+class SystemSecurityInfoFipsAvailableResult:
     result: bool = Field(description="Whether FIPS mode is available on this system.")
 
 
-class SystemSecurityInfoFipsEnabledArgs(BaseModel):
+@model
+class SystemSecurityInfoFipsEnabledArgs:
     pass
 
 
-class SystemSecurityInfoFipsEnabledResult(BaseModel):
+@model
+class SystemSecurityInfoFipsEnabledResult:
     result: bool = Field(description="Whether FIPS mode is currently enabled on this system.")

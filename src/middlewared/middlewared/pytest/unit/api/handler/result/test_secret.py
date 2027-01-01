@@ -1,13 +1,20 @@
 from typing import Annotated, Literal, Union
 
-from pydantic import Discriminator, Field, Secret, ValidationError
 import pytest
 
-from middlewared.api.base import BaseModel, ForUpdateMetaclass, single_argument_args, single_argument_result
+from middlewared.api.base import (
+    Field,
+    OneOf,
+    Secret,
+    model,
+    single_argument_args,
+    single_argument_result,
+    validate,
+)
 from middlewared.api.base.handler.accept import accept_params
-from middlewared.api.base.handler.dump_params import dump_params
-from middlewared.api.base.handler.remove_secrets import remove_secrets
+from middlewared.api.base.handler.redact import dump_params, redact
 from middlewared.api.base.handler.result import serialize_result
+from middlewared.service_exception import ValidationErrors
 
 
 @pytest.mark.parametrize("expose_secrets,result", [
@@ -16,7 +23,8 @@ from middlewared.api.base.handler.result import serialize_result
 ])
 def test_private_str(expose_secrets, result):
     @single_argument_result
-    class MethodResult(BaseModel):
+    @model
+    class MethodResult:
         name: str
         password: Secret[str]
 
@@ -26,7 +34,8 @@ def test_private_str(expose_secrets, result):
 @pytest.mark.parametrize("args", [[{}], [{"password": "xxx"}]])
 def test_private_update(args):
     @single_argument_args("data")
-    class UpdateArgs(BaseModel, metaclass=ForUpdateMetaclass):
+    @model(update=True)
+    class UpdateArgs:
         password: Secret[str]
 
     assert accept_params(UpdateArgs, args) == args
@@ -39,22 +48,25 @@ def test_private_update(args):
 ])
 def test_private_without_validation(args, result):
     @single_argument_args("data")
-    class CreateArgs(BaseModel):
+    @model
+    class CreateArgs:
         username: str
         password: Secret[str]
 
-    assert dump_params(CreateArgs, [args], False) == [result]
+    assert dump_params(CreateArgs, [args]) == [result]
 
 
-def test_remove_secrets_nested():
-    class UserModel(BaseModel):
+def test_redact_nested():
+    @model
+    class UserModel:
         username: str
         password: Secret[str]
 
-    class SystemModel(BaseModel):
+    @model
+    class SystemModel:
         users: list[UserModel]
 
-    assert remove_secrets(SystemModel, {
+    assert redact(SystemModel, {
         "users": [
             {"username": "ivan", "password": "xxx"},
             {"username": "oleg", "password": "xxx"},
@@ -67,24 +79,27 @@ def test_remove_secrets_nested():
     }
 
 
-def test_remove_secrets_type_discriminator():
-    class FTPCredentialsModel(BaseModel):
+def test_redact_type_discriminator():
+    @model
+    class FTPCredentialsModel:
         type: Literal["FTP"]
         user: Secret[str]
-        pass_: Secret[str] = Field(alias="pass")
+        pass_: Secret[str] = Field(api_name="pass")
 
-    class WebDAVCredentialsModel(BaseModel):
+    @model
+    class WebDAVCredentialsModel:
         type: Literal["WEBDAV"]
         url: Secret[str]
 
-    class ConnectionModel(BaseModel):
+    @model
+    class ConnectionModel:
         name: str
         provider: Annotated[
             Union[FTPCredentialsModel, WebDAVCredentialsModel],
-            Discriminator("type"),
+            OneOf("type"),
         ]
 
-    assert remove_secrets(ConnectionModel, {
+    assert redact(ConnectionModel, {
         "name": "Test",
         "provider": {
             "type": "FTP",
@@ -102,28 +117,29 @@ def test_remove_secrets_type_discriminator():
 
 
 def test_secret_union():
-    with pytest.raises(TypeError) as ve:
-        class UserModel(BaseModel):
-            username: str
-            password: Secret[str] | None
+    @model
+    class UserModel:
+        username: str
+        password: Secret[str] | None
 
-    assert ve.value.args[0] == ("Model UserModel has field password defined as Optional[pydantic.types.Secret[str]]. "
-                                "pydantic.types.Secret[str] cannot be a member of an Optional or a Union, please make "
-                                "the whole field a `Secret`.")
+    with pytest.raises(TypeError, match="make the whole field a `Secret`"):
+        validate(UserModel, {"username": "ivan", "password": "pass"})
 
 
-def test_remove_secrets_optional_model():
+def test_redact_optional_model():
     """Test that secrets are removed from Optional[Model] fields"""
-    class CredentialsModel(BaseModel):
+    @model
+    class CredentialsModel:
         username: str
         password: Secret[str]
 
-    class SystemModel(BaseModel):
+    @model
+    class SystemModel:
         name: str
         credentials: CredentialsModel | None
 
     # Test with value present
-    assert remove_secrets(SystemModel, {
+    assert redact(SystemModel, {
         "name": "Test",
         "credentials": {
             "username": "john",
@@ -138,7 +154,7 @@ def test_remove_secrets_optional_model():
     }
 
     # Test with None value
-    assert remove_secrets(SystemModel, {
+    assert redact(SystemModel, {
         "name": "Test",
         "credentials": None,
     }) == {
@@ -147,23 +163,26 @@ def test_remove_secrets_optional_model():
     }
 
 
-def test_remove_secrets_non_discriminated_union():
+def test_redact_non_discriminated_union():
     """Test that secrets are removed from non-discriminated Union types"""
-    class FTPCredentialsModel(BaseModel):
+    @model
+    class FTPCredentialsModel:
         protocol: Literal["FTP"]
         user: Secret[str]
 
-    class SSHCredentialsModel(BaseModel):
+    @model
+    class SSHCredentialsModel:
         protocol: Literal["SSH"]
         key: Secret[str]
 
-    class ConnectionModel(BaseModel):
+    @model
+    class ConnectionModel:
         name: str
         # Non-discriminated union - no Discriminator annotation
         credentials: Union[FTPCredentialsModel, SSHCredentialsModel]
 
     # Without discriminator, it should try the first matching model
-    assert remove_secrets(ConnectionModel, {
+    assert redact(ConnectionModel, {
         "name": "Test",
         "credentials": {
             "protocol": "FTP",
@@ -178,14 +197,15 @@ def test_remove_secrets_non_discriminated_union():
     }
 
 
-def test_remove_secrets_extra_fields():
+def test_redact_extra_fields():
     """Test that extra fields in value are preserved"""
-    class UserModel(BaseModel):
+    @model
+    class UserModel:
         username: str
         password: Secret[str]
 
     # Value has extra fields not in model
-    result = remove_secrets(UserModel, {
+    result = redact(UserModel, {
         "username": "john",
         "password": "secret123",
         "extra_field": "should_be_kept",
@@ -199,17 +219,19 @@ def test_remove_secrets_extra_fields():
     }
 
 
-def test_remove_secrets_dict_of_models():
+def test_redact_dict_of_models():
     """Test that secrets are removed from dict[str, Model] fields"""
-    class CredentialsModel(BaseModel):
+    @model
+    class CredentialsModel:
         username: str
         password: Secret[str]
 
-    class SystemModel(BaseModel):
+    @model
+    class SystemModel:
         name: str
         users: dict[str, CredentialsModel]
 
-    assert remove_secrets(SystemModel, {
+    assert redact(SystemModel, {
         "name": "Test",
         "users": {
             "admin": {
@@ -236,16 +258,18 @@ def test_remove_secrets_dict_of_models():
     }
 
 
-def test_remove_secrets_list_in_union():
+def test_redact_list_in_union():
     """Test that secrets are removed from list of models in a union"""
-    class ItemModel(BaseModel):
+    @model
+    class ItemModel:
         name: str
         secret: Secret[str]
 
-    class ContainerModel(BaseModel):
+    @model
+    class ContainerModel:
         items: list[ItemModel] | None
 
-    assert remove_secrets(ContainerModel, {
+    assert redact(ContainerModel, {
         "items": [
             {"name": "item1", "secret": "secret1"},
             {"name": "item2", "secret": "secret2"},
@@ -258,20 +282,23 @@ def test_remove_secrets_list_in_union():
     }
 
 
-def test_remove_secrets_deeply_nested():
+def test_redact_deeply_nested():
     """Test deeply nested structures with secrets"""
-    class InnerModel(BaseModel):
+    @model
+    class InnerModel:
         value: str
         secret: Secret[str]
 
-    class MiddleModel(BaseModel):
+    @model
+    class MiddleModel:
         inner: InnerModel
         items: list[InnerModel]
 
-    class OuterModel(BaseModel):
+    @model
+    class OuterModel:
         middle: MiddleModel
 
-    assert remove_secrets(OuterModel, {
+    assert redact(OuterModel, {
         "middle": {
             "inner": {
                 "value": "test",
@@ -296,21 +323,24 @@ def test_remove_secrets_deeply_nested():
     }
 
 
-def test_remove_secrets_union_with_none_in_discriminated():
+def test_redact_union_with_none_in_discriminated():
     """Test discriminated union where value can be None"""
-    class FTPModel(BaseModel):
+    @model
+    class FTPModel:
         type: Literal["FTP"]
         password: Secret[str]
 
-    class SSHModel(BaseModel):
+    @model
+    class SSHModel:
         type: Literal["SSH"]
         key: Secret[str]
 
-    class ConfigModel(BaseModel):
-        connection: Annotated[Union[FTPModel, SSHModel], Discriminator("type")] | None
+    @model
+    class ConfigModel:
+        connection: Annotated[Union[FTPModel, SSHModel], OneOf("type")] | None
 
     # Test with value
-    assert remove_secrets(ConfigModel, {
+    assert redact(ConfigModel, {
         "connection": {
             "type": "FTP",
             "password": "secret",
@@ -323,7 +353,7 @@ def test_remove_secrets_union_with_none_in_discriminated():
     }
 
     # Test with None
-    assert remove_secrets(ConfigModel, {
+    assert redact(ConfigModel, {
         "connection": None,
     }) == {
         "connection": None,
@@ -331,13 +361,15 @@ def test_remove_secrets_union_with_none_in_discriminated():
 
 
 def test_crashes_without_fallback():
-    class NestedModel(BaseModel):
+    @model
+    class NestedModel:
         field: Literal["TEST"]
 
-    class Model(BaseModel):
+    @model
+    class Model:
         child: Secret[NestedModel]
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         serialize_result(Model, {
             "child": {
                 "field": "TEST2",
@@ -346,11 +378,13 @@ def test_crashes_without_fallback():
 
 
 def test_fallback_works():
-    class NestedModel(BaseModel):
+    @model
+    class NestedModel:
         field: Literal["TEST"]
 
     @single_argument_result
-    class MethodResult(BaseModel):
+    @model
+    class MethodResult:
         child: Secret[NestedModel]
 
     assert serialize_result(MethodResult, {
@@ -362,17 +396,20 @@ def test_fallback_works():
     }
 
 
-class AuthEntry(BaseModel):
+@model
+class AuthEntry:
     id: int
     secret: Secret[str]
     discovery_auth: Literal["NONE", "CHAP"]
 
 
-class AuthQueryResult(BaseModel):
+@model
+class AuthQueryResult:
     result: list[AuthEntry]
 
 
-class AuthGetInstanceResult(BaseModel):
+@model
+class AuthGetInstanceResult:
     result: AuthEntry
 
 
@@ -404,40 +441,47 @@ def test_fallback_exposes_a_list_of_entries_to_full_admin():
     assert serialize_result(AuthQueryResult, rows, True, True) == rows
 
 
-class ADIdmap(BaseModel):
+@model
+class ADIdmap:
     idmap_backend: Literal["AD"]
     name: str
 
 
-class LDAPIdmap(BaseModel):
+@model
+class LDAPIdmap:
     idmap_backend: Literal["LDAP"]
     name: str
     ldap_user_dn_password: Secret[str]
 
 
-class ADServiceConfig(BaseModel):
+@model
+class ADServiceConfig:
     service_type: Literal["ACTIVEDIRECTORY"]
     domain: str
-    trusted_domains: list[Annotated[ADIdmap | LDAPIdmap, Discriminator("idmap_backend")]] = []
+    trusted_domains: list[Annotated[ADIdmap | LDAPIdmap, OneOf("idmap_backend")]] = []
 
 
-class LDAPServiceConfig(BaseModel):
+@model
+class LDAPServiceConfig:
     service_type: Literal["LDAP"]
     basedn: str
     bindpw: Secret[str]
     ldap_schema: Literal["RFC2307"]
 
 
-class ServiceEntry(BaseModel):
+@model
+class ServiceEntry:
     timeout: int
     configuration: ADServiceConfig | LDAPServiceConfig = Field(discriminator="service_type")
 
 
-class ServiceConfigResult(BaseModel):
+@model
+class ServiceConfigResult:
     result: ServiceEntry
 
 
-class ServiceUpdateArgs(BaseModel):
+@model
+class ServiceUpdateArgs:
     data: ServiceEntry
 
 
@@ -502,7 +546,7 @@ def test_dump_params_resolves_a_union_declared_with_a_field_discriminator():
         },
     }
 
-    assert dump_params(ServiceUpdateArgs, [value], False) == [{
+    assert dump_params(ServiceUpdateArgs, [value]) == [{
         "timeout": 10,
         "configuration": {
             "service_type": "LDAP",
@@ -513,18 +557,21 @@ def test_dump_params_resolves_a_union_declared_with_a_field_discriminator():
     }]
 
 
-class EmailCredential(BaseModel):
+@model
+class EmailCredential:
     username: str
     password: Secret[str]
-    secondary_password: Secret[str] = Field(alias="secondary-password", default="")
+    secondary_password: Secret[str] = Field(api_name="secondary-password", default="")
 
 
-class TokenCredential(BaseModel):
+@model
+class TokenCredential:
     scope: str
     token: Secret[str]
 
 
-class CredentialResult(BaseModel):
+@model
+class CredentialResult:
     result: EmailCredential | TokenCredential
 
 

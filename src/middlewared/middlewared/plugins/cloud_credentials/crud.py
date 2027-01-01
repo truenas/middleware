@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import (
     CloudCredentialCreate,
     CloudCredentialUpdate,
@@ -35,7 +36,7 @@ class CredentialsServicePart(CRUDServicePart[CredentialsEntry]):
         return await self._create(self._columns(data))
 
     async def do_update(self, id_: int, data: CloudCredentialUpdate) -> CredentialsEntry:
-        new = (await self.get_instance(id_)).updated(data)
+        new = updated(await self.get_instance(id_), data)
         await self.validate("cloud_sync_credentials_update", new, id_)
         return await self._update(id_, self._columns(new))
 
@@ -73,7 +74,7 @@ class CredentialsServicePart(CRUDServicePart[CredentialsEntry]):
         verrors.check()
 
     def _columns(self, credential: CredentialsEntry | CloudCredentialCreate) -> dict[str, Any]:
-        provider = credential.provider.model_dump(expose_secrets=True)
+        provider = dump(credential.provider, secrets=True)
         return {
             "name": credential.name,
             "provider": provider.pop("type"),

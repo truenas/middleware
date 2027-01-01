@@ -18,4 +18,4 @@ class WebDavRcloneRemote(BaseRcloneRemote[WebDavCredentialsModel]):
     rclone_type = "webdav"
 
     def get_task_extra(self, attributes: CloudTaskAttributes, credentials: WebDavCredentialsModel) -> dict[str, Any]:
-        return dict(vendor=credentials.vendor.get_secret_value().lower())
+        return dict(vendor=credentials.vendor.lower())

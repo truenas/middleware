@@ -1,6 +1,4 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 __all__ = [
     "WebUIEnclosureDashboardArgs",
@@ -8,9 +6,11 @@ __all__ = [
 ]
 
 
-class WebUIEnclosureDashboardArgs(BaseModel):
+@model
+class WebUIEnclosureDashboardArgs:
     pass
 
 
-class WebUIEnclosureDashboardResult(BaseModel):
+@model
+class WebUIEnclosureDashboardResult:
     result: list[dict] = Field(description="Array of enclosure information objects for the web UI dashboard display.")

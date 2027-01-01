@@ -2,17 +2,18 @@ from enum import Enum
 import re
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, EmailStr, Field, Secret, StringConstraints
-
 from middlewared.api.base import (
     EKU_OID,
-    BaseModel,
-    ForUpdateMetaclass,
+    EmailStr,
+    Field,
+    Limits,
     LongNonEmptyString,
     LongString,
     Multiline,
     NonEmptyString,
+    Secret,
     match_validator,
+    model,
 )
 
 __all__ = [
@@ -33,13 +34,11 @@ __all__ = [
 RE_CERTIFICATE_NAME = re.compile(r"^[a-z0-9_\-]+$", re.I)
 CERT_NAME = Annotated[
     NonEmptyString,
-    AfterValidator(
-        match_validator(
-            RE_CERTIFICATE_NAME,
-            "Name can only contain alphanumeric characters plus dash (-), and underscore (_)",
-        )
+    match_validator(
+        RE_CERTIFICATE_NAME,
+        "Name can only contain alphanumeric characters plus dash (-), and underscore (_)",
     ),
-    StringConstraints(max_length=120),
+    Limits(max_length=120),
 ]
 
 
@@ -50,7 +49,8 @@ class ECCurves(str, Enum):
     ED25519 = "ed25519"
 
 
-class CertificateEntry(BaseModel):
+@model
+class CertificateEntry:
     # DB Fields
     id: int = Field(description="Unique identifier for this certificate entry.")
     type: int = Field(description="Internal certificate type identifier used to determine certificate capabilities.")
@@ -176,7 +176,7 @@ class CertificateEntry(BaseModel):
         description="Certificate validity period in seconds. `null` if certificate parsing failed.",
     )
     from_: str | None = Field(
-        alias="from",
+        api_name="from",
         description="Certificate validity start date in ISO 8601 format. `null` if certificate parsing failed.",
     )
     until: str | None = Field(
@@ -198,7 +198,8 @@ class CertificateEntry(BaseModel):
     parsed: bool = Field(description="Whether the certificate data was successfully parsed and validated.")
 
 
-class BasicConstraintsModel(BaseModel):
+@model
+class BasicConstraintsModel:
     ca: bool = Field(
         default=False,
         description=(
@@ -225,7 +226,8 @@ class BasicConstraintsModel(BaseModel):
     )
 
 
-class ExtendedKeyUsageModel(BaseModel):
+@model
+class ExtendedKeyUsageModel:
     usages: list[Literal[*[s.value for s in EKU_OID]]] = Field(
         default_factory=list,
         description=(
@@ -246,7 +248,8 @@ class ExtendedKeyUsageModel(BaseModel):
     )
 
 
-class KeyUsageModel(BaseModel):
+@model
+class KeyUsageModel:
     enabled: bool = Field(
         default=False,
         description="Whether the Key Usage X.509 extension is present in the certificate.",
@@ -298,7 +301,8 @@ class KeyUsageModel(BaseModel):
     )
 
 
-class CertificateExtensions(BaseModel):
+@model
+class CertificateExtensions:
     BasicConstraints: BasicConstraintsModel = Field(
         default=BasicConstraintsModel(),
         description="Basic Constraints extension configuration for certificate authority capabilities.",
@@ -313,7 +317,8 @@ class CertificateExtensions(BaseModel):
     )
 
 
-class CertificateCreate(BaseModel):
+@model
+class CertificateCreate:
     name: CERT_NAME = Field(description="Certificate name.")
     create_type: Literal[
         "CERTIFICATE_CREATE_IMPORTED",
@@ -408,21 +413,25 @@ class CertificateCreate(BaseModel):
     )
 
 
-class CertificateCreateArgs(BaseModel):
+@model
+class CertificateCreateArgs:
     certificate_create: CertificateCreate = Field(description="Certificate create parameters.")
 
 
-class CertificateCreateResult(BaseModel):
+@model
+class CertificateCreateResult:
     result: CertificateEntry = Field(description="The created certificate configuration.")
 
 
-class CertificateUpdate(BaseModel, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class CertificateUpdate:
     renew_days: int = Field(ge=1, le=30, description="Days before expiration to attempt renewal.")
     add_to_trusted_store: bool = Field(description="Whether to add this certificate to the trusted certificate store.")
     name: CERT_NAME = Field(description="Certificate name.")
 
 
-class CertificateUpdateArgs(BaseModel):
+@model
+class CertificateUpdateArgs:
     id: int = Field(description="ID of the certificate to update.")
     certificate_update: CertificateUpdate = Field(
         default=CertificateUpdate(),
@@ -430,14 +439,17 @@ class CertificateUpdateArgs(BaseModel):
     )
 
 
-class CertificateUpdateResult(BaseModel):
+@model
+class CertificateUpdateResult:
     result: CertificateEntry = Field(description="The updated certificate configuration.")
 
 
-class CertificateDeleteArgs(BaseModel):
+@model
+class CertificateDeleteArgs:
     id: int = Field(description="ID of the certificate to delete.")
     force: bool = Field(default=False, description="Whether to force deletion even if certificate is in use.")
 
 
-class CertificateDeleteResult(BaseModel):
+@model
+class CertificateDeleteResult:
     result: bool = Field(description="Returns `true` when the certificate is successfully deleted.")

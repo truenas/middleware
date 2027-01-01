@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 import truenas_pylibzfs
 from truenas_pylicensed.features import LicenseFeature
 
+from middlewared.api.base import dump, updated, validate
 from middlewared.api.current import (
     ZFSResourceQuery,
     ZFSResourceSnapshotCloneArgsData,
@@ -72,12 +73,12 @@ if TYPE_CHECKING:
 def validate_recursive_paths(schema: str, data: ZFSResourceSnapshotQueryBase) -> None:
     if data.recursive:
         # Snapshot paths ("tank@snap") are direct lookups rather than recursive walks, so only
-        # the dataset paths can overlap. Duplicates are already rejected by Pydantic UniqueList.
+        # the dataset paths can overlap. Duplicates are already rejected by `UniqueList`.
         reject_overlapping_paths(schema, [p for p in data.paths if "@" not in p], "recursive")
 
 
 def list_impl(tls: Any, data: ZFSResourceSnapshotQuery) -> list[dict[str, Any]]:
-    return query_snapshots_impl(tls.lzh, data.model_dump())
+    return query_snapshots_impl(tls.lzh, dump(data))
 
 
 def list_snapshots(context: ServiceContext, data: ZFSResourceSnapshotQuery) -> list[ZFSResourceSnapshotEntry]:
@@ -86,7 +87,7 @@ def list_snapshots(context: ServiceContext, data: ZFSResourceSnapshotQuery) -> l
         snapshots = context.call_sync2(context.s.zfs.resource.snapshot.list_impl, data)
     except ZFSPathNotFoundException as e:
         raise ValidationError("zfs.resource.snapshot.list", e.message, errno.ENOENT)
-    return [ZFSResourceSnapshotEntry(**snapshot) for snapshot in snapshots]
+    return [validate(ZFSResourceSnapshotEntry, snapshot) for snapshot in snapshots]
 
 
 def exists(context: ServiceContext, snap_name: str) -> bool:
@@ -225,7 +226,7 @@ def clone_impl(context: ServiceContext, tls: Any, data: ZFSResourceSnapshotClone
         raise ZFSPathNotFoundException(data.snapshot) from None
     is_filesystem = bool(parent.type == truenas_pylibzfs.ZFSType.ZFS_TYPE_FILESYSTEM)
     valid = PROPERTY_TEMPLATES.fs if is_filesystem else PROPERTY_TEMPLATES.vol
-    for name in data.properties.model_dump(exclude_none=True):
+    for name in dump(data.properties, exclude_none=True):
         if truenas_pylibzfs.ZFSProperty[name.upper()] not in valid:
             kind = "FILESYSTEM" if is_filesystem else "VOLUME"
             raise ValidationError(f"{schema}.properties.{name}", f"{name!r} is not valid for a {kind}.", errno.EINVAL)
@@ -246,7 +247,7 @@ def clone_impl(context: ServiceContext, tls: Any, data: ZFSResourceSnapshotClone
             context.call_sync2(context.s.truenas.entitlements.check, LicenseFeature.DEDUP),
         )
 
-    properties = data.properties.model_copy()
+    properties = updated(data.properties)
     if properties.quota == 0:
         properties.quota = None
     if properties.refquota == 0:
@@ -262,7 +263,7 @@ def clone_impl(context: ServiceContext, tls: Any, data: ZFSResourceSnapshotClone
     try:
         _raw_clone(
             tls, current_name=data.snapshot, new_name=data.dataset,
-            properties=properties.model_dump(exclude_none=True) or None,
+            properties=dump(properties, exclude_none=True) or None,
             user_properties=data.user_properties or None,
         )
     except ValueError as e:
@@ -332,7 +333,7 @@ def create(context: ServiceContext, data: ZFSResourceSnapshotCreateArgsData) -> 
         raise ValidationError(f"{schema}.name", "name must be a snapshot name (not containing '@').", errno.EINVAL)
 
     try:
-        return ZFSResourceSnapshotEntry(**context.call_sync2(context.s.zfs.resource.snapshot.create_impl, data))
+        return validate(ZFSResourceSnapshotEntry, context.call_sync2(context.s.zfs.resource.snapshot.create_impl, data))
     except ZFSPathNotFoundException as e:
         raise ValidationError(f"{schema}.dataset", e.message, errno.ENOENT)
     except ZFSPathAlreadyExistsException as e:

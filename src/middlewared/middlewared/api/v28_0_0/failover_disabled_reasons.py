@@ -1,21 +1,23 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 __all__ = ["FailoverDisabledReasonsArgs", "FailoverDisabledReasonsResult", "FailoverDisabledReasonsChangedEvent"]
 
 
-class FailoverDisabledReasonsArgs(BaseModel):
+@model
+class FailoverDisabledReasonsArgs:
     pass
 
 
-class FailoverDisabledReasonsResult(BaseModel):
+@model
+class FailoverDisabledReasonsResult:
     result: list[str] = Field(description="Array of reasons why failover is currently disabled.")
 
 
-class FailoverDisabledReasonsChangedEvent(BaseModel):
+@model
+class FailoverDisabledReasonsChangedEvent:
     fields: "FailoverDisabledReasonsChangedEventFields" = Field(description="Event fields.")
 
 
-class FailoverDisabledReasonsChangedEventFields(BaseModel):
+@model
+class FailoverDisabledReasonsChangedEventFields:
     disabled_reasons: list[str] = Field(description="Array of reasons why failover is currently disabled.")

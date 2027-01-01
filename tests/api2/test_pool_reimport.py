@@ -1,7 +1,5 @@
 import contextlib
 
-import pytest
-
 from assets.unlock_restart import marker_mock, model_mock
 from middlewared.test.integration.assets.container import (
     ALPINE_IMAGE_NAME,
@@ -11,6 +9,7 @@ from middlewared.test.integration.assets.container import (
 )
 from middlewared.test.integration.assets.pool import another_pool, dataset
 from middlewared.test.integration.utils import call, mock, ssh
+import pytest
 
 
 @pytest.fixture(scope="module")
@@ -104,29 +103,20 @@ def test_reimport_starts_only_autostart_vm(autostart):
             mock(
                 "vm.query",
                 declaration=f"""
+                    from middlewared.api.base.validation import unchecked_object
                     from middlewared.api.current import *
                     from middlewared.utils.filter_list import filter_list
 
                     def mock(self, filters=None, options=None):
-                        vm = VMEntry.model_construct(
-                            id=1,
-                            name="test-vm",
-                            autostart={autostart},
-                            devices=[
-                                VMDeviceEntry.model_construct(
-                                    id=1,
-                                    vm=1,
-                                    order=1,
-                                    attributes=VMRAWDevice.model_construct(
-                                        dtype="RAW", path="/mnt/{pool["name"]}/disk.raw"
-                                    ),
-                                ),
-                            ],
-                        )
+                        disk = unchecked_object(VMRAWDevice, dict(dtype="RAW", path="/mnt/{pool["name"]}/disk.raw"))
+                        device = unchecked_object(VMDeviceEntry, dict(id=1, vm=1, order=1, attributes=disk))
+                        vm = unchecked_object(VMEntry, dict(
+                            id=1, name="test-vm", autostart={autostart}, devices=[device],
+                        ))
                         return filter_list([vm], filters, model=VMEntry)
                 """,
             ),
-            mock("vm.status", declaration=model_mock('VMStatus.model_construct(state="STOPPED")')),
+            mock("vm.status", declaration=model_mock('unchecked_object(VMStatus, dict(state="STOPPED"))')),
             mock("vm.start", declaration=marker_mock("/tmp/test-vm-start")),
         ):
             ssh("rm -f /tmp/test-vm-start")

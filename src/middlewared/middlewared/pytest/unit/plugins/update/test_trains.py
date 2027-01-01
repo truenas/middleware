@@ -2,6 +2,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
+from middlewared.api.base import validate
 from middlewared.plugins.update_.trains import Trains, get_next_trains_names, get_trains
 from middlewared.pytest.unit.middleware import Middleware
 
@@ -13,7 +14,7 @@ from middlewared.pytest.unit.middleware import Middleware
         Mock(train="TrueNAS-Fangtooth-RC"),
         {"trains": {"TrueNAS-SCALE-Fangtooth": {}},
          "trains_redirection": {"TrueNAS-Fangtooth-RC": "TrueNAS-SCALE-Fangtooth"}},
-        Trains.model_validate({
+        validate(Trains, {
             "trains": {"TrueNAS-SCALE-Fangtooth": {}},
             "trains_redirection": {"TrueNAS-Fangtooth-RC": "TrueNAS-SCALE-Fangtooth"}
         }),
@@ -24,7 +25,7 @@ from middlewared.pytest.unit.middleware import Middleware
         Mock(train="TrueNAS-SCALE-Goldeye-Nightlies"),
         {"trains": {"TrueNAS-SCALE-Fangtooth": {}},
          "trains_redirection": {}},
-        Trains.model_validate({
+        validate(Trains, {
             "trains": {"TrueNAS-SCALE-Fangtooth": {},
                        "TrueNAS-SCALE-Goldeye-Nightlies": {}},
             "trains_redirection": {}
@@ -44,7 +45,7 @@ async def test_update_get_trains(manifest, trains, result):
 @pytest.mark.parametrize("trains,current_train_name,result", [
     # Can be upgraded to tne next immediate train
     (
-        Trains.model_validate({"trains": {"TrueNAS-SCALE-Cobia": {},
+        validate(Trains, {"trains": {"TrueNAS-SCALE-Cobia": {},
                                           "TrueNAS-SCALE-Dragonfish": {},
                                           "TrueNAS-SCALE-ElectricEel": {},
                                           "TrueNAS-SCALE-Fangtooth": {}}}),
@@ -53,7 +54,7 @@ async def test_update_get_trains(manifest, trains, result):
     ),
     # Already on the newest train
     (
-        Trains.model_validate({"trains": {"TrueNAS-SCALE-Cobia": {},
+        validate(Trains, {"trains": {"TrueNAS-SCALE-Cobia": {},
                                           "TrueNAS-SCALE-Dragonfish": {},
                                           "TrueNAS-SCALE-ElectricEel": {},
                                           "TrueNAS-SCALE-Fangtooth": {}}}),
@@ -62,7 +63,7 @@ async def test_update_get_trains(manifest, trains, result):
     ),
     # There's an unstable train between the current train and the next stable train
     (
-        Trains.model_validate({"trains": {"TrueNAS-SCALE-Goldeye": {},
+        validate(Trains, {"trains": {"TrueNAS-SCALE-Goldeye": {},
                                           "TrueNAS-26-Nightlies": {"stable": False},
                                           "TrueNAS-26": {}}}),
         "TrueNAS-SCALE-Goldeye",
@@ -70,7 +71,7 @@ async def test_update_get_trains(manifest, trains, result):
     ),
     # Current train is the last stable train
     (
-        Trains.model_validate({"trains": {"TrueNAS-SCALE-Goldeye": {},
+        validate(Trains, {"trains": {"TrueNAS-SCALE-Goldeye": {},
                                           "TrueNAS-26-Nightlies": {"stable": False},
                                           "TrueNAS-26-BETA": {"stable": False}}}),
         "TrueNAS-SCALE-Goldeye",
@@ -78,7 +79,7 @@ async def test_update_get_trains(manifest, trains, result):
     ),
     # There're two unstable train between the current train and the next stable train
     (
-        Trains.model_validate({"trains": {"TrueNAS-SCALE-Goldeye": {},
+        validate(Trains, {"trains": {"TrueNAS-SCALE-Goldeye": {},
                                           "TrueNAS-26-Nightlies": {"stable": False},
                                           "TrueNAS-26-BETA": {"stable": False},
                                           "TrueNAS-26": {}}}),
@@ -87,7 +88,7 @@ async def test_update_get_trains(manifest, trains, result):
     ),
     # Should stop on the first stable train
     (
-        Trains.model_validate({"trains": {"TrueNAS-SCALE-Goldeye": {},
+        validate(Trains, {"trains": {"TrueNAS-SCALE-Goldeye": {},
                                           "TrueNAS-26-Nightlies": {"stable": False},
                                           "TrueNAS-26-BETA": {"stable": False},
                                           "TrueNAS-26": {},
@@ -118,7 +119,7 @@ async def test_update_get_next_trains_names_skips_trains(profile, trains):
 
     with patch("middlewared.plugins.update_.trains.get_current_train_name",
                AsyncMock(return_value="TrueNAS-SCALE-Goldeye")):
-        assert await get_next_trains_names(context, Trains.model_validate({
+        assert await get_next_trains_names(context, validate(Trains, {
             "trains": {
                 "TrueNAS-SCALE-Goldeye": {},
                 "TrueNAS-26-Nightlies": {"max_profile": "DEVELOPER", "stable": False},

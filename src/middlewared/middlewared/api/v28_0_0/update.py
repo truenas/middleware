@@ -2,15 +2,11 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     LongString,
     Multiline,
-    excluded_field,
+    model,
 )
 
 __all__ = [
@@ -49,50 +45,60 @@ __all__ = [
 ]
 
 
-class UpdateConfigSafeEntry(BaseModel):
+@model
+class UpdateConfigSafeEntry:
     id: int = Field(description="Unique identifier for the update configuration.")
     autocheck: bool = Field(description="Automatically check and download updates every night.")
     profile: str | None = Field(description="Update profile used for the system.")
 
 
+@model
 class UpdateEntry(UpdateConfigSafeEntry):
     profile: str = Field(description="Update profile used for the system.")
 
 
-class UpdateUpdate(UpdateEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
+@model(update=True, omit=("id",))
+class UpdateUpdate(UpdateEntry):
+    pass
 
 
-class UpdateUpdateArgs(BaseModel):
+@model
+class UpdateUpdateArgs:
     data: UpdateUpdate = Field(description="Updated configuration for system update settings.")
 
 
-class UpdateUpdateResult(BaseModel):
+@model
+class UpdateUpdateResult:
     result: UpdateEntry = Field(description="The updated system update configuration.")
 
 
-class UpdateProfileChoice(BaseModel):
+@model
+class UpdateProfileChoice:
     name: str = Field(description="Profile name.")
     footnote: Multiline[str] = Field(description="Profile footnote.")
     description: Multiline[LongString] = Field(description="Profile description.")
     available: bool = Field(description="Whether profile is available for selection.")
 
 
-class UpdateProfileChoicesArgs(BaseModel):
+@model
+class UpdateProfileChoicesArgs:
     pass
 
 
-class UpdateProfileChoicesResult(BaseModel):
+@model
+class UpdateProfileChoicesResult:
     result: dict[str, UpdateProfileChoice] = Field(
         description="Object of available update profiles with their configuration details.",
     )
 
 
-class UpdateStatusArgs(BaseModel):
+@model
+class UpdateStatusArgs:
     pass
 
 
-class UpdateStatusCurrentVersion(BaseModel):
+@model
+class UpdateStatusCurrentVersion:
     train: str = Field(description="Train name.")
     profile: str = Field(description="Update profile assigned for the version.")
     matches_profile: bool = Field(
@@ -100,26 +106,30 @@ class UpdateStatusCurrentVersion(BaseModel):
     )
 
 
-class UpdateStatusNewVersion(BaseModel):
+@model
+class UpdateStatusNewVersion:
     version: str = Field(description="Newly available version number.")
     manifest: dict = Field(description="Object containing detailed version information and metadata.")
     release_notes: Multiline[LongString] | None = Field(description="Release notes.")
     release_notes_url: LongString = Field(description="Release notes URL.")
 
 
-class UpdateStatusStatus(BaseModel):
+@model
+class UpdateStatusStatus:
     current_version: UpdateStatusCurrentVersion = Field(description="Currently running system version information.")
     new_version: UpdateStatusNewVersion | None = Field(
         description="New system version information (or `null` if no new system version is available).",
     )
 
 
-class UpdateStatusError(BaseModel):
+@model
+class UpdateStatusError:
     errname: str = Field(description="Error code (i.e. ENONET).")
     reason: Multiline[LongString] = Field(description="Error text.")
 
 
-class UpdateDownloadProgress(BaseModel):
+@model
+class UpdateDownloadProgress:
     percent: float = Field(description="Download completion percentage (0.0 to 100.0).")
     description: Multiline[LongString] = Field(
         description="Human-readable description of the current download activity.",
@@ -130,7 +140,8 @@ class UpdateDownloadProgress(BaseModel):
 UpdateStatusCode = Literal["NORMAL", "ERROR"]
 
 
-class UpdateStatus(BaseModel):
+@model
+class UpdateStatus:
     code: UpdateStatusCode = Field(
         description=(
             "Status code:\n"
@@ -145,30 +156,36 @@ class UpdateStatus(BaseModel):
     update_download_progress: UpdateDownloadProgress | None = Field(description="Current update download progress.")
 
 
-class UpdateStatusResult(BaseModel):
+@model
+class UpdateStatusResult:
     result: UpdateStatus = Field(description="Current system update status and availability information.")
 
 
-class UpdateStatusChangedEvent(BaseModel):
+@model
+class UpdateStatusChangedEvent:
     status: UpdateStatus = Field(description="Updated system update status information.")
 
 
-class UpdateAvailableVersionsArgs(BaseModel):
+@model
+class UpdateAvailableVersionsArgs:
     pass
 
 
-class UpdateAvailableVersionsResult(BaseModel):
+@model
+class UpdateAvailableVersionsResult:
     result: list[UpdateAvailableVersion] = Field(
         description="Array of available system update versions across all trains.",
     )
 
 
-class UpdateAvailableVersion(BaseModel):
+@model
+class UpdateAvailableVersion:
     train: str = Field(description="Train that provides this version.")
     version: UpdateStatusNewVersion = Field(description="Detailed information about this available version.")
 
 
-class UpdateDownloadArgs(BaseModel):
+@model
+class UpdateDownloadArgs:
     train: str | None = Field(
         default=None,
         description=(
@@ -182,11 +199,13 @@ class UpdateDownloadArgs(BaseModel):
     )
 
 
-class UpdateDownloadResult(BaseModel):
+@model
+class UpdateDownloadResult:
     result: bool = Field(description="Whether the update download was successfully initiated.")
 
 
-class UpdateFileOptions(BaseModel):
+@model
+class UpdateFileOptions:
     resume: bool = Field(
         default=False,
         description=(
@@ -198,18 +217,21 @@ class UpdateFileOptions(BaseModel):
     destination: str | None = Field(default=None, description="Create a temporary location by default.")
 
 
-class UpdateFileArgs(BaseModel):
+@model
+class UpdateFileArgs:
     options: UpdateFileOptions = Field(
         default=UpdateFileOptions(),
         description="Options for controlling the manual update file upload process.",
     )
 
 
-class UpdateFileResult(BaseModel):
+@model
+class UpdateFileResult:
     result: None = Field(description="Returns `null` on successful update file upload and validation.")
 
 
-class UpdateManualOptions(BaseModel):
+@model
+class UpdateManualOptions:
     dataset_name: str | None = Field(
         default=None,
         description="Name of the ZFS dataset to use for the new boot environment. `null` for automatic naming.",
@@ -230,7 +252,8 @@ class UpdateManualOptions(BaseModel):
     )
 
 
-class UpdateManualArgs(BaseModel):
+@model
+class UpdateManualArgs:
     path: str = Field(description="The absolute path to the update file.")
     options: UpdateManualOptions = Field(
         default=UpdateManualOptions(),
@@ -238,11 +261,13 @@ class UpdateManualArgs(BaseModel):
     )
 
 
-class UpdateManualResult(BaseModel):
+@model
+class UpdateManualResult:
     result: None = Field(description="Returns `null` on successful manual update initiation.")
 
 
-class UpdateRunAttrs(BaseModel):
+@model
+class UpdateRunAttrs:
     dataset_name: str | None = Field(
         default=None,
         description="Name of the ZFS dataset to use for the new boot environment. `null` for automatic naming.",
@@ -272,12 +297,14 @@ class UpdateRunAttrs(BaseModel):
     )
 
 
-class UpdateRunArgs(BaseModel):
+@model
+class UpdateRunArgs:
     attrs: UpdateRunAttrs = Field(
         default=UpdateRunAttrs(),
         description="Attributes controlling the system update execution process.",
     )
 
 
-class UpdateRunResult(BaseModel):
+@model
+class UpdateRunResult:
     result: Literal[True] = Field(description="Always returns true on successful update process initiation.")

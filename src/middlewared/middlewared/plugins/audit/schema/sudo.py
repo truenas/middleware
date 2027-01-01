@@ -1,32 +1,35 @@
 from typing import Literal
 
-from middlewared.api.base import BaseModel
-from middlewared.api.base.jsonschema import add_attrs, replace_refs
-from middlewared.utils.pydantic_ import model_json_schema
+from middlewared.api.base import model
+from middlewared.api.base.jsonschema import add_attrs, json_schema, replace_refs
 
 from .common import AuditEvent, AuditEventVersion, convert_schema_to_set
 
 
-class AuditEventSudoEventData(BaseModel):
+@model
+class AuditEventSudoEventData:
     vers: AuditEventVersion
 
 
+@model
 class AuditEventSudo(AuditEvent):
     event: Literal['ACCEPT', 'REJECT']
     event_data: AuditEventSudoEventData
     service: Literal['SUDO']
 
 
+@model
 class AuditEventSudoAccept(AuditEventSudo):
     event: Literal['ACCEPT']
 
 
+@model
 class AuditEventSudoReject(AuditEventSudo):
     event: Literal['REJECT']
 
 
 AUDIT_EVENT_SUDO_JSON_SCHEMAS = [
-    add_attrs(replace_refs(model_json_schema(model)))
+    add_attrs(replace_refs(json_schema(model)))
     for model in (
         AuditEventSudoAccept,
         AuditEventSudoReject,

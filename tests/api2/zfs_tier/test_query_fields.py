@@ -120,7 +120,7 @@ def test_pool_dataset_query_tier_job_populated_after_job_created(
 
 def test_pool_dataset_query_volume_has_null_tier(tier_pool):
     """ZVOLs are not FILESYSTEM resources — query_impl.py:50 only computes
-    tier on FILESYSTEM. The field defaults to None on the Pydantic model."""
+    tier on FILESYSTEM. The field defaults to None on the API model."""
     zvol_name = f"{tier_pool['name']}/tier_zvol_{time.monotonic_ns()}"
     call(
         "pool.dataset.create",

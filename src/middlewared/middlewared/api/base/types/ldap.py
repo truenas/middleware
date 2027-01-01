@@ -1,7 +1,6 @@
 from typing import Annotated
 
 from ldap import dn
-from pydantic import AfterValidator
 
 __all__ = ["LDAP_DN", "LDAP_URL",]
 
@@ -20,5 +19,5 @@ def validate_ldap_url(value: str) -> str:
     return value
 
 
-LDAP_DN = Annotated[str, AfterValidator(validate_ldap_dn)]
-LDAP_URL = Annotated[str, AfterValidator(validate_ldap_url)]
+LDAP_DN = Annotated[str, validate_ldap_dn]
+LDAP_URL = Annotated[str, validate_ldap_url]

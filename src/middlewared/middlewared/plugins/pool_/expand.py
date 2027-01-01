@@ -2,7 +2,7 @@ import logging
 import os
 
 from middlewared.api import api_method
-from middlewared.api.base import BaseModel
+from middlewared.api.base import model
 from middlewared.api.current import DiskPartitionEntry, PoolExpandArgs, PoolExpandResult
 from middlewared.service import Service, job
 from middlewared.utils.disks import grow_disk_partition
@@ -10,11 +10,13 @@ from middlewared.utils.disks import grow_disk_partition
 logger = logging.getLogger(__name__)
 
 
-class PoolExpandPartitionArgs(BaseModel):
+@model
+class PoolExpandPartitionArgs:
     part_data: DiskPartitionEntry
 
 
-class PoolExpandPartitionResult(BaseModel):
+@model
+class PoolExpandPartitionResult:
     result: None
 
 

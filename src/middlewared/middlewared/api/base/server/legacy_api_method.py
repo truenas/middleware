@@ -1,7 +1,7 @@
 from typing import TYPE_CHECKING, Any
 
-from middlewared.api.base.handler.dump_params import dump_params
 from middlewared.api.base.handler.frozen import downgrade_result, has_method, upgrade_params
+from middlewared.api.base.handler.redact import dump_params
 from middlewared.api.base.server.method import Method
 from middlewared.utils.service.call import MethodNotFoundError
 from middlewared.utils.service.crud import real_crud_method
@@ -30,7 +30,7 @@ class LegacyAPIMethod(Method):
         return has_method(self.api_version, self.name)
 
     def upgrade_params(self, params: list[Any]) -> list[Any]:
-        return upgrade_params(self.api_version, self.name, params, self.current_accepts_model)  # type: ignore[arg-type]
+        return upgrade_params(self.api_version, self.name, params, self.current_accepts_model)
 
     async def call(self, app: "RpcWebSocketApp", id_: Any, params: list[Any]) -> Any:
         if self.current_accepts_model:
@@ -49,6 +49,6 @@ class LegacyAPIMethod(Method):
 
     def dump_args(self, params: list[Any]) -> list[Any]:
         if self.current_accepts_model:  # FIXME: Remove this check when all models become new style
-            return dump_params(self.current_accepts_model, params, False)
+            return dump_params(self.current_accepts_model, params)
 
         return super().dump_args(params)

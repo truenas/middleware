@@ -36,9 +36,9 @@ class SNMPTrapAlertService(ThreadedAlertService[SNMPTrapServiceModel]):
             "community": self.attributes.community,
             "v3_username": self.attributes.v3_username,
             "v3_authprotocol": self.attributes.v3_authprotocol,
-            "v3_authkey": self.attributes.v3_authkey.get_secret_value(),
+            "v3_authkey": self.attributes.v3_authkey,
             "v3_privprotocol": self.attributes.v3_privprotocol,
-            "v3_privkey": self.attributes.v3_privkey.get_secret_value(),
+            "v3_privkey": self.attributes.v3_privkey,
         }
 
         classes = self.call_sync2(self.s.alertclasses.config).classes

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import NfsShareCreate, NfsShareUpdate, SharingNFSEntry, SharingNFSOptions
 from middlewared.service import ServiceChangeMixin, SharingServicePart, ValidationErrors
 import middlewared.sqlalchemy as sa
@@ -80,7 +81,7 @@ class SharingNFSServicePart(SharingServicePart[SharingNFSEntry], ServiceChangeMi
         old = await self.get_instance(id_)
         audit_callback(old.path)
 
-        new = old.updated(data)
+        new = updated(old, data)
         entry = await self._update(id_, await self._validated_row("sharingnfs_update", new, options, id_))
 
         await sync_share_alerts(self.middleware, entry)
@@ -101,7 +102,7 @@ class SharingNFSServicePart(SharingServicePart[SharingNFSEntry], ServiceChangeMi
             await self.call2(self.s.filesystem.compatibility.validate_path, verrors, data.path, "sharing.nfs")
         verrors.check()
 
-        row = data.model_dump()
+        row = dump(data)
         row["dataset"] = data.dataset
         row["relative_path"] = data.relative_path
         return row

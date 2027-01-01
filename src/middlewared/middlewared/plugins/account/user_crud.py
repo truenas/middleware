@@ -9,6 +9,7 @@ import stat
 from threading import Lock
 from typing import TYPE_CHECKING, Any
 
+from middlewared.api.base import dump, updated, validate
 from middlewared.api.current import (
     GroupCreate,
     QueryOptions,
@@ -26,6 +27,7 @@ import middlewared.sqlalchemy as sa
 from middlewared.utils.account.faillock import reset_tally, tally_locked_users
 from middlewared.utils.directoryservices.constants import DSStatus, DSType
 from middlewared.utils.filter_list import filter_list
+from middlewared.utils.lang import undefined
 from middlewared.utils.reserved_ids import ReservedXid
 from middlewared.utils.security import PASSWORD_PROMPT_AGE
 from middlewared.utils.sid import db_id_to_rid
@@ -270,7 +272,7 @@ class UserServicePart(CRUDServicePart[UserEntry]):
                     "directoryservices.cache.query",
                     "USER",
                     filters,
-                    options.model_dump(),
+                    dump(options),
                 )
 
                 match DSType(ds["type"]):
@@ -556,7 +558,7 @@ class UserServicePart(CRUDServicePart[UserEntry]):
         entry = self.get_instance__sync(id_)
         audit_callback(entry.username)
 
-        new = entry.updated(data)
+        new = updated(entry, data)
 
         credentials = app.authenticated_credentials if app else None
         if credentials is not None and credentials.is_user_session:
@@ -573,7 +575,7 @@ class UserServicePart(CRUDServicePart[UserEntry]):
                 verrors.add("user_update.password_disabled", e.errmsg)
 
         group: dict[str, Any]
-        if "group" in data.model_fields_set:
+        if data.group is not undefined:
             if data.group is None:
                 # sending `group` as None is okay in user.create since
                 # it means, during user creation, a new primary group
@@ -623,16 +625,16 @@ class UserServicePart(CRUDServicePart[UserEntry]):
         except FileNotFoundError:
             old_mode = None
 
-        home_supplied = "home" in data.model_fields_set
+        home_supplied = data.home is not undefined
         home_create = data.home_create is True
         requested_home_mode: str | None = None
-        if "home_mode" in data.model_fields_set:
+        if data.home_mode is not undefined:
             requested_home_mode = data.home_mode
         home = new.home
         had_home = entry.home != DEFAULT_HOME_PATH
         has_home = home != DEFAULT_HOME_PATH
         # root user and admin users are an exception to the rule
-        if "sshpubkey" in data.model_fields_set and data.sshpubkey:
+        if data.sshpubkey is not undefined and data.sshpubkey:
             if not (entry.uid in [0, ADMIN_UID] or self.middleware.call_sync("filesystem.is_dataset_path", home)):
                 verrors.add("user_update.sshpubkey", 'Home directory is not writable, leave this blank"')
             elif has_home:
@@ -769,12 +771,12 @@ class UserServicePart(CRUDServicePart[UserEntry]):
             "group": group["id"],
             "email": new.email,
             "groups": webshare_membership(self, webshare=new.webshare, username=new.username, groups=new.groups),
-            "unixhash": entry.unixhash.get_secret_value(),
-            "smbhash": entry.smbhash.get_secret_value() if new.smb else "*",
+            "unixhash": entry.unixhash,
+            "smbhash": entry.smbhash if new.smb else "*",
             "last_password_change": (
                 None if entry.last_password_change is None else int(entry.last_password_change.timestamp())
             ),
-            "password_history": " ".join(entry.password_history.get_secret_value() or []),
+            "password_history": " ".join(entry.password_history or []),
         }
         apply_password_update(row, password_update)
 
@@ -886,7 +888,7 @@ class UserServicePart(CRUDServicePart[UserEntry]):
 
     def _with_password(self, id_: int, password: str | None) -> UserCreateUpdateResult:
         entry = self.get_instance__sync(id_)
-        return UserCreateUpdateResult(**entry.model_dump(expose_secrets=True), password=password)
+        return validate(UserCreateUpdateResult, {**dump(entry, secrets=True), "password": password})
 
     def _directory_service_username(self, id_: int) -> str:
         # datastore ids for directory services are created by adding the

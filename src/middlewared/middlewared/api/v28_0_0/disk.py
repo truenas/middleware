@@ -1,16 +1,13 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import Field, Secret
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     Multiline,
     NonEmptyString,
     NotRequired,
-    excluded_field,
+    Secret,
+    model,
     single_argument_args,
 )
 
@@ -51,12 +48,14 @@ __all__ = (
 )
 
 
-class DiskEntryEnclosure(BaseModel):
+@model
+class DiskEntryEnclosure:
     number: int = Field(description="Enclosure number where the disk is located.")
     slot: int = Field(description="Physical slot position within the enclosure.")
 
 
-class DiskEntry(BaseModel):
+@model
+class DiskEntry:
     identifier: str = Field(description="Unique identifier for the disk device.")
     name: str = Field(description="System name of the disk device.")
     subsystem: str = Field(examples=["SCSI", "ATA"], description="Storage subsystem type.")
@@ -112,7 +111,8 @@ class DiskEntry(BaseModel):
     )
 
 
-class DiskDetails(BaseModel):
+@model
+class DiskDetails:
     join_partitions: bool = Field(
         default=False,
         description=("Return all partitions currently written to disk.\n\n**NOTE: This is an expensive operation.**"),
@@ -127,26 +127,33 @@ class DiskDetails(BaseModel):
     )
 
 
-class DiskUpdate(DiskEntry, metaclass=ForUpdateMetaclass):
-    identifier: Excluded = excluded_field()
-    name: Excluded = excluded_field()
-    subsystem: Excluded = excluded_field()
-    serial: Excluded = excluded_field()
-    kmip_uid: Excluded = excluded_field()
-    size: Excluded = excluded_field()
-    transfermode: Excluded = excluded_field()
-    expiretime: Excluded = excluded_field()
-    model: Excluded = excluded_field()
-    rotationrate: Excluded = excluded_field()
-    type: Excluded = excluded_field()
-    zfs_guid: Excluded = excluded_field()
-    devname: Excluded = excluded_field()
-    sed: Excluded = excluded_field()
-    sed_min_password_length: Excluded = excluded_field()
-    real_name: Excluded = excluded_field()
+@model(
+    update=True,
+    omit=(
+        "identifier",
+        "name",
+        "subsystem",
+        "serial",
+        "kmip_uid",
+        "size",
+        "transfermode",
+        "expiretime",
+        "model",
+        "rotationrate",
+        "type",
+        "zfs_guid",
+        "devname",
+        "sed",
+        "sed_min_password_length",
+        "real_name",
+    ),
+)
+class DiskUpdate(DiskEntry):
+    pass
 
 
-class DiskPartitionEntry(BaseModel):
+@model
+class DiskPartitionEntry:
     name: str = Field(description="Partition device name.")
     partition_type: str = Field(description="GPT partition type GUID.")
     partition_number: int = Field(description="Partition number on the disk.")
@@ -164,11 +171,13 @@ class DiskPartitionEntry(BaseModel):
     )
 
 
-class DiskDetailsEnclosure(BaseModel):
+@model
+class DiskDetailsEnclosure:
     drive_bay_number: int = Field(default=NotRequired, description="Slot of the disk in the enclosure.")
     id: str = Field(default=NotRequired, description="Identifier of the enclosure.")
 
 
+@model
 class DiskDetailsEntry(DeviceDisk):
     identifier: str = Field(description="Unique identifier for the disk device.")
     devname: str = Field(description="Device name in the operating system. It is the same as `name`.")
@@ -195,36 +204,42 @@ class DiskDetailsEntry(DeviceDisk):
     duplicate_serial: list[str] = Field(description="Names of the other disks that share this disk's serial.")
 
 
-class DiskDetailsUsedUnused(BaseModel):
+@model
+class DiskDetailsUsedUnused:
     used: list[DiskDetailsEntry] = Field(description="Disks that an imported or exported pool uses.")
     unused: list[DiskDetailsEntry] = Field(description="Disks that no pool uses.")
 
 
-class DiskDetailsArgs(BaseModel):
+@model
+class DiskDetailsArgs:
     data: DiskDetails = Field(
         default_factory=DiskDetails,
         description="Disk query parameters specifying which disks to return and options.",
     )
 
 
-class DiskDetailsResult(BaseModel):
+@model
+class DiskDetailsResult:
     result: list[DiskDetailsEntry] | DiskDetailsUsedUnused = Field(
         description="Array of disk information or object with disk details depending on query options.",
     )
 
 
-class DiskGetUsedArgs(BaseModel):
+@model
+class DiskGetUsedArgs:
     join_partitions: bool = Field(
         default=False,
         description=("Return all partitions currently written to disk.\n\n**NOTE: this is an expensive operation.**"),
     )
 
 
-class DiskGetUsedResult(BaseModel):
+@model
+class DiskGetUsedResult:
     result: list[DiskDetailsEntry] = Field(description="Array of disks that are currently in use by the system.")
 
 
-class DiskTemperaturesArgs(BaseModel):
+@model
+class DiskTemperaturesArgs:
     name: list[str] = Field(
         default_factory=list,
         description=(
@@ -238,51 +253,60 @@ class DiskTemperaturesArgs(BaseModel):
     )
 
 
-class DiskTemperaturesResult(BaseModel):
+@model
+class DiskTemperaturesResult:
     result: dict[str, Any] = Field(description="Object mapping disk names to their current temperature information.")
 
 
-class DiskTemperatureAggArgs(BaseModel):
+@model
+class DiskTemperatureAggArgs:
     names: list[str] = Field(description="Array of disk names to retrieve temperature aggregates for.")
     days: int = Field(default=7, description="Number of days to aggregate temperature data over.")
 
 
-class DiskTemperatureAggEntry(BaseModel):
+@model
+class DiskTemperatureAggEntry:
     min_: int | float | None = Field(
-        alias="min",
+        api_name="min",
         description="Minimum temperature recorded during the time period or `null`.",
     )
     max_: int | float | None = Field(
-        alias="max",
+        api_name="max",
         description="Maximum temperature recorded during the time period or `null`.",
     )
     avg: int | float | None = Field(description="Average temperature during the time period or `null`.")
 
 
-class DiskTemperatureAggResult(BaseModel):
+@model
+class DiskTemperatureAggResult:
     result: dict[str, DiskTemperatureAggEntry] = Field(
         description="Object mapping disk names to their aggregated temperature statistics.",
     )
 
 
-class DiskTemperatureAlertsArgs(BaseModel):
+@model
+class DiskTemperatureAlertsArgs:
     names: list[str] = Field(description="Array of disk names to check for temperature-related alerts.")
 
 
-class DiskTemperatureAlertsResult(BaseModel):
+@model
+class DiskTemperatureAlertsResult:
     result: list[Alert] = Field(description="Array of active temperature alerts for the specified disks.")
 
 
-class DiskUpdateArgs(BaseModel):
+@model
+class DiskUpdateArgs:
     id: str = Field(description="Disk identifier to update.")
     data: DiskUpdate = Field(description="Updated disk configuration data.")
 
 
-class DiskUpdateResult(BaseModel):
+@model
+class DiskUpdateResult:
     result: DiskEntry = Field(description="The updated disk configuration.")
 
 
-class DiskWipeArgs(BaseModel):
+@model
+class DiskWipeArgs:
     dev: NonEmptyString = Field(
         description="The device to perform the disk wipe operation on. May be passed as /dev/sda or just sda.",
     )
@@ -296,22 +320,26 @@ class DiskWipeArgs(BaseModel):
     synccache: bool = Field(default=True, description="Synchronize the device with the database.")
 
 
-class DiskWipeResult(BaseModel):
+@model
+class DiskWipeResult:
     result: None = Field(description="Returns `null` when the disk wipe operation is successfully started.")
 
 
 @single_argument_args("disk_sed_unlock")
-class DiskUnlockSedArgs(BaseModel):
+@model
+class DiskUnlockSedArgs:
     name: NonEmptyString = Field(description="Name of disk to unlock.")
     password: Secret[NonEmptyString | None] = Field(default=None, description="Password for disk to unlock.")
 
 
-class DiskUnlockSedResult(BaseModel):
+@model
+class DiskUnlockSedResult:
     result: Literal[True] = Field(description="Returns true if the disk unlock was successful.")
 
 
 @single_argument_args("disk_sed_setup")
-class DiskSetupSedArgs(BaseModel):
+@model
+class DiskSetupSedArgs:
     name: NonEmptyString = Field(description="Name of disk to setup.")
     password: Secret[NonEmptyString | None] = Field(
         default=None,
@@ -322,29 +350,35 @@ class DiskSetupSedArgs(BaseModel):
     )
 
 
-class DiskSetupSedResult(BaseModel):
+@model
+class DiskSetupSedResult:
     result: Literal[True] = Field(description="Returns true if the disk setup was successful.")
 
 
 @single_argument_args("disk_sed_reset")
-class DiskResetSedArgs(BaseModel):
+@model
+class DiskResetSedArgs:
     name: NonEmptyString = Field(description="Name of disk to reset.")
     psid: NonEmptyString = Field(description="PID of disk to reset.")
 
 
-class DiskResetSedResult(BaseModel):
+@model
+class DiskResetSedResult:
     result: Literal[True] = Field(description="Returns true if the disk reset was successful.")
 
 
-class DiskQueryAddedEvent(BaseModel):
+@model
+class DiskQueryAddedEvent:
     id: str = Field(description="Disk identifier.")
     fields: DiskEntry = Field(description="Event fields.")
 
 
-class DiskQueryChangedEvent(BaseModel):
+@model
+class DiskQueryChangedEvent:
     id: str = Field(description="Disk identifier.")
     fields: DiskEntry = Field(description="Event fields.")
 
 
-class DiskQueryRemovedEvent(BaseModel):
+@model
+class DiskQueryRemovedEvent:
     id: str = Field(description="Disk identifier.")

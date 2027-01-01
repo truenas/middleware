@@ -7,6 +7,7 @@ import textwrap
 from typing import Any
 import warnings
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import SystemAdvancedEntry, SystemAdvancedUpdate, SystemGeneralUpdate
 from middlewared.plugins.initramfs import write_initramfs_flags
 from middlewared.service import ConfigServicePart, ValidationErrors
@@ -209,7 +210,7 @@ class SystemAdvancedConfigServicePart(ConfigServicePart[SystemAdvancedEntry]):
 
         # `sed_passwd` is not a field on the entry and `consolemsg` lives in `system.general`; read both
         # side-channel values here since they are handled separately from the entry merge below.
-        update = data.model_dump(expose_secrets=True)
+        update = dump(data, secrets=True)
         new_sed = update.get('sed_passwd', old_sed)
 
         consolemsg = None
@@ -217,27 +218,23 @@ class SystemAdvancedConfigServicePart(ConfigServicePart[SystemAdvancedEntry]):
             consolemsg = update['consolemsg']
             warnings.warn("`consolemsg` has been deprecated and moved to `system.general`", DeprecationWarning)
 
-        new_config = old_config.updated(data)
-        new_config = new_config.model_copy(update={
-            # consolemsg lives in system.general, so it must not count as an advanced change
-            'consolemsg': old_config.consolemsg,
-            # a non-TLS server can't carry a client certificate
-            'syslogservers': [
-                server if server.transport == 'TLS' else server.model_copy(update={'tls_certificate': None})
+        new_config = updated(old_config, data)
+        new_config = updated(new_config,
+            consolemsg=old_config.consolemsg, syslogservers=[
+                server if server.transport == 'TLS' else updated(server, tls_certificate=None)
                 for server in new_config.syslogservers
-            ],
-        })
+            ])
 
         # `sed_passwd` is not on the entry, so it is merged in here to be visible to its validator.
         await settings.validate(
             self,
             'system_advanced_update',
-            old_config.model_dump() | {'sed_passwd': old_sed},
-            new_config.model_dump() | {'sed_passwd': new_sed},
+            dump(old_config) | {'sed_passwd': old_sed},
+            dump(new_config) | {'sed_passwd': new_sed},
         )
 
         if new_config != old_config or new_sed != old_sed:
-            write = new_config.model_dump()
+            write = dump(new_config)
             write.pop('id', None)
             write.pop('consolemsg', None)
             write['sed_user'] = write['sed_user'].lower()
@@ -268,7 +265,7 @@ class SystemAdvancedConfigServicePart(ConfigServicePart[SystemAdvancedEntry]):
             if old_config.powerdaemon != new_config.powerdaemon:
                 await (await self.call2(self.s.service.control, 'RESTART', 'powerd')).wait(raise_error=True)
 
-            if syslogd_changes(old_config.model_dump(), new_config.model_dump()):
+            if syslogd_changes(dump(old_config), dump(new_config)):
                 await (await self.call2(self.s.service.control, 'RESTART', 'syslogd')).wait(raise_error=True)
 
             if new_sed and old_sed != new_sed:
@@ -289,7 +286,7 @@ class SystemAdvancedConfigServicePart(ConfigServicePart[SystemAdvancedEntry]):
             if old_config.nvidia != new_config.nvidia:
                 await handle_nvidia_toggle(self)
 
-            await configure_tty(self, old_config.model_dump(), new_config.model_dump(), generate_grub)
+            await configure_tty(self, dump(old_config), dump(new_config), generate_grub)
 
             if new_config.debugkernel and not old_config.debugkernel:
                 await self.call2(self.s.boot.update_initramfs, BootUpdateInitramfsOptions())

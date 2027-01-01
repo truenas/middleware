@@ -3,6 +3,7 @@ from cryptography.hazmat.primitives import serialization
 import truenas_keyring
 import truenas_pyscram
 
+from middlewared.api.base import dump
 from middlewared.api.current import ApiKeyEntry
 from middlewared.utils.user_api_key import UserApiKey, UserKeyringEntry, flush_user_api_keys
 
@@ -31,10 +32,10 @@ def convert_keys(username: str, keys: list[ApiKeyEntry]) -> UserKeyringEntry:
             expiry=expiry,
             dbid=key.id,
             username=username,
-            salt=key.salt.get_secret_value(),
+            salt=key.salt,
             iterations=key.iterations,
-            server_key=key.server_key.get_secret_value(),
-            stored_key=key.stored_key.get_secret_value(),
+            server_key=key.server_key,
+            stored_key=key.stored_key,
         ))
 
     return UserKeyringEntry(
@@ -44,7 +45,7 @@ def convert_keys(username: str, keys: list[ApiKeyEntry]) -> UserKeyringEntry:
 
 
 def _resolve_ui_cert_pem(middleware) -> str | None:
-    ui_certificate = middleware.call_sync2(middleware.services.system.general.config).ui_certificate.get_secret_value()
+    ui_certificate = middleware.call_sync2(middleware.services.system.general.config).ui_certificate
     if not ui_certificate:
         return None
 
@@ -56,7 +57,7 @@ def _resolve_ui_cert_pem(middleware) -> str | None:
     if not cert_list:
         return None
 
-    return cert_list[0].model_dump(expose_secrets=True)['certificate']
+    return dump(cert_list[0], secrets=True)['certificate']
 
 
 def _compute_server_binding(pem: str) -> bytes:

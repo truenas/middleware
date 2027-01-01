@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, overload
 
+from middlewared.api.base import dump
 from middlewared.api.current import AppImageEntry, QueryOptions
 from middlewared.plugins.apps.ix_apps.docker.images import list_images
 from middlewared.plugins.apps.utils import to_entries
@@ -46,7 +47,7 @@ def query_images(
     options: QueryOptions,
 ) -> list[AppImageEntry] | AppImageEntry | int:
     if not context.call_sync2(context.s.docker.validate_state, False):
-        return to_entries(filter_list([], filters, options.model_dump()), AppImageEntry)
+        return to_entries(filter_list([], filters, dump(options)), AppImageEntry)
 
     parse_all_tags = options.extra.get("parse_tags")
     images: list[dict[str, Any]] = []
@@ -67,7 +68,7 @@ def query_images(
             config["parsed_repo_tags"] = parse_tags(repo_tags)
         images.append(config)
 
-    return to_entries(filter_list(images, filters, options.model_dump()), AppImageEntry)
+    return to_entries(filter_list(images, filters, dump(options)), AppImageEntry)
 
 
 def get_image_instance(

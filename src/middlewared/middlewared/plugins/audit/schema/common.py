@@ -1,17 +1,19 @@
-from typing import Iterable
+from typing import Any, Iterable
 
-from middlewared.api.base import UUID, BaseModel, IPvAnyAddress
+from middlewared.api.base import UUID, IPvAnyAddress, model
 
 
-class AuditEventVersion(BaseModel):
+@model
+class AuditEventVersion:
     major: int
     minor: int
 
 
-class AuditEvent(BaseModel):
+@model
+class AuditEvent:
     """Mirrors `middlewared.api.current.AuditQueryResultItem`."""
     event: str
-    event_data: BaseModel
+    event_data: Any
     audit_id: UUID
     message_timestamp: int
     timestamp: dict

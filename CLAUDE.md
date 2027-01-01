@@ -94,8 +94,8 @@ Methods are declared with the `@api_method` decorator:
 
 ```python
 @api_method(
-    InputArgsType,      # Pydantic-style input validation model
-    OutputReturnType,   # Pydantic-style output validation model
+    InputArgsType,      # model of the arguments
+    OutputReturnType,   # model of the return value
     roles=['ROLE_NAME'],  # Required RBAC roles
     audit='Action description',  # Audit logging
     pass_app=True,      # Optional: inject app context
@@ -105,6 +105,11 @@ async def do_create(self, app, data):
     pass
 ```
 
+**API Models** (full guide: `docs/source/middleware/service.rst`):
+- Models are dataclasses made with `@model` from `middlewared.api.base`. Use `@model(update=True)` when every field is optional and `@model(omit=("id",))` to leave out fields of the parent. A field without a value is `undefined`.
+- `validate(Model, data)` makes an object from a dict or raises `ValidationErrors`. `dump(obj)` makes a dict with the secrets hidden, `dump(obj, secrets=True)` shows them. `updated(old, data)` merges an update, `updated(old, name=value)` changes fields. Calling a model runs the same checks as `validate`.
+- Limits go in `Field(ge=1, max_length=32)`, or in `Annotated[str, Limits(max_length=32)]` for a list item or a shared type. Any function in `Annotated` is a validator.
+
 **API Model Field Descriptions**:
 - Every field in API models (`Args`, `Result`, `Entry` classes) **must** have a description via `Field(description=...)`.
 - This is enforced by `test_api_docstrings` in the unit test suite.
@@ -112,10 +117,10 @@ async def do_create(self, app, data):
 
 **API Model Field Markers** (full guide: `docs/source/api/field_markers.rst`):
 - For every field you add or change in a public API model, decide whether its annotation needs a marker from `middlewared.api.base`, and state the decision for each new field when you report the change. Trace where the value ends up (command line, configuration file, database, result) before deciding.
-- `Secret[T]`: passwords, keys, tokens, passphrases. Must wrap the whole field (`Secret[str | None]`, never `Secret[str] | None`). Internal code reads it with `model_dump(expose_secrets=True)`.
+- `Secret[T]`: passwords, keys, tokens, passphrases. Must wrap the whole field (`Secret[str | None]`, never `Secret[str] | None`). The attribute is the plain value, so never log it; `dump(obj)` and `repr(obj)` hide it, `dump(obj, secrets=True)` does not.
 - `Private[T]`: a field only middleware may set. It is dropped from the published schema and a caller who supplies it gets the same error as an unknown key.
 - `FullAdmin[T]`: a value passed unvalidated to a root command line, a privileged daemon's configuration file, or the kernel command line ("extra options", "additional arguments", "auxiliary parameters"). Only `FULL_ADMIN` may set or change it; the field stays in the schema. Enforced by `CRUDService.create`/`update` and `ConfigService.update`; a method that accepts such a payload outside those wrappers must call `check_full_admin_model`, and `test_full_admin_fields_are_enforced` fails otherwise.
-- `Multiline[T]`: a string that may carry a line break. Every string of a model deriving from `BaseModel` rejects `\n` and `\r` by default, wherever it sits within it (list item, dict key or value, union member, inside a `Secret`), and a nested `BaseModel` carries the same check; a plain `pydantic.BaseModel`, a `RootModel`, a `TypedDict` or a dataclass nested in an API model is not walked. The default is a ban because a value interpolated bare into a line-oriented configuration file lets its caller append directives. Mark a PEM body, an aux-config block, a banner, a script, text built from an exception, and anything read back from a kernel, a filesystem, a catalog or a remote server. Do not mark a name, an identifier, a path or a hostname. An entry model has to read back whatever is stored, so mark it where the value also arrives from outside the API, or lives somewhere the scrub migration cannot reach (an encrypted column holds ciphertext).
+- `Multiline[T]`: a string that may carry a line break. Every string of an API model rejects `\n` and `\r` by default, wherever it sits within it (list item, dict key or value, union member, nested model). The default is a ban because a value interpolated bare into a line-oriented configuration file lets its caller append directives. Mark a PEM body, an aux-config block, a banner, a script, text built from an exception, and anything read back from a kernel, a filesystem, a catalog or a remote server. Do not mark a name, an identifier, a path or a hostname. An entry model has to read back whatever is stored, so mark it where the value also arrives from outside the API, or lives somewhere the scrub migration cannot reach (an encrypted column holds ciphertext).
 - When the whole endpoint is the capability (tunables), gate the case in the plugin with `app_needs_full_admin_check` instead of marking a field.
 
 **Method Docstrings**:
@@ -204,7 +209,7 @@ job_id = await self.middleware.call('service.long_running_method', arg1)
 ### Adding a New API Endpoint
 
 1. **Create or modify a service plugin** in `src/middlewared/middlewared/plugins/`
-2. **Define input/output types** using Pydantic-style models in the service
+2. **Define input/output models** with `@model` in `src/middlewared/middlewared/api/`
 3. **Add the method** with `@api_method` decorator and appropriate roles
 4. **Implement the logic** using async/await
 5. **Rebuild and install**: `make -C src/middlewared reinstall`

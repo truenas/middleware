@@ -1,6 +1,4 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 __all__ = [
     "IpmiSelElistEntry",
@@ -11,7 +9,8 @@ __all__ = [
 ]
 
 
-class IpmiSelElistEntry(BaseModel):
+@model
+class IpmiSelElistEntry:
     id: str = Field(description="Unique identifier for the SEL (System Event Log) entry.")
     date: str = Field(description="Date when the event occurred.")
     time: str = Field(description="Time when the event occurred.")
@@ -21,7 +20,8 @@ class IpmiSelElistEntry(BaseModel):
     event: str = Field(description="Detailed description of the event that occurred.")
 
 
-class IPMISELInfo(BaseModel):
+@model
+class IPMISELInfo:
     sel_version: str = Field(description="Version of the SEL (System Event Log) implementation.")
     number_of_log_entries: str = Field(description="Total number of entries currently in the SEL.")
     free_space_remaining: str = Field(description="Amount of free space remaining in the SEL storage.")
@@ -44,17 +44,21 @@ class IPMISELInfo(BaseModel):
     maximum_record_size: str = Field(description="Maximum size of a single SEL record in bytes.")
 
 
-class IpmiSelClearArgs(BaseModel):
+@model
+class IpmiSelClearArgs:
     pass
 
 
-class IpmiSelClearResult(BaseModel):
+@model
+class IpmiSelClearResult:
     result: None = Field(description="Returns `null` when the SEL clear operation completes successfully.")
 
 
-class IpmiSelInfoArgs(BaseModel):
+@model
+class IpmiSelInfoArgs:
     pass
 
 
-class IpmiSelInfoResult(BaseModel):
+@model
+class IpmiSelInfoResult:
     result: IPMISELInfo | dict = Field(description="SEL information or raw dictionary if parsing fails.")

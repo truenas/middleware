@@ -22,7 +22,7 @@ class VictorOpsAlertService(ProThreadedAlertService[VictorOpsServiceModel]):
     def _send_message(self, message_type: str, alert: Alert[Any]) -> None:
         r = requests.post(
             f"https://alert.victorops.com/integrations/generic/20131114/alert/"
-            f"{self.attributes.api_key.get_secret_value()}/{self.attributes.routing_key}",
+            f"{self.attributes.api_key}/{self.attributes.routing_key}",
             headers={"Content-type": "application/json"},
             data=json.dumps({
                 "message_type": message_type,

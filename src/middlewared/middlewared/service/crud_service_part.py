@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Sequence
 from typing import TYPE_CHECKING, Any, cast, overload
 
 from middlewared.api import API_LOADING_FORBIDDEN
+from middlewared.api.base import dump, query_result_item, updated, validate
 from middlewared.service_exception import InstanceNotFound, ValidationErrors
 from middlewared.utils.filter_list import filter_getattrs_and_ops, filter_list, select_with_query_fields
 
@@ -96,9 +97,9 @@ class CRUDServicePart[E, PK = int](ServicePart):
 
         caller_forced_sql_filters = options.force_sql_filters
         if filters and filters_are_sql_only(filters, self._datastore_sql_filters):
-            options = options.model_copy(update={'force_sql_filters': True})
+            options = updated(options, force_sql_filters=True)
 
-        opts = options.model_dump()
+        opts = dump(options)
         extra = opts.get('extra', {}) or {}
         # Surface `select` to extend_context so services can skip expensive per-row work
         # (e.g. lock-state lookups) when the relevant field isn't being selected.
@@ -191,8 +192,7 @@ class CRUDServicePart[E, PK = int](ServicePart):
             )
 
     def _to_entry(self, data: dict[str, Any]) -> E:
-        constructor = cast(type[E], getattr(self._entry, '__query_result_item__', self._entry))
-        return constructor(**data)
+        return cast(E, validate(query_result_item(self._entry), data))
 
     async def _run_extend_many(
         self, rows: list[dict[str, Any]], context: dict[str, Any],

@@ -11,8 +11,9 @@ from truenas_connect_utils.status import Status
 from truenas_pylicensed import LicenseType
 
 import middlewared.api
-from middlewared.api.base import BaseModel
+from middlewared.api.base import validate
 from middlewared.api.base.handler.result import serialize_result
+from middlewared.api.base.validation import MAX_LENGTH
 from middlewared.api.current import InterfaceIPInUseItem, TrueNASConnectEntry, TrueNASConnectUpdate
 from middlewared.plugins.auth.sessions import close_connectd_connections_impl
 from middlewared.plugins.truenas_connect import enrolled_keys
@@ -46,7 +47,7 @@ def make_tnc_entry(**overrides: Any) -> TrueNASConnectEntry:
         remote_access_enabled=False,
         system_public_key=None,
     )
-    return TrueNASConnectEntry(**(defaults | overrides))
+    return validate(TrueNASConnectEntry, (defaults | overrides))
 
 
 @pytest.fixture
@@ -1097,7 +1098,7 @@ async def test_maybe_install_license_installs_when_different():
     await hb._maybe_install_license(ctx, 'NEW-PEM')
     calls = _upload_calls(ctx)
     assert len(calls) == 1
-    assert calls[0].args[1].get_secret_value() == 'NEW-PEM'
+    assert calls[0].args[1] == 'NEW-PEM'
 
 
 @pytest.mark.asyncio
@@ -1262,7 +1263,7 @@ async def test_handle_heartbeat_response_202_pending_without_pem_is_quiet():
 ))
 def test_registration_uri_result_allows_uris_over_the_default_string_limit(api_version):
     # The URI carries the PEM license, which takes it past the default string limit.
-    uri = 'https://tnc.example/?license=' + 'A' * BaseModel.model_config['str_max_length']
+    uri = 'https://tnc.example/?license=' + 'A' * MAX_LENGTH
     model = importlib.import_module(f'middlewared.api.{api_version}.tn_connect').TrueNASConnectGetRegistrationUriResult
     assert serialize_result(model, uri, expose_secrets=False, allow_fallback=False) == uri
 

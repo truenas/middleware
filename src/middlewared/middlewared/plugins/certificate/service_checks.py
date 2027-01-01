@@ -21,7 +21,7 @@ async def _cert_checks(
 
     # `cert.privatekey` is a Secret wrapper; unwrap to inspect the underlying value.
     pk_secret = cert.privatekey
-    pk_inner = pk_secret.get_secret_value() if pk_secret is not None else None
+    pk_inner = pk_secret if pk_secret is not None else None
     if not pk_inner:
         verrors.add(
             schema_name,
@@ -72,7 +72,7 @@ async def cert_services_validation(
             # We have added an explicit check here to account for users who already
             # were using TNC and had it configured for UI already as nginx would fail to
             # configure SSL otherwise for them if we fail it here
-            ui_cert_id = (await context.call2(context.s.system.general.config)).ui_certificate.get_secret_value()
+            ui_cert_id = (await context.call2(context.s.system.general.config)).ui_certificate
             if not ui_cert_id or ui_cert_id != id_:
                 verrors.add(
                     schema_name,

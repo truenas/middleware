@@ -1,15 +1,11 @@
 from typing import Literal, Optional
 
-from pydantic import Field
-
 from middlewared.api.base import (
     NQN,
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     NonEmptyString,
     NotRequired,
-    excluded_field,
+    model,
 )
 
 __all__ = [
@@ -23,7 +19,8 @@ __all__ = [
 ]
 
 
-class NVMetSubsysEntry(BaseModel):
+@model
+class NVMetSubsysEntry:
     id: int = Field(description="Unique identifier for the NVMe-oF subsystem.")
     name: NonEmptyString = Field(
         description=(
@@ -86,49 +83,52 @@ class NVMetSubsysEntry(BaseModel):
     )
 
 
+@model(omit=("id", "serial", "hosts", "namespaces", "ports"))
 class NVMetSubsysCreate(NVMetSubsysEntry):
-    id: Excluded = excluded_field()
-    serial: Excluded = excluded_field()
-    hosts: Excluded = excluded_field()
-    namespaces: Excluded = excluded_field()
-    ports: Excluded = excluded_field()
     subnqn: NQN | None = Field(
         default=None,
         description=("NVMe Qualified Name (NQN) for the subsystem.\n\nMust be a valid NQN format if provided."),
     )
 
 
-class NVMetSubsysCreateArgs(BaseModel):
+@model
+class NVMetSubsysCreateArgs:
     nvmet_subsys_create: NVMetSubsysCreate = Field(
         description="Configuration data for creating a new NVMe-oF subsystem.",
     )
 
 
-class NVMetSubsysCreateResult(BaseModel):
+@model
+class NVMetSubsysCreateResult:
     result: NVMetSubsysEntry = Field(description="The newly created NVMe-oF subsystem configuration.")
 
 
-class NVMetSubsysUpdate(NVMetSubsysCreate, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class NVMetSubsysUpdate(NVMetSubsysCreate):
     pass
 
 
-class NVMetSubsysUpdateArgs(BaseModel):
+@model
+class NVMetSubsysUpdateArgs:
     id: int = Field(description="ID of the subsystem to update.")
     nvmet_subsys_update: NVMetSubsysUpdate = Field(description="Updated configuration data for the NVMe-oF subsystem.")
 
 
-class NVMetSubsysUpdateResult(BaseModel):
+@model
+class NVMetSubsysUpdateResult:
     result: NVMetSubsysEntry = Field(description="The updated NVMe-oF subsystem configuration.")
 
 
-class NVMetSubsysDeleteOptions(BaseModel):
+@model
+class NVMetSubsysDeleteOptions:
     force: bool = Field(
         default=False,
         description="Force subsystem deletion, even if currently associated with one or more namespaces or ports.",
     )
 
 
-class NVMetSubsysDeleteArgs(BaseModel):
+@model
+class NVMetSubsysDeleteArgs:
     id: int = Field(description="ID of the subsystem to delete.")
     options: NVMetSubsysDeleteOptions = Field(
         default_factory=NVMetSubsysDeleteOptions,
@@ -136,5 +136,6 @@ class NVMetSubsysDeleteArgs(BaseModel):
     )
 
 
-class NVMetSubsysDeleteResult(BaseModel):
+@model
+class NVMetSubsysDeleteResult:
     result: Literal[True] = Field(description="Indicates successful deletion of the subsystem.")

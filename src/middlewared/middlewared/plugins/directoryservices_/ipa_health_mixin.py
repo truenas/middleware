@@ -2,6 +2,7 @@ import os
 
 import ldap
 
+from middlewared.api.base import validate
 from middlewared.api.current import ServiceOptions
 from middlewared.service_exception import CallError
 from middlewared.utils.directoryservices import ipa_constants
@@ -46,7 +47,7 @@ class IPAHealthMixin:
 
         # The recovery steps here are node-local
         self.call_sync2(
-            self.s.service.control, 'RESTART', svc, ServiceOptions(**DEF_SVC_OPTS)
+            self.s.service.control, 'RESTART', svc, validate(ServiceOptions, DEF_SVC_OPTS)
         ).wait_sync(raise_error=True)
 
     def _health_check_ipa(self) -> None:
@@ -135,7 +136,7 @@ class IPAHealthMixin:
         if not self.call_sync2(self.s.service.started, 'sssd'):
             try:
                 self.call_sync2(
-                    self.s.service.control, 'START', 'sssd', ServiceOptions(**DEF_SVC_OPTS)
+                    self.s.service.control, 'START', 'sssd', validate(ServiceOptions, DEF_SVC_OPTS)
                 ).wait_sync(raise_error=True)
             except CallError as e:
                 self._faulted_reason = str(e)
@@ -150,7 +151,7 @@ class IPAHealthMixin:
             if not self.call_sync2(self.s.service.started, 'idmap'):
                 try:
                     self.call_sync2(
-                        self.s.service.control, 'START', 'idmap', ServiceOptions(**DEF_SVC_OPTS)
+                        self.s.service.control, 'START', 'idmap', validate(ServiceOptions, DEF_SVC_OPTS)
                     ).wait_sync(raise_error=True)
                 except CallError as e:
                     self._faulted_reason = str(e)

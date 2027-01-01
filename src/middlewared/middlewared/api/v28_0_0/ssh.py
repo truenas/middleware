@@ -1,17 +1,13 @@
 from typing import Annotated, Literal
 
-from pydantic import Field
-from pydantic.types import StringConstraints
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     FullAdmin,
+    Limits,
     LongString,
     Multiline,
     TcpPort,
-    excluded_field,
+    model,
 )
 
 __all__ = [
@@ -24,7 +20,8 @@ __all__ = [
 ]
 
 
-class SSHEntry(BaseModel):
+@model
+class SSHEntry:
     id: int = Field(description="Unique identifier for the SSH service configuration.")
     bindiface: list[str] = Field(description="Array of network interface names to bind the SSH service to.")
     tcpport: TcpPort = Field(description="TCP port number for SSH connections.")
@@ -78,43 +75,52 @@ class SSHEntry(BaseModel):
     )
 
 
-class SSHUpdate(SSHEntry, metaclass=ForUpdateMetaclass):
+@model(
+    update=True,
+    omit=(
+        "id",
+        "privatekey",
+        "host_dsa_key",
+        "host_dsa_key_pub",
+        "host_dsa_key_cert_pub",
+        "host_ecdsa_key",
+        "host_ecdsa_key_pub",
+        "host_ecdsa_key_cert_pub",
+        "host_ed25519_key",
+        "host_ed25519_key_pub",
+        "host_ed25519_key_cert_pub",
+        "host_key",
+        "host_key_pub",
+        "host_rsa_key",
+        "host_rsa_key_pub",
+        "host_rsa_key_cert_pub",
+    ),
+)
+class SSHUpdate(SSHEntry):
     """Changes to the SSH service configuration.
 
     Each of `password_login_groups` is quoted into a `Match Group` line of `sshd_config`.
     A double quote in one would let the caller add directives that `options` is marked to deny.
     """
 
-    id: Excluded = excluded_field()
-    password_login_groups: list[Annotated[str, StringConstraints(pattern=r'^[^"]*$')]]
-    privatekey: Excluded = excluded_field()
-    host_dsa_key: Excluded = excluded_field()
-    host_dsa_key_pub: Excluded = excluded_field()
-    host_dsa_key_cert_pub: Excluded = excluded_field()
-    host_ecdsa_key: Excluded = excluded_field()
-    host_ecdsa_key_pub: Excluded = excluded_field()
-    host_ecdsa_key_cert_pub: Excluded = excluded_field()
-    host_ed25519_key: Excluded = excluded_field()
-    host_ed25519_key_pub: Excluded = excluded_field()
-    host_ed25519_key_cert_pub: Excluded = excluded_field()
-    host_key: Excluded = excluded_field()
-    host_key_pub: Excluded = excluded_field()
-    host_rsa_key: Excluded = excluded_field()
-    host_rsa_key_pub: Excluded = excluded_field()
-    host_rsa_key_cert_pub: Excluded = excluded_field()
+    password_login_groups: list[Annotated[str, Limits(pattern=r'^[^"]*$')]]
 
 
-class SSHBindifaceChoicesArgs(BaseModel):
+@model
+class SSHBindifaceChoicesArgs:
     pass
 
 
-class SSHBindifaceChoicesResult(BaseModel):
+@model
+class SSHBindifaceChoicesResult:
     result: dict[str, str] = Field(description="Result of `interface.choices`.")
 
 
-class SSHUpdateArgs(BaseModel):
+@model
+class SSHUpdateArgs:
     data: SSHUpdate = Field(description="Updated SSH service configuration.")
 
 
-class SSHUpdateResult(BaseModel):
+@model
+class SSHUpdateResult:
     result: SSHEntry = Field(description="The updated SSH service configuration.")

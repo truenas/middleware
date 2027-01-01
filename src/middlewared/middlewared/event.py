@@ -1,12 +1,13 @@
 import asyncio
 import threading
 import typing
+from typing import Any
 
+from middlewared.api.base.fields import specs
 from middlewared.api.base.server.event import event_source_models
 from middlewared.role import RoleManager
 
 if typing.TYPE_CHECKING:
-    from middlewared.api.base import BaseModel
     from middlewared.common.event_source.manager import Subscriber
     from middlewared.main import Middleware
     from middlewared.utils.types import EventType
@@ -23,7 +24,7 @@ class Events:
         name: str,
         description: str,
         private: bool,
-        models: dict['EventType', type['BaseModel']] | None,
+        models: dict['EventType', type[Any]] | None,
         no_auth_required: bool,
         no_authz_required: bool,
         roles: typing.Iterable[str],
@@ -69,9 +70,9 @@ class SendEventProcedure(typing.Protocol):
 UnsubscribeProcedure: typing.TypeAlias = typing.Callable[[Exception | None], typing.Awaitable[None]]
 
 
-class EventSource[A: 'BaseModel']:
+class EventSource[A]:
     args: type[A]
-    event: type['BaseModel'] | None = None
+    event: type[Any] | None = None
     # The event types this source sends. Only these are documented; `REMOVED` carries no `fields`.
     # A source that sends an `id` with each event declares it as an `id` field of `event`, next to `result`.
     event_types: tuple['EventType', ...] = ('ADDED',)
@@ -101,7 +102,7 @@ class EventSource[A: 'BaseModel']:
         assert event_type in self.event_types, (
             f'{self.name!r} sends undeclared event type {event_type!r}, expected one of {self.event_types!r}'
         )
-        expected = event_source_models(type(self))[event_type].model_fields.keys()
+        expected = {spec.key for spec in specs(event_source_models(type(self))[event_type])}
         assert kwargs.keys() == expected, (
             f'{self.name!r} {event_type} event sends {sorted(kwargs)!r}, documented as {sorted(expected)!r}'
         )

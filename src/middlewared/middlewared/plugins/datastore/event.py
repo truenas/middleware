@@ -1,8 +1,7 @@
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 
-from pydantic import BaseModel
-
+from middlewared.api.base import dump, is_model
 from middlewared.service import Service
 
 
@@ -66,8 +65,8 @@ class DatastoreService(Service):
             [[options["id"], "=", row[options["prefix"] + options["id"]]]],
             query_options,
         ):
-            if isinstance(result, BaseModel):
-                result = result.model_dump()
+            if is_model(result):
+                result = dump(result)
             fields.append(result)
         return fields
 

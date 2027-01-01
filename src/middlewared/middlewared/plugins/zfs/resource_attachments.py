@@ -6,6 +6,7 @@ import inspect
 from itertools import groupby
 from typing import TYPE_CHECKING, Any
 
+from middlewared.api.base import validate
 from middlewared.api.current import PoolAttachment, ZFSResourceQuery
 from middlewared.service_exception import ValidationError
 
@@ -131,4 +132,4 @@ def attachments(context: ServiceContext, path: str) -> list[PoolAttachment]:
         raise ValidationError("zfs.resource.attachments.path", f"{path!r} does not exist", errno.ENOENT)
     if (mountpoint := resource_mountpoint(rows[0])) is None:
         return []
-    return [PoolAttachment(**entry) for entry in attachments_with_path(context, mountpoint)]
+    return [validate(PoolAttachment, entry) for entry in attachments_with_path(context, mountpoint)]

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from middlewared.api.base import dump
 from middlewared.api.current import RsyncTaskCreate, RsyncTaskEntry, RsyncTaskOptions, RsyncTaskUpdate
 from middlewared.service import LocalPathInfo, SharingTaskServicePart
 import middlewared.sqlalchemy as sa
@@ -74,7 +75,7 @@ class RsyncTaskServicePart(SharingTaskServicePart[RsyncTaskEntry]):
         return data
 
     async def do_create(self, data: RsyncTaskCreate, options: RsyncTaskOptions = RsyncTaskOptions()) -> RsyncTaskEntry:
-        verrors, d = await validate_rsync_task(self, data.model_dump(), "rsync_task_create", options)
+        verrors, d = await validate_rsync_task(self, dump(data), "rsync_task_create", options)
         verrors.check()
 
         entry = await self._create(d)
@@ -84,13 +85,13 @@ class RsyncTaskServicePart(SharingTaskServicePart[RsyncTaskEntry]):
     async def do_update(
         self, id_: int, data: RsyncTaskUpdate, options: RsyncTaskOptions = RsyncTaskOptions()
     ) -> RsyncTaskEntry:
-        old = (await self.get_instance(id_)).model_dump()
+        old = dump(await self.get_instance(id_))
         old.pop(self.locked_field)
         old.pop("job")
         if old["ssh_credentials"]:
             old["ssh_credentials"] = old["ssh_credentials"]["id"]
 
-        new = {**old, **data.model_dump()}
+        new = {**old, **dump(data)}
         new.setdefault("validate_rpath", True)
         new.setdefault("ssh_keyscan", False)
 

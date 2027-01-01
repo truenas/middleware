@@ -2,16 +2,16 @@ import asyncio
 from asyncio import Lock
 from collections import defaultdict
 import errno
+import ipaddress
 import os
 import pathlib
 import re
 import subprocess
 
-from pydantic import IPvAnyNetwork
 from truenas_pylicensed.features import LicenseFeature
 
 from middlewared.api import api_method
-from middlewared.api.base import BaseModel
+from middlewared.api.base import model
 from middlewared.api.current import (
     iSCSITargetCreateArgs,
     iSCSITargetCreateResult,
@@ -70,11 +70,13 @@ class iSCSITargetGroupModel(sa.Model):
     iscsi_target_initialdigest = sa.Column(sa.String(120), default='Auto')
 
 
-class IscsiTargetRemoveArgs(BaseModel):
+@model
+class IscsiTargetRemoveArgs:
     name: str
 
 
-class IscsiTargetRemoveResult(BaseModel):
+@model
+class IscsiTargetRemoveResult:
     result: None
 
 
@@ -281,7 +283,7 @@ class iSCSITargetService(CRUDService):
 
         for i, network in enumerate(data['auth_networks']):
             try:
-                IPvAnyNetwork(network)
+                ipaddress.ip_network(network)
             except Exception:
                 verrors.add(
                     f'{schema_name}.auth_networks.{i}',

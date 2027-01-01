@@ -34,20 +34,6 @@ for level, names in {
     for name in names:
         logging.getLogger(name).setLevel(level)
 
-
-# /usr/lib/python3/dist-packages/pydantic/json_schema.py:2158: PydanticJsonSchemaWarning:
-# Default value <object object at 0x7fa8ac040d30> is not JSON serializable; excluding default from JSON schema
-# [non-serializable-default]
-# This default value is `middlewared.utils.lang.undefined`. It must be there for our
-# `middlewared.api.base.ForUpdateMetaclass` to work so this warning is false positive.
-# Excluding this default from the generated JSON schema is the correct behavior, so there is no real issue here.
-warnings.filterwarnings("ignore", module="pydantic.json_schema")
-
-# Pydantic serializer warnings:
-# Expected `bool` but got `Undefined`- serialized value may not be as expected
-# This is expected for our update models.
-warnings.filterwarnings("ignore", category=UserWarning, module="middlewared.api.base.model")
-
 # urllib3 InsecureRequestWarning:
 # Unverified HTTPS request is being made to host
 # The JBOF redfish clients connect with verify=False by design.

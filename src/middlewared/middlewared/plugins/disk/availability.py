@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import TYPE_CHECKING, Any
 
+from middlewared.api.base import dump, validate
 from middlewared.api.current import DiskDetails, DiskDetailsEntry, DiskDetailsUsedUnused, DiskEntry, QueryOptions
 from middlewared.service_exception import ValidationErrors
 from middlewared.utils.disks import dev_to_ident
@@ -62,7 +63,7 @@ async def details_impl(context: ServiceContext, join_partitions: bool) -> DiskDe
             # SMART data reported the following for the disk: "device is NOT READY (e.g. spun down, busy)"
             continue
 
-        i = sys_disk.model_dump()
+        i = dump(sys_disk)
         i["identifier"] = dev_to_ident(dname, sys_disks)
         i["enclosure_slot"] = enc_info.get(dname, ())
         serial_to_disk[(i["serial"], i["lunid"])].append(i)
@@ -76,7 +77,7 @@ async def details_impl(context: ServiceContext, join_partitions: bool) -> DiskDe
         i["partitions"] = []
         if join_partitions:
             i["partitions"] = [
-                partition.model_dump() for partition in await context.call2(context.s.disk.list_partitions, i["name"])
+                dump(partition) for partition in await context.call2(context.s.disk.list_partitions, i["name"])
             ]
 
         i.update({"sed": None, "sed_status": None, "sed_min_password_length": None})
@@ -121,8 +122,8 @@ async def details_impl(context: ServiceContext, join_partitions: bool) -> DiskDe
         i["duplicate_serial"] = [j["name"] for j in serial_to_disk[(i["serial"], i["lunid"])] if j["name"] != i["name"]]
 
     return DiskDetailsUsedUnused(
-        used=[DiskDetailsEntry(**i) for i in used],
-        unused=[DiskDetailsEntry(**i) for i in unused],
+        used=[validate(DiskDetailsEntry, i) for i in used],
+        unused=[validate(DiskDetailsEntry, i) for i in unused],
     )
 
 

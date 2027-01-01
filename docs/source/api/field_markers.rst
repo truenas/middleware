@@ -37,7 +37,8 @@ Secret
 
 .. code-block:: python
 
-    class MyServiceEntry(BaseModel):
+    @model
+    class MyServiceEntry:
         password: Secret[str] = Field(description="Password used to authenticate to the remote.")
         passphrase: Secret[str | None] = Field(default=None, description="Passphrase for the private key.")
 
@@ -45,14 +46,12 @@ What it does:
 
 * When a method's result is serialized for an API caller, every ``Secret`` field is replaced by a placeholder
   unless the caller holds ``FULL_ADMIN`` or the ``<role_prefix>_WRITE`` role of the service that returned it.
-* Internal code that needs the real value calls ``model.model_dump(expose_secrets=True)``. A plain
-  ``model_dump()`` returns the placeholder, so a value that is forwarded to another method or written to a
-  configuration file must be dumped with ``expose_secrets=True``.
-* A default on a ``Secret`` field is wrapped for you, so ``Secret[str] = Field(default="")`` compares equal to a
-  supplied empty string.
+* ``dump(entry)`` returns the placeholder, so a value that is forwarded to another method or written to a
+  configuration file must be dumped with ``dump(entry, secrets=True)``. Printing or logging the object hides it too.
+* The field itself is a plain value: ``entry.password`` is the password. Do not log it.
 
-``Secret`` must wrap the whole field. ``Secret[str | None]`` is correct; ``Secret[str] | None`` is rejected when
-the model is built, because the redaction is not honored inside a union member.
+``Secret`` must wrap the whole field. ``Secret[str | None]`` is correct; ``Secret[str] | None`` is rejected with a
+``TypeError``, because ``dump`` only looks at the field and would show the value.
 
 Private
 -------
@@ -61,13 +60,14 @@ Private
 
 .. code-block:: python
 
-    class MyServiceCreate(BaseModel):
+    @model
+    class MyServiceCreate:
         name: str = Field(description="Name of the entry.")
         generated_id: Private[str | None] = Field(default=None, description="Filled in by middleware.")
 
 What it does:
 
-* The field is left out of the published API schema, exactly like pydantic's ``SkipJsonSchema``.
+* The field is left out of the published API schema.
 * A caller who supplies a value other than the field's default gets ``Extra inputs are not permitted``, the same
   error an unknown key produces, so the field is indistinguishable from one that does not exist.
 * Internal calls through ``middleware.call`` may set it. That is the point: a method routinely forwards its own
@@ -97,7 +97,8 @@ What it does
 
 .. code-block:: python
 
-    class RsyncTaskCreate(BaseModel):
+    @model
+    class RsyncTaskCreate:
         ...
         extra: FullAdmin[list[str]] = Field(default_factory=list, description="Extra rsync arguments.")
 
@@ -147,17 +148,16 @@ Multiline
 
 .. code-block:: python
 
-    class MyServiceEntry(BaseModel):
+    @model
+    class MyServiceEntry:
         motd: Multiline[str] = Field(description="Message shown after a console login.")
         certificate: Multiline[LongString] | None = Field(description="Certificate in PEM format.")
         aliases: list[NonEmptyString] = Field(description="One alias per entry; each stays on one line.")
 
 What it does:
 
-* Every ``str`` of a model that derives from ``BaseModel`` rejects ``\n`` and ``\r`` by default, wherever the
-  string sits within it: a field, a list item, a dict key, a dict value, a union member, the inside of a
-  ``Secret``. A nested model that also derives from ``BaseModel`` carries the same check on its own strings,
-  so the rule reaches through the whole tree of API models. The rejection is a ``ValidationError`` on the exact
+* Every ``str`` of an API model rejects ``\n`` and ``\r`` by default, wherever the string sits within it: a
+  field, a list item, a dict key, a dict value, a union member, a nested model. The rejection is a ``ValidationError`` on the exact
   position of the offending string, with the message ``Line breaks are not allowed``.
 * ``Multiline`` opts out exactly the string it wraps. ``list[Multiline[str]]`` allows a break inside an entry;
   ``Multiline[list[str]]`` is not a thing to write, because the ban is on the string and not on the list.

@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal, overload
 
 from middlewared.api import api_method
-from middlewared.api.base import BaseModel
+from middlewared.api.base import model
 from middlewared.api.current import (
     KeychainCredentialCreate,
     KeychainCredentialCreateArgs,
@@ -56,12 +56,14 @@ if TYPE_CHECKING:
 __all__ = ("KeychainCredentialService",)
 
 
-class KeychainCredentialGetOfTypeArgs(BaseModel):
+@model
+class KeychainCredentialGetOfTypeArgs:
     id: int
     type: Literal["SSH_KEY_PAIR", "SSH_CREDENTIALS"]
 
 
-class KeychainCredentialGetOfTypeResult(BaseModel):
+@model
+class KeychainCredentialGetOfTypeResult:
     result: SSHKeyPairEntry | SSHCredentialsEntry
 
 

@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
+from middlewared.api.base import dump
 from middlewared.api.current import CloudSyncEntry, ZFSResourceSnapshotDestroyArgsData
 from middlewared.job import JobCancelledException
 from middlewared.plugins.cloud.crud import validate_task_attributes
@@ -93,7 +94,7 @@ class RcloneConfig:
         os.chmod(self.tmp_file.name, 0o600)
 
         config = {
-            **{k: v for k, v in self.credentials.model_dump(expose_secrets=True).items() if v is not None},
+            **{k: v for k, v in dump(self.credentials, secrets=True).items() if v is not None},
             "type": self.provider.rclone_type,
             **self.provider.get_credentials_extra(self.credentials),
         }
@@ -104,7 +105,7 @@ class RcloneConfig:
         extra_args = []
 
         if self.task is not None:
-            raw_attributes = self.task.attributes.model_dump(expose_secrets=True)
+            raw_attributes = dump(self.task.attributes, secrets=True)
             attributes = validate_task_attributes(self.provider, raw_attributes)
             extra_args = self.provider.get_task_extra_args(attributes, self.credentials)
 
@@ -117,8 +118,8 @@ class RcloneConfig:
             remote_path = f"remote:{remote_path}"
 
             if self.task.encryption:
-                encryption_password = self.task.encryption_password.get_secret_value()
-                encryption_salt = self.task.encryption_salt.get_secret_value()
+                encryption_password = self.task.encryption_password
+                encryption_salt = self.task.encryption_salt
                 encrypted_section = {
                     "type": "crypt",
                     "remote": remote_path,
@@ -187,8 +188,8 @@ def rclone(
     middleware.call_sync2(middleware.services.network.general.will_perform_activity, "cloud_sync")
 
     # The rclone args/env are flat text, so work off plaintext dumps; the typed models flow into `RcloneConfig`.
-    task = cloud_sync.model_dump(expose_secrets=True)
-    provider = credentials.provider.model_dump(expose_secrets=True)
+    task = dump(cloud_sync, secrets=True)
+    provider = dump(credentials.provider, secrets=True)
 
     path = task["path"]
     check_local_path(middleware, path)

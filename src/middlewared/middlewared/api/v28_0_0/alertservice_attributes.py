@@ -1,8 +1,6 @@
 from typing import Annotated, Literal, Union
 
-from pydantic import Discriminator, Field, Secret
-
-from middlewared.api.base import BaseModel, HttpUrl, NonEmptyString, TcpPort
+from middlewared.api.base import Field, HttpUrl, NonEmptyString, OneOf, Secret, TcpPort, model
 
 __all__ = [
     "AlertServiceAttributes",
@@ -19,7 +17,8 @@ __all__ = [
 ]
 
 
-class AWSSNSServiceModel(BaseModel):
+@model
+class AWSSNSServiceModel:
     type: Literal["AWSSNS"] = Field(description="Alert service type identifier for Amazon SNS.")
     region: NonEmptyString = Field(description="AWS region where the SNS topic is located.")
     topic_arn: NonEmptyString = Field(description="Amazon Resource Name (ARN) of the SNS topic to publish alerts to.")
@@ -27,7 +26,8 @@ class AWSSNSServiceModel(BaseModel):
     aws_secret_access_key: Secret[NonEmptyString] = Field(description="AWS secret access key for authentication.")
 
 
-class InfluxDBServiceModel(BaseModel):
+@model
+class InfluxDBServiceModel:
     type: Literal["InfluxDB"] = Field(description="Alert service type identifier for InfluxDB.")
     host: NonEmptyString = Field(description="InfluxDB server hostname or IP address.")
     username: NonEmptyString = Field(description="Username for InfluxDB authentication.")
@@ -36,12 +36,14 @@ class InfluxDBServiceModel(BaseModel):
     series_name: NonEmptyString = Field(description="Name of the time series to store alert events.")
 
 
-class MailServiceModel(BaseModel):
+@model
+class MailServiceModel:
     type: Literal["Mail"] = Field(description="Alert service type identifier for email notifications.")
     email: str = Field(default="", description="Email address to send alerts to. Empty string uses system default.")
 
 
-class MattermostServiceModel(BaseModel):
+@model
+class MattermostServiceModel:
     type: Literal["Mattermost"] = Field(description="Alert service type identifier for Mattermost.")
     url: Secret[HttpUrl] = Field(description="Mattermost webhook URL for posting alerts.")
     username: NonEmptyString = Field(description="Username to display when posting alerts to Mattermost.")
@@ -55,7 +57,8 @@ class MattermostServiceModel(BaseModel):
     )
 
 
-class OpsGenieServiceModel(BaseModel):
+@model
+class OpsGenieServiceModel:
     type: Literal["OpsGenie"] = Field(description="Alert service type identifier for OpsGenie.")
     api_key: Secret[NonEmptyString] = Field(description="OpsGenie API key for authentication.")
     api_url: Literal[""] | HttpUrl = Field(
@@ -64,18 +67,21 @@ class OpsGenieServiceModel(BaseModel):
     )
 
 
-class PagerDutyServiceModel(BaseModel):
+@model
+class PagerDutyServiceModel:
     type: Literal["PagerDuty"] = Field(description="Alert service type identifier for PagerDuty.")
     service_key: Secret[NonEmptyString] = Field(description="PagerDuty service integration key for sending alerts.")
     client_name: NonEmptyString = Field(description="Client name to identify the source of alerts in PagerDuty.")
 
 
-class SlackServiceModel(BaseModel):
+@model
+class SlackServiceModel:
     type: Literal["Slack"] = Field(description="Alert service type identifier for Slack.")
     url: Secret[HttpUrl] = Field(description="Slack webhook URL for posting alert messages.")
 
 
-class SNMPTrapServiceModel(BaseModel):
+@model
+class SNMPTrapServiceModel:
     type: Literal["SNMPTrap"] = Field(description="Alert service type identifier for SNMP traps.")
     host: str = Field(description="SNMP trap receiver hostname or IP address.")
     port: TcpPort = Field(description="TCP port number for SNMP trap receiver.")
@@ -110,7 +116,8 @@ class SNMPTrapServiceModel(BaseModel):
     )
 
 
-class TelegramServiceModel(BaseModel):
+@model
+class TelegramServiceModel:
     type: Literal["Telegram"] = Field(description="Alert service type identifier for Telegram.")
     bot_token: Secret[NonEmptyString] = Field(description="Telegram bot token for API authentication.")
     chat_ids: list[int] = Field(
@@ -119,7 +126,8 @@ class TelegramServiceModel(BaseModel):
     )
 
 
-class VictorOpsServiceModel(BaseModel):
+@model
+class VictorOpsServiceModel:
     type: Literal["VictorOps"] = Field(description="Alert service type identifier for VictorOps (now Splunk On-Call).")
     api_key: Secret[NonEmptyString] = Field(description="VictorOps API key for authentication.")
     routing_key: NonEmptyString = Field(
@@ -140,5 +148,5 @@ AlertServiceAttributes = Annotated[
         TelegramServiceModel,
         VictorOpsServiceModel,
     ],
-    Discriminator("type"),
+    OneOf("type"),
 ]

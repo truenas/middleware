@@ -151,7 +151,7 @@ def ancestor_chain(path: str) -> list[str]:
 
 def secret_value(value: Any) -> str | None:
     # an unset Secret field holds Secret(None), not None
-    return value.get_secret_value() if value else None
+    return value if value else None
 
 
 def get_encryption_info(data: dict[str, dict[str, Any]]) -> EncryptionInfo:

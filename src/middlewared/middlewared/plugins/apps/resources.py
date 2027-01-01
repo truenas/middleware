@@ -44,7 +44,7 @@ async def container_ids(
 ) -> AppContainerResponse:
     app = await context.call2(context.s.app.get_instance, app_name)
     assert_app_usable(app)
-    return AppContainerResponse(root={
+    return {
         c.id: ContainerDetails(
             id=c.id,
             service_name=c.service_name,
@@ -53,7 +53,7 @@ async def container_ids(
         ) for c in app.active_workloads.container_details if (
             options.alive_only is False or ContainerState(c.state) == ContainerState.RUNNING
         )
-    })
+    }
 
 
 async def container_console_choices(context: ServiceContext, app_name: str) -> AppContainerResponse:
@@ -108,7 +108,7 @@ async def available_space(context: ServiceContext) -> int:
 
 
 async def gpu_choices(context: ServiceContext) -> AppGPUResponse:
-    return AppGPUResponse(root={
+    return {
         gpu['pci_slot']: GPU(
             vendor=gpu['vendor'],
             description=gpu['description'],
@@ -119,7 +119,7 @@ async def gpu_choices(context: ServiceContext) -> AppGPUResponse:
         )
         for gpu in await gpu_choices_internal(context)
         if not gpu['error']
-    })
+    }
 
 
 async def gpu_choices_internal(context: ServiceContext) -> list[dict[str, Any]]:

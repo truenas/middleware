@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from truenas_pylibvirt.utils.usb import get_all_usb_devices
 
+from middlewared.api.base import validate
 from middlewared.api.current import ContainerDeviceNicAttachChoices, InterfaceChoicesOptions, USBPassthroughDevice
 from middlewared.service import ServiceContext
 
@@ -23,7 +24,7 @@ def nic_attach_choices(context: ServiceContext) -> ContainerDeviceNicAttachChoic
 
 def usb_choices() -> dict[str, USBPassthroughDevice]:
     return {
-        key: USBPassthroughDevice(**value)
+        key: validate(USBPassthroughDevice, value)
         for key, value in get_all_usb_devices().items()
     }
 

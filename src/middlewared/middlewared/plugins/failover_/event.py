@@ -14,6 +14,7 @@ import time
 
 from truenas_os_pyutils.io import atomic_write
 
+from middlewared.api.base import validate
 from middlewared.api.current import ServiceOptions
 from middlewared.plugins.directoryservices import DEPENDENT_SERVICES
 from middlewared.plugins.docker.state_utils import Status as DockerStatus
@@ -98,7 +99,7 @@ class FailoverEventsService(Service):
     async def service_action(self, service, timeout, verb):
         logger.info('%s %s', verb, service)
         return await (
-            await self.call2(self.s.service.control, verb, service, ServiceOptions(**self.HA_PROPAGATE))
+            await self.call2(self.s.service.control, verb, service, validate(ServiceOptions, self.HA_PROPAGATE))
         ).wait(timeout=timeout)
 
     async def become_active_service(self, service, timeout):

@@ -1,13 +1,13 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 __all__ = ("SystemGlobalIDIdArgs", "SystemGlobalIDIdResult")
 
 
-class SystemGlobalIDIdArgs(BaseModel):
+@model
+class SystemGlobalIDIdArgs:
     pass
 
 
-class SystemGlobalIDIdResult(BaseModel):
+@model
+class SystemGlobalIDIdResult:
     result: str = Field(description="Unique system identifier.")

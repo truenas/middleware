@@ -3,9 +3,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import Secret
-
 from middlewared.api import api_method
+from middlewared.api.base import dump, updated, validate
 from middlewared.api.current import (
     S3AccesskeyCreate,
     S3AccesskeyCreateArgs,
@@ -23,6 +22,7 @@ from middlewared.plugins.idmap_.idmap_constants import BASE_SYNTHETIC_DATASTORE_
 from middlewared.service import CRUDServicePart, GenericCRUDService, ValidationErrors, private
 import middlewared.sqlalchemy as sa
 from middlewared.utils.crypto import generate_s3_access_key, generate_s3_secret_key
+from middlewared.utils.lang import undefined
 from middlewared.utils.sid import sid_is_valid
 from middlewared.utils.time_utils import utc_now
 from middlewared.utils.types import AuditCallback
@@ -217,7 +217,7 @@ class S3AccesskeyServicePart(CRUDServicePart[S3AccesskeyEntry]):
             user_identifier = str(user.id)
 
         # an omitted Secret field arrives as None rather than Secret(None)
-        secret = (data.secret.get_secret_value() if data.secret is not None else None) or generate_s3_secret_key()
+        secret = (data.secret if data.secret is not None else None) or generate_s3_secret_key()
 
         # the post_create/post_update/post_delete hooks re-render the credentials file
         entry = await self._create(
@@ -232,7 +232,7 @@ class S3AccesskeyServicePart(CRUDServicePart[S3AccesskeyEntry]):
                 "manage_buckets": data.manage_buckets,
             }
         )
-        return S3AccesskeyEntryWithSecret(**entry.model_dump(), secret=Secret(secret))
+        return validate(S3AccesskeyEntryWithSecret, {**dump(entry), "secret": secret})
 
     async def do_update(
         self, audit_callback: AuditCallback, id_: int, data: S3AccesskeyUpdate,
@@ -240,23 +240,23 @@ class S3AccesskeyServicePart(CRUDServicePart[S3AccesskeyEntry]):
         old = await self.get_instance(id_)
         audit_callback(old.name)
 
-        rotate = data.model_dump(exclude_unset=True).get("rotate", False)
-        new = old.updated(data)
+        rotate = data.rotate is True
+        new = updated(old, data)
 
         verrors = ValidationErrors()
         await self._validate("s3_accesskey_update", new.name, new.expires_at, verrors, id_=id_)
         # checked when the flag is turned on, not on every update
-        if "manage_buckets" in data.model_fields_set and new.manage_buckets:
+        if data.manage_buckets is not undefined and new.manage_buckets:
             await self._validate_manage_buckets("s3_accesskey_update", old.username, verrors)
         verrors.check()
 
-        update = new.model_dump(expose_secrets=True, exclude={"id", "created_at"})
+        update = dump(new, secrets=True, exclude={"id", "created_at"})
         if not rotate:
             return await self._update(id_, update)
 
         update["secret"] = generate_s3_secret_key()
         entry = await self._update(id_, update)
-        return S3AccesskeyEntryWithSecret(**entry.model_dump(), secret=Secret(update["secret"]))
+        return validate(S3AccesskeyEntryWithSecret, {**dump(entry), "secret": update["secret"]})
 
     async def do_delete(self, audit_callback: AuditCallback, id_: int) -> None:
         entry = await self.get_instance(id_)

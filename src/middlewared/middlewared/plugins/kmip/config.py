@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from truenas_crypto_utils.validation import validate_cert_with_chain
 from truenas_pylicensed.features import LicenseFeature
 
+from middlewared.api.base import dump
 from middlewared.api.current import KMIPEntry, KMIPUpdate
 from middlewared.async_validators import validate_port
 from middlewared.service import CallError, ConfigServicePart, ValidationErrors
@@ -52,11 +53,11 @@ class KMIPConfigServicePart(ConfigServicePart[KMIPEntry]):
 
     async def do_update(self, job: Job, data: KMIPUpdate) -> KMIPEntry:
         old = await self.config()
-        update_dict = data.model_dump(exclude_unset=True)
+        update_dict = dump(data)
         force_clear = update_dict.pop('force_clear', False)
         change_server = update_dict.pop('change_server', False)
         do_validate = update_dict.pop('validate', True)
-        new = {**old.model_dump(), **update_dict}
+        new = {**dump(old), **update_dict}
         verrors = ValidationErrors()
 
         if not new['server'] and new['enabled']:
@@ -149,7 +150,7 @@ class KMIPConfigServicePart(ConfigServicePart[KMIPEntry]):
                     errors.append(f'Failed to sync {",".join(sync_job.result)}')
 
             if errors:
-                await self.middleware.call('datastore.update', self._datastore, old.id, old.model_dump())
+                await self.middleware.call('datastore.update', self._datastore, old.id, dump(old))
                 # We do this because it's possible a few datasets/disks got synced to db and few didn't - this is
                 # to push all the data of interest back to the KMIP server from db
                 await self.call2(self.s.kmip.sync_keys)

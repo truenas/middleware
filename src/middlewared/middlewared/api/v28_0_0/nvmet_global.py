@@ -1,11 +1,15 @@
-from pydantic import Field
-
-from middlewared.api.base import NQN, BaseModel, Excluded, ForUpdateMetaclass, excluded_field, single_argument_args
+from middlewared.api.base import (
+    NQN,
+    Field,
+    model,
+    single_argument_args,
+)
 
 __all__ = ["NVMetGlobalEntry", "NVMetGlobalUpdateArgs", "NVMetGlobalUpdateResult", "NVMetGlobalSessionsItem"]
 
 
-class NVMetGlobalEntry(BaseModel):
+@model
+class NVMetGlobalEntry:
     id: int = Field(description="Unique identifier for the NVMe-oF global configuration.")
     basenqn: str = Field(
         description=(
@@ -39,8 +43,8 @@ class NVMetGlobalEntry(BaseModel):
 
 
 @single_argument_args("nvmet_update")
-class NVMetGlobalUpdateArgs(NVMetGlobalEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
+@model(update=True, omit=("id",))
+class NVMetGlobalUpdateArgs(NVMetGlobalEntry):
     basenqn: NQN = Field(
         description=(
             "NQN to be used as the prefix on the creation of a subsystem, if a subnqn is not supplied to "
@@ -51,11 +55,13 @@ class NVMetGlobalUpdateArgs(NVMetGlobalEntry, metaclass=ForUpdateMetaclass):
     )
 
 
-class NVMetGlobalUpdateResult(BaseModel):
+@model
+class NVMetGlobalUpdateResult:
     result: NVMetGlobalEntry = Field(description="The updated NVMe-oF global configuration.")
 
 
-class NVMetGlobalSessionsItem(BaseModel):
+@model
+class NVMetGlobalSessionsItem:
     host_traddr: str = Field(description="Address of the connected host. For example an IP address.")
     hostnqn: str = Field(description="NQN of the connected host.")
     subsys_id: int = Field(description="`id` of the subsystem on this TrueNAS that the host is connected to.")

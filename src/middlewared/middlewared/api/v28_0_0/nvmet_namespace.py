@@ -1,8 +1,12 @@
 from typing import Annotated, Literal, TypeAlias
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, NonEmptyString, NormalPath, excluded_field
+from middlewared.api.base import (
+    Field,
+    Limits,
+    NonEmptyString,
+    NormalPath,
+    model,
+)
 
 from .nvmet_subsys import NVMetSubsysEntry
 
@@ -20,9 +24,10 @@ __all__ = [
 DeviceType: TypeAlias = Literal["ZVOL", "FILE"]
 
 
-class NVMetNamespaceEntry(BaseModel):
+@model
+class NVMetNamespaceEntry:
     id: int = Field(description="Unique identifier for the NVMe-oF namespace.")
-    nsid: Annotated[int, Field(ge=1, lt=0xFFFFFFFF)] | None = Field(
+    nsid: Annotated[int, Limits(ge=1, lt=0xFFFFFFFF)] | None = Field(
         default=None,
         description=(
             "Namespace ID (NSID).\n"
@@ -82,46 +87,47 @@ class NVMetNamespaceEntry(BaseModel):
     )
 
 
+@model(omit=("id", "subsys", "dataset", "relative_path", "device_uuid", "device_nguid", "locked"))
 class NVMetNamespaceCreate(NVMetNamespaceEntry):
-    id: Excluded = excluded_field()
-    subsys: Excluded = excluded_field()
-    dataset: Excluded = excluded_field()
-    relative_path: Excluded = excluded_field()
-    device_uuid: Excluded = excluded_field()
-    device_nguid: Excluded = excluded_field()
-    locked: Excluded = excluded_field()
     subsys_id: int = Field(description="ID of the NVMe-oF subsystem to contain this namespace.")
     device_path: NormalPath = Field(description="Normalized path to the device or file for the namespace.")
 
 
-class NVMetNamespaceCreateArgs(BaseModel):
+@model
+class NVMetNamespaceCreateArgs:
     nvmet_namespace_create: NVMetNamespaceCreate = Field(
         description="NVMe-oF namespace configuration data for creation.",
     )
 
 
-class NVMetNamespaceCreateResult(BaseModel):
+@model
+class NVMetNamespaceCreateResult:
     result: NVMetNamespaceEntry = Field(description="The created NVMe-oF namespace configuration.")
 
 
-class NVMetNamespaceUpdate(NVMetNamespaceCreate, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class NVMetNamespaceUpdate(NVMetNamespaceCreate):
     pass
 
 
-class NVMetNamespaceUpdateArgs(BaseModel):
+@model
+class NVMetNamespaceUpdateArgs:
     id: int = Field(description="ID of the NVMe-oF namespace to update.")
     nvmet_namespace_update: NVMetNamespaceUpdate = Field(description="Updated NVMe-oF namespace configuration data.")
 
 
-class NVMetNamespaceUpdateResult(BaseModel):
+@model
+class NVMetNamespaceUpdateResult:
     result: NVMetNamespaceEntry = Field(description="The updated NVMe-oF namespace configuration.")
 
 
-class NVMetNamespaceDeleteOptions(BaseModel):
+@model
+class NVMetNamespaceDeleteOptions:
     remove: bool = Field(default=False, description="Remove file underlying namespace if `device_type` is FILE.")
 
 
-class NVMetNamespaceDeleteArgs(BaseModel):
+@model
+class NVMetNamespaceDeleteArgs:
     id: int = Field(description="ID of the NVMe-oF namespace to delete.")
     options: NVMetNamespaceDeleteOptions = Field(
         default_factory=NVMetNamespaceDeleteOptions,
@@ -129,5 +135,6 @@ class NVMetNamespaceDeleteArgs(BaseModel):
     )
 
 
-class NVMetNamespaceDeleteResult(BaseModel):
+@model
+class NVMetNamespaceDeleteResult:
     result: Literal[True] = Field(description="Returns `true` when the NVMe-oF namespace is successfully deleted.")

@@ -12,6 +12,7 @@ import uuid
 import truenas_os
 from truenas_pylibzfs import ZFSError, ZFSException
 
+from middlewared.api.base import dump, validate
 from middlewared.api.current import (
     ZFSResourceEncryptionLockArgsData,
     ZFSResourceEncryptionUnlockArgsData,
@@ -113,7 +114,7 @@ def lock(context: ServiceContext, tls: Any, data: ZFSResourceEncryptionLockArgsD
 def unlock(
     context: ServiceContext, job: Job, tls: Any, data: ZFSResourceEncryptionUnlockArgsData
 ) -> ZFSResourceEncryptionUnlockEntry:
-    keys: list[dict[str, Any]] = data.model_dump(expose_secrets=True)["keys"]
+    keys: list[dict[str, Any]] = dump(data, secrets=True)["keys"]
     path = data.path
     verrors = ValidationErrors()
     dataset = encryption_state(context, tls, path)
@@ -432,5 +433,5 @@ def unlock_summary(
 
     entries: list[ZFSResourceEncryptionUnlockSummaryEntry] = []
     for ds in results:
-        entries.append(ZFSResourceEncryptionUnlockSummaryEntry(**ds))
+        entries.append(validate(ZFSResourceEncryptionUnlockSummaryEntry, ds))
     return entries

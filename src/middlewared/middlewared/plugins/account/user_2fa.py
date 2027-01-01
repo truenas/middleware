@@ -4,7 +4,7 @@ import errno
 from typing import TYPE_CHECKING
 from urllib.parse import quote, urlencode
 
-from middlewared.api.base import BaseModel
+from middlewared.api.base import dump, model, validate
 from middlewared.api.current import (
     QueryOptions,
     TwofactorOptions,
@@ -41,19 +41,23 @@ __all__ = (
 )
 
 
-class UserProvisioningUriArgs(BaseModel):
+@model
+class UserProvisioningUriArgs:
     username: str
 
 
-class UserProvisioningUriResult(BaseModel):
+@model
+class UserProvisioningUriResult:
     result: str
 
 
-class UserTwofactorConfigArgs(BaseModel):
+@model
+class UserTwofactorConfigArgs:
     username: str
 
 
-class UserTwofactorConfigResult(BaseModel):
+@model
+class UserTwofactorConfigResult:
     result: UserTwofactorConfigEntry
 
 
@@ -176,7 +180,7 @@ async def renew_2fa_secret(
 
     actions.append(ControlServiceAction("RELOAD", "user"))
 
-    options = twofactor_options.model_dump()
+    options = dump(twofactor_options)
     async with ha_synchronization(HaSynchronizationActions(context, actions), force):
         if twofactor_auth.exists:
             await context.middleware.call(
@@ -201,7 +205,7 @@ async def renew_2fa_secret(
             )
 
     user_entry = await translate_username(context, username)
-    return UserRenew2faSecret(
-        **user_entry.model_dump(expose_secrets=True),
-        twofactor_config=await twofactor_config(context, username),
+    return validate(
+        UserRenew2faSecret,
+        {**dump(user_entry, secrets=True), "twofactor_config": await twofactor_config(context, username)},
     )

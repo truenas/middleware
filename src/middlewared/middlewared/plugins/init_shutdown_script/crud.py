@@ -3,6 +3,7 @@ from __future__ import annotations
 import stat
 from typing import Any
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import InitShutdownScriptCreate, InitShutdownScriptEntry, InitShutdownScriptUpdate
 from middlewared.service import CallError, CRUDServicePart, ValidationErrors
 import middlewared.sqlalchemy as sa
@@ -39,13 +40,13 @@ class InitShutdownScriptServicePart(CRUDServicePart[InitShutdownScriptEntry]):
 
     async def do_create(self, data: InitShutdownScriptCreate) -> InitShutdownScriptEntry:
         await self.validate(data, 'init_shutdown_script_create')
-        return await self._create(data.model_dump())
+        return await self._create(dump(data))
 
     async def do_update(self, id_: int, data: InitShutdownScriptUpdate) -> InitShutdownScriptEntry:
         old = await self.get_instance(id_)
-        new = old.updated(data)
+        new = updated(old, data)
         await self.validate(new, 'init_shutdown_script_update')
-        return await self._update(id_, new.model_dump())
+        return await self._update(id_, dump(new))
 
     async def do_delete(self, id_: int) -> None:
         await self._delete(id_)

@@ -1,6 +1,4 @@
-from pydantic import Field, NonNegativeInt
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, NonNegativeInt, model
 
 __all__ = [
     "SystemGeneralUiAddressChoicesArgs",
@@ -18,53 +16,65 @@ __all__ = [
 ]
 
 
-class SystemGeneralUiAddressChoicesArgs(BaseModel):
+@model
+class SystemGeneralUiAddressChoicesArgs:
     pass
 
 
-class SystemGeneralUiAddressChoicesResult(BaseModel):
+@model
+class SystemGeneralUiAddressChoicesResult:
     result: dict[str, str] = Field(
         description="Object of available IPv4 addresses and their interface names for UI binding.",
     )
 
 
-class SystemGeneralUiCertificateChoicesArgs(BaseModel):
+@model
+class SystemGeneralUiCertificateChoicesArgs:
     pass
 
 
-class SystemGeneralUiCertificateChoicesResult(BaseModel):
+@model
+class SystemGeneralUiCertificateChoicesResult:
     result: dict[int, str] = Field(description="Object of available certificate IDs and their names for UI HTTPS.")
 
 
-class SystemGeneralUiHttpsprotocolsChoicesArgs(BaseModel):
+@model
+class SystemGeneralUiHttpsprotocolsChoicesArgs:
     pass
 
 
-class SystemGeneralUiHttpsprotocolsChoicesResult(BaseModel):
+@model
+class SystemGeneralUiHttpsprotocolsChoicesResult:
     result: dict[str, str] = Field(description="Object of available HTTPS protocol versions and their descriptions.")
 
 
-class SystemGeneralLocalUrlArgs(BaseModel):
+@model
+class SystemGeneralLocalUrlArgs:
     pass
 
 
-class SystemGeneralLocalUrlResult(BaseModel):
+@model
+class SystemGeneralLocalUrlResult:
     result: str = Field(description="The local URL for accessing the web UI.")
 
 
-class SystemGeneralUiRestartArgs(BaseModel):
+@model
+class SystemGeneralUiRestartArgs:
     delay: NonNegativeInt = Field(default=3, description="How long to wait before the UI is restarted.")
 
 
-class SystemGeneralUiRestartResult(BaseModel):
+@model
+class SystemGeneralUiRestartResult:
     result: None = Field(description="Returns `null` on successful UI restart initiation.")
 
 
-class SystemGeneralUiV6addressChoicesArgs(BaseModel):
+@model
+class SystemGeneralUiV6addressChoicesArgs:
     pass
 
 
-class SystemGeneralUiV6addressChoicesResult(BaseModel):
+@model
+class SystemGeneralUiV6addressChoicesResult:
     result: dict[str, str] = Field(
         description="Object of available IPv6 addresses and their interface names for UI binding.",
     )

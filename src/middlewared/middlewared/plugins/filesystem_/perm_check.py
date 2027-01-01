@@ -6,6 +6,7 @@ from typing import Any
 
 import truenas_os
 
+from middlewared.api.base import dump
 from middlewared.api.current import GroupGetGroupObj, UserGetUserObj
 from middlewared.service import CallError, Service, private
 from middlewared.utils.filesystem.access import get_user_details
@@ -68,7 +69,7 @@ class FilesystemService(Service):
             except KeyError:
                 return None
 
-            return user_obj.model_dump() | {'id_name': user_obj.pw_name}
+            return dump(user_obj) | {'id_name': user_obj.pw_name}
 
         try:
             grp = self.call_sync2(self.s.group.get_group_obj, GroupGetGroupObj(gid=xid))
@@ -130,7 +131,7 @@ class FilesystemService(Service):
             raise CallError(f'{username!r} user does not exist', errno=errno.ENOENT)
 
         return self.can_access_as_cred_errors(
-            user_obj.model_dump(), path, perms, path_must_exist, probe_ancestors
+            dump(user_obj), path, perms, path_must_exist, probe_ancestors
         )
 
     @private

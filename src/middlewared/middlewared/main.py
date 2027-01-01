@@ -23,6 +23,7 @@ import time
 import traceback
 import types
 import typing
+from typing import Any
 import uuid
 
 from aiohttp import web
@@ -35,10 +36,9 @@ import middlewared.service
 
 from .api import CURRENT_VERSION
 from .api.aliases import aliases as api_versions_aliases
-from .api.base.handler.dump_params import dump_params
 from .api.base.handler.frozen import frozen_versions, thaw
+from .api.base.handler.redact import dump_params
 from .api.base.handler.result import serialize_result
-from .api.base.model import BaseModel
 from .api.base.server.api import API
 from .api.base.server.doc import APIDump, APIDumper, freeze
 from .api.base.server.event import Event, event_source_models
@@ -68,7 +68,7 @@ from .utils.audit import audit_username_from_session
 from .utils.debug import get_threads_stacks
 from .utils.lang import undefined
 from .utils.limits import MsgSizeError, MsgSizeLimit, parse_message
-from .utils.mock import coerce_mock_result, get_mock_return_model, mock_args_match
+from .utils.mock import coerce_mock_result, get_mock_return_type, mock_args_match
 from .utils.nss.nss_common import NssModule
 from .utils.nss.pwd import getpwnam
 from .utils.plugins import LoadPluginsMixin
@@ -1116,7 +1116,7 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
             method = crud_method
 
         if hasattr(method, 'new_style_accepts'):
-            return dump_params(method.new_style_accepts, args, False)
+            return dump_params(method.new_style_accepts, args)
 
         return args
 
@@ -1127,7 +1127,7 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
         app: App | None,
         result: typing.Any,
         *,
-        new_style_returns_model: type[BaseModel] | None = None,
+        new_style_returns_model: type[Any] | None = None,
         expose_secrets: bool = True,
     ):
         """
@@ -1148,8 +1148,8 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
             the raw_result option is set to False (which is how we call it when generating debugs).
 
         Raises:
-            pydantic.ValidationError: The result contains values that are not permitted according
-            to the pydantic model. This means the return value or the model is wrong.
+            ValidationErrors: The result contains values that are not permitted according to the model. This means the
+            return value or the model is wrong.
         """
         if not app_can_see_secrets(app, serviceobj._config.role_prefix):
             expose_secrets = False
@@ -1610,7 +1610,7 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
         description: str,
         *,
         private: bool = False,
-        models: dict[EventType, type[BaseModel]] | None = None,
+        models: dict[EventType, type[Any]] | None = None,
         no_auth_required: bool = False,
         no_authz_required: bool = False,
         roles: typing.Iterable[str] | None = None,
@@ -1695,16 +1695,16 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
                 raise ValueError(f'{name!r} is already mocked with {args!r}')
 
         serviceobj, methodobj = self.get_method(name)
-        mock_return_model = get_mock_return_model(serviceobj, methodobj)
+        mock_return_type = get_mock_return_type(serviceobj, methodobj)
 
         if inspect.iscoroutinefunction(mock):
             async def f(*args, **kwargs):
                 result = await mock(serviceobj, *args, **kwargs)
-                return coerce_mock_result(result, mock_return_model)
+                return coerce_mock_result(result, mock_return_type)
         else:
             def f(*args, **kwargs):
                 result = mock(serviceobj, *args, **kwargs)
-                return coerce_mock_result(result, mock_return_model)
+                return coerce_mock_result(result, mock_return_type)
 
         if hasattr(methodobj, '_job'):
             f._job = methodobj._job
@@ -1893,7 +1893,7 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
     async def dump_api(self, stream: typing.TextIO, keep_refs: bool = False):
         """Write the schemas of every API version."""
         current = await self._dump_current_api(keep_refs)
-        versions = [current.model_dump(), *(thaw(version, keep_refs) for version in self.api_versions[:-1])]
+        versions = [asdict(current), *(thaw(version, keep_refs) for version in self.api_versions[:-1])]
         json.dump({'versions': versions}, stream)
 
     async def freeze_api(self, stream: typing.TextIO):
@@ -2132,7 +2132,7 @@ def main():
     # This generates a complete JSON representation of all API versions, methods, and models
     # that is consumed by the middlewared_docs package builder to generate API documentation.
     parser.add_argument('--dump-api', action='store_true', help=argparse.SUPPRESS)
-    # Hidden modifier for --dump-api: emit each method/event schema as pydantic's native output,
+    # Hidden modifier for --dump-api: emit each method/event schema as a standalone document,
     # retaining the `$defs` table with named model definitions and resolvable discriminator mappings
     # instead of inlining every definition at its use site. Consumed by client code generators that
     # need model identities; the documentation builder uses the default (inlined) output.

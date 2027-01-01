@@ -11,13 +11,13 @@ from catalog_reader.app_utils import get_app_details_base
 from catalog_reader.catalog import retrieve_train_names
 from catalog_reader.recommended_apps import retrieve_recommended_apps as retrieve_recommended_apps_from_catalog_reader
 from catalog_reader.train_utils import get_train_path
-from pydantic import ConfigDict, Field
 
 from middlewared.alert.source.catalogs import CatalogNotHealthyAlert
-from middlewared.api.base import DumpableModel
+from middlewared.api.base import Field, dump, model, validate
 from middlewared.api.current import (
     AppCertificateChoices,
     AppIpChoices,
+    CatalogAppInfo,
     CatalogApps,
     CatalogAppsResponse,
     CatalogEntry,
@@ -32,11 +32,10 @@ from .utils import OFFICIAL_LABEL, get_cache_key
 CATEGORIES_SET: set[str] = set()
 
 
-class NormalizedQuestions(DumpableModel):
-    model_config = ConfigDict(populate_by_name=True)
-
+@model
+class NormalizedQuestions:
     timezones: SystemGeneralTimezoneChoices
-    general_config: SystemGeneralEntry = Field(alias='system.general.config')
+    general_config: SystemGeneralEntry = Field(api_name='system.general.config')
     certificates: AppCertificateChoices
     ip_choices: AppIpChoices
     gpu_choices: list[dict[str, typing.Any]]
@@ -47,15 +46,22 @@ def train_to_apps_version_mapping(context: ServiceContext) -> dict[str, dict[str
     for train, train_data in apps(context, CatalogApps(
         cache=True,
         cache_only=True,
-    )).root.items():
+    )).items():
         mapping[train] = {}
-        for app_data in train_data.root.values():
+        for app_data in train_data.values():
             mapping[train][app_data.name] = {
                 'version': app_data.latest_version,
                 'app_version': app_data.latest_app_version,
             }
 
     return mapping
+
+
+def to_catalog_apps(trains: dict[str, dict[str, typing.Any]]) -> CatalogAppsResponse:
+    return {
+        train: {name: validate(CatalogAppInfo, app) for name, app in train_apps.items()}
+        for train, train_apps in trains.items()
+    }
 
 
 def apps(context: ServiceContext, options: CatalogApps) -> CatalogAppsResponse:
@@ -74,7 +80,7 @@ def apps(context: ServiceContext, options: CatalogApps) -> CatalogAppsResponse:
         cache_available = bool(orig_cached_data)
 
     if options.cache and options.cache_only and not cache_available:
-        return CatalogAppsResponse.model_validate({})
+        return {}
 
     if options.cache and cache_available:
         cached_data = {}
@@ -88,9 +94,9 @@ def apps(context: ServiceContext, options: CatalogApps) -> CatalogAppsResponse:
 
             cached_data[train] = train_data
 
-        return CatalogAppsResponse.model_validate(cached_data)
+        return to_catalog_apps(cached_data)
     elif not os.path.exists(catalog.location):
-        return CatalogAppsResponse.model_validate({})
+        return {}
 
     trains = get_trains(context, catalog, options)
 
@@ -103,7 +109,7 @@ def apps(context: ServiceContext, options: CatalogApps) -> CatalogAppsResponse:
         # reading again from disk hence the extra 1 hour.
         context.middleware.call_sync('cache.put', get_cache_key(catalog.label, catalog.location), trains, 90000)
 
-    return CatalogAppsResponse.model_validate(trains)
+    return to_catalog_apps(trains)
 
 
 def get_trains(
@@ -186,7 +192,7 @@ async def train_data_available(context: ServiceContext) -> bool:
 
 
 async def get_normalized_questions_context(context: ServiceContext) -> NormalizedQuestions:
-    return NormalizedQuestions.model_validate({
+    return validate(NormalizedQuestions, {
         'timezones': await context.call2(context.s.system.general.timezone_choices),
         'system.general.config': await context.call2(context.s.system.general.config),
         'certificates': await context.call2(context.s.app.certificate_choices),
@@ -214,4 +220,4 @@ def app_version_details(
     if questions_context is None:
         questions_context = context.run_coroutine(get_normalized_questions_context(context))
 
-    return get_app_version_details(version_path, questions_context.model_dump())
+    return get_app_version_details(version_path, dump(questions_context))

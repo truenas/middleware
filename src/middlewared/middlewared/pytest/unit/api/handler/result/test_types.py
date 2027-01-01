@@ -1,10 +1,11 @@
-from middlewared.api.base import BaseModel, single_argument_result
+from middlewared.api.base import model, single_argument_result
 from middlewared.api.base.handler.result import serialize_result
 
 
 def test_preserves_types():
     @single_argument_result
-    class MethodResult(BaseModel):
+    @model
+    class MethodResult:
         data: dict
 
     value = {

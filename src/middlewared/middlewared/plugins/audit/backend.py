@@ -7,7 +7,6 @@ import subprocess
 import threading
 import time
 
-from pydantic import Field
 from sqlalchemy import and_, case, create_engine, func, inspect, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
@@ -17,7 +16,7 @@ import yaml
 
 from middlewared.alert.source.audit import AuditBackendSetupAlert, AuditDatabaseCorruptedAlert
 from middlewared.api import api_method
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 from middlewared.api.base.types import NonEmptyString
 from middlewared.api.current import GenericQueryResult, QueryFilters, QueryOptions
 from middlewared.plugins.audit.table import AUDIT_TABLES
@@ -29,12 +28,14 @@ from middlewared.service_exception import CallError, MatchNotFound
 from middlewared.utils.jsonpath import JSON_PATH_PREFIX, json_path_parse
 
 
-class AuditBackendQueryArgs(BaseModel):
+@model
+class AuditBackendQueryArgs:
     db_name: NonEmptyString
     query_filters: QueryFilters = []
     query_options: QueryOptions = Field(default_factory=QueryOptions)
 
 
+@model
 class AuditBackendQueryResult(GenericQueryResult):
     pass
 

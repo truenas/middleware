@@ -56,7 +56,7 @@ def guest_exec(
         "env": options.env,
         "capture-output": True,
     }
-    input_data = options.input_data.get_secret_value()
+    input_data = options.input_data
     if input_data is not None:
         arguments["input-data"] = base64.b64encode(input_data.encode()).decode()
 

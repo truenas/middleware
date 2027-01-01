@@ -6,7 +6,7 @@ import threading
 from typing import TYPE_CHECKING, Any, Callable, Concatenate, Coroutine, Literal, Sequence, overload
 
 from middlewared.api import API_LOADING_FORBIDDEN, api_method
-from middlewared.api.base import BaseModel, query_result
+from middlewared.api.base import query_result
 
 if not API_LOADING_FORBIDDEN:
     from middlewared.api.current import GenericQueryResult, QueryArgs
@@ -24,7 +24,7 @@ THREADING_LOCKS = defaultdict(threading.Lock)
 def filterable_api_method[**P, T](
     *,
     roles: list[str] | None = None,
-    item: type[BaseModel] | None = None,
+    item: type[Any] | None = None,
     private: bool = False,
     cli_private: bool = False,
     authorization_required: bool = True,

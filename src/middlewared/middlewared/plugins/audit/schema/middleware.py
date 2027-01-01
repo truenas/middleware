@@ -1,24 +1,26 @@
 from typing import Literal
 
-from middlewared.api.base import BaseModel
-from middlewared.api.base.jsonschema import add_attrs, replace_refs
-from middlewared.utils.pydantic_ import model_json_schema
+from middlewared.api.base import model
+from middlewared.api.base.jsonschema import add_attrs, json_schema, replace_refs
 
 from .common import AuditEvent, AuditEventVersion, convert_schema_to_set
 
 
-class AuditEventMiddlewareAuthenticationEventDataCredentials(BaseModel):
+@model
+class AuditEventMiddlewareAuthenticationEventDataCredentials:
     type: str
     data: dict
 
 
-class AuditEventMiddlewareAuthenticationEventData(BaseModel):
+@model
+class AuditEventMiddlewareAuthenticationEventData:
     credentials: AuditEventMiddlewareAuthenticationEventDataCredentials | None
     error: str | None
     vers: AuditEventVersion
 
 
-class AuditEventMiddlewareMethodCallEventData(BaseModel):
+@model
+class AuditEventMiddlewareMethodCallEventData:
     method: str
     params: list
     description: str | None
@@ -27,11 +29,13 @@ class AuditEventMiddlewareMethodCallEventData(BaseModel):
     vers: AuditEventVersion
 
 
-class AuditEventMiddlewareRebootShutdownEventData(BaseModel):
+@model
+class AuditEventMiddlewareRebootShutdownEventData:
     reason: str | None
 
 
-class AuditEventMiddlewareWebshellAuthenticationEventData(BaseModel):
+@model
+class AuditEventMiddlewareWebshellAuthenticationEventData:
     shell_type: Literal['HOST', 'VM', 'CONTAINER', 'APP']
     target: dict | None
     username: str | None
@@ -39,20 +43,23 @@ class AuditEventMiddlewareWebshellAuthenticationEventData(BaseModel):
     vers: AuditEventVersion
 
 
-class AuditEventMiddlewareWebshellLogoutEventData(BaseModel):
+@model
+class AuditEventMiddlewareWebshellLogoutEventData:
     shell_type: Literal['HOST', 'VM', 'CONTAINER', 'APP']
     target: dict | None
     username: str
     vers: AuditEventVersion
 
 
-class AuditEventMiddlewareServiceDataTNConnectd(BaseModel):
+@model
+class AuditEventMiddlewareServiceDataTNConnectd:
     session_id: str
     key_id: str
     path_addr: str | None
 
 
-class AuditEventMiddlewareServiceData(BaseModel):
+@model
+class AuditEventMiddlewareServiceData:
     vers: AuditEventVersion
     origin: str | None
     protocol: Literal['REST', 'WEBSOCKET']
@@ -60,6 +67,7 @@ class AuditEventMiddlewareServiceData(BaseModel):
     tn_connectd: AuditEventMiddlewareServiceDataTNConnectd | None = None
 
 
+@model
 class AuditEventMiddleware(AuditEvent):
     event: Literal['AUTHENTICATION', 'METHOD_CALL', 'REBOOT', 'SHUTDOWN', 'WEBSHELL_AUTHENTICATION', 'WEBSHELL_LOGOUT']
     event_data: (
@@ -73,33 +81,38 @@ class AuditEventMiddleware(AuditEvent):
     service_data: AuditEventMiddlewareServiceData
 
 
+@model
 class AuditEventMiddlewareAuthentication(AuditEventMiddleware):
     event: Literal['AUTHENTICATION']
     event_data: AuditEventMiddlewareAuthenticationEventData
 
 
+@model
 class AuditEventMiddlewareMethodCall(AuditEventMiddleware):
     event: Literal['METHOD_CALL']
     event_data: AuditEventMiddlewareMethodCallEventData
 
 
+@model
 class AuditEventMiddlewareRebootShutdownCall(AuditEventMiddleware):
     event: Literal['REBOOT', 'SHUTDOWN']
     event_data: AuditEventMiddlewareRebootShutdownEventData
 
 
+@model
 class AuditEventMiddlewareWebshellAuthentication(AuditEventMiddleware):
     event: Literal['WEBSHELL_AUTHENTICATION']
     event_data: AuditEventMiddlewareWebshellAuthenticationEventData
 
 
+@model
 class AuditEventMiddlewareWebshellLogout(AuditEventMiddleware):
     event: Literal['WEBSHELL_LOGOUT']
     event_data: AuditEventMiddlewareWebshellLogoutEventData
 
 
 AUDIT_EVENT_MIDDLEWARE_JSON_SCHEMAS = [
-    add_attrs(replace_refs(model_json_schema(event_model)))
+    add_attrs(replace_refs(json_schema(event_model)))
     for event_model in (
         AuditEventMiddlewareAuthentication,
         AuditEventMiddlewareMethodCall,

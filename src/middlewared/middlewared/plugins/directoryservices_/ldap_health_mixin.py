@@ -1,5 +1,6 @@
 import ldap
 
+from middlewared.api.base import validate
 from middlewared.api.current import ServiceOptions
 from middlewared.service_exception import CallError
 from middlewared.utils.directoryservices.constants import DEF_SVC_OPTS, DSType
@@ -25,7 +26,7 @@ class LDAPHealthMixin:
                 raise error from None
 
         self.call_sync2(
-            self.s.service.control, 'RESTART', 'sssd', ServiceOptions(**DEF_SVC_OPTS)
+            self.s.service.control, 'RESTART', 'sssd', validate(ServiceOptions, DEF_SVC_OPTS)
         ).wait_sync(raise_error=True)
 
     def _ldap_get_dn(self, dn=None, scope_base=True):

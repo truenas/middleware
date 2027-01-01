@@ -79,7 +79,7 @@ async def sync(context: ServiceContext, job: Job) -> None:
             cache_only=False,
             retrieve_all_trains=True,
         ))
-        if not catalog_apps.root:
+        if not catalog_apps:
             # Reading no trains at all means the repository or its catalog.json is unusable. Failing
             # here keeps `catalog.synced` false instead of publishing "no apps" as a valid catalog.
             raise CallError(

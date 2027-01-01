@@ -15,7 +15,7 @@ class AWSSNSAlertService(ThreadedAlertService[AWSSNSServiceModel]):
             "sns",
             region_name=self.attributes.region,
             aws_access_key_id=self.attributes.aws_access_key_id,
-            aws_secret_access_key=self.attributes.aws_secret_access_key.get_secret_value(),
+            aws_secret_access_key=self.attributes.aws_secret_access_key,
         )
 
         client.publish(

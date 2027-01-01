@@ -3,6 +3,7 @@ from __future__ import annotations
 import errno
 from typing import TYPE_CHECKING, Literal, overload
 
+from middlewared.api.base import validate
 from middlewared.api.current import SSHCredentialsEntry, SSHKeyPairEntry
 from middlewared.service_exception import CallError, MatchNotFound
 
@@ -41,6 +42,6 @@ async def get_of_type(
         raise CallError(f"Decrypting credential {credential['name']} failed", errno.EFAULT)
 
     if type_ == "SSH_KEY_PAIR":
-        return SSHKeyPairEntry.model_validate(credential)
+        return validate(SSHKeyPairEntry, credential)
     else:
-        return SSHCredentialsEntry.model_validate(credential)
+        return validate(SSHCredentialsEntry, credential)

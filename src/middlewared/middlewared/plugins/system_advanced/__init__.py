@@ -2,11 +2,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from pydantic import Secret
-
 from middlewared.api import api_method
-from middlewared.api.base import EmptyDict
+from middlewared.api.base import Secret
 from middlewared.api.current import (
+    EmptyDict,
     SystemAdvancedEntry,
     SystemAdvancedGetGpuPciChoicesArgs,
     SystemAdvancedGetGpuPciChoicesResult,
@@ -85,7 +84,7 @@ class SystemAdvancedService(GenericConfigService[SystemAdvancedEntry]):
     async def sed_global_password(self) -> Secret[str]:
         """Returns configured global SED password in clear-text if one
         is configured, otherwise an empty string."""
-        return Secret[str](await self._svc_part.sed_global_password())
+        return await self._svc_part.sed_global_password()
 
     @api_method(SystemAdvancedLoginBannerArgs, SystemAdvancedLoginBannerResult, authentication_required=False,
                 check_annotations=True)

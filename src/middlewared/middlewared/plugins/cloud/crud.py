@@ -1,11 +1,17 @@
 from __future__ import annotations
 
 import shlex
-from typing import TYPE_CHECKING, Any, Protocol, Self
+from typing import Any, Protocol
 
-from middlewared.api.base.handler.accept import validate_model
-from middlewared.api.base.model import model_subset
-from middlewared.api.current import CloudSyncOptions, CloudTaskAttributes, CredentialsEntry, ZFSResourceQuery
+from middlewared.api.base import dump, model, updated, validate
+from middlewared.api.base.fields import specs
+from middlewared.api.current import (
+    CloudSyncOptions,
+    CloudTaskAttributes,
+    CloudTaskAttributesBase,
+    CredentialsEntry,
+    ZFSResourceQuery,
+)
 from middlewared.plugins.cloud.rclone.base import BaseRcloneRemote
 from middlewared.plugins.cloud.remotes import REMOTES
 from middlewared.plugins.zfs.utils import has_internal_path
@@ -13,11 +19,8 @@ from middlewared.plugins.zfs.zvol_utils import zvol_path_to_name
 from middlewared.service import CallError, SharingTaskServicePart
 from middlewared.service_exception import InstanceNotFound, ValidationErrors
 
-if TYPE_CHECKING:
-    from middlewared.api.base import BaseModel
 
-
-def task_attributes[T: BaseModel](remote: BaseRcloneRemote[T]) -> list[str]:
+def task_attributes[T](remote: BaseRcloneRemote[T]) -> list[str]:
     attributes = []
 
     if remote.buckets:
@@ -33,14 +36,15 @@ def task_attributes[T: BaseModel](remote: BaseRcloneRemote[T]) -> list[str]:
     return attributes
 
 
-def validate_task_attributes[T: BaseModel](
+def validate_task_attributes[T](
     remote: BaseRcloneRemote[T],
     attributes: dict[str, Any],
 ) -> CloudTaskAttributes:
-    return validate_model(  # type: ignore[return-value]
-        model_subset(CloudTaskAttributes, task_attributes(remote)),
+    wanted = task_attributes(remote)
+    others = tuple(spec.name for spec in specs(CloudTaskAttributesBase) if spec.name not in wanted)
+    return validate(  # type: ignore[no-any-return]
+        model(omit=others)(type("CloudTaskAttributesSubset", (CloudTaskAttributesBase,), {"__module__": __name__})),
         attributes,
-        dump_models=False,
     )
 
 
@@ -65,16 +69,12 @@ class CloudTaskBase(Protocol):
     pre_script: str
     post_script: str
 
-    def model_dump(self, *, expose_secrets: bool = ...) -> dict[str, Any]: ...
-
 
 class CloudTaskEntry(CloudTaskBase, Protocol):
     id: int
 
     @property
     def credentials(self) -> CredentialsEntry: ...
-
-    def updated(self, value: Any) -> Self: ...
 
 
 class CloudTaskCreate(CloudTaskBase, Protocol):
@@ -104,7 +104,7 @@ class CloudTaskServiceMixin[
 
     async def do_update(self, id_: int, data: UpdateT, options: CloudSyncOptions | None = None) -> EntryT:
         old = await self.get_instance(id_)
-        new = old.updated(data)
+        new = updated(old, data)
         compressed = await self.to_thread(self._validate_and_compress, f"{self.schema_prefix}_update", new, options)
         entry = await self._update(id_, compressed)
         await (await self.call2(self.s.service.control, "RESTART", "cron")).wait(raise_error=True)
@@ -128,7 +128,7 @@ class CloudTaskServiceMixin[
         self._validate(verrors, schema, entry, options)
         verrors.check()
 
-        data = entry.model_dump(expose_secrets=True)
+        data = dump(entry, secrets=True)
         data["dataset"] = entry.dataset
         data["relative_path"] = entry.relative_path
         data.pop(self.locked_field, None)
@@ -162,7 +162,7 @@ class CloudTaskServiceMixin[
         remote = REMOTES[credentials.provider.type]
 
         try:
-            attributes = validate_task_attributes(remote, entry.attributes.model_dump(expose_secrets=True))
+            attributes = validate_task_attributes(remote, dump(entry.attributes, secrets=True))
         except ValidationErrors as e:
             verrors.add_child(f"{name}.attributes", e)
         else:

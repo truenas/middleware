@@ -1,5 +1,3 @@
-import pytest
-
 from assets.unlock_restart import (
     assert_started_only_after_all_deps_unlocked,
     encryption_props,
@@ -9,7 +7,7 @@ from assets.unlock_restart import (
 )
 from middlewared.test.integration.assets.pool import dataset
 from middlewared.test.integration.utils import call, mock, ssh
-
+import pytest
 
 DEVICE_MODELS = {"DISK": "VMDiskDevice", "RAW": "VMRAWDevice", "CDROM": "VMCDROMDevice"}
 
@@ -18,15 +16,15 @@ def vm_entry(name, devices):
     # A single line of Python building a `VMEntry`, to be evaluated by `model_mock`. `devices` is a
     # list of `(dtype, path)` pairs.
     device_exprs = ", ".join(
-        f"VMDeviceEntry.model_construct(id={i}, vm=1, order={i}, attributes="
-        f"{DEVICE_MODELS[dtype]}.model_construct(dtype={dtype!r}, path={path!r}))"
+        f"unchecked_object(VMDeviceEntry, dict(id={i}, vm=1, order={i}, attributes="
+        f"unchecked_object({DEVICE_MODELS[dtype]}, dict(dtype={dtype!r}, path={path!r}))))"
         for i, (dtype, path) in enumerate(devices, start=1)
     )
-    return f"VMEntry.model_construct(id=1, name={name!r}, autostart=True, devices=[{device_exprs}])"
+    return f"unchecked_object(VMEntry, dict(id=1, name={name!r}, autostart=True, devices=[{device_exprs}]))"
 
 
 def vm_status(state):
-    return model_mock(f"VMStatus.model_construct(state={state!r})")
+    return model_mock(f"unchecked_object(VMStatus, dict(state={state!r}))")
 
 
 @pytest.mark.parametrize("zvol", [True, False])

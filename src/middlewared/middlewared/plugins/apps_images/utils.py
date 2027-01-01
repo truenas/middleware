@@ -177,7 +177,7 @@ def get_normalized_auth_config(
         if normalize_registry_authority(entry.uri) == target:
             return {
                 "registry_uri": user_wants_registry,
-                "username": entry.username.get_secret_value(),
-                "password": entry.password.get_secret_value(),
+                "username": entry.username,
+                "password": entry.password,
             }
     return {}

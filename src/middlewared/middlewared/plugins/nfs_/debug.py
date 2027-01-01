@@ -3,7 +3,7 @@ import enum
 import os
 from typing import Literal
 
-from middlewared.api.base import BaseModel, UniqueList
+from middlewared.api.base import UniqueList, dump, model, validate
 
 SUNRPC_DIR = "/proc/sys/sunrpc"
 
@@ -91,7 +91,8 @@ DBGCLS: dict[str, DebugFlags] = {
 }
 
 
-class NfsDebug(BaseModel):
+@model
+class NfsDebug:
     """Debug flags per RPC service. On input `null` leaves that service alone; on output it means
     the service has no entry in /proc/sys/sunrpc."""
 
@@ -101,19 +102,23 @@ class NfsDebug(BaseModel):
     RPC: UniqueList[Literal[*RPC_DBGFLAGS.__members__]] | None = None  # type: ignore[valid-type]
 
 
-class NFSGetDebugArgs(BaseModel):
+@model
+class NFSGetDebugArgs:
     pass
 
 
-class NFSGetDebugResult(BaseModel):
+@model
+class NFSGetDebugResult:
     result: NfsDebug
 
 
-class NFSSetDebugArgs(BaseModel):
+@model
+class NFSSetDebugArgs:
     svcs: NfsDebug
 
 
-class NFSSetDebugResult(BaseModel):
+@model
+class NFSSetDebugResult:
     result: bool
 
 
@@ -156,7 +161,7 @@ def get_debug() -> NfsDebug:
 
                 output[svc_name] = flags
 
-    return NfsDebug.model_validate(output)
+    return validate(NfsDebug, output)
 
 
 def set_debug(services: NfsDebug) -> bool:
@@ -177,7 +182,7 @@ def set_debug(services: NfsDebug) -> bool:
 
         return rv
 
-    changes = {svc: opts for svc, opts in services.model_dump().items() if opts is not None}
+    changes = {svc: opts for svc, opts in dump(services).items() if opts is not None}
     for svc, opts in changes.items():
         if opts == []:
             continue

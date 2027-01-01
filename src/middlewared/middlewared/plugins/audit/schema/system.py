@@ -1,13 +1,13 @@
 from typing import Literal
 
-from middlewared.api.base import BaseModel
-from middlewared.api.base.jsonschema import add_attrs, replace_refs
-from middlewared.utils.pydantic_ import model_json_schema
+from middlewared.api.base import model
+from middlewared.api.base.jsonschema import add_attrs, json_schema, replace_refs
 
 from .common import AuditEvent, convert_schema_to_set
 
 
-class AuditEventSystemEventDataSyscall(BaseModel):
+@model
+class AuditEventSystemEventDataSyscall:
     tty: str | None
     SYSCALL: str
     auid: int
@@ -18,22 +18,26 @@ class AuditEventSystemEventDataSyscall(BaseModel):
     GID: str
 
 
-class AuditEventSystemLoginEventData(BaseModel):
+@model
+class AuditEventSystemLoginEventData:
     proctitle: str
     syscall: AuditEventSystemEventDataSyscall
 
 
-class AuditEventSystemPrivilegedEventData(BaseModel):
+@model
+class AuditEventSystemPrivilegedEventData:
     proctitle: str
     syscall: AuditEventSystemEventDataSyscall
     cwd: str
 
 
+@model
 class AuditEventSystemEscalationEventData(AuditEventSystemPrivilegedEventData):
     # Same as Privileged Event (for now)
     pass
 
 
+@model
 class AuditEventSystem(AuditEvent):
     event: Literal['LOGIN', 'PRIVILEGED', 'ESCALATION']
     event_data: (
@@ -44,23 +48,26 @@ class AuditEventSystem(AuditEvent):
     service: Literal['SYSTEM']
 
 
+@model
 class AuditEventSystemLogin(AuditEventSystem):
     event: Literal['LOGIN']
     event_data: AuditEventSystemLoginEventData
 
 
+@model
 class AuditEventSystemPrivileged(AuditEventSystem):
     event: Literal['PRIVILEGED']
     event_data: AuditEventSystemPrivilegedEventData
 
 
+@model
 class AuditEventSystemEscalation(AuditEventSystem):
     event: Literal['ESCALATION']
     event_data: AuditEventSystemEscalationEventData
 
 
 AUDIT_EVENT_SYSTEM_JSON_SCHEMAS = [
-    add_attrs(replace_refs(model_json_schema(event_model)))
+    add_attrs(replace_refs(json_schema(event_model)))
     for event_model in (
         AuditEventSystemLogin,
         AuditEventSystemPrivileged,

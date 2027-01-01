@@ -43,7 +43,7 @@ class OneDriveRcloneRemote(BaseRcloneRemote[OneDriveCredentialsModel]):
         credentials: OneDriveCredentialsModel,
     ) -> dict[str, Any]:
         return {
-            "drive_type": DRIVES_TYPES.get(credentials.drive_type.get_secret_value(), ""),
+            "drive_type": DRIVES_TYPES.get(credentials.drive_type, ""),
             # Subject to change as Microsoft changes rate limits; please watch `forum.rclone.org`
             "checkers": "1",
             "tpslimit": "10",
@@ -61,10 +61,10 @@ class OneDriveRcloneRemote(BaseRcloneRemote[OneDriveCredentialsModel]):
         """
         self.middleware.call_sync2(self.middleware.services.network.general.will_perform_activity, "cloud_sync")
 
-        client_id = credentials.client_id.get_secret_value() or "b15665d9-eda6-4092-8539-0eec376afd59"
-        client_secret = credentials.client_secret.get_secret_value() or "qtyfaBBYA403=unZUP40~_#"
+        client_id = credentials.client_id or "b15665d9-eda6-4092-8539-0eec376afd59"
+        client_secret = credentials.client_secret or "qtyfaBBYA403=unZUP40~_#"
 
-        token = json.loads(credentials.token.get_secret_value())
+        token = json.loads(credentials.token)
 
         r = requests.get(
             "https://graph.microsoft.com/v1.0/me/drives",

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from middlewared.api.base import BaseModel
+from middlewared.api.base import dump, model
 from middlewared.api.current import DiskEntry, QueryOptions, ZpoolListOptions
 from middlewared.service_exception import MatchNotFound
 from middlewared.utils.zfs.event import ZfsConfigSyncEvent, ZfsEvent
@@ -12,11 +12,13 @@ if TYPE_CHECKING:
     from middlewared.service import ServiceContext
 
 
-class DiskDiskByZfsGuidArgs(BaseModel):
+@model
+class DiskDiskByZfsGuidArgs:
     guid: str
 
 
-class DiskDiskByZfsGuidResult(BaseModel):
+@model
+class DiskDiskByZfsGuidResult:
     result: DiskEntry | None
 
 
@@ -128,7 +130,7 @@ async def sync_zfs_guid(context: ServiceContext, pool_id_or_pool: dict[str, Any]
         disks = {i.identifier: i for i in await context.call2(context.s.disk.query)}
         for event in events:
             if event in disks:
-                context.middleware.send_event("disk.query", "CHANGED", id=event, fields=disks[event].model_dump())
+                context.middleware.send_event("disk.query", "CHANGED", id=event, fields=dump(disks[event]))
 
 
 async def zfs_events_hook(middleware: Middleware, event: ZfsEvent) -> None:

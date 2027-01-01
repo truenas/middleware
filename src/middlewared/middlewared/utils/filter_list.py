@@ -1,19 +1,22 @@
 from __future__ import annotations
 
 from datetime import datetime
+from functools import partial
+from operator import itemgetter
 from typing import TYPE_CHECKING, Any, Iterable, Literal, Mapping, Required, Sequence, TypedDict, TypeVar, overload
 
 import truenas_pyfilter as _tf
 from truenas_pyfilter import CompiledFilters, CompiledOptions, match  # noqa: F401 (re-exported)
 
+from middlewared.api.base import dump, query_result_item, validate
+from middlewared.api.base.validation import unchecked_object
 from middlewared.api.base.validators.filters import TIMESTAMP_DESIGNATOR
 from middlewared.service_exception import MatchNotFound
 
 if TYPE_CHECKING:
-    from middlewared.api.base import BaseModel
     from middlewared.api.current import QueryOptions
 
-    _Entry = TypeVar('_Entry', bound=Mapping[str, Any] | type[BaseModel])
+    _Entry = TypeVar('_Entry', bound=Mapping[str, Any] | type[Any])
 else:
     _Entry = TypeVar('_Entry')
 
@@ -21,6 +24,8 @@ CF_EMPTY: CompiledFilters = _tf.compile_filters([])
 CO_EMPTY: CompiledOptions = _tf.compile_options()
 
 
+_OBJECT = object()
+"""Key of the object in the dict that stands for it while filtering."""
 _TIMESTAMP_OPS = frozenset(('=', '!=', '<', '>', '<=', '>='))
 
 
@@ -127,11 +132,11 @@ def filter_list(
 
 
 @overload
-def filter_list[E: BaseModel](
+def filter_list[E](
     _list: Iterable[E],
     filters: Sequence[Sequence[Any]],
     options: QueryOptions,
-    model: type[BaseModel],
+    model: type[Any],
 ) -> list[E] | E | int: ...
 
 
@@ -139,11 +144,18 @@ def filter_list(
     _list: Iterable[Any],
     filters: Sequence[Sequence[Any]] | None = None,
     options: dict[str, Any] | _FilterListGetOptions | _FilterListCountOptions | QueryOptions | None = None,
-    model: type[BaseModel] | None = None,
+    model: type[Any] | None = None,
 ) -> Any:
-    """Main entry point for filtering, selecting, ordering and paginating data collections."""
-    cf = compile_filters(list(filters or []), model=model)
-    co = compile_options(options or {}, model=model)
+    """
+    Main entry point for filtering, selecting, ordering and paginating data collections.
+
+    :param model: the API model of the items, when they are objects and not dicts.
+    """
+    if model is not None:
+        return _filter_objects(_list, filters, options, model)
+
+    cf = compile_filters(list(filters or []))
+    co = compile_options(options or {})
     rv = _tf.tnfilter(_list, filters=cf, options=co)
     if isinstance(rv, int):
         return rv   # count=True: tnfilter returns int directly
@@ -155,7 +167,19 @@ def filter_list(
     return rv
 
 
-def compile_filters(filters: list[Sequence[Any]], model: type[BaseModel] | None = None) -> CompiledFilters:
+def _filter_objects(objects: Iterable[Any], filters: Any, options: Any, model: type[Any]) -> Any:
+    """Fields have their names in the API. An item misses the fields that `options` does not select."""
+    rows = ({**dump(item, secrets=True), _OBJECT: item} for item in objects)
+    result = filter_list(rows, filters, options)
+    if isinstance(result, int):
+        return result
+
+    select = (options.get('select') if isinstance(options, dict) else options.select) if options else None
+    to_object = partial(unchecked_object, query_result_item(model)) if select else itemgetter(_OBJECT)
+    return to_object(result) if isinstance(result, dict) else [to_object(row) for row in result]
+
+
+def compile_filters(filters: list[Sequence[Any]]) -> CompiledFilters:
     """
     Validate and pre-compile a filter list for reuse. Handles .$date preprocessing.
     Store the returned object at module or class level to avoid recompiling on every call.
@@ -166,12 +190,11 @@ def compile_filters(filters: list[Sequence[Any]], model: type[BaseModel] | None 
     if (preprocessed := _preprocess_date_filters(filters)) is not None:
         filters = preprocessed
 
-    return _tf.compile_filters(filters, model=model)
+    return _tf.compile_filters(filters)
 
 
 def compile_options(
     options: dict[str, Any] | _FilterListGetOptions | _FilterListCountOptions | QueryOptions | None = None,
-    model: type[BaseModel] | None = None,
 ) -> _tf.CompiledOptions:
     """
     Pre-compile query options for reuse. Validation is performed by the C layer.
@@ -184,7 +207,7 @@ def compile_options(
 
     if isinstance(options, dict):
         # Eventually, get rid of this branch
-        options_inst: QueryOptions = QueryOptions.model_validate({
+        options_inst: QueryOptions = validate(QueryOptions, {
             k: v for k, v in options.items() if k not in {"extend", "extend_context", "extend_fk", "prefix"}
         })
     else:
@@ -197,7 +220,6 @@ def compile_options(
         order_by=options_inst.order_by,
         offset=options_inst.offset,
         limit=options_inst.limit,
-        model=model,
     )
 
 

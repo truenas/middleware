@@ -1,17 +1,15 @@
 from datetime import datetime
-from typing import Annotated, Literal
-
-from pydantic import Field, Secret
+from typing import Annotated, Any, Literal
 
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
+    Limits,
     LocalUsername,
     Multiline,
     NonEmptyString,
     RemoteUsername,
-    excluded_field,
+    Secret,
+    model,
 )
 
 from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
@@ -145,21 +143,22 @@ S3ObjectOwnership = Literal["BUCKET_OWNER_ENFORCED", "BUCKET_OWNER_PREFERRED", "
 """S3 Object Ownership: the bucket-level setting that controls ownership
 of objects uploaded to a bucket and disables or enables ACLs."""
 
-S3BucketName = Annotated[str, Field(min_length=3, max_length=63, pattern=r"^[a-z0-9][a-z0-9.-]*[a-z0-9]$")]
+S3BucketName = Annotated[str, Limits(min_length=3, max_length=63, pattern=r"^[a-z0-9][a-z0-9.-]*[a-z0-9]$")]
 """Bucket names may be 3-63 characters including lowercase letters, numbers, hyphens, and dots. Adjacent
 dots (..) and names shaped like an IPv4 address are not permitted."""
 
-S3AccessKeyId = Annotated[str, Field(pattern=r"^[A-Z0-9]{16,128}$")]
+S3AccessKeyId = Annotated[str, Limits(pattern=r"^[A-Z0-9]{16,128}$")]
 """An S3 access key id: 16 to 128 uppercase letters and digits."""
 
-S3SecretKey = Annotated[str, Field(min_length=16, max_length=128, pattern=r"^[\x21-\x7E]+$")]
+S3SecretKey = Annotated[str, Limits(min_length=16, max_length=128, pattern=r"^[\x21-\x7E]+$")]
 """An S3 secret access key: 16 to 128 printable ASCII characters with no
 whitespace."""
 
 S3AccesskeyStatus = Literal["ENABLED", "DISABLED", "EXPIRED", "USER_MISSING", "SECRET_LOST"]
 
 
-class S3AccesskeyEntry(BaseModel):
+@model
+class S3AccesskeyEntry:
     id: int = Field(description="Unique identifier for the access key.")
     name: NonEmptyString = Field(max_length=200, description="Human-readable name for the access key.")
     username: LocalUsername | RemoteUsername | None = Field(
@@ -208,6 +207,7 @@ class S3AccesskeyEntry(BaseModel):
     )
 
 
+@model
 class S3AccesskeyEntryWithSecret(S3AccesskeyEntry):
     secret: Secret[str] = Field(
         description=(
@@ -216,11 +216,9 @@ class S3AccesskeyEntryWithSecret(S3AccesskeyEntry):
     )
 
 
+@model(omit=("id", "user_identifier", "local", "created_at", "last_used_at", "status"))
 class S3AccesskeyCreate(S3AccesskeyEntry):
-    id: Excluded = excluded_field()
     username: LocalUsername | RemoteUsername = Field(description="Account the access key belongs to.")
-    user_identifier: Excluded = excluded_field()
-    local: Excluded = excluded_field()
     access_key: S3AccessKeyId | None = Field(
         default=None,
         description="Access key id for the new key. Generated when omitted.",
@@ -230,49 +228,51 @@ class S3AccesskeyCreate(S3AccesskeyEntry):
         description="Secret access key for the new key. Generated when omitted.",
     )
     enabled: bool = Field(default=True, description="Whether the access key may be used.")
-    created_at: Excluded = excluded_field()
-    last_used_at: Excluded = excluded_field()
-    status: Excluded = excluded_field()
 
 
-class S3AccesskeyCreateArgs(BaseModel):
+@model
+class S3AccesskeyCreateArgs:
     data: S3AccesskeyCreate = Field(description="Configuration for the new access key.")
 
 
-class S3AccesskeyCreateResult(BaseModel):
+@model
+class S3AccesskeyCreateResult:
     result: S3AccesskeyEntryWithSecret = Field(description="The created access key and its secret.")
 
 
-class S3AccesskeyUpdate(S3AccesskeyCreate, metaclass=ForUpdateMetaclass):
-    username: Excluded = excluded_field()
-    access_key: Excluded = excluded_field()
-    secret: Excluded = excluded_field()
+@model(update=True, omit=("username", "access_key", "secret"))
+class S3AccesskeyUpdate(S3AccesskeyCreate):
     rotate: bool = Field(
         default=False,
         description="Generate a new secret access key under the same access key id.",
     )
 
 
-class S3AccesskeyUpdateArgs(BaseModel):
+@model
+class S3AccesskeyUpdateArgs:
     id: int = Field(description="ID of the access key to update.")
     data: S3AccesskeyUpdate = Field(description="Access key changes to apply.")
 
 
-class S3AccesskeyUpdateResult(BaseModel):
+@model
+class S3AccesskeyUpdateResult:
     result: S3AccesskeyEntryWithSecret | S3AccesskeyEntry = Field(
         description="The updated access key. It carries `secret` only when `rotate` was set.",
     )
 
 
-class S3AccesskeyDeleteArgs(BaseModel):
+@model
+class S3AccesskeyDeleteArgs:
     id: int = Field(description="ID of the access key to delete.")
 
 
-class S3AccesskeyDeleteResult(BaseModel):
+@model
+class S3AccesskeyDeleteResult:
     result: Literal[True] = Field(description="Returns `true` when the access key is successfully deleted.")
 
 
-class S3Grant(BaseModel):
+@model
+class S3Grant:
     principal_type: S3PrincipalType = Field(
         description="Who the grant applies to. A user, a group, or everyone with a valid access key.",
     )
@@ -282,7 +282,7 @@ class S3Grant(BaseModel):
             "The uid of the user or the gid of the group. Required for `USER` and `GROUP`, forbidden for `EVERYONE`."
         ),
     )
-    access: S3Access | Annotated[list[S3GrantAction], Field(min_length=1)] = Field(
+    access: S3Access | Annotated[list[S3GrantAction], Limits(min_length=1)] = Field(
         description=(
             "What the grant allows. `READONLY`, `WRITEONLY` and `READWRITE` allow the matching operations. `DENY` "
             "refuses every operation for the principal and outranks the bucket owner. A list of actions allows "
@@ -291,17 +291,19 @@ class S3Grant(BaseModel):
     )
 
 
+@model
 class S3GrantEntry(S3Grant):
     name: str = Field(
         description="Name of the user or group the grant applies to, resolved for display. Empty for `EVERYONE`.",
     )
 
 
-class S3Listener(BaseModel):
+@model
+class S3Listener:
     address: NonEmptyString = Field(
         description="IP address to listen on, from `s3.bindip_choices`: a static address, a loopback or a wildcard.",
     )
-    port: Annotated[int, Field(ge=1, le=65535)] = Field(default=9000, description="TCP port to listen on.")
+    port: Annotated[int, Limits(ge=1, le=65535)] = Field(default=9000, description="TCP port to listen on.")
     tls: bool = Field(
         default=True,
         description=(
@@ -311,7 +313,8 @@ class S3Listener(BaseModel):
     )
 
 
-class S3Entry(BaseModel):
+@model
+class S3Entry:
     id: int = Field(description="Placeholder identifier. Not used as there is only one.")
     listeners: list[S3Listener] = Field(
         default=[],
@@ -321,7 +324,7 @@ class S3Entry(BaseModel):
             "Changing it restarts the service."
         ),
     )
-    servers: Annotated[int, Field(ge=1, le=12)] = Field(
+    servers: Annotated[int, Limits(ge=1, le=12)] = Field(
         default=1,
         description=(
             "Reactor threads serving the listen addresses, each with its own io_uring ring and every address shared "
@@ -344,7 +347,7 @@ class S3Entry(BaseModel):
             "(`system.general.ui_certificate`), so a renewal or a change there reaches the S3 service too."
         ),
     )
-    region: Annotated[str, Field(max_length=63, pattern=r"^[a-z0-9-]*$")] = Field(
+    region: Annotated[str, Limits(max_length=63, pattern=r"^[a-z0-9-]*$")] = Field(
         default="",
         description=(
             "Region name echoed to clients: at most 63 characters of lowercase letters, digits and hyphens, "
@@ -388,30 +391,35 @@ class S3Entry(BaseModel):
     )
 
 
-class S3Update(S3Entry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
+@model(update=True, omit=("id",))
+class S3Update(S3Entry):
     global_grants: list[S3Grant] = Field(description="Grants that apply to every bucket, replacing the current list.")
 
 
-class S3UpdateArgs(BaseModel):
+@model
+class S3UpdateArgs:
     data: S3Update = Field(description="S3 service configuration changes to apply.")
 
 
-class S3UpdateResult(BaseModel):
+@model
+class S3UpdateResult:
     result: S3Entry = Field(description="The updated S3 service configuration.")
 
 
-class S3BindipChoicesArgs(BaseModel):
+@model
+class S3BindipChoicesArgs:
     pass
 
 
-class S3BindipChoicesResult(BaseModel):
+@model
+class S3BindipChoicesResult:
     result: dict[str, str] = Field(
         description="IP addresses a listener may name, keyed by address: static ones, loopbacks and the wildcards."
     )
 
 
-class SharingS3Entry(BaseModel):
+@model
+class SharingS3Entry:
     id: int = Field(description="Unique identifier for the bucket.")
     name: S3BucketName = Field(
         description=(
@@ -493,7 +501,7 @@ class SharingS3Entry(BaseModel):
             "disables surfacing object versions from ZFS snapshots."
         ),
     )
-    snapshot_versions_max: Annotated[int, Field(ge=1, le=4294967295)] = Field(
+    snapshot_versions_max: Annotated[int, Limits(ge=1, le=4294967295)] = Field(
         default=64,
         description=(
             "How many of the newest selected snapshots one `ListObjectVersions` listing consults. Bounds the listing "
@@ -520,7 +528,7 @@ class SharingS3Entry(BaseModel):
         default=None,
         description="Retention mode of the default object lock rule, or `null` for no default rule.",
     )
-    object_lock_default_days: Annotated[int, Field(ge=1, le=36500)] | None = Field(
+    object_lock_default_days: Annotated[int, Limits(ge=1, le=36500)] | None = Field(
         default=None,
         description="Retention period of the default object lock rule in days, up to 36500 (a hundred years).",
     )
@@ -548,9 +556,8 @@ class SharingS3Entry(BaseModel):
     )
 
 
+@model(omit=("id", "owner_uid", "locked", "tier"))
 class SharingS3Create(SharingS3Entry):
-    id: Excluded = excluded_field()
-    owner_uid: Excluded = excluded_field()
     dataset: NonEmptyString | None = Field(
         default=None,
         description=(
@@ -561,16 +568,19 @@ class SharingS3Create(SharingS3Entry):
         ),
     )
     grants: list[S3Grant] = Field(default=[], description="Who may access the bucket and how, beyond its owner.")
-    locked: Excluded = excluded_field()
-    tier: Excluded = excluded_field()
+
+    @classmethod
+    def prepare(cls, data: dict[str, Any]) -> dict[str, Any]:
+        return {"permissions_model": "MULTIPROTOCOL", **data} if data.get("layout") == "DATASET" else data
 
 
-class SharingS3Update(SharingS3Create, metaclass=ForUpdateMetaclass):
-    dataset: Excluded = excluded_field()
-    layout: Excluded = excluded_field()
+@model(update=True, omit=("dataset", "layout"))
+class SharingS3Update(SharingS3Create):
+    pass
 
 
-class SharingS3Options(BaseModel):
+@model
+class SharingS3Options:
     force_path_conflicts: bool = Field(
         default=True,  # FIXME: Set to False when UI part is ready
         description="Proceed even if the dataset is also used by another conflicting consumer. Without it, such a "
@@ -578,29 +588,34 @@ class SharingS3Options(BaseModel):
     )
 
 
-class SharingS3PathCompatibilityChecksArgs(BaseModel):
+@model
+class SharingS3PathCompatibilityChecksArgs:
     datasets: list[NonEmptyString] = Field(description="The datasets an S3 bucket wants to use.")
 
 
-class SharingS3PathCompatibilityChecksResult(BaseModel):
+@model
+class SharingS3PathCompatibilityChecksResult:
     result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
         description="Every dataset with the consumers that conflict with an S3 bucket on it. "
         "The list is empty when none does.",
     )
 
 
-class SharingS3CreateArgs(BaseModel):
+@model
+class SharingS3CreateArgs:
     data: SharingS3Create = Field(description="Configuration for the new bucket.")
     options: SharingS3Options = Field(
         default=SharingS3Options(), description="Options for the dataset the bucket uses."
     )
 
 
-class SharingS3CreateResult(BaseModel):
+@model
+class SharingS3CreateResult:
     result: SharingS3Entry = Field(description="The created bucket.")
 
 
-class SharingS3UpdateArgs(BaseModel):
+@model
+class SharingS3UpdateArgs:
     id: int = Field(description="ID of the bucket to update.")
     data: SharingS3Update = Field(description="Bucket changes to apply. `grants` replaces the whole list.")
     options: SharingS3Options = Field(
@@ -608,45 +623,50 @@ class SharingS3UpdateArgs(BaseModel):
     )
 
 
-class SharingS3UpdateResult(BaseModel):
+@model
+class SharingS3UpdateResult:
     result: SharingS3Entry = Field(description="The updated bucket.")
 
 
-class SharingS3DeleteArgs(BaseModel):
+@model
+class SharingS3DeleteArgs:
     id: int = Field(description="ID of the bucket to delete.")
 
 
-class SharingS3DeleteResult(BaseModel):
+@model
+class SharingS3DeleteResult:
     result: Literal[True] = Field(description="Returns `true` when the bucket is successfully deregistered.")
 
 
-class SharingS3ForceDisableVersioningArgs(BaseModel):
+@model
+class SharingS3ForceDisableVersioningArgs:
     id: int = Field(description="ID of the bucket whose versioning is forced off.")
 
 
-class SharingS3ForceDisableVersioningResult(BaseModel):
+@model
+class SharingS3ForceDisableVersioningResult:
     result: SharingS3Entry = Field(description="The updated bucket, with versioning `OFF`.")
 
 
+@model(omit=("id", "locked", "tier"))
 class SharingS3RecoverableBucket(SharingS3Entry):
     """The stored configuration of a bucket that is no longer registered."""
 
-    id: Excluded = excluded_field()
-    locked: Excluded = excluded_field()
-    tier: Excluded = excluded_field()
 
-
-class SharingS3RecoverableBucketsArgs(BaseModel):
+@model
+class SharingS3RecoverableBucketsArgs:
     pass
 
 
-class SharingS3RecoverableBucketsResult(BaseModel):
+@model
+class SharingS3RecoverableBucketsResult:
     result: list[SharingS3RecoverableBucket] = Field(
         description="Array of datasets containing S3 data and configuration that can be recovered.",
     )
 
 
-class SharingS3RecoverBucket(BaseModel):
+@model
+class SharingS3RecoverBucket:
     dataset: NonEmptyString = Field(description="The dataset from which to recover the bucket.")
     name_override: S3BucketName | None = Field(
         default=None,
@@ -658,13 +678,15 @@ class SharingS3RecoverBucket(BaseModel):
     )
 
 
-class SharingS3RecoverArgs(BaseModel):
-    buckets: Annotated[list[SharingS3RecoverBucket], Field(min_length=1)] = Field(
+@model
+class SharingS3RecoverArgs:
+    buckets: Annotated[list[SharingS3RecoverBucket], Limits(min_length=1)] = Field(
         description="Array of datasets to recover. Each dataset gets a separate success / failure answer.",
     )
 
 
-class SharingS3RecoveredBucket(BaseModel):
+@model
+class SharingS3RecoveredBucket:
     dataset: NonEmptyString = Field(description="The dataset this answer is for.")
     bucket: SharingS3Entry | None = Field(
         description="Recovered bucket configuration or `null` when not recovered.",
@@ -672,15 +694,18 @@ class SharingS3RecoveredBucket(BaseModel):
     error: Multiline[str] | None = Field(description="Reason why bucket restore failed. `null` on success.")
 
 
-class SharingS3RecoverResult(BaseModel):
+@model
+class SharingS3RecoverResult:
     result: list[SharingS3RecoveredBucket] = Field(
         description="One answer per requested dataset in the order requested.",
     )
 
 
-class SharingS3AuditChoicesArgs(BaseModel):
+@model
+class SharingS3AuditChoicesArgs:
     pass
 
 
-class SharingS3AuditChoicesResult(BaseModel):
+@model
+class SharingS3AuditChoicesResult:
     result: dict[str, str] = Field(description="Actions an audit mask may name, keyed by name.")

@@ -22,7 +22,7 @@ class GoogleCloudStorageRcloneRemote(BaseRcloneRemote[GoogleCloudStorageCredenti
     task_attributes = ["bucket_policy_only"]
 
     def get_credentials_extra(self, credentials: GoogleCloudStorageCredentialsModel) -> dict[str, Any]:
-        service_account_credentials = credentials.service_account_credentials.get_secret_value()
+        service_account_credentials = credentials.service_account_credentials
         return dict(
             service_account_credentials=service_account_credentials.replace("\r", "").replace("\n", ""),
             project_number=json.loads(service_account_credentials)["project_id"],

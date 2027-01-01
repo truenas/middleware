@@ -1,7 +1,8 @@
+import dataclasses
 import functools
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, get_type_hints
 
-from middlewared.api.base.model import EVENT_MODEL_SUFFIXES, BaseModel, event_model
+from middlewared.api.base.models import EVENT_MODEL_SUFFIXES, event_model
 
 if TYPE_CHECKING:
     from middlewared.event import EventSource
@@ -9,7 +10,7 @@ if TYPE_CHECKING:
 
 
 @functools.cache
-def event_source_models(event_source: type["EventSource[Any]"]) -> dict[str, type[BaseModel] | None]:
+def event_source_models(event_source: type["EventSource[Any]"]) -> dict[str, type[Any] | None]:
     """
     Models that document an event source: its subscription parameters and each event type it sends.
 
@@ -22,19 +23,18 @@ def event_source_models(event_source: type["EventSource[Any]"]) -> dict[str, typ
     The result is cached: it does not depend on the API version. Do not mutate it.
     """
     assert event_source.event is not None
-    model_fields = event_source.event.model_fields
-    result = model_fields["result"]
-    id_ = model_fields.get("id")
+    hints = get_type_hints(event_source.event, include_extras=True)
+    fields = {field.name: (hints[field.name], field) for field in dataclasses.fields(event_source.event)}
     base_name = event_source.event.__name__.removesuffix("Event")
 
-    models: dict[str, type[BaseModel] | None] = {"Subscription parameters": event_source.args}
+    models: dict[str, type[Any] | None] = {"Subscription parameters": event_source.args}
     for i, event_type in enumerate(event_source.event_types):
         models[event_type] = event_model(
             event_source.event.__name__ if i == 0 else base_name + EVENT_MODEL_SUFFIXES[event_type],
             event_source.__module__,
             event_type,
-            id_=(id_.annotation, id_) if id_ is not None else None,
-            fields=(result.annotation, result),
+            id_=fields.get("id"),
+            fields=fields["result"],
         )
 
     return models

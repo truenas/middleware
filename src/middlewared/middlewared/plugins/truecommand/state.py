@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from middlewared.api.base import dump
 from middlewared.api.current import TruecommandStatus
 from middlewared.service import ServiceContext
 
@@ -26,7 +27,7 @@ async def set_status(context: ServiceContext, new_status: str) -> None:
 
 async def event_config(context: ServiceContext) -> dict[str, Any]:
     config = await context.call2(context.s.truecommand.config)
-    return config.model_dump(exclude={"api_key"})
+    return dump(config, exclude={"api_key"})
 
 
 async def dismiss_alerts(

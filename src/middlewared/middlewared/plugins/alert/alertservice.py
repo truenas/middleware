@@ -4,13 +4,12 @@ import copy
 import typing
 import uuid
 
-from pydantic_core import ValidationError
-
 from middlewared.alert.base import Alert
 from middlewared.alert.base import (
     AlertService as _AlertService,
 )
 from middlewared.api import api_method
+from middlewared.api.base import validate
 from middlewared.api.current import (
     AlertServiceCreate,
     AlertServiceCreateArgs,
@@ -24,6 +23,7 @@ from middlewared.api.current import (
     AlertServiceUpdateResult,
 )
 from middlewared.service import GenericCRUDService, private
+from middlewared.service_exception import ValidationErrors
 from middlewared.utils.time_utils import utc_now
 
 from .alertservice_crud import AlertServiceServicePart, TestAlert
@@ -110,16 +110,13 @@ class AlertServiceService(GenericCRUDService[AlertServiceEntry]):
                 continue
 
             try:
-                AlertServiceEntry.model_validate(self._svc_part.extend(copy.deepcopy(alertservice), {}))
-            except ValidationError as e:
+                validate(AlertServiceEntry, self._svc_part.extend(copy.deepcopy(alertservice), {}))
+            except ValidationErrors as e:
                 attributes = copy.copy(alertservice["attributes"])
-                for error in e.errors():
-                    if (
-                        error["type"] == "extra_forbidden"
-                        and len(error["loc"]) == 3
-                        and error["loc"][0] == "attributes"
-                    ):
-                        attribute = error["loc"][2]
+                for name, message, _ in e:
+                    path = name.split(".")
+                    if message == "Extra inputs are not permitted" and len(path) == 3 and path[0] == "attributes":
+                        attribute = path[2]
                         attributes.pop(attribute, None)
                         self.logger.debug(
                             "Removing obsolete attribute %r for alert service %r (%r)",
@@ -132,7 +129,7 @@ class AlertServiceService(GenericCRUDService[AlertServiceEntry]):
                             "Unknown validaton error for alert service %r (%r): %r. Removing it completely",
                             alertservice["name"],
                             alertservice["type"],
-                            error,
+                            f"{name}: {message}",
                         )
                         await self.middleware.call("datastore.delete", "system.alertservice", alertservice["id"])
                         break

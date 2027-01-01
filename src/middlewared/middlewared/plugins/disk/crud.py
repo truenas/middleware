@@ -6,6 +6,7 @@ from typing import Any
 
 from truenas_pylicensed.features import LicenseFeature
 
+from middlewared.api.base import updated, validate
 from middlewared.api.current import DiskEntry, DiskUpdate, QueryOptions, ZpoolListOptions
 from middlewared.service import CRUDServicePart, ServiceChangeMixin, ValidationError
 from middlewared.service_exception import InstanceNotFound
@@ -197,9 +198,9 @@ class DiskServicePart(CRUDServicePart[DiskEntry, str], ServiceChangeMixin):
 
     async def do_update(self, id_: str, data: DiskUpdate) -> DiskEntry:
         old = await self.get_instance(id_, {"passwords": True})
-        new = old.updated(data)
-        old_passwd = old.passwd.get_secret_value()
-        new_passwd = new.passwd.get_secret_value()
+        new = updated(old, data)
+        old_passwd = old.passwd
+        new_passwd = new.passwd
 
         if new_passwd and old_passwd != new_passwd:
             entitlement = await self.call2(self.s.truenas.entitlements.check, LicenseFeature.SED)
@@ -258,4 +259,4 @@ class DiskServicePart(CRUDServicePart[DiskEntry, str], ServiceChangeMixin):
         if copy_description:
             update["description"] = old.description
 
-        await self.call2(self.s.disk.update, new_identifier, DiskUpdate(**update))
+        await self.call2(self.s.disk.update, new_identifier, validate(DiskUpdate, update))

@@ -36,7 +36,7 @@ class CertificateServiceAttachmentDelegate(CertificateAttachmentDelegate, Servic
         return getattr(self, 'NAMESPACE', self.SERVICE)
 
     async def state(self, cert_id: int) -> bool:
-        # Config can be either a dict (legacy/unconverted services) or a Pydantic model
+        # Config can be either a dict (legacy/unconverted services) or an API object
         # (typesafe services with `generic = True`, e.g. tn_connect). Dispatch field
         # access accordingly.
         config = await self.middleware.call(f'{await self.get_namespace()}.config')

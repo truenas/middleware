@@ -2,6 +2,7 @@ import logging
 
 import pytest
 
+from middlewared.api.base import validate
 from middlewared.api.current import GPUInfo
 from middlewared.plugins.system_advanced.gpu import validate_gpu_pci_ids
 from middlewared.pytest.unit.middleware import Middleware
@@ -60,7 +61,7 @@ AVAILABLE_GPUS = [
 @pytest.mark.asyncio
 async def test_valid_isolated_gpu(gpu_pci_ids, errors):
     m = Middleware()
-    m.services.device.get_gpus = lambda: [GPUInfo.model_validate(gpu) for gpu in AVAILABLE_GPUS]
+    m.services.device.get_gpus = lambda: [validate(GPUInfo, gpu) for gpu in AVAILABLE_GPUS]
 
     context = ServiceContext(m, logging.getLogger('test'))
     verrors = ValidationErrors()

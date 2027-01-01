@@ -1,20 +1,19 @@
 from typing import Any, Literal
 
-from pydantic import Field, NonNegativeInt, PositiveInt, Secret
-
 from middlewared.api.base import (
-    BaseModel,
-    EmptyDict,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     FullAdmin,
     Multiline,
     NonEmptyString,
+    NonNegativeInt,
     NotRequired,
-    excluded_field,
+    PositiveInt,
+    Secret,
+    model,
 )
 
 __all__ = [
+    "EmptyDict",
     "SyslogServer",
     "SystemAdvancedEntry",
     "SystemAdvancedGetGpuPciChoicesArgs",
@@ -41,7 +40,8 @@ __all__ = [
 ]
 
 
-class SyslogServer(BaseModel):
+@model
+class SyslogServer:
     host: str = Field(
         description=(
             "Remote syslog server DNS hostname or IP address.\n"
@@ -68,7 +68,8 @@ class SyslogServer(BaseModel):
     )
 
 
-class SystemAdvancedEntry(BaseModel):
+@model
+class SystemAdvancedEntry:
     id: int = Field(description="Placeholder identifier.  Not used as there is only one.")
     advancedmode: bool = Field(
         description="Enable advanced mode to show additional configuration options in the web interface.",
@@ -123,9 +124,8 @@ class SystemAdvancedEntry(BaseModel):
     nvidia: bool = Field(description="Whether NVIDIA GPU support is enabled.")
 
 
-class SystemAdvancedUpdate(SystemAdvancedEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
-    anonstats_token: Excluded = excluded_field()
+@model(update=True, omit=("id", "anonstats_token", "isolated_gpu_pci_ids"))
+class SystemAdvancedUpdate(SystemAdvancedEntry):
     syslogservers: list[SyslogServer] = Field(
         default=[],
         max_length=2,
@@ -135,85 +135,109 @@ class SystemAdvancedUpdate(SystemAdvancedEntry, metaclass=ForUpdateMetaclass):
             "**If provided, will overwrite the entire array in the existing entry.**"
         ),
     )
-    isolated_gpu_pci_ids: Excluded = excluded_field()
     sed_passwd: Secret[str] = Field(description="Password for SED (Self-Encrypting Drive) global unlock.")
 
 
-class SystemAdvancedGetGpuPciChoicesArgs(BaseModel):
+@model
+class SystemAdvancedGetGpuPciChoicesArgs:
     pass
 
 
-class SystemAdvancedGetGpuPciChoicesResult(BaseModel):
+@model
+class SystemAdvancedGetGpuPciChoicesResult:
     result: dict[str, Any] = Field(description="Available GPU PCI devices that can be isolated for VM passthrough.")
 
 
-class SystemAdvancedLoginBannerArgs(BaseModel):
+@model
+class SystemAdvancedLoginBannerArgs:
     pass
 
 
-class SystemAdvancedLoginBannerResult(BaseModel):
+@model
+class SystemAdvancedLoginBannerResult:
     result: Multiline[str] = Field(description="Current login banner message.")
 
 
-class SystemAdvancedSedGlobalPasswordArgs(BaseModel):
+@model
+class SystemAdvancedSedGlobalPasswordArgs:
     pass
 
 
-class SystemAdvancedSedGlobalPasswordResult(BaseModel):
+@model
+class SystemAdvancedSedGlobalPasswordResult:
     result: Secret[str] = Field(description="Current SED global password (masked for security).")
 
 
-class SystemAdvancedSedGlobalPasswordIsSetArgs(BaseModel):
+@model
+class SystemAdvancedSedGlobalPasswordIsSetArgs:
     pass
 
 
-class SystemAdvancedSedGlobalPasswordIsSetResult(BaseModel):
+@model
+class SystemAdvancedSedGlobalPasswordIsSetResult:
     result: bool = Field(description="Whether a SED global password has been configured.")
 
 
-class SystemAdvancedSerialPortChoicesArgs(BaseModel):
+@model
+class SystemAdvancedSerialPortChoicesArgs:
     pass
 
 
-class SystemAdvancedSerialPortChoicesResult(BaseModel):
+@model
+class SystemAdvancedSerialPortChoicesResult:
     result: dict[str, str] = Field(description="Available serial ports for console configuration.")
 
 
-class SystemAdvancedSyslogCertificateAuthorityChoicesArgs(BaseModel):
+@model
+class SystemAdvancedSyslogCertificateAuthorityChoicesArgs:
     pass
 
 
-class SystemAdvancedSyslogCertificateAuthorityChoicesResult(BaseModel):
+@model
+class EmptyDict:
+    pass
+
+
+@model
+class SystemAdvancedSyslogCertificateAuthorityChoicesResult:
     result: EmptyDict = Field(description="Available certificate authorities for syslog TLS (currently empty).")
 
 
-class SystemAdvancedSyslogCertificateChoicesArgs(BaseModel):
+@model
+class SystemAdvancedSyslogCertificateChoicesArgs:
     pass
 
 
-class SystemAdvancedSyslogCertificateChoicesResult(BaseModel):
+@model
+class SystemAdvancedSyslogCertificateChoicesResult:
     result: dict[int, NonEmptyString] = Field(description="IDs of certificates mapped to their names.")
 
 
-class SystemAdvancedUpdateArgs(BaseModel):
+@model
+class SystemAdvancedUpdateArgs:
     data: SystemAdvancedUpdate = Field(description="Updated system advanced configuration data.")
 
 
-class SystemAdvancedUpdateResult(BaseModel):
+@model
+class SystemAdvancedUpdateResult:
     result: SystemAdvancedEntry = Field(description="The updated system advanced configuration.")
 
 
-class SystemAdvancedUpdateGpuPciIdsArgs(BaseModel):
+@model
+class SystemAdvancedUpdateGpuPciIdsArgs:
     data: list[str] = Field(description="List of GPU PCI IDs to isolate for VM passthrough.")
 
 
-class SystemAdvancedUpdateGpuPciIdsResult(BaseModel):
+@model
+class SystemAdvancedUpdateGpuPciIdsResult:
     result: None
 
 
-class SystemAdvancedNvidiaPresentArgs(BaseModel):
+@model
+class SystemAdvancedNvidiaPresentArgs:
     pass
 
 
-class SystemAdvancedNvidiaPresentResult(BaseModel):
+@model
+class SystemAdvancedNvidiaPresentResult:
     result: bool = Field(description="Whether a non-isolated NVIDIA GPU is present in the system.")

@@ -1,8 +1,6 @@
 from datetime import datetime
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, single_argument_result
+from middlewared.api.base import Field, model, single_argument_result
 
 __all__ = [
     "SystemDebugArgs",
@@ -14,28 +12,34 @@ __all__ = [
 ]
 
 
-class SystemDebugArgs(BaseModel):
+@model
+class SystemDebugArgs:
     pass
 
 
-class SystemDebugResult(BaseModel):
+@model
+class SystemDebugResult:
     result: None = Field(description="Debug information collection completed successfully.")
 
 
-class SystemHostIdArgs(BaseModel):
+@model
+class SystemHostIdArgs:
     pass
 
 
-class SystemHostIdResult(BaseModel):
+@model
+class SystemHostIdResult:
     result: str = Field(description="The system host identifier.")
 
 
-class SystemInfoArgs(BaseModel):
+@model
+class SystemInfoArgs:
     pass
 
 
 @single_argument_result
-class SystemInfoResult(BaseModel):
+@model
+class SystemInfoResult:
     version: str = Field(description="TrueNAS version.")
     buildtime: datetime = Field(description="TrueNAS build time.")
     hostname: str = Field(description="System host name.")
@@ -55,7 +59,7 @@ class SystemInfoResult(BaseModel):
     )
     license: dict | None = Field(description="System license information. `null` if no license is installed.")
     boottime: datetime = Field(description="System boot time.")
-    datetime_: datetime = Field(alias="datetime", description="Current system date and time.")
+    datetime_: datetime = Field(api_name="datetime", description="Current system date and time.")
     timezone: str = Field(description="System timezone identifier.")
     system_manufacturer: str | None = Field(
         description="System manufacturer name from hardware. `null` if not available.",

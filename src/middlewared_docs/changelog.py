@@ -66,7 +66,7 @@ class Changelog:
 def _union_branches(schema: dict) -> list[dict] | None:
     """If `schema` is a oneOf/anyOf, return its branches; else None.
 
-    The two combiners are treated identically: a oneOf+discriminator (Pydantic tagged
+    The two combiners are treated identically: a oneOf+discriminator (tagged
     union) accepts the same payloads as the equivalent anyOf, so flipping between them
     is not a reportable change.
     """
@@ -77,7 +77,7 @@ def _union_branches(schema: dict) -> list[dict] | None:
 
 
 def _branch_name(branch: dict) -> str:
-    """Best-effort name for a union branch — prefer Pydantic's `title`, fall back to type."""
+    """Best-effort name for a union branch — prefer its `title`, fall back to type."""
     if title := branch.get(SchemaKey.TITLE):
         return title
     return _type_summary(branch)

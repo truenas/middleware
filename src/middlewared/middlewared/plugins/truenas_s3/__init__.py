@@ -3,6 +3,7 @@ from __future__ import annotations
 import ipaddress
 from typing import TYPE_CHECKING, Any, cast
 
+from middlewared.api.base import dump
 from middlewared.api.current import QueryOptions, S3Entry, SharingS3Entry, SystemGeneralEntry
 from middlewared.common.attachment.certificate import CertificateServiceAttachmentDelegate
 from middlewared.common.license_reconcile import LicenseReconcileAction, LicenseReconcileDelegate
@@ -29,7 +30,7 @@ class S3ServicePortDelegate(ServicePortDelegate):
     async def config(self) -> dict[str, Any]:
         # the base class reads the config as a dict
         config: S3Entry = await self.call2(self.s.s3.config)
-        return config.model_dump()
+        return dump(config)
 
     async def get_ports_internal(self) -> list[tuple[str, int]]:
         # every listener is a bound port; none is every address on 9000
@@ -56,7 +57,7 @@ class S3ListenDelegate(
 
     async def get_listen_state(self, ips: list[str]) -> list[dict[str, Any]]:
         config: S3Entry = await self.middleware.call2(self.middleware.services.s3.config)
-        return [listener.model_dump() for listener in config.listeners]
+        return [dump(listener) for listener in config.listeners]
 
     async def listens_on(self, state: list[dict[str, Any]], ip: str) -> bool:
         return any(listener["address"] == ip for listener in state)

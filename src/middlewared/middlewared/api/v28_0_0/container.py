@@ -1,15 +1,13 @@
 from typing import Annotated, Literal, Union
 
-from pydantic import Discriminator, Field, PositiveInt
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     LibvirtUUID,
     Multiline,
     NonEmptyString,
-    excluded_field,
+    OneOf,
+    PositiveInt,
+    model,
 )
 from middlewared.utils.lang import undefined
 
@@ -41,11 +39,13 @@ __all__ = [
 ]
 
 
-class DefaultIdmapConfiguration(BaseModel):
+@model
+class DefaultIdmapConfiguration:
     type: Literal["DEFAULT"] = Field(description="Configuration type for default ID mapping.")
 
 
-class IsolatedIdmapConfiguration(BaseModel):
+@model
+class IsolatedIdmapConfiguration:
     type: Literal["ISOLATED"] = Field(description="Configuration type for isolated ID mapping.")
     slice: PositiveInt | None = Field(
         lt=1000,
@@ -58,11 +58,12 @@ IdmapConfiguration = Annotated[
         DefaultIdmapConfiguration,
         IsolatedIdmapConfiguration,
     ],
-    Discriminator("type"),
+    OneOf("type"),
 ]
 
 
-class ContainerStatus(BaseModel):
+@model
+class ContainerStatus:
     state: Literal["RUNNING", "STOPPED", "SUSPENDED"] = Field(description="Container state.")
     pid: int | None = Field(
         description=(
@@ -73,7 +74,8 @@ class ContainerStatus(BaseModel):
     domain_state: NonEmptyString | None = Field(description="Domain state reported by libvirt.")
 
 
-class ContainerEntry(BaseModel):
+@model
+class ContainerEntry:
     id: int = Field(description="Container ID.")
     uuid: str = Field(
         description=(
@@ -137,7 +139,7 @@ class ContainerEntry(BaseModel):
     )
     capabilities_state: dict[str, bool] = Field(default={}, description="Enable or disable specific capabilities.")
     status_or_null: ContainerStatus | None = Field(
-        alias="status",
+        api_name="status",
         description="Container state. `null` if `query-options.extra.retrieve_status` is `false`.",
     )
 
@@ -151,11 +153,8 @@ class ContainerEntry(BaseModel):
         return self.status_or_null
 
 
+@model(omit=("id", "dataset", "status_or_null", "devices"))
 class ContainerCreate(ContainerEntry):
-    id: Excluded = excluded_field()
-    dataset: Excluded = excluded_field()
-    status_or_null: Excluded = excluded_field()
-    devices: Excluded = excluded_field()
     uuid: LibvirtUUID | None = Field(
         default=None,
         description=(
@@ -170,38 +169,42 @@ class ContainerCreate(ContainerEntry):
     image: "ContainerCreateImage" = Field(description="Image to use for container creation.")
 
 
-class ContainerCreateImage(BaseModel):
+@model
+class ContainerCreateImage:
     name: str = Field(description="Image name. Use `container.image.query_registry` to list all available images.")
     version: str = Field(
         description="Image version. Use `container.image.query_registry` to list all available images.",
     )
 
 
-class ContainerCreateArgs(BaseModel):
+@model
+class ContainerCreateArgs:
     container_create: ContainerCreate = Field(description="Container creation parameters.")
 
 
-class ContainerCreateResult(BaseModel):
+@model
+class ContainerCreateResult:
     result: ContainerEntry = Field(description="Newly created container.")
 
 
-class ContainerUpdate(ContainerCreate, metaclass=ForUpdateMetaclass):
-    uuid: Excluded = excluded_field()
-    pool: Excluded = excluded_field()
-    image: Excluded = excluded_field()
-    idmap: Excluded = excluded_field()
+@model(update=True, omit=("uuid", "pool", "image", "idmap"))
+class ContainerUpdate(ContainerCreate):
+    pass
 
 
-class ContainerUpdateArgs(BaseModel):
+@model
+class ContainerUpdateArgs:
     id: int = Field(description="Container ID.")
     container_update: ContainerUpdate = Field(description="New container parameters.")
 
 
-class ContainerUpdateResult(BaseModel):
+@model
+class ContainerUpdateResult:
     result: ContainerEntry = Field(description="Updated container.")
 
 
-class ContainerDeleteOptions(BaseModel):
+@model
+class ContainerDeleteOptions:
     force: bool = Field(
         default=False,
         description=("Force deletion of a container that is not stopped (running or suspended) by stopping it first."),
@@ -218,34 +221,41 @@ class ContainerDeleteOptions(BaseModel):
     )
 
 
-class ContainerDeleteArgs(BaseModel):
+@model
+class ContainerDeleteArgs:
     id: int = Field(description="Container ID.")
     options: ContainerDeleteOptions = Field(default=ContainerDeleteOptions(), description="Container deletion options.")
 
 
-class ContainerDeleteResult(BaseModel):
+@model
+class ContainerDeleteResult:
     result: None
 
 
-class ContainerPoolChoicesArgs(BaseModel):
+@model
+class ContainerPoolChoicesArgs:
     pass
 
 
-class ContainerPoolChoicesResult(BaseModel):
+@model
+class ContainerPoolChoicesResult:
     result: dict[str, str] = Field(
         description="Object of available ZFS pools that can be used for container root filesystem.",
     )
 
 
-class ContainerStartArgs(BaseModel):
+@model
+class ContainerStartArgs:
     id: int = Field(description="Container ID.")
 
 
-class ContainerStartResult(BaseModel):
+@model
+class ContainerStartResult:
     result: None
 
 
-class ContainerStopOptions(BaseModel):
+@model
+class ContainerStopOptions:
     force: bool = Field(default=False, description="Kill the container.")
     force_after_timeout: bool = Field(
         default=False,
@@ -253,24 +263,29 @@ class ContainerStopOptions(BaseModel):
     )
 
 
-class ContainerStopArgs(BaseModel):
+@model
+class ContainerStopArgs:
     id: int = Field(description="Container ID.")
     options: ContainerStopOptions = Field(default=ContainerStopOptions(), description="Container stop options.")
 
 
-class ContainerStopResult(BaseModel):
+@model
+class ContainerStopResult:
     result: None
 
 
-class ContainerMigrateArgs(BaseModel):
+@model
+class ContainerMigrateArgs:
     pass
 
 
-class ContainerMigrateResult(BaseModel):
+@model
+class ContainerMigrateResult:
     result: None
 
 
-class ContainersMetricsEventSourceArgs(BaseModel):
+@model
+class ContainersMetricsEventSourceArgs:
     interval: int = Field(
         default=2,
         ge=2,
@@ -278,7 +293,8 @@ class ContainersMetricsEventSourceArgs(BaseModel):
     )
 
 
-class ContainersMetricsEventSourceEvent(BaseModel):
+@model
+class ContainersMetricsEventSourceEvent:
     result: dict[str, dict] = Field(
         examples=[
             {

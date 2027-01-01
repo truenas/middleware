@@ -2,6 +2,7 @@ from typing import get_args
 
 import pytest
 
+from middlewared.api.base.fields import specs
 from middlewared.api.v28_0_0.pool_dataset import PoolDatasetCreate
 from middlewared.plugins.zfs.property_choices import recommended_zvol_blocksize, recordsize_choices
 from middlewared.plugins.zfs.resource_info import checksum_choices, compression_choices
@@ -17,7 +18,7 @@ def test_recordsize_choices_draid_starts_at_128k():
 
 @pytest.mark.parametrize("field, choices", [("compression", compression_choices), ("checksum", checksum_choices)])
 def test_pool_dataset_literal_is_the_uppercased_choices(field, choices):
-    literal = set(get_args(PoolDatasetCreate.model_fields[field].annotation))
+    literal = set(get_args(next(spec.type for spec in specs(PoolDatasetCreate) if spec.name == field)))
     assert literal - {"INHERIT"} == {v.upper() for v in choices()}
 
 

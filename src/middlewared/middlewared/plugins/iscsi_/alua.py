@@ -2,6 +2,7 @@ import asyncio
 from collections import defaultdict
 import itertools
 
+from middlewared.api.base import validate
 from middlewared.api.current import ServiceOptions
 from middlewared.plugins.fc.utils import wwn_as_colon_hex
 from middlewared.service import Service, job
@@ -159,7 +160,7 @@ class iSCSITargetAluaService(Service):
                 self.s.service.control,
                 'RESTART',
                 'iscsitarget',
-                ServiceOptions(**self.HA_PROPAGATE)
+                validate(ServiceOptions, self.HA_PROPAGATE)
             )
             await rjob.wait(raise_error=True)
             self.logger.debug('iscsitarget restarted')
@@ -611,7 +612,7 @@ class iSCSITargetAluaService(Service):
                     self.s.service.control,
                     'RELOAD',
                     'iscsitarget',
-                    ServiceOptions(**self.HA_PROPAGATE)
+                    validate(ServiceOptions, self.HA_PROPAGATE)
                 )
                 reloaded = await rjob.wait(raise_error=True)
             except Exception:
@@ -712,7 +713,7 @@ class iSCSITargetAluaService(Service):
                 self.s.service.control,
                 'RELOAD',
                 'iscsitarget',
-                ServiceOptions(**self.HA_PROPAGATE)
+                validate(ServiceOptions, self.HA_PROPAGATE)
             )
             await rjob.wait(raise_error=True)
             job.set_progress(100, 'Reloaded iscsitarget service')
@@ -864,7 +865,7 @@ class iSCSITargetAluaService(Service):
                         self.s.service.control,
                         'RELOAD',
                         'iscsitarget',
-                        ServiceOptions(**self.HA_PROPAGATE)
+                        validate(ServiceOptions, self.HA_PROPAGATE)
                     )
                     await rjob.wait(raise_error=True)
 

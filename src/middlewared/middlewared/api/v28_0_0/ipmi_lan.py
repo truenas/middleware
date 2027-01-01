@@ -1,8 +1,14 @@
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, Field, Secret
-
-from middlewared.api.base import BaseModel, ForUpdateMetaclass, IPv4Address, passwd_complexity_validator, query_result
+from middlewared.api.base import (
+    Field,
+    IPv4Address,
+    Limits,
+    Secret,
+    model,
+    passwd_complexity_validator,
+    query_result,
+)
 
 from .common import QueryFilters, QueryOptions
 
@@ -17,9 +23,10 @@ __all__ = [
 ]
 
 
-class IPMILanEntry(BaseModel, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class IPMILanEntry:
     channel: int = Field(description="IPMI LAN channel number.")
-    id_: int = Field(alias="id", description="Unique identifier for the IPMI LAN configuration.")
+    id_: int = Field(api_name="id", description="Unique identifier for the IPMI LAN configuration.")
     ip_address_source: str = Field(description='Source type for IP address assignment (e.g., "DHCP", "Static").')
     ip_address: str = Field(description="Current IP address assigned to the IPMI interface.")
     mac_address: str = Field(description="MAC address of the IPMI network interface.")
@@ -33,44 +40,45 @@ class IPMILanEntry(BaseModel, metaclass=ForUpdateMetaclass):
     vlan_priority: int = Field(description="VLAN priority level for tagged packets.")
 
 
-class IPMILanQueryOptions(BaseModel):
+@model
+class IPMILanQueryOptions:
     query_remote: bool = Field(
-        alias="query-remote",
+        api_name="query-remote",
         default=False,
         description="Whether to query remote IPMI LAN configuration on HA systems.",
     )
 
 
-class IPMILanQuery(BaseModel):
+@model
+class IPMILanQuery:
     query_filters: QueryFilters = Field(
-        alias="query-filters",
+        api_name="query-filters",
         default=[],
         description="Query filters to apply to IPMI LAN configuration results.",
     )
     query_options: QueryOptions = Field(
-        alias="query-options",
+        api_name="query-options",
         default_factory=QueryOptions,
         description="Query options for sorting and pagination.",
     )
     ipmi_options: IPMILanQueryOptions = Field(
-        alias="ipmi-options",
+        api_name="ipmi-options",
         default_factory=IPMILanQueryOptions,
         description="IPMI-specific query options.",
     )
 
 
-class IPMILanUpdateOptionsDHCP(BaseModel):
+@model
+class IPMILanUpdateOptionsDHCP:
     dhcp: Literal[True] = Field(description="Turn on DHCP protocol for IP address management.")
     password: Secret[
         Annotated[
             str,
-            AfterValidator(
-                passwd_complexity_validator(
-                    required_types=["ASCII_UPPER", "ASCII_LOWER", "DIGIT", "SPECIAL"],
-                    required_cnt=3,
-                    min_length=8,
-                    max_length=16,
-                )
+            passwd_complexity_validator(
+                required_types=["ASCII_UPPER", "ASCII_LOWER", "DIGIT", "SPECIAL"],
+                required_cnt=3,
+                min_length=8,
+                max_length=16,
             ),
         ]
         | None
@@ -81,7 +89,7 @@ class IPMILanUpdateOptionsDHCP(BaseModel):
             "0-9, and special characters."
         ),
     )
-    vlan: Annotated[int, Field(ge=1, le=4094)] | None = Field(
+    vlan: Annotated[int, Limits(ge=1, le=4094)] | None = Field(
         default=None,
         description="The vlan tag number. A null value disables tagging.",
     )
@@ -93,6 +101,7 @@ class IPMILanUpdateOptionsDHCP(BaseModel):
     )
 
 
+@model
 class IPMILanUpdateOptionsStatic(IPMILanUpdateOptionsDHCP):
     dhcp: Literal[False] = Field(description="Provide a static IP address.")
     ipaddress: IPv4Address = Field(description="The IPv4 address in the form of `192.168.1.150`.")
@@ -100,22 +109,26 @@ class IPMILanUpdateOptionsStatic(IPMILanUpdateOptionsDHCP):
     gateway: IPv4Address = Field(description="The gateway in the form of `192.168.1.1`.")
 
 
-class IPMILanQueryArgs(BaseModel):
+@model
+class IPMILanQueryArgs:
     data: IPMILanQuery = Field(default_factory=IPMILanQuery, description="Query parameters for IPMI LAN configuration.")
 
 
 IPMILanQueryResult = query_result(IPMILanEntry)
 
 
-class IPMILanChannelsArgs(BaseModel):
+@model
+class IPMILanChannelsArgs:
     pass
 
 
-class IPMILanChannelsResult(BaseModel):
+@model
+class IPMILanChannelsResult:
     result: list[int] = Field(description="Array of available IPMI LAN channel numbers.")
 
 
-class IPMILanUpdateArgs(BaseModel):
+@model
+class IPMILanUpdateArgs:
     channel: int = Field(description="IPMI LAN channel number to update.")
     data: IPMILanUpdateOptionsDHCP | IPMILanUpdateOptionsStatic = Field(
         discriminator="dhcp",
@@ -123,5 +136,6 @@ class IPMILanUpdateArgs(BaseModel):
     )
 
 
-class IPMILanUpdateResult(BaseModel):
+@model
+class IPMILanUpdateResult:
     result: int = Field(description="Returns the channel number that was updated.")

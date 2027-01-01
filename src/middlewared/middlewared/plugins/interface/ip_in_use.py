@@ -6,6 +6,7 @@ from typing import Any
 from truenas_pynetif.address.constants import AddressFamily
 from truenas_pynetif.address.netlink import get_addresses, netlink_route
 
+from middlewared.api.base import validate
 from middlewared.api.current import InterfaceIPInUseItem, InterfaceIPInUseOptions
 from middlewared.service import ServiceContext
 
@@ -78,6 +79,6 @@ def ip_in_use(ctx: ServiceContext, options: InterfaceIPInUseOptions) -> list[Int
             }
             if addr.broadcast:
                 entry["broadcast"] = addr.broadcast
-            list_of_ip.append(InterfaceIPInUseItem(**entry))
+            list_of_ip.append(validate(InterfaceIPInUseItem, entry))
 
     return list_of_ip

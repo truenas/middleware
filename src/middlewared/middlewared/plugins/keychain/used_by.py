@@ -3,6 +3,7 @@ from __future__ import annotations
 import enum
 from typing import TYPE_CHECKING, cast
 
+from middlewared.api.base import dump
 from middlewared.api.current import (
     CredentialsEntry,
     KeychainCredentialDeleteOptions,
@@ -82,7 +83,7 @@ class SSHCredentialsSSHKeyPairUsedByDelegate(
     type = "SSH_CREDENTIALS"
 
     async def _is_related(self, row: SSHCredentialsEntry, id_: int) -> bool:
-        return row.attributes.get_secret_value().private_key == id_
+        return row.attributes.private_key == id_
 
 
 class SFTPCloudSyncCredentialsSSHKeyPairUsedByDelegate(KeychainCredentialUsedByDelegate[CredentialsEntry]):
@@ -94,7 +95,7 @@ class SFTPCloudSyncCredentialsSSHKeyPairUsedByDelegate(KeychainCredentialUsedByD
             self.middleware.services.cloudsync.credentials.query, [["provider.type", "=", "SFTP"]]
         ):
             provider = cast(SFTPCredentialsModel, cloud_credentials.provider)
-            if provider.private_key.get_secret_value() == id_:
+            if provider.private_key == id_:
                 result.append(cloud_credentials)
 
         return result
@@ -103,7 +104,7 @@ class SFTPCloudSyncCredentialsSSHKeyPairUsedByDelegate(KeychainCredentialUsedByD
         return f"Cloud credentials {row.name}"
 
     async def unbind(self, row: CredentialsEntry) -> None:
-        attributes = row.provider.model_dump(expose_secrets=True)
+        attributes = dump(row.provider, secrets=True)
         attributes.pop("type", None)
         attributes.pop("private_key", None)
         await self.middleware.call(

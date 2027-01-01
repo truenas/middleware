@@ -5,6 +5,7 @@ from collections import defaultdict
 import errno
 from typing import Any
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import (
     GroupCreate,
     GroupDeleteOptions,
@@ -131,7 +132,7 @@ class GroupServicePart(CRUDServicePart[GroupEntry]):
             "directoryservices.cache.query",
             "GROUP",
             filters,
-            options.model_dump(),
+            dump(options),
         )
         return rows + ds_groups
 
@@ -218,7 +219,7 @@ class GroupServicePart(CRUDServicePart[GroupEntry]):
 
         verrors.check()
 
-        new = group.updated(data)
+        new = updated(group, data)
         renamed = getattr(data, "name") is not undefined and new.name != group.group
 
         if renamed:
