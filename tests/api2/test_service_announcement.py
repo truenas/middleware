@@ -21,6 +21,7 @@ import pytest
 from assets.websocket.service import ensure_service_started
 from middlewared.test.integration.assets.pool import dataset
 from middlewared.test.integration.utils import call, session, ssh, url
+from middlewared.test.integration.utils.client import truenas_server
 
 from protocols import smb_share
 
@@ -563,6 +564,60 @@ class TestAlwaysOnServices:
         for entry in entries:
             assert entry["port"] == expected_port, entry
             assert entry.get("txt") == expected_txt, entry
+
+
+# ---- bound addresses ---------------------------------------------
+
+class TestBoundAddresses:
+    """A service that is bound to an address is advertised only on the
+    interface that holds the address."""
+
+    @staticmethod
+    def _interfaces_line(address: str) -> str:
+        names = sorted(
+            iface["id"] for iface in call("interface.query")
+            if any(
+                alias["address"] == address
+                for alias in iface["state"]["aliases"] + iface.get("failover_virtual_aliases", [])
+            )
+        )
+        assert names, f"no interface holds {address}"
+        return f"interfaces = {', '.join(names)}"
+
+    def test_smb_bindip(self):
+        address = next(iter(call("smb.bindip_choices")))
+        expected = self._interfaces_line(address)
+        bindip = call("smb.config")["bindip"]
+        call("smb.update", {"bindip": [address]})
+        try:
+            with ensure_service_started("cifs"), dataset(f"bind{DIGITS}") as ds:
+                with smb_share(f"/mnt/{ds}", {"name": f"bind{DIGITS}", "purpose": "TIMEMACHINE_SHARE"}):
+                    smb = ssh("cat /etc/truenas-discovery/services.d/SMB.conf")
+                    adisk = ssh("cat /etc/truenas-discovery/services.d/ADISK.conf")
+        finally:
+            call("smb.update", {"bindip": bindip})
+
+        assert expected in smb.splitlines()
+        assert expected in adisk.splitlines()
+
+    def test_ui_address(self):
+        expected = self._interfaces_line(truenas_server.ip)
+        settings = call("datastore.config", "system.settings")
+        # `system.general.update` rejects an address that comes from DHCP.
+        call("datastore.update", "system.settings", settings["id"], {"stg_guiaddress": [truenas_server.ip]})
+        try:
+            call("service.control", "RELOAD", "discovery", job=True)
+            http = ssh("cat /etc/truenas-discovery/services.d/HTTP.conf")
+            api = ssh("cat /etc/truenas-discovery/services.d/TRUENAS_API.conf")
+        finally:
+            call(
+                "datastore.update", "system.settings", settings["id"],
+                {"stg_guiaddress": settings["stg_guiaddress"]},
+            )
+            call("service.control", "RELOAD", "discovery", job=True)
+
+        assert expected in http.splitlines()
+        assert expected in api.splitlines()
 
 
 # ---- gated-on services -------------------------------------------
