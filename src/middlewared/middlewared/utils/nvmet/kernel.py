@@ -685,6 +685,11 @@ def write_config(config):
     # Therefore we can nest them to enfore the necessary
     # order of operations.
     #
+    # The port to subsystem links must come after the namespaces,
+    # because the first link makes the port start listening.  A host
+    # that reconnects before its namespaces exist gets Invalid
+    # Namespace with DNR set, and removes them.
+    #
     # Errors on individual items are logged and collected (see
     # RenderFailures) rather than aborting the whole render.
     failures = []
@@ -695,8 +700,8 @@ def write_config(config):
         NvmetPortReferralConfig(failures).render(config),
         NvmetPortAnaReferralConfig(failures).render(config),
         NvmetHostSubsysConfig(failures).render(config),
-        NvmetPortSubsysConfig(failures).render(config),
         NvmetNamespaceConfig(failures).render(config),
+        NvmetPortSubsysConfig(failures).render(config),
     ):
         pass
 
