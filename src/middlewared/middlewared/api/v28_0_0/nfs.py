@@ -242,11 +242,6 @@ class SharingNFSCreateArgs(BaseModel):
     data: NfsShareCreate = Field(description="NFS share configuration data for the new share.")
     options: SharingNFSOptions = Field(default=SharingNFSOptions(), description="Options for the path the share uses.")
 
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
-
 
 class SharingNFSCreateResult(BaseModel):
     result: SharingNFSEntry = Field(description="The created NFS share configuration.")
@@ -260,11 +255,6 @@ class SharingNFSUpdateArgs(BaseModel):
     id: int = Field(description="ID of the NFS share to update.")
     data: NfsShareUpdate = Field(description="Updated NFS share configuration data.")
     options: SharingNFSOptions = Field(default=SharingNFSOptions(), description="Options for the path the share uses.")
-
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
 
 
 class SharingNFSUpdateResult(BaseModel):

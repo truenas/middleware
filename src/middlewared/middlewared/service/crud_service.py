@@ -14,7 +14,6 @@ from middlewared.api.base.model import (
     added_event_model,
     changed_event_model,
     query_result,
-    query_result_item,
     removed_event_model,
 )
 from middlewared.service_exception import CallError, InstanceNotFound
@@ -124,15 +123,6 @@ class CRUDServiceMetabase(ServiceBase):
                 cli_private=cli_private,
                 check_annotations=use_check_annotations,
             )(klass.get_instance)
-
-            # Models must be registered with their factories for backwards compatibility.
-            klass._register_models = [
-                (query_result_model, query_result, entry.__name__),
-                (query_result_model.__annotations__["result"].__args__[1],
-                 query_result_item, entry.__name__),
-                (get_instance_args_model, get_instance_args, entry.__name__),
-                (get_instance_result_model, get_instance_result, entry.__name__),
-            ] + klass._register_models
 
         return klass
 

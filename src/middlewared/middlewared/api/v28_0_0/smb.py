@@ -1219,7 +1219,7 @@ class SharingSMBEntry(BaseModel):
         if share_field.PURPOSE not in new:
             raise ValueError("You must set `purpose` if you set `options`.")
 
-        new[share_field.OPTS] = data_in.get(share_field.OPTS, {}).copy()
+        new[share_field.OPTS] = (data_in.get(share_field.OPTS) or {}).copy()
         new[share_field.OPTS][share_field.PURPOSE] = new[share_field.PURPOSE]
         return new
 
@@ -1311,11 +1311,6 @@ class SharingSMBCreateArgs(BaseModel):
     data: SmbShareCreate = Field(description="SMB share configuration data for the new share.")
     options: SharingSMBOptions = Field(default=SharingSMBOptions(), description="Options for the path the share uses.")
 
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
-
 
 class SharingSMBCreateResult(BaseModel):
     result: SharingSMBEntry = Field(description="The created SMB share configuration.")
@@ -1329,11 +1324,6 @@ class SharingSMBUpdateArgs(BaseModel):
     id: int = Field(description="ID of the SMB share to update.")
     data: SmbShareUpdate = Field(description="Updated SMB share configuration data.")
     options: SharingSMBOptions = Field(default=SharingSMBOptions(), description="Options for the path the share uses.")
-
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
 
 
 class SharingSMBUpdateResult(BaseModel):

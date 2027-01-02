@@ -128,7 +128,7 @@
         'cert': cert if ssl_configuration else None,
         'default_server': True,
     })
-    current_api_version = middleware.api_versions[-1].version
+    current_api_version = middleware.api_versions[-1]
 
     https_redirect_host = general_settings.ui_httpsredirect_host or '$host'
     if ':' in https_redirect_host:

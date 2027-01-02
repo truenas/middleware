@@ -6,7 +6,7 @@ from middlewared.api.base import BaseModel
 
 # NOTE: These models back `private=True` api_methods (`boot.format`, `boot.update_initramfs`).
 # `check_model_module` requires private-method models to live OUTSIDE `middlewared.api.*`, so they
-# are defined here rather than in `api/v27_0_0/`. They live under `utils/boot/` (not the `boot`
+# are defined here rather than in `api/v28_0_0/`. They live under `utils/boot/` (not the `boot`
 # plugin package) so consumers can import them without triggering the plugin's heavy `__init__`.
 
 __all__ = (

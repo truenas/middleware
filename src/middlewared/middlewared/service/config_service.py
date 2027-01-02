@@ -71,12 +71,6 @@ class ConfigServiceMetabase(ServiceBase):
                 cli_private=config.cli_private,
             )(klass.config)
 
-            # Models must be registered with their factories for backwards compatibility.
-            klass._register_models = [
-                (accepts_model, config_args, entry.__name__),
-                (result_model, config_result, entry.__name__),
-            ] + klass._register_models
-
         return klass
 
 

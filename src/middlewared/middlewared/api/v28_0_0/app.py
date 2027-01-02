@@ -202,19 +202,6 @@ class AppEntry(BaseModel):
         description="Current configuration values for the application. `null` if configuration is not requested.",
     )
 
-    @classmethod
-    def to_previous(cls, value):
-        # Neither the `ERROR` state nor a null version existed before this version, so an app whose
-        # metadata cannot be read is reported to older clients the way any other broken app is
-        if value.get("state") == "ERROR":
-            value["state"] = "CRASHED"
-
-        for key in ("version", "human_version"):
-            if value.get(key) is None and key in value:
-                value[key] = "unknown"
-
-        return value
-
 
 class AppCreate(BaseModel):
     custom_app: bool = Field(
@@ -277,11 +264,6 @@ class AppCreateArgs(BaseModel):
     app_create: AppCreate = Field(description="AppCreate parameters.")
     options: AppOptions = Field(default=AppOptions(), description="Options for the path the app uses.")
 
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
-
 
 class AppCreateResult(BaseModel):
     result: AppEntry = Field(description="The newly created application entry with all configuration details.")
@@ -312,11 +294,6 @@ class AppUpdateArgs(BaseModel):
         description="Updated configuration and settings for the application.",
     )
     options: AppOptions = Field(default=AppOptions(), description="Options for the path the app uses.")
-
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
 
 
 class AppUpdateResult(BaseModel):
@@ -608,11 +585,6 @@ class AppUpgradeArgs(BaseModel):
         description="Options controlling the upgrade process including target version and snapshot behavior.",
     )
 
-    @classmethod
-    def from_previous(cls, value):
-        value["options"]["force_path_conflicts"] = True
-        return value
-
 
 class AppUpgradeResult(BaseModel):
     result: AppEntry = Field(description="The application entry after successful upgrade.")
@@ -624,11 +596,6 @@ class AppUpgradeBulkEntry(BaseModel):
         default=AppUpgradeOptions(),
         description="Upgrade options for this specific application.",
     )
-
-    @classmethod
-    def from_previous(cls, value):
-        value["options"]["force_path_conflicts"] = True
-        return value
 
 
 class AppUpgradeBulkArgs(BaseModel):

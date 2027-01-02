@@ -283,13 +283,6 @@ class AuthUserInfo(UserGetUserObjData):
     privilege: ComposedPrivilege = Field(description="User privilege and role information.")
     account_attributes: list[str] = Field(description="Array of account attribute names available for this user.")
 
-    @classmethod
-    def to_previous(cls, value: dict[str, Any]) -> dict[str, Any]:
-        if value["two_factor_config"] is None:
-            value["two_factor_config"] = {}
-
-        return value
-
 
 class AuthRespSuccess(BaseModel):
     response_type: Literal["SUCCESS"] = Field(description="Authentication response type indicating successful login.")
@@ -458,11 +451,6 @@ class AuthMeArgs(BaseModel):
 
 class AuthMeResult(BaseModel):
     result: AuthUserInfo = Field(description="Currently logged-in user.")
-
-    @classmethod
-    def to_previous(cls, value: dict[str, Any]) -> dict[str, Any]:
-        value["result"] = AuthUserInfo.to_previous(value["result"])
-        return value
 
 
 class AuthMechanismChoicesArgs(BaseModel):

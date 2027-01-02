@@ -13,7 +13,7 @@ MIB = 1024 * 1024
 
 # Expected topology of `metrics.system_stats` (and the matching
 # `reporting.realtime` event payload). Mirrors `ReportingRealtimeEventSourceEvent`
-# in src/middlewared/middlewared/api/v27_0_0/reporting.py.
+# in src/middlewared/middlewared/api/v28_0_0/reporting.py.
 #
 # Top-level keys are fixed. Sub-keys are fixed for memory / zfs / disks. Sub-keys
 # for cpu / interfaces / pools are host-dependent (per-core, per-interface,

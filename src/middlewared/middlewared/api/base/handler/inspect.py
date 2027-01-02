@@ -10,7 +10,6 @@ from middlewared.utils.typing_ import is_union
 def model_field_is_model(
     model: typing.Any,
     value_hint: dict[str, typing.Any] | None = None,
-    name_hint: str | None = None,
 ) -> type[BaseModel] | None:
     """
     Return` model` if it is an API model.
@@ -18,7 +17,6 @@ def model_field_is_model(
     Otherwise, returns `None`.
     :param model: potentially, API model.
     :param value_hint: value to choose the correct union member.
-    :param name_hint: model name to choose the correct union member.
     :return: `model` or `None`
     """
     if isinstance(model, type) and issubclass(model, BaseModel):
@@ -31,9 +29,6 @@ def model_field_is_model(
             except ValidationError:
                 pass
             else:
-                return result
-        elif name_hint is not None:
-            if result.__name__ == name_hint:
                 return result
         else:
             return result

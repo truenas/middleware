@@ -35,7 +35,7 @@ IDMAPPED_ROOT_DIR = "/run/truenas_containers/root"
 # The full enumeration of host UIDs any container's container-uid-0 ever
 # maps to: CONTAINER_ROOT_UID + slice*IDMAP_COUNT for slice in range(1000).
 # - slice 0 is the DEFAULT-idmap row (stored internally; not user-settable).
-# - slice [1, 999] is the ISOLATED range per api/v27_0_0/container.py
+# - slice [1, 999] is the ISOLATED range per api/v28_0_0/container.py
 #   (PositiveInt with lt=1000).
 # - ContainerXID is `ge=1` in api/base/types/user.py, so no local account
 #   can ever claim container-uid 0; container 0 therefore always maps to

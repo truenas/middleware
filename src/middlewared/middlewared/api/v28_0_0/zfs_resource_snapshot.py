@@ -317,12 +317,6 @@ class ZFSResourceSnapshotRenameArgsData(BaseModel):
 class ZFSResourceSnapshotRenameArgs(BaseModel):
     data: ZFSResourceSnapshotRenameArgsData = Field(description="Rename parameters for renaming ZFS snapshots.")
 
-    @classmethod
-    def from_previous(cls, value):
-        # Clients of the previous API had no `force` and were never refused.
-        value["data"]["force"] = True
-        return value
-
 
 class ZFSResourceSnapshotRenameResult(BaseModel):
     result: None
@@ -385,13 +379,6 @@ class ZFSResourceSnapshotCloneArgsData(BaseModel):
 
 class ZFSResourceSnapshotCloneArgs(BaseModel):
     data: ZFSResourceSnapshotCloneArgsData = Field(description="Clone parameters for cloning ZFS snapshots.")
-
-    @classmethod
-    def from_previous(cls, value):
-        properties = value["data"].get("properties") or {}
-        value["data"]["properties"] = {k: v for k, v in properties.items() if ":" not in k}
-        value["data"]["user_properties"] = {k: str(v) for k, v in properties.items() if ":" in k}
-        return value
 
 
 class ZFSResourceSnapshotCloneResult(BaseModel):

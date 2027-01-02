@@ -1,3 +1,6 @@
+src/middlewared/middlewared/api/base/handler/frozen.py
+src/middlewared/middlewared/api/base/server/legacy_api_method.py
+src/middlewared/middlewared/api/changes
 src/middlewared/middlewared/api/v28_0_0
 src/middlewared/middlewared/plugins/__init__.py
 src/middlewared/middlewared/plugins/activedirectory_

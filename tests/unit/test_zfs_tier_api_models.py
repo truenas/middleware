@@ -8,7 +8,7 @@ the JSON-RPC gateway will enforce on inputs and outputs.
 import pytest
 from pydantic import ValidationError
 
-from middlewared.api.v27_0_0.zfs_tier import (
+from middlewared.api.current import (
     TierInfo,
     ZfsTierDatasetSetTierArgs,
     ZfsTierEntry,
@@ -20,9 +20,9 @@ from middlewared.api.v27_0_0.zfs_tier import (
     ZfsTierRewriteJobStatusEventSourceArgs,
     ZfsTierUpdateArgs,
 )
-from middlewared.api.v27_0_0.smb import SharingSMBUpdateArgs
-from middlewared.api.v27_0_0.nfs import SharingNFSUpdateArgs
-from middlewared.api.v27_0_0.s3 import SharingS3UpdateArgs
+from middlewared.api.current import SharingSMBUpdateArgs
+from middlewared.api.current import SharingNFSUpdateArgs
+from middlewared.api.current import SharingS3UpdateArgs
 
 
 # ----------------------------------------------------------------------------
@@ -385,7 +385,7 @@ def test_rewrite_job_query_args_rejects_bogus_status_in_list():
 
 def test_sharing_smb_update_excludes_tier():
     """SmbShareUpdate (the `data` model on SharingSMBUpdateArgs) rejects a
-    `tier` field — it's Excluded() at api/v27_0_0/smb.py:840."""
+    `tier` field — it's Excluded() at api/v28_0_0/smb.py."""
     with pytest.raises(ValidationError):
         SharingSMBUpdateArgs(
             id=1,
@@ -394,7 +394,7 @@ def test_sharing_smb_update_excludes_tier():
 
 
 def test_sharing_nfs_update_excludes_tier():
-    """NfsShareUpdate rejects a `tier` field — Excluded() at api/v27_0_0/nfs.py:191."""
+    """NfsShareUpdate rejects a `tier` field — Excluded() at api/v28_0_0/nfs.py."""
     with pytest.raises(ValidationError):
         SharingNFSUpdateArgs(
             id=1,
@@ -403,7 +403,7 @@ def test_sharing_nfs_update_excludes_tier():
 
 
 def test_sharing_s3_update_excludes_tier():
-    """SharingS3Update rejects a `tier` field — Excluded() in api/v27_0_0/s3.py."""
+    """SharingS3Update rejects a `tier` field — Excluded() in api/v28_0_0/s3.py."""
     with pytest.raises(ValidationError):
         SharingS3UpdateArgs(
             id=1,

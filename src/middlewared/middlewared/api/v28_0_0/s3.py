@@ -595,11 +595,6 @@ class SharingS3CreateArgs(BaseModel):
         default=SharingS3Options(), description="Options for the dataset the bucket uses."
     )
 
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
-
 
 class SharingS3CreateResult(BaseModel):
     result: SharingS3Entry = Field(description="The created bucket.")
@@ -611,11 +606,6 @@ class SharingS3UpdateArgs(BaseModel):
     options: SharingS3Options = Field(
         default=SharingS3Options(), description="Options for the dataset the bucket uses."
     )
-
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
 
 
 class SharingS3UpdateResult(BaseModel):

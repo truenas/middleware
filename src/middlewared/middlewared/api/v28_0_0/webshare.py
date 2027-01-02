@@ -172,11 +172,6 @@ class SharingWebshareCreateArgs(BaseModel):
         default=SharingWebshareOptions(), description="Options for the path the share uses."
     )
 
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
-
 
 class SharingWebshareCreateResult(BaseModel):
     result: SharingWebshareEntry = Field(description="The created Webshare share configuration.")
@@ -192,11 +187,6 @@ class SharingWebshareUpdateArgs(BaseModel):
     options: SharingWebshareOptions = Field(
         default=SharingWebshareOptions(), description="Options for the path the share uses."
     )
-
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
 
 
 class SharingWebshareUpdateResult(BaseModel):

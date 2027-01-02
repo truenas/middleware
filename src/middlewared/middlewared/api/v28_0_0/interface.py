@@ -1,4 +1,4 @@
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -368,13 +368,6 @@ class InterfaceEntry(InterfaceCommonOptions):
             "`interface.update`, each entry here also includes a `netmask`."
         ),
     )
-
-    @classmethod
-    def to_previous(cls, value: dict[str, Any]) -> dict[str, Any]:
-        for key in ("fec_mode", "lag_protocol", "enable_learning"):
-            if value.get(key) is None:
-                value.pop(key, None)
-        return value
 
 
 class InterfaceChoicesOptions(BaseModel):
