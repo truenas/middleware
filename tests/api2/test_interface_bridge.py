@@ -84,7 +84,8 @@ def test_delete_releases_the_members(bridge):
     call("interface.delete", "br0")
     commit_and_checkin()
     assert call("interface.query", [["name", "=", "br0"]]) == []
-    assert "br0" not in ssh("ip -br link")
+    # The bridge for containers is truenasbr0, so compare whole names
+    assert "br0" not in ssh("ip -br link").split()
     assert "master" not in ssh("ip link show dummy2")
     assert "master" not in ssh("ip link show dummy3")
     assert set(call("interface.bridge_members_choices", None)) >= {"dummy2", "dummy3"}
