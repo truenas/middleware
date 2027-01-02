@@ -1,8 +1,14 @@
 from typing import Literal, TypeAlias
 
-from pydantic import Field, Secret, model_validator
-
-from middlewared.api.base import NQN, BaseModel, Excluded, ForUpdateMetaclass, Multiline, NonEmptyString, excluded_field
+from middlewared.api.base import (
+    NQN,
+    Field,
+    Multiline,
+    NonEmptyString,
+    Secret,
+    model,
+)
+from middlewared.utils.lang import undefined
 
 __all__ = [
     "NVMetHostEntry",
@@ -24,7 +30,8 @@ DHChapHashType: TypeAlias = Literal["SHA-256", "SHA-384", "SHA-512"]
 DHChapDHGroupType: TypeAlias = Literal["2048-BIT", "3072-BIT", "4096-BIT", "6144-BIT", "8192-BIT"]
 
 
-class NVMetHostEntry(BaseModel):
+@model
+class NVMetHostEntry:
     id: int = Field(description="Unique identifier for the NVMe-oF host.")
     hostnqn: NonEmptyString = Field(description="NQN of the host that will connect to this TrueNAS.")
     description: Multiline[str] = Field(default="", description="Description of the NVMet host.")
@@ -61,47 +68,51 @@ class NVMetHostEntry(BaseModel):
     )
 
 
+@model(omit=("id",))
 class NVMetHostCreate(NVMetHostEntry):
-    id: Excluded = excluded_field()
     hostnqn: NQN
 
-    @model_validator(mode="after")
-    def validate_attrs(self):
-        if self.dhchap_ctrl_key and not self.dhchap_key:
+    def verify(self) -> None:
+        if self.dhchap_ctrl_key not in (None, undefined) and self.dhchap_key is None:
             raise ValueError("Cannot configure bi-directional authentication without setting dhchap_key")
 
-        return self
 
-
-class NVMetHostCreateArgs(BaseModel):
+@model
+class NVMetHostCreateArgs:
     nvmet_host_create: NVMetHostCreate = Field(description="NVMe-oF host configuration data for creation.")
 
 
-class NVMetHostCreateResult(BaseModel):
+@model
+class NVMetHostCreateResult:
     result: NVMetHostEntry = Field(description="The created NVMe-oF host configuration.")
 
 
-class NVMetHostUpdate(NVMetHostCreate, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class NVMetHostUpdate(NVMetHostCreate):
     pass
 
 
-class NVMetHostUpdateArgs(BaseModel):
+@model
+class NVMetHostUpdateArgs:
     id: int = Field(description="ID of the NVMe-oF host to update.")
     nvmet_host_update: NVMetHostUpdate = Field(description="Updated NVMe-oF host configuration data.")
 
 
-class NVMetHostUpdateResult(BaseModel):
+@model
+class NVMetHostUpdateResult:
     result: NVMetHostEntry = Field(description="The updated NVMe-oF host configuration.")
 
 
-class NVMetHostDeleteOptions(BaseModel):
+@model
+class NVMetHostDeleteOptions:
     force: bool = Field(
         default=False,
         description="Force host deletion, even if currently associated with one or more subsystems.",
     )
 
 
-class NVMetHostDeleteArgs(BaseModel):
+@model
+class NVMetHostDeleteArgs:
     id: int = Field(description="ID of the NVMe-oF host to delete.")
     options: NVMetHostDeleteOptions = Field(
         default_factory=NVMetHostDeleteOptions,
@@ -109,30 +120,37 @@ class NVMetHostDeleteArgs(BaseModel):
     )
 
 
-class NVMetHostDeleteResult(BaseModel):
+@model
+class NVMetHostDeleteResult:
     result: Literal[True] = Field(description="Returns `true` when the NVMe-oF host is successfully deleted.")
 
 
-class NVMetHostGenerateKeyArgs(BaseModel):
+@model
+class NVMetHostGenerateKeyArgs:
     dhchap_hash: DHChapHashType = Field(default="SHA-256", description="Hash to be used with the generated key.")
     nqn: str | None = Field(default=None, description="NQN to be used for the transformation.")
 
 
-class NVMetHostGenerateKeyResult(BaseModel):
+@model
+class NVMetHostGenerateKeyResult:
     result: str = Field(description="Generated DH-CHAP key for NVMe-oF authentication.")
 
 
-class NVMetHostDhchapDhgroupChoicesArgs(BaseModel):
+@model
+class NVMetHostDhchapDhgroupChoicesArgs:
     pass
 
 
-class NVMetHostDhchapDhgroupChoicesResult(BaseModel):
+@model
+class NVMetHostDhchapDhgroupChoicesResult:
     result: list[DHChapDHGroupType] = Field(description="Array of available DH-CHAP Diffie-Hellman group options.")
 
 
-class NVMetHostDhchapHashChoicesArgs(BaseModel):
+@model
+class NVMetHostDhchapHashChoicesArgs:
     pass
 
 
-class NVMetHostDhchapHashChoicesResult(BaseModel):
+@model
+class NVMetHostDhchapHashChoicesResult:
     result: list[DHChapHashType] = Field(description="Array of available DH-CHAP hash algorithm options.")

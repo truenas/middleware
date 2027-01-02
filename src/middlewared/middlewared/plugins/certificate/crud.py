@@ -6,6 +6,7 @@ from truenas_crypto_utils.read import load_certificate, load_certificate_request
 from truenas_crypto_utils.utils import RE_CERTIFICATE
 from truenas_crypto_utils.validation import validate_certificate_with_key, validate_private_key
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import (
     CertificateCreate,
     CertificateEntry,
@@ -119,7 +120,7 @@ class CertificateServicePart(CRUDServicePart[CertificateEntry]):
 
     async def do_update(self, job: Job, id_: int, data: CertificateUpdate) -> CertificateEntry:
         old = await self.get_instance(id_)
-        new = old.updated(data)
+        new = updated(old, data)
 
         if any(getattr(new, k) != getattr(old, k) for k in ("name", "renew_days", "add_to_trusted_store")):
             verrors = ValidationErrors()
@@ -194,7 +195,7 @@ class CertificateServicePart(CRUDServicePart[CertificateEntry]):
         verrors = ValidationErrors()
 
         certificate: str | None = data.certificate
-        privatekey: str | None = data.privatekey.get_secret_value() if data.privatekey else None
+        privatekey: str | None = data.privatekey
         csr: str | None = data.CSR
         passphrase: str | None = data.passphrase
 
@@ -256,7 +257,7 @@ class CertificateServicePart(CRUDServicePart[CertificateEntry]):
                 )
 
             ext_errors = validate_extensions(
-                data.cert_extensions.model_dump(),
+                dump(data.cert_extensions),
                 schema,
             )
             verrors.extend(ext_errors)

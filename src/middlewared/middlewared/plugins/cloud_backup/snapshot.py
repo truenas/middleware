@@ -5,6 +5,7 @@ import json
 import subprocess
 from typing import TYPE_CHECKING
 
+from middlewared.api.base import validate
 from middlewared.api.current import CloudBackupSnapshot, CloudBackupSnapshotItem
 from middlewared.plugins.cloud_backup.restic import get_restic_config, restic_error_message
 from middlewared.plugins.cloud_backup.utils import resolve_credentials
@@ -36,7 +37,7 @@ def list_snapshots(context: ServiceContext, id_: int) -> list[CloudBackupSnapsho
     for snapshot in snapshots:
         snapshot["time"] = datetime.fromisoformat(snapshot["time"])
 
-    return [CloudBackupSnapshot(**snapshot) for snapshot in snapshots]
+    return [validate(CloudBackupSnapshot, snapshot) for snapshot in snapshots]
 
 
 def list_snapshot_directory(
@@ -72,7 +73,7 @@ def list_snapshot_directory(
 
         contents.append(item)
 
-    return [CloudBackupSnapshotItem(**item) for item in contents]
+    return [validate(CloudBackupSnapshotItem, item) for item in contents]
 
 
 def delete_snapshot(context: ServiceContext, job: Job, id_: int, snapshot_id: str) -> None:

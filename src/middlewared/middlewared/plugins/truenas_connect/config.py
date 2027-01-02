@@ -5,12 +5,15 @@ import contextlib
 import enum
 import logging
 from typing import Any
+from urllib.parse import urlsplit
 
 from truenas_connect_utils.status import Status
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import TrueNASConnectEntry, TrueNASConnectUpdate
 from middlewared.service import ConfigServicePart, ValidationErrors
 import middlewared.sqlalchemy as sa
+from middlewared.utils.lang import undefined
 
 from .internal import (
     delete_cert,
@@ -84,7 +87,7 @@ class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
 
     async def _apply_update(self, data: TrueNASConnectUpdate) -> TrueNASConnectEntry:
         old = await self.config()
-        new = old.updated(data)
+        new = updated(old, data)
 
         # Not for the other fields: turning remote access off has to work whatever state the system is in.
         if data.enabled is True:
@@ -97,7 +100,7 @@ class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
             verrors.check()
 
         # Only what was given, so that a concurrent update that turns remote access off isn't undone.
-        db_payload = data.model_dump(exclude_unset=True)
+        db_payload = dump(data)
         tnc_disabled = False
 
         if old.enabled is False and new.enabled is True:
@@ -114,7 +117,7 @@ class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
             # but remote access must not.
             await self.middleware.call("datastore.update", DATASTORE, old.id, {"remote_access_enabled": False})
             await self.call2(self.s.auth.close_connectd_connections, None)
-            self.middleware.send_event("tn_connect.config", "CHANGED", fields=(await self.config()).model_dump())
+            self.middleware.send_event("tn_connect.config", "CHANGED", fields=dump(await self.config()))
             await self.call2(self.s.tn_connect.revoke_all_keys)
             await unset_registration_details(self)
             db_payload.update(get_unset_payload())
@@ -141,7 +144,7 @@ class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
             await self.middleware.call_hook("tn_connect.certificate.changed")
 
         new_config = await self.config()
-        self.middleware.send_event("tn_connect.config", "CHANGED", fields=new_config.model_dump())
+        self.middleware.send_event("tn_connect.config", "CHANGED", fields=dump(new_config))
 
         return new_config
 
@@ -171,10 +174,10 @@ class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
     ) -> TrueNASConnectEntry:
         config = await self.config()
         verrors = ValidationErrors()
-        if "api_base_url" in data.model_fields_set:
+        if data.api_base_url is not undefined:
             # The daemon rejects WebSocket userinfo and port zero, and splits turn_hosts on commas.
-            url = data.api_base_url
-            if url.username or url.password or not url.port or not url.host or "," in url.host:
+            url = urlsplit(data.api_base_url)
+            if url.username or url.password or url.port == 0 or "," in (url.hostname or ""):
                 verrors.add(
                     "tn_connect_update_environment.api_base_url",
                     "Provide a single API host without credentials and with a nonzero port.",
@@ -188,20 +191,16 @@ class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
                 "heartbeat_url",
                 "api_base_url",
             ):
-                if field not in data.model_fields_set:
+                if getattr(data, field) is undefined:
                     continue
-                # HttpsOnlyURL parses to a Url object — direct equality with a str returns False
-                # even for matching strings, so coerce both sides.
-                new_val = str(getattr(data, field))
-                old_val = str(getattr(config, field))
-                if new_val != old_val:
+                if getattr(data, field) != getattr(config, field):
                     verrors.add(
                         f"tn_connect_update_environment.{field}",
                         "This field cannot be changed when TrueNAS Connect is enabled",
                     )
 
         # Unlike the endpoints, the origins do not touch registration, so they may change while TNC is enabled.
-        for i, origin in enumerate(data.allowed_origins if "allowed_origins" in data.model_fields_set else []):
+        for i, origin in enumerate(data.allowed_origins if data.allowed_origins is not undefined else []):
             if not ALLOWED_ORIGIN_RE.fullmatch(origin):
                 verrors.add(
                     f"tn_connect_update_environment.allowed_origins.{i}",
@@ -211,11 +210,9 @@ class TrueNASConnectConfigServicePart(ConfigServicePart[TrueNASConnectEntry]):
 
         verrors.check()
 
-        # Coerce HttpsOnlyURL fields to str before datastore write — SQLite stores strings.
-        db_payload: dict[str, Any] = {
-            k: list(dict.fromkeys(v)) if k == "allowed_origins" else str(v)
-            for k, v in data.model_dump(exclude_unset=True).items()
-        }
+        db_payload: dict[str, Any] = dump(data)
+        if "allowed_origins" in db_payload:
+            db_payload["allowed_origins"] = list(dict.fromkeys(db_payload["allowed_origins"]))
         if db_payload:
             await self.middleware.call("datastore.update", DATASTORE, config.id, db_payload)
             # The endpoints and the origins all reach nginx's CORS maps.

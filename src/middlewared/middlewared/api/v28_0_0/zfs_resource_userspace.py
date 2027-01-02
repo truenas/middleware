@@ -1,8 +1,6 @@
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BeforeValidator, Field
-
-from middlewared.api.base import BaseModel, NonEmptyString, UniqueList, ZFSSpaceLimit
+from middlewared.api.base import Before, Field, Limits, NonEmptyString, UniqueList, ZFSSpaceLimit, model
 
 __all__ = (
     "ZFSResourceUserspaceQuery",
@@ -32,11 +30,12 @@ def _fits_u64(value: int) -> int:
     return value
 
 
-Quota = Annotated[ZFSSpaceLimit, AfterValidator(_fits_u64)]
-ObjQuota = Annotated[int, BeforeValidator(_obj_quota), Field(ge=0), AfterValidator(_fits_u64)]
+Quota = Annotated[ZFSSpaceLimit, _fits_u64]
+ObjQuota = Annotated[int, Before(_obj_quota), Limits(ge=0), _fits_u64]
 
 
-class ZFSResourceUserspaceQuery(BaseModel):
+@model
+class ZFSResourceUserspaceQuery:
     paths: UniqueList[NonEmptyString] = Field(
         min_length=1,
         description=(
@@ -51,7 +50,8 @@ class ZFSResourceUserspaceQuery(BaseModel):
     )
 
 
-class ZFSResourceUserspaceEntry(BaseModel):
+@model
+class ZFSResourceUserspaceEntry:
     dataset: str = Field(description="Path of the filesystem the row belongs to.")
     type: UserspaceType = Field(description="Whether `xid` is a user or group id.")
     xid: int = Field(description="The numeric user or group id. Names are not resolved.")
@@ -61,15 +61,18 @@ class ZFSResourceUserspaceEntry(BaseModel):
     objquota: int = Field(description="Object count limit of `xid`. 0 means no limit.")
 
 
-class ZFSResourceUserspaceListArgs(BaseModel):
+@model
+class ZFSResourceUserspaceListArgs:
     data: ZFSResourceUserspaceQuery = Field(description="Which filesystems and kinds of accounting to read.")
 
 
-class ZFSResourceUserspaceListResult(BaseModel):
+@model
+class ZFSResourceUserspaceListResult:
     result: list[ZFSResourceUserspaceEntry]
 
 
-class ZFSResourceUserspaceQuota(BaseModel):
+@model
+class ZFSResourceUserspaceQuota:
     type: UserspaceType = Field(description="Whether `xid` is a user or group id.")
     xid: int = Field(ge=0, le=4294967295, description="The numeric user or group id.")
     quota: Quota | None = Field(
@@ -85,7 +88,8 @@ class ZFSResourceUserspaceQuota(BaseModel):
     )
 
 
-class ZFSResourceUserspaceSetArgsData(BaseModel):
+@model
+class ZFSResourceUserspaceSetArgsData:
     path: NonEmptyString = Field(description="Path of the filesystem to change. Snapshot paths are not accepted.")
     quotas: list[ZFSResourceUserspaceQuota] = Field(
         min_length=1,
@@ -93,9 +97,11 @@ class ZFSResourceUserspaceSetArgsData(BaseModel):
     )
 
 
-class ZFSResourceUserspaceSetArgs(BaseModel):
+@model
+class ZFSResourceUserspaceSetArgs:
     data: ZFSResourceUserspaceSetArgsData = Field(description="The filesystem and the limits to write to it.")
 
 
-class ZFSResourceUserspaceSetResult(BaseModel):
+@model
+class ZFSResourceUserspaceSetResult:
     result: None

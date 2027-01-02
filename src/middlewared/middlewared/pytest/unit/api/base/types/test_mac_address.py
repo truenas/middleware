@@ -1,14 +1,14 @@
-import pydantic
 import pytest
 
-from middlewared.api.base import BaseModel, MACAddress
+from middlewared.api.base import MACAddress, model
 from middlewared.api.base.handler.accept import accept_params
 from middlewared.api.v28_0_0.container_device import ContainerNICDevice
 from middlewared.api.v28_0_0.vm_device import VMNICDevice
 from middlewared.service_exception import ValidationErrors
 
 
-class MACAddressModel(BaseModel):
+@model
+class MACAddressModel:
     mac: MACAddress
 
 
@@ -67,5 +67,5 @@ def test_nic_device_mac_allows_null(model):
 @pytest.mark.parametrize("model", [VMNICDevice, ContainerNICDevice])
 @pytest.mark.parametrize("value", ["10-66-6a-1f-f1-b1", "00:a0:99:7e:bb:8a\n"])
 def test_nic_device_mac_rejects_invalid(model, value):
-    with pytest.raises(pydantic.ValidationError):
+    with pytest.raises(ValidationErrors):
         model(dtype="NIC", mac=value)

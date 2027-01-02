@@ -4,6 +4,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypedDict
 
+from middlewared.api.base import validate
 from middlewared.api.current import (
     GroupGetGroupObj,
     S3Access,
@@ -91,7 +92,7 @@ def grant_principals(rows: Iterable[GrantRow]) -> Principals:
 def label_grants(rows: Iterable[GrantRow], names: PrincipalNames) -> list[S3GrantEntry]:
     """The stored grants as entries with each principal's current name."""
     return [
-        S3GrantEntry.model_validate({**row, "name": names.label(row["principal_type"], row["xid"])}) for row in rows
+        validate(S3GrantEntry, {**row, "name": names.label(row["principal_type"], row["xid"])}) for row in rows
     ]
 
 

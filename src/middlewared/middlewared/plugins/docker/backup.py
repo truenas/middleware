@@ -10,6 +10,7 @@ import typing
 from truenas_os_pyutils.io import atomic_write
 import yaml
 
+from middlewared.api.base import dump
 from middlewared.api.current import (
     DockerBackupAppInfo,
     DockerBackupEntry,
@@ -38,7 +39,7 @@ logger = logging.getLogger('app_lifecycle')
 def list_backups(context: ServiceContext) -> DockerBackupMap:
     docker_config = context.call_sync2(context.s.docker.config)
     if not docker_config.pool or not docker_config.dataset:
-        return DockerBackupMap(root={})
+        return {}
 
     backups_base_dir = backup_ds_path()
     backups: dict[str, DockerBackupEntry] = {}
@@ -48,7 +49,7 @@ def list_backups(context: ServiceContext) -> DockerBackupMap:
         ZFSResourceQuery(paths=[docker_config.dataset], properties=None)
     )
     if not ds:
-        return DockerBackupMap(root=backups)
+        return backups
 
     # Get snapshots for the dataset (properties: None for efficiency)
     snapshots = context.call_sync2(context.s.zfs.resource.snapshot.list, ZFSResourceSnapshotQuery(
@@ -56,7 +57,7 @@ def list_backups(context: ServiceContext) -> DockerBackupMap:
         properties=['creation'],
     ))
     if not snapshots:
-        return DockerBackupMap(root=backups)
+        return backups
 
     prefix = f'{docker_config.dataset}@{BACKUP_NAME_PREFIX}'
     for snap in snapshots:
@@ -91,7 +92,7 @@ def list_backups(context: ServiceContext) -> DockerBackupMap:
             backup_path=backup_path,
         )
 
-    return DockerBackupMap(backups)
+    return backups
 
 
 def backup(context: ServiceContext, job: Job, backup_name: str | None) -> str:
@@ -108,7 +109,7 @@ def backup(context: ServiceContext, job: Job, backup_name: str | None) -> str:
     if context.call_sync2(context.s.zfs.resource.snapshot.exists, snap_path):
         raise CallError(f'{snap_name!r} snapshot already exists', errno=errno.EEXIST)
 
-    if name in list_backups(context).root:
+    if name in list_backups(context):
         raise CallError(f'Backup with {name!r} already exists', errno=errno.EEXIST)
 
     backup_base_dir = backup_ds_path()
@@ -123,11 +124,11 @@ def backup(context: ServiceContext, job: Job, backup_name: str | None) -> str:
 
     with atomic_write(backup_apps_state_file_path(name), 'w') as f:
         f.write(dump_yaml(
-            {app.name: app.model_dump() for app in context.call_sync2(context.s.app.query)})
+            {app.name: dump(app) for app in context.call_sync2(context.s.app.query)})
         )
 
     with atomic_write(os.path.join(backup_dir, 'docker_config.yaml'), 'w') as f:
-        f.write(dump_yaml(docker_config.model_dump(mode='json')))
+        f.write(dump_yaml(dump(docker_config)))
 
     job.set_progress(95, 'Taking snapshot of ix-applications')
 
@@ -145,7 +146,7 @@ def backup(context: ServiceContext, job: Job, backup_name: str | None) -> str:
 def delete_backup(context: ServiceContext, backup_name: str) -> None:
     context.run_coroutine(validate_state(context))
 
-    backup = list_backups(context).root.get(backup_name)
+    backup = list_backups(context).get(backup_name)
     if not backup:
         raise CallError(f'Backup {backup_name!r} does not exist', errno=errno.ENOENT)
 
@@ -167,7 +168,7 @@ async def post_system_update_hook(middleware: Middleware) -> None:
         return
 
     backups = []
-    for k, v in (await middleware.call2(middleware.services.docker.list_backups)).root.items():
+    for k, v in (await middleware.call2(middleware.services.docker.list_backups)).items():
         if k.startswith(UPDATE_BACKUP_PREFIX):
             backups.append(v)
 

@@ -1,8 +1,11 @@
 from typing import Literal
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, FullAdmin, NonEmptyString, excluded_field
+from middlewared.api.base import (
+    Field,
+    FullAdmin,
+    NonEmptyString,
+    model,
+)
 
 from .common import CronModel
 from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
@@ -28,11 +31,13 @@ __all__ = [
 RSYNC_PATH_LIMIT = 1023
 
 
+@model
 class RsyncTaskSchedule(CronModel):
     minute: str = Field(default="00", description="Minute when the rsync task should run (cron format).")
 
 
-class RsyncTaskEntry(BaseModel):
+@model
+class RsyncTaskEntry:
     id: int = Field(description="Unique identifier for the rsync task.")
     path: str = Field(max_length=RSYNC_PATH_LIMIT, description="Local filesystem path to synchronize.")
     dataset: str | None = Field(
@@ -122,10 +127,8 @@ class RsyncTaskEntry(BaseModel):
     job: dict | None = Field(description="Information about the currently running job. `null` if no job is running.")
 
 
+@model(omit=("id", "dataset", "relative_path", "locked", "job"))
 class RsyncTaskCreate(RsyncTaskEntry):
-    id: Excluded = excluded_field()
-    dataset: Excluded = excluded_field()
-    relative_path: Excluded = excluded_field()
     ssh_credentials: int | None = Field(
         default=None,
         description="Keychain credential ID for SSH authentication. `null` to use user's SSH keys.",
@@ -135,11 +138,10 @@ class RsyncTaskCreate(RsyncTaskEntry):
         default=False,
         description="Automatically add remote host key to user's known_hosts file.",
     )
-    locked: Excluded = excluded_field()
-    job: Excluded = excluded_field()
 
 
-class RsyncTaskOptions(BaseModel):
+@model
+class RsyncTaskOptions:
     force_path_conflicts: bool = Field(
         default=True,  # FIXME: Set to False when UI part is ready
         description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
@@ -147,61 +149,62 @@ class RsyncTaskOptions(BaseModel):
     )
 
 
-class RsyncTaskPathCompatibilityChecksArgs(BaseModel):
+@model
+class RsyncTaskPathCompatibilityChecksArgs:
     paths: list[NonEmptyString] = Field(description="The host paths an rsync task wants to use.")
 
 
-class RsyncTaskPathCompatibilityChecksResult(BaseModel):
+@model
+class RsyncTaskPathCompatibilityChecksResult:
     result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
         description="Every path with the consumers that conflict with an rsync task on it. "
         "The list is empty when none does.",
     )
 
 
-class RsyncTaskCreateArgs(BaseModel):
+@model
+class RsyncTaskCreateArgs:
     rsync_task_create: RsyncTaskCreate = Field(description="Configuration for creating a new rsync task.")
     options: RsyncTaskOptions = Field(default=RsyncTaskOptions(), description="Options for the path the task uses.")
 
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
 
-
-class RsyncTaskCreateResult(BaseModel):
+@model
+class RsyncTaskCreateResult:
     result: RsyncTaskEntry = Field(description="The newly created rsync task configuration.")
 
 
-class RsyncTaskUpdate(RsyncTaskCreate, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class RsyncTaskUpdate(RsyncTaskCreate):
     pass
 
 
-class RsyncTaskUpdateArgs(BaseModel):
+@model
+class RsyncTaskUpdateArgs:
     id: int = Field(description="ID of the rsync task to update.")
     rsync_task_update: RsyncTaskUpdate = Field(description="Updated configuration for the rsync task.")
     options: RsyncTaskOptions = Field(default=RsyncTaskOptions(), description="Options for the path the task uses.")
 
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
 
-
-class RsyncTaskUpdateResult(BaseModel):
+@model
+class RsyncTaskUpdateResult:
     result: RsyncTaskEntry = Field(description="The updated rsync task configuration.")
 
 
-class RsyncTaskDeleteArgs(BaseModel):
+@model
+class RsyncTaskDeleteArgs:
     id: int = Field(description="ID of the rsync task to delete.")
 
 
-class RsyncTaskDeleteResult(BaseModel):
+@model
+class RsyncTaskDeleteResult:
     result: bool = Field(description="Whether the rsync task was successfully deleted.")
 
 
-class RsyncTaskRunArgs(BaseModel):
+@model
+class RsyncTaskRunArgs:
     id: int = Field(description="ID of the rsync task to run immediately.")
 
 
-class RsyncTaskRunResult(BaseModel):
+@model
+class RsyncTaskRunResult:
     result: None = Field(description="Returns `null` on successful rsync task execution.")

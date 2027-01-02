@@ -13,6 +13,7 @@ from packaging.version import InvalidVersion, Version
 import yaml
 
 from middlewared.alert.source.applications import AppUpdateAlert
+from middlewared.api.base import dump
 from middlewared.api.current import (
     AppBulkUpgradeJobResult,
     AppEntry,
@@ -177,7 +178,7 @@ def upgrade_impl(context: ServiceContext, job: Job, app_name: str, options: AppU
                 # Pull may have succeeded but redeploy failed - refresh the app state here
                 # so that the caller can update alerts based on it either way. Note that this
                 # must not return, as a return inside `finally` discards an in-flight exception.
-                context.middleware.send_event('app.query', 'CHANGED', id=app_name, fields=app.model_dump())
+                context.middleware.send_event('app.query', 'CHANGED', id=app_name, fields=dump(app))
 
         if upgrade_completed:
             job.set_progress(100, 'App successfully upgraded and redeployed')
@@ -204,7 +205,7 @@ def upgrade_impl(context: ServiceContext, job: Job, app_name: str, options: AppU
     # 7) Finally create ix-volumes snapshot for rollback
     with upgrade_config(app_name, upgrade_version):
         config = upgrade_values(app, upgrade_version)
-        user_values = options.values.get_secret_value()
+        user_values = options.values
         config.update(user_values)
         # Without new values the app keeps the paths that it already has. The check runs before the stop, so a
         # rejected upgrade leaves the app running.
@@ -265,7 +266,7 @@ def upgrade_impl(context: ServiceContext, job: Job, app_name: str, options: AppU
         context.call_sync2(context.s.app.metadata_generate).wait_sync(raise_error=True)
         new_app_instance = context.call_sync2(context.s.app.get_instance, app_name)
         context.middleware.send_event(
-            'app.query', 'CHANGED', id=app_name, fields=new_app_instance.model_dump(),
+            'app.query', 'CHANGED', id=app_name, fields=dump(new_app_instance),
         )
 
     job.set_progress(100, 'Upgraded app successfully')

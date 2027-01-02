@@ -3,6 +3,7 @@ import random
 import re
 from typing import Any
 
+from middlewared.api.base import dump
 from middlewared.service_exception import ValidationErrors
 
 from .delegate import DeviceDelegate
@@ -56,7 +57,7 @@ class NICDelegate(DeviceDelegate):
     ) -> None:
         nic = device['attributes'].get('nic_attach')
         if nic:
-            choices = self.middleware.call_sync(self.nic_choices_endpoint).model_dump()
+            choices = dump(self.middleware.call_sync(self.nic_choices_endpoint))
             if nic not in itertools.chain(*choices.values()):
                 verrors.add('attributes.nic_attach', 'Not a valid choice.')
             elif is_bridge_device(nic) and device['attributes']['trust_guest_rx_filters']:

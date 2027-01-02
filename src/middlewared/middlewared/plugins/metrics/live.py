@@ -9,6 +9,7 @@ from truenas_pymetrics.collectors import Sample
 from truenas_pymetrics.log import RepeatLog
 from truenas_pymetrics.store import natural_key
 
+from middlewared.api.base import dump
 from middlewared.api.current import (
     ContainersMetricsEventSourceArgs,
     MetricsLive,
@@ -91,10 +92,10 @@ class MetricsLiveReader:
             names = container_names(self.middleware)
             samples = {key: replace(sample, name=names.get(key, key)) for key, sample in samples.items()}
         keys = sorted(samples, key=natural_key) if self.keys is None else self.keys
-        return MetricsLive(
+        return dump(MetricsLive(
             ts=round(values.ts, 3),
             entities=[self.entity(key, samples.get(key), key in values.resets) for key in keys],
-        ).model_dump()
+        ))
 
     def entity(self, key: str, sample: Sample | None, reset: bool) -> MetricsLiveEntity:
         return MetricsLiveEntity(

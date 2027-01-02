@@ -3,7 +3,7 @@ from truenas_crypto_utils.csr import generate_certificate_signing_request
 from truenas_crypto_utils.generate_certs import generate_certificate
 from truenas_crypto_utils.generate_self_signed import generate_self_signed_certificate
 
-from middlewared.api.base import query_result_item
+from middlewared.api.base import query_result_item, validate
 from middlewared.api.current import CertificateEntry
 from middlewared.plugins.certificate.query_utils import normalize_cert_attrs
 from middlewared.plugins.certificate.utils import CERT_TYPE_CSR, CERT_TYPE_EXISTING
@@ -81,7 +81,7 @@ def make_row(*, name, type_flag, certificate=None, privatekey=None, csr=None, **
 
 def validate_through_query_result_item(row):
     """Mimic CRUDServicePart._to_entry — instantiate the query-result model that strict-validates types."""
-    return query_result_item(CertificateEntry)(**row)
+    return validate(query_result_item(CertificateEntry), row)
 
 
 def test_imported_certificate_with_key(signed_cert_pair):
@@ -236,10 +236,10 @@ def test_self_signed_default_certificate(self_signed_pair):
     validate_through_query_result_item(row)
 
 
-def test_corrupt_certificate_does_not_break_pydantic_validation():
+def test_corrupt_certificate_does_not_break_validation():
     """Regression test: a row whose certificate fails to parse must still survive query validation.
 
-    The previous behavior (extensions=None) caused a Pydantic ValidationError because
+    The previous behavior (extensions=None) caused a validation error because
     CertificateEntry.extensions is typed as required dict. The fix makes the failed_parsing
     branch set extensions={} so existing strict typing keeps holding.
     """
@@ -276,13 +276,13 @@ def test_corrupt_certificate_does_not_break_pydantic_validation():
     ):
         assert row[key] is None, f"expected {key!r} to be None on failed parse, got {row[key]!r}"
 
-    # The actual regression check: this used to raise pydantic.ValidationError.
+    # The actual regression check: this used to raise a validation error.
     entry = validate_through_query_result_item(row)
     assert entry.parsed is False
     assert entry.extensions == {}
 
 
-def test_corrupt_csr_does_not_break_pydantic_validation():
+def test_corrupt_csr_does_not_break_validation():
     row = make_row(
         name="broken_csr",
         type_flag=CERT_TYPE_CSR,

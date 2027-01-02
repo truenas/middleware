@@ -39,11 +39,11 @@
 
     general_settings = middleware.call_sync2(middleware.services.system.general.config)
     cert = None
-    if general_settings.ui_certificate.get_secret_value():
+    if general_settings.ui_certificate:
         # Use query instead of get_instance to avoid raising exceptions that could break nginx rendering
         cert_list = middleware.call_sync2(
             middleware.services.certificate.query,
-            [["id", "=", general_settings.ui_certificate.get_secret_value()]],
+            [["id", "=", general_settings.ui_certificate]],
         )
         if cert_list:
             cert = cert_list[0]
@@ -128,7 +128,7 @@
         'cert': cert if ssl_configuration else None,
         'default_server': True,
     })
-    current_api_version = middleware.api_versions[-1].version
+    current_api_version = middleware.api_versions[-1]
 
     https_redirect_host = general_settings.ui_httpsredirect_host or '$host'
     if ':' in https_redirect_host:

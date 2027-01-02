@@ -1,19 +1,16 @@
 from typing import Literal
 
-from pydantic import Field, Secret
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     Hostname,
     IPNetwork,
     IPv4Address,
     IPv6Address,
     NonEmptyString,
+    Secret,
     TcpPort,
     UniqueList,
-    excluded_field,
+    model,
 )
 
 __all__ = [
@@ -30,7 +27,8 @@ __all__ = [
 ]
 
 
-class SystemGeneralEntry(BaseModel):
+@model
+class SystemGeneralEntry:
     id: int = Field(description="Unique identifier for the system general configuration.")
     ui_certificate: Secret[int | None] = Field(
         description=(
@@ -90,17 +88,14 @@ class SystemGeneralEntry(BaseModel):
     )
 
 
-class SystemGeneralUpdate(SystemGeneralEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
+@model(update=True, omit=("id", "wizardshown", "usage_collection_is_set", "ui_certificate_name"))
+class SystemGeneralUpdate(SystemGeneralEntry):
     ui_certificate: Secret[int | None] = Field(
         description=(
             "Used to enable HTTPS access to the system. If `ui_certificate` is not configured on boot, it is "
             "automatically created by the system."
         ),
     )
-    wizardshown: Excluded = excluded_field()
-    usage_collection_is_set: Excluded = excluded_field()
-    ui_certificate_name: Excluded = excluded_field()
     ui_restart_delay: int | None = Field(
         description="Delay in seconds before restarting the UI after configuration changes. `null` to use default.",
     )
@@ -109,38 +104,46 @@ class SystemGeneralUpdate(SystemGeneralEntry, metaclass=ForUpdateMetaclass):
     )
 
 
-class SystemGeneralUpdateArgs(BaseModel):
+@model
+class SystemGeneralUpdateArgs:
     general_settings: SystemGeneralUpdate = Field(
         default_factory=SystemGeneralUpdate,
         description="Updated system general configuration data.",
     )
 
 
-class SystemGeneralUpdateResult(BaseModel):
+@model
+class SystemGeneralUpdateResult:
     result: SystemGeneralEntry = Field(description="The updated system general configuration.")
 
 
-class SystemGeneralCheckinWaitingArgs(BaseModel):
+@model
+class SystemGeneralCheckinWaitingArgs:
     pass
 
 
-class SystemGeneralCheckinWaitingResult(BaseModel):
+@model
+class SystemGeneralCheckinWaitingResult:
     result: int | None = Field(
         description="Seconds remaining until automatic rollback. `null` if no rollback is pending.",
     )
 
 
-class SystemGeneralCheckinArgs(BaseModel):
+@model
+class SystemGeneralCheckinArgs:
     pass
 
 
-class SystemGeneralCheckinResult(BaseModel):
+@model
+class SystemGeneralCheckinResult:
     result: None = Field(description="Returns `null` on successful configuration check-in.")
 
 
-class SystemGeneralCountryChoicesArgs(BaseModel):
+@model
+class SystemGeneralCountryChoicesArgs:
     pass
 
 
-class SystemGeneralCountryChoicesResult(BaseModel):
+@model
+class SystemGeneralCountryChoicesResult:
     result: dict[str, str] = Field(description="Object of country codes and their names.")

@@ -1,8 +1,6 @@
 from typing import Literal
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, NonEmptyString
+from middlewared.api.base import Field, NonEmptyString, model
 
 __all__ = [
     "SystemBootIdArgs",
@@ -21,30 +19,36 @@ __all__ = [
 ]
 
 
-class SystemBootIdArgs(BaseModel):
+@model
+class SystemBootIdArgs:
     pass
 
 
-class SystemBootIdResult(BaseModel):
+@model
+class SystemBootIdResult:
     result: str = Field(description="Unique identifier for the current system boot session.")
 
 
-class SystemReadyArgs(BaseModel):
+@model
+class SystemReadyArgs:
     pass
 
 
-class SystemReadyResult(BaseModel):
+@model
+class SystemReadyResult:
     result: bool = Field(description="Whether the system has completed startup and is ready for use.")
 
 
-class SystemRebootOptions(BaseModel):
+@model
+class SystemRebootOptions:
     delay: int | None = Field(
         default=None,
         description="Delay in seconds before rebooting. `null` for immediate reboot.",
     )
 
 
-class SystemRebootArgs(BaseModel):
+@model
+class SystemRebootArgs:
     reason: NonEmptyString = Field(description="Reason for the system reboot.")
     options: SystemRebootOptions = Field(
         default_factory=SystemRebootOptions,
@@ -52,18 +56,21 @@ class SystemRebootArgs(BaseModel):
     )
 
 
-class SystemRebootResult(BaseModel):
+@model
+class SystemRebootResult:
     result: None = Field(description="Returns `null` on successful reboot initiation.")
 
 
-class SystemShutdownOptions(BaseModel):
+@model
+class SystemShutdownOptions:
     delay: int | None = Field(
         default=None,
         description="Delay in seconds before shutting down. `null` for immediate shutdown.",
     )
 
 
-class SystemShutdownArgs(BaseModel):
+@model
+class SystemShutdownArgs:
     reason: NonEmptyString = Field(description="Reason for the system shutdown.")
     options: SystemShutdownOptions = Field(
         default_factory=SystemShutdownOptions,
@@ -71,31 +78,38 @@ class SystemShutdownArgs(BaseModel):
     )
 
 
-class SystemShutdownResult(BaseModel):
+@model
+class SystemShutdownResult:
     result: None = Field(description="Returns `null` on successful shutdown initiation.")
 
 
-class SystemStateArgs(BaseModel):
+@model
+class SystemStateArgs:
     pass
 
 
-class SystemStateResult(BaseModel):
+@model
+class SystemStateResult:
     result: Literal["BOOTING", "READY", "SHUTTING_DOWN"] = Field(
         description="Current system state indicating boot status or shutdown process.",
     )
 
 
-class SystemReadyAddedEvent(BaseModel):
+@model
+class SystemReadyAddedEvent:
     pass
 
 
-class SystemRebootAddedEvent(BaseModel):
+@model
+class SystemRebootAddedEvent:
     fields: "SystemRebootAddedEventFields" = Field(description="Event fields.")
 
 
-class SystemRebootAddedEventFields(BaseModel):
+@model
+class SystemRebootAddedEventFields:
     reason: str = Field(description="Reason for the system reboot.")
 
 
-class SystemShutdownAddedEvent(BaseModel):
+@model
+class SystemShutdownAddedEvent:
     pass

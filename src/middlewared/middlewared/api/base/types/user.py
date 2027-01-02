@@ -1,10 +1,9 @@
 import string
 from typing import Annotated
 
-from pydantic import Field
-from pydantic.functional_validators import AfterValidator
-
 from middlewared.utils.sid import sid_is_valid
+
+from ..fields import Limits
 
 __all__ = ["LocalUsername", "RemoteUsername", "GroupName", "LocalUID", "LocalGID", "SID", "ContainerXID", "UUID"]
 
@@ -60,19 +59,19 @@ def validate_sid(value: str) -> str:
     return value
 
 
-LocalUsername = Annotated[str, AfterValidator(validate_local_username)]
-RemoteUsername = Annotated[str, Field(min_length=1)]
+LocalUsername = Annotated[str, validate_local_username]
+RemoteUsername = Annotated[str, Limits(min_length=1)]
 GroupName = Annotated[
     str,
-    AfterValidator(lambda x: validate_name(x, valid_start_chars=GROUP_VALID_START, max_length=None))
+    lambda x: validate_name(x, valid_start_chars=GROUP_VALID_START, max_length=None)
 ]
-LocalUID = Annotated[int, Field(ge=0, le=TRUENAS_IDMAP_DEFAULT_LOW - 1)]
+LocalUID = Annotated[int, Limits(ge=0, le=TRUENAS_IDMAP_DEFAULT_LOW - 1)]
 
-LocalGID = Annotated[int, Field(ge=0, le=TRUENAS_IDMAP_DEFAULT_LOW - 1)]
+LocalGID = Annotated[int, Limits(ge=0, le=TRUENAS_IDMAP_DEFAULT_LOW - 1)]
 
-ContainerXID = Annotated[int, Field(ge=1, le=XID_MAX)]
+ContainerXID = Annotated[int, Limits(ge=1, le=XID_MAX)]
 
-SID = Annotated[str, AfterValidator(validate_sid)]
+SID = Annotated[str, validate_sid]
 
 UUID = str | int  # FIXME: better validation
 """In theory, this should be a type to represent the values able to be passed to `uuid.UUID()`. Unfortunately, some

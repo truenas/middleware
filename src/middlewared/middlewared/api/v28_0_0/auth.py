@@ -1,9 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal, Union
 
-from pydantic import Field, Secret
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, Secret, model
 
 from .user import UserGetUserObjData, UserTwofactorConfigEntry
 
@@ -56,32 +54,38 @@ __all__ = [
 ]
 
 
-class BaseCredentialData(BaseModel):
+@model
+class BaseCredentialData:
     pass
 
 
+@model
 class UserCredentialData(BaseCredentialData):
     username: str = Field(description="Username of the authenticated user.")
     login_id: str = Field(description="Unique identifier for the login.")
     login_at: datetime = Field(description="Timestamp of when the user logged in.")
 
 
-class APIKeySessionData(BaseModel):
+@model
+class APIKeySessionData:
     id: int = Field(description="Unique identifier for the API key.")
     name: str = Field(description="Human-readable name of the API key.")
 
 
+@model
 class APIKeyCredentialData(UserCredentialData):
     api_key: APIKeySessionData = Field(description="API key information used for authentication.")
 
 
+@model
 class TokenCredentialData(BaseCredentialData):
     parent: "TokenParentCredentialsData" = Field(description="Parent credential information that generated this token.")
     login_id: str = Field(description="Unique identifier for the login.")
     username: str | None = Field(description="Username associated with the token. `null` if not user-specific.")
 
 
-class AuthSessionsEntry(BaseModel):
+@model
+class AuthSessionsEntry:
     id: str = Field(description="Unique identifier for the authentication session.")
     current: bool = Field(description="Whether this is the current active session.")
     internal: bool = Field(
@@ -121,7 +125,8 @@ class AuthSessionsEntry(BaseModel):
     )
 
 
-class AuthCommonOptions(BaseModel):
+@model
+class AuthCommonOptions:
     user_info: bool = Field(
         default=True,
         description=(
@@ -137,7 +142,8 @@ class AuthCommonOptions(BaseModel):
     )
 
 
-class AuthApiKeyPlain(BaseModel):
+@model
+class AuthApiKeyPlain:
     mechanism: Literal["API_KEY_PLAIN"] = Field(
         description="Authentication mechanism identifier for plain API key authentication.",
     )
@@ -149,12 +155,14 @@ class AuthApiKeyPlain(BaseModel):
     )
 
 
-class AuthLegacyUsernamePassword(BaseModel):
+@model
+class AuthLegacyUsernamePassword:
     username: str = Field(description="Username for authentication.")
     password: Secret[str] = Field(description="Password for authentication.")
 
 
-class AuthOTPToken(BaseModel):
+@model
+class AuthOTPToken:
     mechanism: Literal["OTP_TOKEN"] = Field(
         description="Authentication mechanism identifier for one-time password tokens.",
     )
@@ -165,7 +173,8 @@ class AuthOTPToken(BaseModel):
     )
 
 
-class AuthPasswordPlain(BaseModel):
+@model
+class AuthPasswordPlain:
     mechanism: Literal["PASSWORD_PLAIN"] = Field(
         description="Authentication mechanism identifier for plain password authentication.",
     )
@@ -177,7 +186,8 @@ class AuthPasswordPlain(BaseModel):
     )
 
 
-class AuthSCRAM(BaseModel):
+@model
+class AuthSCRAM:
     mechanism: Literal["SCRAM"] = Field(
         description=(
             "Authentication mechanism that implements SHA512-based RFC5802 authentication. The authentication mechanism"
@@ -223,39 +233,45 @@ class AuthSCRAM(BaseModel):
     )
 
 
-class AuthRespAuthErr(BaseModel):
+@model
+class AuthRespAuthErr:
     response_type: Literal["AUTH_ERR"] = Field(
         description="Authentication response type indicating authentication failure.",
     )
 
 
-class AuthRespAuthRedirect(BaseModel):
+@model
+class AuthRespAuthRedirect:
     response_type: Literal["REDIRECT"] = Field(
         description="Authentication response type indicating redirect is required.",
     )
     urls: list[str] = Field(description="Array of URLs to redirect to for authentication completion.")
 
 
-class AuthRespExpired(BaseModel):
+@model
+class AuthRespExpired:
     response_type: Literal["EXPIRED"] = Field(
         description="Authentication response type indicating the session or token has expired.",
     )
 
 
-class AuthRespDenied(BaseModel):
+@model
+class AuthRespDenied:
     response_type: Literal["DENIED"] = Field(
         description="Authentication response type indicating that the credential lacks API access.",
     )
 
 
-class AuthRespOTPRequired(BaseModel):
+@model
+class AuthRespOTPRequired:
     response_type: Literal["OTP_REQUIRED"] = Field(
         description="Authentication response type indicating one-time password is required.",
     )
     username: str = Field(description="Username for which OTP is required.")
 
 
-class ComposedPrivilege(BaseModel):
+@model
+class ComposedPrivilege:
     roles: set[str] = Field(
         description=(
             "Names of every role the credential holds, including the roles those roles include. Empty for a "
@@ -275,6 +291,7 @@ class ComposedPrivilege(BaseModel):
     webui_access: bool = Field(default=False, description="Whether the credential may log in to the web UI.")
 
 
+@model
 class AuthUserInfo(UserGetUserObjData):
     attributes: dict[str, Any] = Field(description="Custom user attributes and metadata.")
     two_factor_config: UserTwofactorConfigEntry | None = Field(
@@ -283,15 +300,9 @@ class AuthUserInfo(UserGetUserObjData):
     privilege: ComposedPrivilege = Field(description="User privilege and role information.")
     account_attributes: list[str] = Field(description="Array of account attribute names available for this user.")
 
-    @classmethod
-    def to_previous(cls, value: dict[str, Any]) -> dict[str, Any]:
-        if value["two_factor_config"] is None:
-            value["two_factor_config"] = {}
 
-        return value
-
-
-class AuthRespSuccess(BaseModel):
+@model
+class AuthRespSuccess:
     response_type: Literal["SUCCESS"] = Field(description="Authentication response type indicating successful login.")
     user_info: AuthUserInfo | None = Field(
         description="Authenticated user information (the output of `auth.me`), or `null` if not requested.",
@@ -310,7 +321,8 @@ class AuthRespSuccess(BaseModel):
     )
 
 
-class AuthRespScram(BaseModel):
+@model
+class AuthRespScram:
     response_type: Literal["SCRAM_RESPONSE"] = Field(
         description="Authentication response type indicating a SCRAM server response.",
     )
@@ -332,7 +344,8 @@ class AuthRespScram(BaseModel):
     )
 
 
-class AuthTokenPlain(BaseModel):
+@model
+class AuthTokenPlain:
     mechanism: Literal["TOKEN_PLAIN"] = Field(description="Authentication mechanism type for plain token login.")
     token: Secret[str] = Field(description="Authentication token (masked for security).")
     login_options: AuthCommonOptions = Field(
@@ -341,7 +354,8 @@ class AuthTokenPlain(BaseModel):
     )
 
 
-class TokenParentCredentialsData(BaseModel):
+@model
+class TokenParentCredentialsData:
     credentials: Literal[
         "UNIX_SOCKET",
         "LOGIN_PASSWORD",
@@ -355,21 +369,25 @@ class TokenParentCredentialsData(BaseModel):
     )
 
 
-class AuthGenerateOnetimePassword(BaseModel):
+@model
+class AuthGenerateOnetimePassword:
     username: str = Field(description="Username to generate a one-time password for.")
 
 
-class AuthGenerateOnetimePasswordArgs(BaseModel):
+@model
+class AuthGenerateOnetimePasswordArgs:
     generate_single_use_password: AuthGenerateOnetimePassword = Field(
         description="AuthGenerateOnetimePassword parameters.",
     )
 
 
-class AuthGenerateOnetimePasswordResult(BaseModel):
+@model
+class AuthGenerateOnetimePasswordResult:
     result: str = Field(description="Generated one-time password for the specified user.")
 
 
-class AuthGenerateTokenArgs(BaseModel):
+@model
+class AuthGenerateTokenArgs:
     ttl: int | None = Field(
         default=600,
         description="Time-to-live for the token in seconds or `null` for no expiration (default 600).",
@@ -385,10 +403,12 @@ class AuthGenerateTokenArgs(BaseModel):
     single_use: bool = Field(default=False, description="Whether the token can only be used once.")
 
 
-class AuthGenerateTokenResult(BaseModel):
+@model
+class AuthGenerateTokenResult:
     result: str = Field(description="Generated authentication token.")
 
 
+@model
 class AuthLoginArgs(AuthLegacyUsernamePassword):
     otp_token: Secret[str | None] = Field(
         default=None,
@@ -396,17 +416,20 @@ class AuthLoginArgs(AuthLegacyUsernamePassword):
     )
 
 
-class AuthLoginResult(BaseModel):
+@model
+class AuthLoginResult:
     result: bool = Field(description="Returns `true` if login was successful, `false` otherwise.")
 
 
-class AuthLoginExArgs(BaseModel):
+@model
+class AuthLoginExArgs:
     login_data: Union[AuthApiKeyPlain, AuthPasswordPlain, AuthTokenPlain, AuthOTPToken, AuthSCRAM] = Field(
         discriminator="mechanism", description="Authentication data specifying mechanism and credentials."
     )
 
 
-class AuthLoginExResult(BaseModel):
+@model
+class AuthLoginExResult:
     result: Union[
         AuthRespSuccess,
         AuthRespAuthErr,
@@ -421,11 +444,13 @@ class AuthLoginExResult(BaseModel):
     )
 
 
-class AuthLoginExContinueArgs(BaseModel):
+@model
+class AuthLoginExContinueArgs:
     login_data: AuthOTPToken = Field(description="OTP token data to continue two-factor authentication flow.")
 
 
-class AuthLoginExContinueResult(BaseModel):
+@model
+class AuthLoginExContinueResult:
     result: Union[
         AuthRespSuccess,
         AuthRespAuthErr,
@@ -436,85 +461,99 @@ class AuthLoginExContinueResult(BaseModel):
     ] = Field(discriminator="response_type", description="Authentication response after continuing with OTP token.")
 
 
-class AuthLoginWithApiKeyArgs(BaseModel):
+@model
+class AuthLoginWithApiKeyArgs:
     api_key: Secret[str] = Field(description="API key for authentication (masked for security).")
 
 
-class AuthLoginWithApiKeyResult(BaseModel):
+@model
+class AuthLoginWithApiKeyResult:
     result: bool = Field(description="Returns `true` if API key login was successful, `false` otherwise.")
 
 
-class AuthLoginWithTokenArgs(BaseModel):
+@model
+class AuthLoginWithTokenArgs:
     token: Secret[str] = Field(description="Authentication token (masked for security).")
 
 
-class AuthLoginWithTokenResult(BaseModel):
+@model
+class AuthLoginWithTokenResult:
     result: bool = Field(description="Returns `true` if token login was successful, `false` otherwise.")
 
 
-class AuthMeArgs(BaseModel):
+@model
+class AuthMeArgs:
     pass
 
 
-class AuthMeResult(BaseModel):
+@model
+class AuthMeResult:
     result: AuthUserInfo = Field(description="Currently logged-in user.")
 
-    @classmethod
-    def to_previous(cls, value: dict[str, Any]) -> dict[str, Any]:
-        value["result"] = AuthUserInfo.to_previous(value["result"])
-        return value
 
-
-class AuthMechanismChoicesArgs(BaseModel):
+@model
+class AuthMechanismChoicesArgs:
     pass
 
 
-class AuthMechanismChoicesResult(BaseModel):
+@model
+class AuthMechanismChoicesResult:
     result: list[str] = Field(description="Array of available authentication mechanisms.")
 
 
-class AuthLogoutArgs(BaseModel):
+@model
+class AuthLogoutArgs:
     pass
 
 
-class AuthLogoutResult(BaseModel):
+@model
+class AuthLogoutResult:
     result: Literal[True] = Field(description="Returns `true` when logout is successful.")
 
 
-class AuthSetAttributeArgs(BaseModel):
+@model
+class AuthSetAttributeArgs:
     """WebUI attributes."""
 
     key: str = Field(description="Attribute key name.")
     value: Any = Field(description="Attribute value to set.")
 
 
-class AuthSetAttributeResult(BaseModel):
+@model
+class AuthSetAttributeResult:
     result: None = Field(description="Returns `null` when the attribute is successfully set.")
 
 
-class AuthTerminateOtherSessionsArgs(BaseModel):
+@model
+class AuthTerminateOtherSessionsArgs:
     pass
 
 
-class AuthTerminateOtherSessionsResult(BaseModel):
+@model
+class AuthTerminateOtherSessionsResult:
     result: Literal[True] = Field(description="Returns `true` when other sessions are successfully terminated.")
 
 
-class AuthTerminateSessionArgs(BaseModel):
+@model
+class AuthTerminateSessionArgs:
     id: str = Field(description="Session ID to terminate.")
 
 
-class AuthTerminateSessionResult(BaseModel):
+@model
+class AuthTerminateSessionResult:
     result: bool = Field(description="Returns `true` if the session was successfully terminated, `false` otherwise.")
 
 
-class AuthSessionsAddedEvent(BaseModel):
+@model
+class AuthSessionsAddedEvent:
     fields: AuthSessionsEntry = Field(description="Event fields.")
 
 
-class AuthSessionsRemovedEvent(BaseModel):
+@model
+class AuthSessionsRemovedEvent:
     fields: "AuthSessionsRemovedEventFields" = Field(description="Event fields.")
 
 
-class AuthSessionsRemovedEventFields(BaseModel):
+@model
+class AuthSessionsRemovedEventFields:
     id: str = Field(description="Unique identifier for the authentication session.")

@@ -5,6 +5,7 @@ from typing import TypeVar
 
 from truenas_pynetif.address.netlink import delete_route, netlink_route
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import StaticRouteCreate, StaticRouteEntry, StaticRouteUpdate
 from middlewared.service import CRUDServicePart
 from middlewared.service_exception import ValidationError
@@ -32,18 +33,18 @@ class StaticRouteServicePart(CRUDServicePart[StaticRouteEntry]):
 
     async def do_create(self, data: StaticRouteCreate) -> StaticRouteEntry:
         data = await self.validate(data, "staticroute_create")
-        entry = await self._create(data.model_dump())
+        entry = await self._create(dump(data))
         await self.sync()
         return entry
 
     async def do_update(self, id_: int, data: StaticRouteUpdate) -> StaticRouteEntry:
         old = await self.get_instance(id_)
-        new = old.updated(data)
+        new = updated(old, data)
         if new == old:
             return new
 
         new = await self.validate(new, "staticroute_update")
-        entry = await self._update(id_, new.model_dump())
+        entry = await self._update(id_, dump(new))
         await self.sync()
         return entry
 
@@ -87,4 +88,4 @@ class StaticRouteServicePart(CRUDServicePart[StaticRouteEntry]):
                 "Destination and gateway address families must match",
             )
 
-        return data.model_copy(update={"destination": dst.exploded, "gateway": gw.exploded})
+        return updated(data, destination=dst.exploded, gateway=gw.exploded)

@@ -1,21 +1,20 @@
-from typing import Annotated, Any, Literal, Self, Union
-
-from pydantic import AfterValidator, Discriminator, Field, IPvAnyInterface, field_validator, model_validator
+import ipaddress
+from typing import Annotated, Any, Literal, Union
 
 from middlewared.api.base import (
     SID,
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     LongString,
     Multiline,
     NetbiosDomain,
     NetbiosName,
     NonEmptyString,
+    OneOf,
     SmbShareName,
     UnixPerm,
-    excluded_field,
+    model,
     single_argument_args,
+    validate,
 )
 from middlewared.plugins.smb_.constants import LEGACY_SHARE_FIELDS
 from middlewared.plugins.smb_.constants import SMBShareField as share_field
@@ -155,7 +154,8 @@ SMBCharsetType = Literal[
 ]
 
 
-class SMBShareAclEntryWhoId(BaseModel):
+@model
+class SMBShareAclEntryWhoId:
     id_type: Literal["USER", "GROUP"] = Field(
         description=(
             "The type of Unix ID. If the type is `USER`, the `xid` value refers to a Unix UID. If the type is `GROUP`, "
@@ -163,14 +163,15 @@ class SMBShareAclEntryWhoId(BaseModel):
         ),
     )
     xid: int = Field(
-        alias="id",
+        api_name="id",
         ge=0,
         le=2147483647,
         description="Unix user ID (UID) or group ID (GID) depending on the `id_type` field.",
     )
 
 
-class SMBShareAclEntry(BaseModel):
+@model
+class SMBShareAclEntry:
     """An SMB Share ACL Entry that grants or denies specific permissions to a principal.
     You can identify the principal by a SID (`ae_who_sid`), or Unix ID (`ae_who_id`)."""
 
@@ -198,18 +199,16 @@ class SMBShareAclEntry(BaseModel):
         description="The User or group name of the principal to whom this ACL entry applies.",
     )
 
-    @model_validator(mode="after")
-    def check_ae_who(self) -> Self:
+    def verify(self) -> None:
         if self.ae_who_sid is None and self.ae_who_id is None and self.ae_who_str is None:
             raise ValueError(
                 "You must set one of the following fields to identify the user or group that this ACL entry "
                 'applies to: "ae_who_sid", "ae_who_str", or "ae_who_id"'
             )
 
-        return self
 
-
-class SMBShareAcl(BaseModel):
+@model
+class SMBShareAcl:
     """The ACL that applies to a specific SMB share.
 
     NOTE: this is not the same as a filesystem ACL. It only affects access through the SMB protocol."""
@@ -222,19 +221,23 @@ class SMBShareAcl(BaseModel):
 
 
 @single_argument_args("smb_setacl")
+@model
 class SharingSMBSetaclArgs(SMBShareAcl):
     pass
 
 
-class SharingSMBSetaclResult(BaseModel):
+@model
+class SharingSMBSetaclResult:
     result: SMBShareAcl = Field(description="The updated SMB share ACL configuration.")
 
 
 @single_argument_args("smb_getacl")
-class SharingSMBGetaclArgs(BaseModel):
+@model
+class SharingSMBGetaclArgs:
     share_name: NonEmptyString = Field(description="Name of the SMB share to retrieve ACL for.")
 
 
+@model
 class SharingSMBGetaclResult(SharingSMBSetaclResult):
     pass
 
@@ -244,7 +247,13 @@ SMBMinProtocol = Literal["SMB1", "SMB2", "SMB3"]
 SMBSearchProtocol = Literal[SearchProtocol.SPOTLIGHT]
 
 
-class SMBEntry(BaseModel):
+def remove_netmask(value: str) -> str:
+    """The `smb.bindip_choices` method returns addresses without a netmask, so `192.168.1.150/32` is `192.168.1.150`."""
+    return str(ipaddress.ip_interface(value).ip)
+
+
+@model
+class SMBEntry:
     """TrueNAS SMB server configuration."""
 
     id: int = Field(description="Unique identifier for the SMB service configuration.")
@@ -341,7 +350,9 @@ class SMBEntry(BaseModel):
             "`NEGOTIATE`."
         ),
     )
-    bindip: list[IPvAnyInterface] = Field(description="List of IP addresses used by the TrueNAS SMB server.")
+    bindip: list[Annotated[str, remove_netmask]] = Field(
+        description="List of IP addresses used by the TrueNAS SMB server."
+    )
     server_sid: SID | None = Field(
         description=(
             "The unique identifier for the TrueNAS SMB server. It also serves as the domain SID for all local SMB user "
@@ -368,20 +379,9 @@ class SMBEntry(BaseModel):
         ),
     )
 
-    @field_validator("bindip")
-    @classmethod
-    def normalize_bindips(cls, values: list[IPvAnyInterface]) -> list[str]:
-        """We'll be passed a list of IPvAnyInterface types, and we
-        deserialize these values by simply doing `str(value)`. Since this
-        is an `Interface` type from `ipaddress` module, it will contain
-        the netmask in the string (i.e. '192.168.1.150/32'). We don't
-        need the netmask info because the smb.bindip_choices method
-        returns a dictionary of addresses without the netmask info.
-        (i.e. {'192.168.1.150': '192.168.1.150'})."""
-        return [str(i.ip) for i in values]
 
-
-class SMBStatusOptions(BaseModel):
+@model
+class SMBStatusOptions:
     verbose: bool = Field(default=True, description="Return verbose status output.")
     fast: bool = Field(
         default=False,
@@ -399,7 +399,8 @@ class SMBStatusOptions(BaseModel):
     )
 
 
-class SMBStatusArgs(BaseModel):
+@model
+class SMBStatusArgs:
     info_level: Literal["ALL", "SESSIONS", "SHARES", "LOCKS", "BYTERANGE", "NOTIFICATIONS"] = Field(
         default="ALL",
         description='Type of information requests. Defaults to "ALL".',
@@ -415,59 +416,70 @@ class SMBStatusArgs(BaseModel):
     )
 
 
-class SMBStatusResult(BaseModel):
+@model
+class SMBStatusResult:
     result: list[dict] | dict | int
 
 
 @single_argument_args("smb_update")
-class SMBUpdateArgs(SMBEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
+@model(update=True, omit=("id",))
+class SMBUpdateArgs(SMBEntry):
     description: str
 
 
-class SMBUpdateResult(BaseModel):
+@model
+class SMBUpdateResult:
     result: SMBEntry = Field(description="The updated SMB service configuration.")
 
 
-class SMBUnixcharsetChoicesArgs(BaseModel):
+@model
+class SMBUnixcharsetChoicesArgs:
     pass
 
 
-class SMBUnixcharsetChoicesResult(BaseModel):
+@model
+class SMBUnixcharsetChoicesResult:
     result: dict[str, SMBCharsetType] = Field(
         description="Available character set choices for Unix charset configuration.",
     )
 
 
-class SMBBindipChoicesArgs(BaseModel):
+@model
+class SMBBindipChoicesArgs:
     pass
 
 
-class SMBBindipChoicesResult(BaseModel):
+@model
+class SMBBindipChoicesResult:
     result: dict[str, str] = Field(description="Available IP addresses that the SMB service can bind to.")
 
 
-class SharingSMBPresetsArgs(BaseModel):
+@model
+class SharingSMBPresetsArgs:
     pass
 
 
-class SharingSMBPresetsResult(BaseModel):
+@model
+class SharingSMBPresetsResult:
     result: dict[str, dict] = Field(description="Available SMB share preset configurations by purpose.")
 
 
 @single_argument_args("smb_share_precheck")
-class SharingSMBSharePrecheckArgs(BaseModel):
+@model
+class SharingSMBSharePrecheckArgs:
     name: SmbShareName | None = Field(default=None, description="Name of the SMB share to validate (optional).")
 
 
-class SharingSMBSharePrecheckResult(BaseModel):
+@model
+class SharingSMBSharePrecheckResult:
     result: None = Field(description="Returns `null` when the SMB share configuration passes validation checks.")
 
 
-SmbNamingSchema = Annotated[str, AfterValidator(validate_smb_path_suffix)]
+SmbNamingSchema = Annotated[str, validate_smb_path_suffix]
 
 
-class SmbAuditConfig(BaseModel):
+@model
+class SmbAuditConfig:
     """ Settings for auditing SMB shares.
 
     NOTE: If a user is a member of groups in the `watch_list` and the `ignore_list`, the `watch_list` \
@@ -492,10 +504,11 @@ class SmbAuditConfig(BaseModel):
     )
 
 
-class DefaultOpt(BaseModel):
+@model
+class DefaultOpt:
     """These configuration options apply to shares with the `DEFAULT_SHARE` purpose."""
 
-    purpose: Literal[SMBSharePurpose.DEFAULT_SHARE] = Field(exclude=True, repr=False)
+    purpose: Literal[SMBSharePurpose.DEFAULT_SHARE] = Field(exclude=True)
     aapl_name_mangling: bool = Field(
         default=False,
         description=(
@@ -527,10 +540,11 @@ class DefaultOpt(BaseModel):
     )
 
 
-class LegacyOpt(BaseModel):
+@model
+class LegacyOpt:
     """These configuration options apply to shares with the `LEGACY_SHARE` purpose."""
 
-    purpose: Literal[SMBSharePurpose.LEGACY_SHARE] = Field(exclude=True, repr=False)
+    purpose: Literal[SMBSharePurpose.LEGACY_SHARE] = Field(exclude=True)
     recyclebin: bool = Field(
         default=False,
         description=(
@@ -544,7 +558,7 @@ class LegacyOpt(BaseModel):
             "WARNING: Do not use this feature instead of backups or ZFS snapshots."
         ),
     )
-    path_suffix: Annotated[NonEmptyString, AfterValidator(validate_smb_share_path_suffix)] | None = Field(
+    path_suffix: Annotated[NonEmptyString, validate_smb_share_path_suffix] | None = Field(
         default=None,
         examples=["%D/%U"],
         description=(
@@ -681,10 +695,11 @@ class LegacyOpt(BaseModel):
     )
 
 
-class TimeMachineOpt(BaseModel):
+@model
+class TimeMachineOpt:
     """These configuration options apply to shares with the `TIMEMACHINE_SHARE` purpose."""
 
-    purpose: Literal[SMBSharePurpose.TIMEMACHINE_SHARE] = Field(exclude=True, repr=False)
+    purpose: Literal[SMBSharePurpose.TIMEMACHINE_SHARE] = Field(exclude=True)
     timemachine_quota: int = Field(
         default=0,
         ge=0,
@@ -756,10 +771,11 @@ class TimeMachineOpt(BaseModel):
     )
 
 
-class MultiprotocolOpt(BaseModel):
+@model
+class MultiprotocolOpt:
     """These configuration options apply to shares with the `MULTIPROTOCOL_SHARE` purpose."""
 
-    purpose: Literal[SMBSharePurpose.MULTIPROTOCOL_SHARE] = Field(exclude=True, repr=False)
+    purpose: Literal[SMBSharePurpose.MULTIPROTOCOL_SHARE] = Field(exclude=True)
     aapl_name_mangling: bool = Field(
         default=False,
         description=(
@@ -791,10 +807,11 @@ class MultiprotocolOpt(BaseModel):
     )
 
 
-class TimeLockedOpt(BaseModel):
+@model
+class TimeLockedOpt:
     """These configuration options apply to shares with the `TIME_LOCKED_SHARE` purpose."""
 
-    purpose: Literal[SMBSharePurpose.TIME_LOCKED_SHARE] = Field(exclude=True, repr=False)
+    purpose: Literal[SMBSharePurpose.TIME_LOCKED_SHARE] = Field(exclude=True)
     grace_period: int = Field(
         default=900,
         ge=60,
@@ -832,10 +849,11 @@ class TimeLockedOpt(BaseModel):
     )
 
 
-class PrivateDatasetOpt(BaseModel):
+@model
+class PrivateDatasetOpt:
     """These configuration options apply to shares with the `PRIVATE_DATASETS_SHARE` purpose."""
 
-    purpose: Literal[SMBSharePurpose.PRIVATE_DATASETS_SHARE] = Field(exclude=True, repr=False)
+    purpose: Literal[SMBSharePurpose.PRIVATE_DATASETS_SHARE] = Field(exclude=True)
     dataset_naming_schema: SmbNamingSchema | None = Field(
         default=None,
         examples=["%D/%U"],
@@ -886,11 +904,24 @@ class PrivateDatasetOpt(BaseModel):
     )
 
 
-class ExternalOpt(BaseModel):
+def validate_external_path(remote_path: list[NonEmptyString]) -> list[NonEmptyString]:
+    """Validate that our proxy addresses are not malformed."""
+    for proxy in remote_path:
+        if len(proxy.split("\\")) != 2:
+            raise ValueError(f"{proxy}: DFS proxy must be of format SERVER\\SHARE")
+
+        if proxy.startswith("\\") or proxy.endswith("\\"):
+            raise ValueError(f"{proxy}: DFS proxy must be of format SERVER\\SHARE")
+
+    return remote_path
+
+
+@model
+class ExternalOpt:
     """These configuration options apply to shares with the `EXTERNAL_SHARE` purpose."""
 
-    purpose: Literal[SMBSharePurpose.EXTERNAL_SHARE] = Field(exclude=True, repr=False)
-    remote_path: list[NonEmptyString] = Field(
+    purpose: Literal[SMBSharePurpose.EXTERNAL_SHARE] = Field(exclude=True)
+    remote_path: Annotated[list[NonEmptyString], validate_external_path] = Field(
         examples=[
             [r"192.168.0.200\SHARE"],
             [r"SERVER1.MYDOM.INTERNAL\SHARE"],
@@ -904,25 +935,13 @@ class ExternalOpt(BaseModel):
         ),
     )
 
-    @field_validator("remote_path")
-    @classmethod
-    def validate_external_path(cls, remote_path: list[NonEmptyString]) -> list:
-        """Validate that our proxy addresses are not malformed."""
-        for proxy in remote_path:
-            if len(proxy.split("\\")) != 2:
-                raise ValueError(f"{proxy}: DFS proxy must be of format SERVER\\SHARE")
 
-            if proxy.startswith("\\") or proxy.endswith("\\"):
-                raise ValueError(f"{proxy}: DFS proxy must be of format SERVER\\SHARE")
-
-        return remote_path
-
-
-class FCPStorageOpt(BaseModel):
+@model
+class FCPStorageOpt:
     """ These configuration options apply to shares with the `FCP_SHARE` purpose as a storage location \
     for Final Cut Pro data. """
 
-    purpose: Literal[SMBSharePurpose.FCP_SHARE] = Field(exclude=True, repr=False)
+    purpose: Literal[SMBSharePurpose.FCP_SHARE] = Field(exclude=True)
     aapl_name_mangling: Literal[True] = Field(
         default=True,
         description=(
@@ -952,10 +971,11 @@ class FCPStorageOpt(BaseModel):
     )
 
 
-class VeeamRepositoryOpt(BaseModel):
+@model
+class VeeamRepositoryOpt:
     """These configuration options apply to shares with the `VEEAM_REPOSITORY_SHARE` purpose."""
 
-    purpose: Literal[SMBSharePurpose.VEEAM_REPOSITORY_SHARE] = Field(exclude=True, repr=False)
+    purpose: Literal[SMBSharePurpose.VEEAM_REPOSITORY_SHARE] = Field(exclude=True)
     hostsallow: list[str] = Field(
         default=[],
         examples=[["192.168.0.200", "150.203."], ["150.203.15.0/255.255.255.0"], ["150.203. EXCEPT 150.203.6.66"]],
@@ -988,11 +1008,12 @@ SmbShareOptions = Annotated[
         VeeamRepositoryOpt,
         FCPStorageOpt,
     ],
-    Discriminator("purpose"),
+    OneOf("purpose"),
 ]
 
 
-class SharingSMBEntry(BaseModel):
+@model
+class SharingSMBEntry:
     """SMB share entry on the TrueNAS server."""
 
     id: int = Field(description="Unique identifier for this SMB share.")
@@ -1201,13 +1222,9 @@ class SharingSMBEntry(BaseModel):
 
         return new
 
-    @model_validator(mode="before")
     @classmethod
-    def parse_nested(cls, data_in: Any) -> Any:
+    def prepare(cls, data_in: dict[str, Any]) -> dict[str, Any]:
         """Normalize share `purpose` and insert into hidden field in `options` for discriminator"""
-        if not isinstance(data_in, dict):
-            return data_in
-
         new = cls.normalize_legacy_fields(data_in)
 
         if share_field.PURPOSE not in new and share_field.OPTS not in new:
@@ -1219,17 +1236,13 @@ class SharingSMBEntry(BaseModel):
         if share_field.PURPOSE not in new:
             raise ValueError("You must set `purpose` if you set `options`.")
 
-        new[share_field.OPTS] = data_in.get(share_field.OPTS, {}).copy()
+        new[share_field.OPTS] = (data_in.get(share_field.OPTS) or {}).copy()
         new[share_field.OPTS][share_field.PURPOSE] = new[share_field.PURPOSE]
         return new
 
 
+@model(omit=("id", "dataset", "relative_path", "locked", "tier"))
 class SmbShareCreate(SharingSMBEntry):
-    id: Excluded = excluded_field()
-    dataset: Excluded = excluded_field()
-    relative_path: Excluded = excluded_field()
-    locked: Excluded = excluded_field()
-    tier: Excluded = excluded_field()
     comment: str = Field(
         default="",
         examples=["Mammalian nurturable"],
@@ -1239,13 +1252,9 @@ class SmbShareCreate(SharingSMBEntry):
         ),
     )
 
-    @model_validator(mode="after")
-    def check_purpose_options(self) -> Self:
+    def verify(self) -> None:
         """Extra validation to perform after validating individual fields. Currently used to
         ensure that path is consistent for external shares."""
-        if not isinstance(self, SmbShareCreate):
-            return self
-
         if self.purpose == SMBSharePurpose.EXTERNAL_SHARE:
             if self.path is undefined or self.path != "EXTERNAL":
                 raise ValueError('You must set `path` to "EXTERNAL" for external shares.')
@@ -1283,12 +1292,11 @@ class SmbShareCreate(SharingSMBEntry):
             # We're running validation on basically empty dict here so that we can catch
             # case where potentially a share purpose actually has mandatory options fields
             # and generate a sensible validation message
-            self.options = opt_model.model_validate({share_field.PURPOSE: self.purpose})
-
-        return self
+            self.options = validate(opt_model, {share_field.PURPOSE: self.purpose})
 
 
-class SharingSMBOptions(BaseModel):
+@model
+class SharingSMBOptions:
     force_path_conflicts: bool = Field(
         default=True,  # FIXME: Set to False when UI part is ready
         description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
@@ -1296,53 +1304,52 @@ class SharingSMBOptions(BaseModel):
     )
 
 
-class SharingSMBPathCompatibilityChecksArgs(BaseModel):
+@model
+class SharingSMBPathCompatibilityChecksArgs:
     paths: list[NonEmptyString] = Field(description="The host paths an SMB share wants to use.")
 
 
-class SharingSMBPathCompatibilityChecksResult(BaseModel):
+@model
+class SharingSMBPathCompatibilityChecksResult:
     result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
         description="Every path with the consumers that conflict with an SMB share on it. "
         "The list is empty when none does.",
     )
 
 
-class SharingSMBCreateArgs(BaseModel):
+@model
+class SharingSMBCreateArgs:
     data: SmbShareCreate = Field(description="SMB share configuration data for the new share.")
     options: SharingSMBOptions = Field(default=SharingSMBOptions(), description="Options for the path the share uses.")
 
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
 
-
-class SharingSMBCreateResult(BaseModel):
+@model
+class SharingSMBCreateResult:
     result: SharingSMBEntry = Field(description="The created SMB share configuration.")
 
 
-class SmbShareUpdate(SmbShareCreate, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class SmbShareUpdate(SmbShareCreate):
     pass
 
 
-class SharingSMBUpdateArgs(BaseModel):
+@model
+class SharingSMBUpdateArgs:
     id: int = Field(description="ID of the SMB share to update.")
     data: SmbShareUpdate = Field(description="Updated SMB share configuration data.")
     options: SharingSMBOptions = Field(default=SharingSMBOptions(), description="Options for the path the share uses.")
 
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
 
-
-class SharingSMBUpdateResult(BaseModel):
+@model
+class SharingSMBUpdateResult:
     result: SharingSMBEntry = Field(description="The updated SMB share configuration.")
 
 
-class SharingSMBDeleteArgs(BaseModel):
+@model
+class SharingSMBDeleteArgs:
     id: int = Field(description="ID of the SMB share to delete.")
 
 
-class SharingSMBDeleteResult(BaseModel):
+@model
+class SharingSMBDeleteResult:
     result: Literal[True] = Field(description="Returns `true` when the SMB share is successfully deleted.")

@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 import wbclient
 
+from middlewared.api.base import dump
 from middlewared.api.current import GroupEntry, QueryOptions, UnmappedGroupEntry
 from middlewared.service_exception import MatchNotFound
 
@@ -32,7 +33,7 @@ async def get_groups(context: ServiceContext) -> PrivilegeGroups:
 
 
 def _unmapped_group(*, gid: int | None = None, sid: str | None = None) -> dict[str, Any]:
-    return UnmappedGroupEntry(gid=gid, sid=sid, group=None).model_dump()
+    return dump(UnmappedGroupEntry(gid=gid, sid=sid, group=None))
 
 
 def resolve_local_groups(
@@ -45,7 +46,7 @@ def resolve_local_groups(
     for gid in local_groups:
         if (group := groups.by_gid.get(gid)) is not None:
             if group.local:
-                result.append(group.model_dump())
+                result.append(dump(group))
         elif include_nonexistent:
             result.append(_unmapped_group(gid=gid))
 
@@ -107,6 +108,6 @@ async def resolve_ds_groups(
         if group.local:
             continue
 
-        result.append(group.model_dump())
+        result.append(dump(group))
 
     return result

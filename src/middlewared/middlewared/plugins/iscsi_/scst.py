@@ -453,10 +453,14 @@ class iSCSITargetService(Service):
                         'iser': False,
                         'offload': False,  # It is a chelsio NIC driver to offload iscsi, we are not using it so far
                     }
-                    with open(ip_file[0], 'r') as f:
-                        session_dict['initiator_addr'] = f.read().strip()
+                    try:
+                        with open(ip_file[0], 'r') as f:
+                            session_dict['initiator_addr'] = f.read().strip()
+                    except OSError:
+                        # The session was closed in the meantime
+                        continue
                     transport = os.path.join(os.path.dirname(ip_file[0]), 'transport')
-                    with suppress(FileNotFoundError):
+                    with suppress(OSError):
                         with open(transport, 'r') as f:
                             session_dict['iser'] = 'iSER' == f.read().strip()
                     for k, f, op in (
@@ -481,7 +485,7 @@ class iSCSITargetService(Service):
                         ),
                     ):
                         f_path = os.path.join(session_entry.path, f)
-                        if os.path.exists(f_path):
+                        with suppress(OSError):
                             with open(f_path, 'r') as fd:
                                 data = fd.read().strip()
                                 if data != 'None':

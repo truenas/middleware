@@ -7,9 +7,6 @@ class APISchemaContract(Contract):
     def check(self, graph, verbose):
         errors = []
         whitelist = {
-            "annotated_types",
-            "pydantic",
-            "typing_extensions",
             "middlewared.api.base",
             "middlewared.utils.lang",
             # FIXME: These should not be imported

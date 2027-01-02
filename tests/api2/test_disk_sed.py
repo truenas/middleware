@@ -1,9 +1,8 @@
-import pytest
-
 from middlewared.service_exception import CallError, ValidationErrors
 from middlewared.test.integration.assets.entitlements import entitled
 from middlewared.test.integration.utils import call
 from middlewared.test.integration.utils.mock import mock
+import pytest
 
 
 @pytest.fixture(scope="module")
@@ -36,8 +35,7 @@ def global_password(password):
         "system.advanced.sed_global_password",
         f"""
         def mock(self):
-            from pydantic import Secret
-            return Secret[str]({password!r})
+            return {password!r}
     """,
     )
 

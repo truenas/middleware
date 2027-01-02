@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import errno
 from functools import cache
+import json
 import time
 from typing import Any
 
 from aiohttp import ClientConnectorError, ClientError, ClientSession, ClientTimeout
-from pydantic import BaseModel
 
+from middlewared.api.base import model, validate
 from middlewared.plugins.update_ import profile_
 from middlewared.service import CallError, ServiceContext
 from middlewared.utils import MANIFEST_FILE, UPDATE_TRAINS_FILE_NAME
@@ -16,13 +17,16 @@ from middlewared.utils.network import INTERNET_TIMEOUT
 from .utils import scale_update_server
 
 
-class UpdateManifest(BaseModel):
+# These come from the update server, which may add more fields at any time
+@model(unknown="ignore")
+class UpdateManifest:
     buildtime: int
     train: str
     version: str
 
 
-class TrainDescription(BaseModel):
+@model(unknown="ignore")
+class TrainDescription:
     # Human-readable train description.
     description: str = ""
     # Whether this train is a stable release. The system can be upgraded to any train
@@ -34,12 +38,14 @@ class TrainDescription(BaseModel):
     max_profile: str = "DEVELOPER"
 
 
-class Trains(BaseModel):
+@model(unknown="ignore")
+class Trains:
     trains: dict[str, TrainDescription]
     trains_redirection: dict[str, str] = {}
 
 
-class Release(BaseModel):
+@model(unknown="ignore")
+class Release:
     filename: str
     version: str
     date: str
@@ -49,6 +55,7 @@ class Release(BaseModel):
     profile: str
 
 
+@model
 class ReleaseManifest(Release):
     train: str
 
@@ -62,7 +69,7 @@ _release_notes_cache: dict[str, tuple[str | None, float]] = {}
 @cache
 def get_manifest_file() -> UpdateManifest:
     with open(MANIFEST_FILE) as f:
-        return UpdateManifest.model_validate_json(f.read())
+        return validate(UpdateManifest, json.load(f))
 
 
 async def fetch(context: ServiceContext, url: str) -> Any:
@@ -102,7 +109,7 @@ async def get_trains(context: ServiceContext) -> Trains:
         }
     ```
     """
-    trains = Trains.model_validate(await fetch(context, f"{_update_srv}/{UPDATE_TRAINS_FILE_NAME}"))
+    trains = validate(Trains, await fetch(context, f"{_update_srv}/{UPDATE_TRAINS_FILE_NAME}"))
     current_train_name = await get_current_train_name(context, trains)
     if current_train_name not in trains.trains:
         trains.trains[current_train_name] = TrainDescription()
@@ -112,7 +119,7 @@ async def get_trains(context: ServiceContext) -> Trains:
 
 async def get_train_releases(context: ServiceContext, name: str) -> dict[str, Release]:
     return {
-        k: Release.model_validate(v)
+        k: validate(Release, v)
         for k, v in (await fetch(context, f"{_update_srv}/{name}/releases.json")).items()
     }
 

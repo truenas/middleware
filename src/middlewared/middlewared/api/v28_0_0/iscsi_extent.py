@@ -1,17 +1,14 @@
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     IscsiExtentBlockSize,
     IscsiExtentRPM,
     IscsiExtentType,
+    Limits,
     Multiline,
     NonEmptyString,
-    excluded_field,
+    model,
 )
 
 __all__ = [
@@ -27,9 +24,10 @@ __all__ = [
 ]
 
 
-class iSCSITargetExtentEntry(BaseModel):
+@model
+class iSCSITargetExtentEntry:
     id: int = Field(description="Unique identifier for the iSCSI extent.")
-    name: Annotated[NonEmptyString, StringConstraints(max_length=64)] = Field(description="Name of the iSCSI extent.")
+    name: Annotated[NonEmptyString, Limits(max_length=64)] = Field(description="Name of the iSCSI extent.")
     type: IscsiExtentType = Field(default="DISK", description="Type of the extent storage backend.")
     disk: str | None = Field(default=None, description="Disk device to use for the extent or `null` if using a file.")
     serial: str | None = Field(default=None, description="Serial number for the extent or `null` to auto-generate.")
@@ -54,7 +52,7 @@ class iSCSITargetExtentEntry(BaseModel):
     )
     blocksize: IscsiExtentBlockSize = Field(default=512, description="Block size for the extent in bytes.")
     pblocksize: bool = Field(default=False, description="Whether to use physical block size reporting.")
-    avail_threshold: Annotated[int, Field(ge=1, le=99)] | None = Field(
+    avail_threshold: Annotated[int, Limits(ge=1, le=99)] | None = Field(
         default=None,
         description="Available space threshold percentage or `null` to disable.",
     )
@@ -75,7 +73,7 @@ class iSCSITargetExtentEntry(BaseModel):
     ro: bool = Field(default=False, description="Whether the extent is read-only.")
     enabled: bool = Field(default=True, description="Whether the extent is enabled and available for use.")
     vendor: str = Field(description="Vendor string reported by the extent.")
-    product_id: Annotated[NonEmptyString, StringConstraints(max_length=16)] | None = Field(
+    product_id: Annotated[NonEmptyString, Limits(max_length=16)] | None = Field(
         default=None,
         description="Product ID string for the extent or `null` for default.",
     )
@@ -90,49 +88,54 @@ class iSCSITargetExtentEntry(BaseModel):
     )
 
 
+@model(omit=("id", "naa", "vendor", "dataset", "relative_path", "locked"))
 class IscsiExtentCreate(iSCSITargetExtentEntry):
-    id: Excluded = excluded_field()
-    naa: Excluded = excluded_field()
-    vendor: Excluded = excluded_field()
-    dataset: Excluded = excluded_field()
-    relative_path: Excluded = excluded_field()
-    locked: Excluded = excluded_field()
-
-
-class iSCSITargetExtentCreateArgs(BaseModel):
-    iscsi_extent_create: IscsiExtentCreate = Field(description="iSCSI extent configuration data for creation.")
-
-
-class iSCSITargetExtentCreateResult(BaseModel):
-    result: iSCSITargetExtentEntry = Field(description="The created iSCSI extent configuration.")
-
-
-class IscsiExtentUpdate(IscsiExtentCreate, metaclass=ForUpdateMetaclass):
     pass
 
 
-class iSCSITargetExtentUpdateArgs(BaseModel):
+@model
+class iSCSITargetExtentCreateArgs:
+    iscsi_extent_create: IscsiExtentCreate = Field(description="iSCSI extent configuration data for creation.")
+
+
+@model
+class iSCSITargetExtentCreateResult:
+    result: iSCSITargetExtentEntry = Field(description="The created iSCSI extent configuration.")
+
+
+@model(update=True)
+class IscsiExtentUpdate(IscsiExtentCreate):
+    pass
+
+
+@model
+class iSCSITargetExtentUpdateArgs:
     id: int = Field(description="ID of the iSCSI extent to update.")
     iscsi_extent_update: IscsiExtentUpdate = Field(description="Updated iSCSI extent configuration data.")
 
 
-class iSCSITargetExtentUpdateResult(BaseModel):
+@model
+class iSCSITargetExtentUpdateResult:
     result: iSCSITargetExtentEntry = Field(description="The updated iSCSI extent configuration.")
 
 
-class iSCSITargetExtentDeleteArgs(BaseModel):
+@model
+class iSCSITargetExtentDeleteArgs:
     id: int = Field(description="ID of the iSCSI extent to delete.")
     remove: bool = Field(default=False, description="Whether to remove the underlying file for file-based extents.")
     force: bool = Field(default=False, description="Whether to force deletion even if the extent is in use.")
 
 
-class iSCSITargetExtentDeleteResult(BaseModel):
+@model
+class iSCSITargetExtentDeleteResult:
     result: Literal[True] = Field(description="Returns `true` when the iSCSI extent is successfully deleted.")
 
 
-class iSCSITargetExtentDiskChoicesArgs(BaseModel):
+@model
+class iSCSITargetExtentDiskChoicesArgs:
     pass
 
 
-class iSCSITargetExtentDiskChoicesResult(BaseModel):
+@model
+class iSCSITargetExtentDiskChoicesResult:
     result: dict[str, str] = Field(description="Object mapping disk identifiers to their display names.")

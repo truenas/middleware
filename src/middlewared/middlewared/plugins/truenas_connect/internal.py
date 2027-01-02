@@ -11,6 +11,7 @@ from truenas_connect_utils.status import Status
 from truenas_connect_utils.urls import get_account_service_url
 
 from middlewared.alert.source.truenas_connect import TNCDisabledAutoUnconfiguredAlert
+from middlewared.api.base import dump
 from middlewared.api.current import InterfaceIPInUseOptions, TrueNASConnectEntry
 from middlewared.service import CallError, ServiceContext
 
@@ -24,11 +25,11 @@ DATASTORE = "truenas_connect"
 
 
 async def config_internal(context: ServiceContext) -> dict[str, Any]:
-    # Returns dict (not Pydantic) — callers need jwt_token + raw registration_details
+    # Returns dict (not an object) — callers need jwt_token + raw registration_details
     # which the public Entry strips/transforms in extend().
     entry: TrueNASConnectEntry = await context.call2(context.s.tn_connect.config)
     raw: dict[str, Any] = await context.middleware.call("datastore.config", DATASTORE)
-    return raw | entry.model_dump()
+    return raw | dump(entry)
 
 
 async def set_status(
@@ -48,7 +49,7 @@ async def set_status(
     context.middleware.send_event(
         "tn_connect.config",
         "CHANGED",
-        fields=new_entry.model_dump(),
+        fields=dump(new_entry),
     )
 
 
@@ -142,7 +143,7 @@ async def handle_tnc_deregistration(context: ServiceContext) -> None:
         await context.call2(context.s.tn_connect.revoke_all_keys)
         await remove_tnc_license(context)
         new_entry = await context.call2(context.s.tn_connect.config)
-        context.middleware.send_event("tn_connect.config", "CHANGED", fields=new_entry.model_dump())
+        context.middleware.send_event("tn_connect.config", "CHANGED", fields=dump(new_entry))
         await context.call2(context.s.alert.oneshot_create, TNCDisabledAutoUnconfiguredAlert())
 
         if tnc_config["certificate"] is not None:

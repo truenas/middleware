@@ -1,8 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, ForUpdateMetaclass, Multiline
+from middlewared.api.base import Field, Limits, Multiline, model
 
 __all__ = [
     "InitShutdownScriptEntry",
@@ -17,7 +15,8 @@ __all__ = [
 ]
 
 
-class InitShutdownScriptCreate(BaseModel):
+@model
+class InitShutdownScriptCreate:
     type: Literal["COMMAND", "SCRIPT"] = Field(
         description=(
             "Type of init/shutdown script to execute.\n"
@@ -47,40 +46,48 @@ class InitShutdownScriptCreate(BaseModel):
             "limit."
         ),
     )
-    comment: Annotated[Multiline[str], Field(max_length=255)] = Field(
+    comment: Annotated[Multiline[str], Limits(max_length=255)] = Field(
         default="",
         description="Optional comment describing the purpose of this script.",
     )
 
 
+@model
 class InitShutdownScriptEntry(InitShutdownScriptCreate):
     id: int = Field(description="Unique identifier for the init/shutdown script.")
 
 
-class InitShutdownScriptUpdate(InitShutdownScriptCreate, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class InitShutdownScriptUpdate(InitShutdownScriptCreate):
     pass
 
 
-class InitShutdownScriptCreateArgs(BaseModel):
+@model
+class InitShutdownScriptCreateArgs:
     data: InitShutdownScriptCreate = Field(description="Init/shutdown script configuration data for creation.")
 
 
-class InitShutdownScriptCreateResult(BaseModel):
+@model
+class InitShutdownScriptCreateResult:
     result: InitShutdownScriptEntry = Field(description="The created init/shutdown script configuration.")
 
 
-class InitShutdownScriptUpdateArgs(BaseModel):
+@model
+class InitShutdownScriptUpdateArgs:
     id: int = Field(description="ID of the init/shutdown script to update.")
     data: InitShutdownScriptUpdate = Field(description="Updated init/shutdown script configuration data.")
 
 
-class InitShutdownScriptUpdateResult(BaseModel):
+@model
+class InitShutdownScriptUpdateResult:
     result: InitShutdownScriptEntry = Field(description="The updated init/shutdown script configuration.")
 
 
-class InitShutdownScriptDeleteArgs(BaseModel):
+@model
+class InitShutdownScriptDeleteArgs:
     id: int = Field(description="ID of the init/shutdown script to delete.")
 
 
-class InitShutdownScriptDeleteResult(BaseModel):
+@model
+class InitShutdownScriptDeleteResult:
     result: Literal[True] = Field(description="Always return `True`.")

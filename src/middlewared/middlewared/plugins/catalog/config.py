@@ -4,6 +4,7 @@ import typing
 
 from truenas_pylicensed.features import LicenseFeature
 
+from middlewared.api.base import updated
 from middlewared.api.current import CatalogEntry, CatalogUpdate
 from middlewared.plugins.docker.state_utils import catalog_ds_path
 from middlewared.service import ConfigServicePart, ValidationErrors
@@ -41,7 +42,7 @@ class CatalogConfigPart(ConfigServicePart[CatalogEntry]):
 
     async def do_update(self, data: CatalogUpdate) -> CatalogEntry:
         old = await self.config()
-        new = old.updated(data)
+        new = updated(old, data)
 
         verrors = ValidationErrors()
         if not new.preferred_trains:

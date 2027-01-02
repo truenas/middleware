@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-# `AlertService.list` shadows the builtin `list` within the class body, so annotations after it
-# must qualify the type as `builtins.list` to refer to the type rather than the method.
 import builtins
 import typing
 from typing import Any
@@ -10,7 +8,10 @@ from middlewared.alert.applicability import Applicability
 from middlewared.alert.base import AlertSource, OneShotAlertClass
 import middlewared.alert.source  # noqa: F401
 from middlewared.api import Event, api_method
-from middlewared.api.base import BaseModel
+
+# `AlertService.list` shadows the builtin `list` within the class body, so annotations after it
+# must qualify the type as `builtins.list` to refer to the type rather than the method.
+from middlewared.api.base import model
 from middlewared.api.current import (
     Alert,
     AlertCategory,
@@ -42,12 +43,14 @@ if typing.TYPE_CHECKING:
 __all__ = ("AlertService",)
 
 
-class AlertOneshotDeleteArgs(BaseModel):
+@model
+class AlertOneshotDeleteArgs:
     klass: str | list[str]
     query: Any = None
 
 
-class AlertOneshotDeleteResult(BaseModel):
+@model
+class AlertOneshotDeleteResult:
     result: None
 
 

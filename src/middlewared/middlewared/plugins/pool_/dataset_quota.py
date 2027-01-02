@@ -1,8 +1,6 @@
 from dataclasses import dataclass, field
 import errno
 
-from pydantic import ValidationError as PydanticValidationError
-
 from middlewared.api import api_method
 from middlewared.api.current import (
     GroupGetGroupObj,
@@ -18,7 +16,7 @@ from middlewared.api.current import (
 )
 from middlewared.plugins.pool_.utils import rekey_validation_error
 from middlewared.service import Service
-from middlewared.service_exception import ValidationError
+from middlewared.service_exception import ValidationError, ValidationErrors
 from middlewared.utils.filter_list import filter_list
 from middlewared.utils.nss import grp, pwd
 
@@ -120,10 +118,10 @@ def rekey_set_quota_error(e, plan):
 def _build(model, schema, plan, **kwargs):
     try:
         return model(**kwargs)
-    except PydanticValidationError as e:
-        error = e.errors()[0]
+    except ValidationErrors as e:
+        error = e.errors[0]
         raise rekey_set_quota_error(
-            ValidationError('.'.join([schema, *map(str, error['loc'])]), error['msg'], errno.EINVAL), plan,
+            ValidationError(f'{schema}.{error.attribute}', error.errmsg, error.errno), plan,
         )
 
 

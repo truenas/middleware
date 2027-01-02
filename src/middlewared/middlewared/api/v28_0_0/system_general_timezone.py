@@ -1,18 +1,18 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 __all__ = ["SystemGeneralTimezoneChoicesArgs", "SystemGeneralTimezoneChoicesResult", "SystemGeneralTimezoneChoices"]
 
 
-class SystemGeneralTimezoneChoicesArgs(BaseModel):
+@model
+class SystemGeneralTimezoneChoicesArgs:
     pass
 
 
 SystemGeneralTimezoneChoices = dict[str, str]
 
 
-class SystemGeneralTimezoneChoicesResult(BaseModel):
+@model
+class SystemGeneralTimezoneChoicesResult:
     result: SystemGeneralTimezoneChoices = Field(
         description="Object of available timezone identifiers and their descriptive names.",
     )

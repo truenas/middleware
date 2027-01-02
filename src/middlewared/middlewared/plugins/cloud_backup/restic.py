@@ -7,6 +7,7 @@ import subprocess
 import threading
 from typing import IO, TYPE_CHECKING
 
+from middlewared.api.base import dump
 from middlewared.api.current import CloudBackupEntry, CredentialsEntry
 from middlewared.job import JobCancelledException, JobProgressBuffer
 from middlewared.plugins.cloud.crud import validate_task_attributes
@@ -27,9 +28,9 @@ class ResticConfig:
 def get_restic_config(entry: CloudBackupEntry, credentials: CredentialsEntry) -> ResticConfig:
     remote = REMOTES[credentials.provider.type]
 
-    attributes = validate_task_attributes(remote, entry.attributes.model_dump())
+    attributes = validate_task_attributes(remote, dump(entry.attributes))
 
-    remote_path = get_remote_path(remote, attributes.model_dump())
+    remote_path = get_remote_path(remote, dump(attributes))
 
     url, env = remote.get_restic_config(attributes, credentials.provider)
 
@@ -40,7 +41,7 @@ def get_restic_config(entry: CloudBackupEntry, credentials: CredentialsEntry) ->
 
     cmd = ["restic"] + cache + ["--json", "-r", f"{remote.rclone_type}:{url}/{remote_path}"]
 
-    env["RESTIC_PASSWORD"] = entry.password.get_secret_value()
+    env["RESTIC_PASSWORD"] = entry.password
 
     return ResticConfig(cmd, env)
 

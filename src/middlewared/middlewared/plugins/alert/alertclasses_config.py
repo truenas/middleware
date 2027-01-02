@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from middlewared.alert.base import AlertClass
+from middlewared.api.base import dump
 from middlewared.api.current import AlertClassesEntry, AlertClassesUpdate
 from middlewared.service import ConfigServicePart, ValidationErrors
 import middlewared.sqlalchemy as sa
@@ -20,8 +21,8 @@ class AlertClassesConfigServicePart(ConfigServicePart[AlertClassesEntry]):
     async def do_update(self, data: AlertClassesUpdate) -> AlertClassesEntry:
         old = await self.config()
 
-        new = old.model_dump()
-        new.update(data.model_dump(exclude_unset=True))
+        new = dump(old)
+        new.update(dump(data))
 
         verrors = ValidationErrors()
 

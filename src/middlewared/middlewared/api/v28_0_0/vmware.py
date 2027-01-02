@@ -1,15 +1,12 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import Field, Secret
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     Multiline,
     NotRequired,
-    excluded_field,
+    Secret,
+    model,
     single_argument_args,
     single_argument_result,
 )
@@ -31,7 +28,8 @@ __all__ = [
 ]
 
 
-class VMWareEntryState(BaseModel):
+@model
+class VMWareEntryState:
     state: Literal["PENDING", "SUCCESS", "ERROR", "BLOCKED"] = Field(
         default=NotRequired,
         description=(
@@ -44,10 +42,11 @@ class VMWareEntryState(BaseModel):
         ),
     )
     error: Multiline[str] = Field(default=NotRequired, description="Error text (if any).")
-    datetime_: datetime = Field(alias="datetime", default=NotRequired, description="State update datetime.")
+    datetime_: datetime = Field(api_name="datetime", default=NotRequired, description="State update datetime.")
 
 
-class VMWareEntry(BaseModel):
+@model
+class VMWareEntry:
     id: int = Field(description="Unique identifier for the VMware configuration.")
     datastore: str = Field(description="Valid datastore name which exists on the VMWare host.")
     filesystem: str = Field(description="ZFS filesystem or dataset to use for VMware storage.")
@@ -61,60 +60,71 @@ class VMWareEntry(BaseModel):
     state: VMWareEntryState = Field(description="Current connection and synchronization state with the VMware host.")
 
 
+@model(omit=("id", "state"))
 class VMWareCreate(VMWareEntry):
-    id: Excluded = excluded_field()
-    state: Excluded = excluded_field()
-
-
-class VMWareCreateArgs(BaseModel):
-    vmware_create: VMWareCreate = Field(description="Configuration for creating a new VMware integration.")
-
-
-class VMWareCreateResult(BaseModel):
-    result: VMWareEntry = Field(description="The newly created VMware integration configuration.")
-
-
-class VMWareUpdate(VMWareCreate, metaclass=ForUpdateMetaclass):
     pass
 
 
-class VMWareUpdateArgs(BaseModel):
+@model
+class VMWareCreateArgs:
+    vmware_create: VMWareCreate = Field(description="Configuration for creating a new VMware integration.")
+
+
+@model
+class VMWareCreateResult:
+    result: VMWareEntry = Field(description="The newly created VMware integration configuration.")
+
+
+@model(update=True)
+class VMWareUpdate(VMWareCreate):
+    pass
+
+
+@model
+class VMWareUpdateArgs:
     id: int = Field(description="ID of the VMware configuration to update.")
     vmware_update: VMWareUpdate = Field(description="Updated configuration for the VMware integration.")
 
 
-class VMWareUpdateResult(BaseModel):
+@model
+class VMWareUpdateResult:
     result: VMWareEntry = Field(description="The updated VMware integration configuration.")
 
 
-class VMWareDeleteArgs(BaseModel):
+@model
+class VMWareDeleteArgs:
     id: int = Field(description="ID of the VMware configuration to delete.")
 
 
-class VMWareDeleteResult(BaseModel):
+@model
+class VMWareDeleteResult:
     result: Literal[True] = Field(description="Always returns true on successful VMware configuration deletion.")
 
 
 @single_argument_args("vmware-creds")
-class VMWareGetDatastoresArgs(BaseModel):
+@model
+class VMWareGetDatastoresArgs:
     hostname: str = Field(description="IP address or hostname of the VMware host or vCenter server.")
     username: str = Field(description="Username for VMware host authentication.")
     password: Secret[str] = Field(description="Password for VMware host authentication.")
 
 
-class VMWareGetDatastoresResult(BaseModel):
+@model
+class VMWareGetDatastoresResult:
     result: list[str] = Field(description="Array of available datastore names on the VMware host.")
 
 
 @single_argument_args("vmware-creds")
-class VMWareMatchDatastoresWithDatasetsArgs(BaseModel):
+@model
+class VMWareMatchDatastoresWithDatasetsArgs:
     hostname: str = Field(description="IP address or hostname of the VMware host or vCenter server.")
     username: str = Field(description="Username for VMware host authentication.")
     password: Secret[str] = Field(description="Password for VMware host authentication.")
 
 
 @single_argument_result
-class VMWareMatchDatastoresWithDatasetsResult(BaseModel):
+@model
+class VMWareMatchDatastoresWithDatasetsResult:
     datastores: list["VMWareMatchDatastoresWithDatasetsResultDatastore"] = Field(
         description="Array of VMware datastores with their matching local filesystems.",
     )
@@ -123,7 +133,8 @@ class VMWareMatchDatastoresWithDatasetsResult(BaseModel):
     )
 
 
-class VMWareMatchDatastoresWithDatasetsResultDatastore(BaseModel):
+@model
+class VMWareMatchDatastoresWithDatasetsResultDatastore:
     name: str = Field(description="Name of the VMware datastore.")
     description: Multiline[str] = Field(description="Human-readable description of the datastore.")
     filesystems: list[str] = Field(
@@ -131,7 +142,8 @@ class VMWareMatchDatastoresWithDatasetsResultDatastore(BaseModel):
     )
 
 
-class VMWareMatchDatastoresWithDatasetsResultFilesystem(BaseModel):
+@model
+class VMWareMatchDatastoresWithDatasetsResultFilesystem:
     type: Literal["FILESYSTEM", "VOLUME"] = Field(
         description="Type of storage - FILESYSTEM for ZFS datasets, VOLUME for ZFS volumes.",
     )
@@ -139,10 +151,12 @@ class VMWareMatchDatastoresWithDatasetsResultFilesystem(BaseModel):
     description: Multiline[str] = Field(description="Human-readable description of the filesystem or volume.")
 
 
-class VMWareDatasetHasVmsArgs(BaseModel):
+@model
+class VMWareDatasetHasVmsArgs:
     dataset: str = Field(description="ZFS dataset path to check for VMware virtual machines.")
     recursive: bool = Field(description="Whether to check child datasets recursively.")
 
 
-class VMWareDatasetHasVmsResult(BaseModel):
+@model
+class VMWareDatasetHasVmsResult:
     result: bool = Field(description="Whether the dataset contains VMware virtual machines.")

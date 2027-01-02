@@ -2,8 +2,7 @@ import inspect
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from middlewared.api.base import BaseModel
-    from middlewared.api.base.handler.model_provider import ModelFactory
+    pass
 
 
 def service_config(klass, config):
@@ -212,7 +211,6 @@ class ServiceBase(type):
     """
     _config: type
     _config_specified: dict
-    _register_models: list[tuple[type['BaseModel'], 'ModelFactory', str]]
 
     def __new__(cls, name, bases, attrs):
         super_new = super(ServiceBase, cls).__new__
@@ -228,7 +226,6 @@ class ServiceBase(type):
             klass._config_specified = {}
 
         klass._config = service_config(klass, klass._config_specified)
-        klass._register_models = sum([getattr(getattr(klass, m), '_register_models', []) for m in dir(klass)], [])
 
         # Validate API method argument class names
         validate_api_method_schema_class_names(klass)

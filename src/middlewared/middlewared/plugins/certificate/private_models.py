@@ -2,9 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import EmailStr, Field
-
-from middlewared.api.base import BaseModel, LongNonEmptyString, Multiline, NonEmptyString
+from middlewared.api.base import EmailStr, Field, LongNonEmptyString, Multiline, NonEmptyString, model
 
 __all__ = (
     "CertificateCreateImportedCertificatePayload",
@@ -14,21 +12,24 @@ __all__ = (
 )
 
 
-class CertificateCreateImportedCertificatePayload(BaseModel):
+@model
+class CertificateCreateImportedCertificatePayload:
     name: NonEmptyString
     certificate: Multiline[LongNonEmptyString]
     privatekey: Multiline[LongNonEmptyString] | None = None
     passphrase: NonEmptyString | None = None
 
 
-class CertificateCreateImportedCSRPayload(BaseModel):
+@model
+class CertificateCreateImportedCSRPayload:
     name: NonEmptyString
     CSR: Multiline[LongNonEmptyString]
     privatekey: Multiline[LongNonEmptyString]
     passphrase: NonEmptyString | None = None
 
 
-class CertificateCreateCSRPayload(BaseModel):
+@model
+class CertificateCreateCSRPayload:
     name: NonEmptyString
     key_length: int | None = None
     key_type: Literal["RSA", "EC"] = "RSA"
@@ -46,7 +47,8 @@ class CertificateCreateCSRPayload(BaseModel):
     san: list[NonEmptyString] = Field(min_length=1)
 
 
-class CertificateCreateACMEPayload(BaseModel):
+@model
+class CertificateCreateACMEPayload:
     name: NonEmptyString
     tos: bool
     csr_id: int

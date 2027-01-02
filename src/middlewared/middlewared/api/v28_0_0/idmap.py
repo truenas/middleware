@@ -1,4 +1,4 @@
-from middlewared.api.base import BaseModel
+from middlewared.api.base import model
 
 __all__ = [
     "IdmapDomainClearIdmapCacheArgs",
@@ -6,9 +6,11 @@ __all__ = [
 ]
 
 
-class IdmapDomainClearIdmapCacheArgs(BaseModel):
+@model
+class IdmapDomainClearIdmapCacheArgs:
     pass
 
 
-class IdmapDomainClearIdmapCacheResult(BaseModel):
+@model
+class IdmapDomainClearIdmapCacheResult:
     result: None

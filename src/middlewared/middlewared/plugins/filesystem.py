@@ -16,10 +16,12 @@ from truenas_os_pyutils.truenas_shutil import copysendfile, copysplice
 
 from middlewared.api import api_method, private_method
 from middlewared.api.base import (
-    BaseModel,
     LongNonEmptyString,
     Multiline,
     NonEmptyString,
+    dump,
+    model,
+    validate,
 )
 from middlewared.api.current import (
     FileFollowTailEventSourceArgs,
@@ -78,20 +80,23 @@ if TYPE_CHECKING:
     from middlewared.main import Middleware
 
 
-class FilesystemReceiveFileOptions(BaseModel):
+@model
+class FilesystemReceiveFileOptions:
     append: bool = False
     mode: int | None = None
     uid: int = ACL_UNDEFINED_ID
     gid: int = ACL_UNDEFINED_ID
 
 
-class FilesystemReceiveFileArgs(BaseModel):
+@model
+class FilesystemReceiveFileArgs:
     path: NonEmptyString
     content: Multiline[LongNonEmptyString]
     options: FilesystemReceiveFileOptions = FilesystemReceiveFileOptions()
 
 
-class FilesystemReceiveFileResult(BaseModel):
+@model
+class FilesystemReceiveFileResult:
     result: Literal[True]
 
 
@@ -218,8 +223,8 @@ class FilesystemService(Service):
         try:
             if recursive is None:
                 # Legacy single-path semantics — cheap path, no walker.
-                return ZFSFileAttrsData(
-                    **attrs.set_zfs_file_attributes_dict(data.path, data.zfs_file_attributes.model_dump()),
+                return validate(
+                    ZFSFileAttrsData, attrs.set_zfs_file_attributes_dict(data.path, dump(data.zfs_file_attributes))
                 )
 
             try:
@@ -268,7 +273,7 @@ class FilesystemService(Service):
                 raise CallError(f'{path}: not a regular file or directory.', errno.EINVAL)
             raise
 
-        return ZFSFileAttrsData(**attrs.zfs_attributes_to_dict(attr_mask))
+        return validate(ZFSFileAttrsData, attrs.zfs_attributes_to_dict(attr_mask))
 
     @private_method()
     def is_child(self, child: str | list[str], parent: str | list[str]) -> bool:

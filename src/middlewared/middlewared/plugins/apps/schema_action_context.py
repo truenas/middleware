@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import typing
 
+from middlewared.api.base import dump
 from middlewared.api.current import ZFSResourceCreateArgsData, ZFSResourceQuery
 from middlewared.service import CallError, ServiceContext
 
@@ -23,7 +24,7 @@ async def update_volumes(context: ServiceContext, app_name: str, volumes: list[d
             context.s.zfs.resource.list_impl, ZFSResourceQuery(paths=list(user_wants), properties=None)
         )
     }
-    defaults = DatasetDefaults.create_time_props().model_dump(exclude_none=True)
+    defaults = dump(DatasetDefaults.create_time_props(), exclude_none=True)
     for create_ds in sorted(set(user_wants) - existing_datasets):
         await context.call2(
             context.s.zfs.resource.create_impl,

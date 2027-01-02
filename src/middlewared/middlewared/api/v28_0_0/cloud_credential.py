@@ -1,13 +1,9 @@
-from pydantic import Field
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     LongString,
     Multiline,
     NonEmptyString,
-    excluded_field,
+    model,
 )
 
 from .cloud_sync_providers import CloudCredentialProvider
@@ -30,7 +26,8 @@ __all__ = [
 ]
 
 
-class CredentialsEntry(BaseModel):
+@model
+class CredentialsEntry:
     id: int = Field(description="Unique identifier for the cloud credential.")
     name: NonEmptyString = Field(description="Human-readable name for the cloud credential.")
     provider: CloudCredentialProvider = Field(
@@ -38,50 +35,60 @@ class CredentialsEntry(BaseModel):
     )
 
 
+@model(omit=("id",))
 class CloudCredentialCreate(CredentialsEntry):
-    id: Excluded = excluded_field()
-
-
-class CloudCredentialUpdate(CloudCredentialCreate, metaclass=ForUpdateMetaclass):
     pass
 
 
-class CredentialsCreateArgs(BaseModel):
+@model(update=True)
+class CloudCredentialUpdate(CloudCredentialCreate):
+    pass
+
+
+@model
+class CredentialsCreateArgs:
     cloud_sync_credentials_create: CloudCredentialCreate = Field(
         description="Cloud credential configuration data for the new credential.",
     )
 
 
-class CredentialsCreateResult(BaseModel):
+@model
+class CredentialsCreateResult:
     result: CredentialsEntry = Field(description="The created cloud credential configuration.")
 
 
-class CredentialsUpdateArgs(BaseModel):
+@model
+class CredentialsUpdateArgs:
     id: int = Field(description="ID of the cloud credential to update.")
     cloud_sync_credentials_update: CloudCredentialUpdate = Field(
         description="Updated cloud credential configuration data.",
     )
 
 
-class CredentialsUpdateResult(BaseModel):
+@model
+class CredentialsUpdateResult:
     result: CredentialsEntry = Field(description="The updated cloud credential configuration.")
 
 
-class CredentialsDeleteArgs(BaseModel):
+@model
+class CredentialsDeleteArgs:
     id: int = Field(description="ID of the cloud credential to delete.")
 
 
-class CredentialsDeleteResult(BaseModel):
+@model
+class CredentialsDeleteResult:
     result: bool = Field(description="Returns `true` when the cloud credential is successfully deleted.")
 
 
-class CredentialsVerifyArgs(BaseModel):
+@model
+class CredentialsVerifyArgs:
     cloud_sync_credentials_create: CloudCredentialProvider = Field(
         description="Cloud provider configuration to verify connectivity and authentication.",
     )
 
 
-class CredentialsVerifyData(BaseModel):
+@model
+class CredentialsVerifyData:
     valid: bool = Field(description="Whether the cloud credentials are valid and functional.")
     error: Multiline[LongString] | None = Field(
         default=None,
@@ -93,13 +100,16 @@ class CredentialsVerifyData(BaseModel):
     )
 
 
-class CredentialsVerifyResult(BaseModel):
+@model
+class CredentialsVerifyResult:
     result: CredentialsVerifyData = Field(description="Outcome of the cloud credential verification.")
 
 
-class CredentialsS3ProviderChoicesArgs(BaseModel):
+@model
+class CredentialsS3ProviderChoicesArgs:
     pass
 
 
-class CredentialsS3ProviderChoicesResult(BaseModel):
+@model
+class CredentialsS3ProviderChoicesResult:
     result: dict[str, str]

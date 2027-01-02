@@ -1,6 +1,7 @@
 import pytest
 
-from middlewared.plugins.apps.schema_construction_utils import construct_schema, generate_pydantic_model
+from middlewared.plugins.apps.schema_construction_utils import construct_schema
+from middlewared.pytest.unit.plugins.apps.questions import generate_model
 
 
 @pytest.mark.parametrize('data', [
@@ -44,11 +45,9 @@ from middlewared.plugins.apps.schema_construction_utils import construct_schema,
     },
 ])
 def test_generate_model_success(data):
-    # Test that we can generate a Pydantic model from the schema
-    model = generate_pydantic_model([data], 'test_model')
+    model = generate_model([data], 'test_model')
     assert model is not None
-    assert hasattr(model, '__fields__')
-    assert 'actual_budget' in model.__fields__
+    assert hasattr(model(actual_budget={}), 'actual_budget')
 
 
 @pytest.mark.parametrize('data', [
@@ -80,7 +79,7 @@ def test_generate_model_success(data):
 ])
 def test_generate_model_invalid_type(data):
     with pytest.raises((KeyError, ValueError)):
-        generate_pydantic_model([data], 'test_model')
+        generate_model([data], 'test_model')
 
 
 @pytest.mark.parametrize('data, existing', [
@@ -209,7 +208,7 @@ def test_construct_schema_with_existing(data, existing):
 ])
 def test_schema_port_min_max(data):
     # Test that port min/max constraints are handled correctly
-    model = generate_pydantic_model([data], 'test_model')
+    model = generate_model([data], 'test_model')
     assert model is not None
 
     # Create valid instance
@@ -237,7 +236,7 @@ def test_schema_port_min_max(data):
             }]
         }
     }
-    with pytest.raises(Exception):  # Pydantic validation error
+    with pytest.raises(Exception):  # validation error
         model(**invalid_data)
 
 
@@ -284,7 +283,7 @@ def test_schema_port_min_max(data):
 ])
 def test_schema_valid_chars(data):
     # Test that valid_chars constraint works correctly
-    model = generate_pydantic_model([data], 'test_model')
+    model = generate_model([data], 'test_model')
     assert model is not None
 
     # Create valid instance
@@ -306,7 +305,7 @@ def test_schema_valid_chars(data):
             }]
         }
     }
-    with pytest.raises(Exception):  # Pydantic validation error
+    with pytest.raises(Exception):  # validation error
         model(**invalid_data)
 
 
@@ -359,7 +358,7 @@ def test_schema_valid_chars(data):
 ])
 def test_schema_show_if_conditions(data):
     # Test that show_if conditions are properly handled
-    model = generate_pydantic_model([data], 'test_model')
+    model = generate_model([data], 'test_model')
     assert model is not None
 
     # When enabled is False, advanced_settings should still be optional

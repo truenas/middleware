@@ -6,6 +6,7 @@ import typing
 from truenas_pylibvirt.utils import kvm_supported
 
 from middlewared.api import api_method
+from middlewared.api.base import validate
 from middlewared.api.current import (
     VMBootloaderAavmfChoicesArgs,
     VMBootloaderAavmfChoicesResult,
@@ -247,7 +248,7 @@ class VMService(GenericCRUDService[VMEntry]):
         """
         Supported motherboard firmware options.
         """
-        return VMBootloaderOptions(**BOOT_LOADER_OPTIONS)  # type: ignore[arg-type]
+        return validate(VMBootloaderOptions, BOOT_LOADER_OPTIONS)
 
     @api_method(VMBootloaderOvmfChoicesArgs, VMBootloaderOvmfChoicesResult, roles=['VM_READ'], check_annotations=True)
     def bootloader_ovmf_choices(self) -> dict[str, str]:

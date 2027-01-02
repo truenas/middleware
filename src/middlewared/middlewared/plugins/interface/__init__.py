@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 from middlewared.api import api_method
-from middlewared.api.base import IPvAnyAddress
+from middlewared.api.base import IPvAnyAddress, validate
 from middlewared.api.current import (
     FecModeName,
     InterfaceAvailableFecModesArgs,
@@ -563,7 +563,7 @@ class InterfaceService(GenericCRUDService[InterfaceEntry, str]):
             ]
         """
         return [
-            InterfaceServicesRestartedOnSyncItem(**await pd.delegate.repr(pd.state), ips=pd.addresses)
+            validate(InterfaceServicesRestartedOnSyncItem, {**await pd.delegate.repr(pd.state), "ips": pd.addresses})
             for pd in await self.listen_delegates_prepare()
         ]
 

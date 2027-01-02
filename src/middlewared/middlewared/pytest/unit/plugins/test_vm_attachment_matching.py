@@ -1,5 +1,6 @@
 import pytest
 
+from middlewared.api.base.validation import unchecked_object
 from middlewared.api.current import (
     VMCDROMDevice,
     VMDeviceEntry,
@@ -21,9 +22,9 @@ ATTRIBUTES = {
 
 
 def device(dtype, **attributes):
-    return VMDeviceEntry.model_construct(
-        id=1, vm=1, order=1, attributes=ATTRIBUTES[dtype].model_construct(dtype=dtype, **attributes)
-    )
+    return unchecked_object(VMDeviceEntry, dict(
+        id=1, vm=1, order=1, attributes=unchecked_object(ATTRIBUTES[dtype], dict(dtype=dtype, **attributes))
+    ))
 
 
 def disk(dtype, path):
@@ -31,8 +32,15 @@ def disk(dtype, path):
 
 
 def vm(devices, state="STOPPED", autostart=True):
-    return VMEntry.model_construct(
-        id=1, name="myvm", devices=devices, autostart=autostart, status=VMStatus.model_construct(state=state)
+    return unchecked_object(
+        VMEntry,
+        dict(
+            id=1,
+            name="myvm",
+            devices=devices,
+            autostart=autostart,
+            status_or_null=unchecked_object(VMStatus, dict(state=state)),
+        ),
     )
 
 

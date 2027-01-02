@@ -1,25 +1,27 @@
 from typing import Annotated, Literal
 
-from pydantic import Discriminator
 import pytest
 
-from middlewared.api.base import BaseModel, LongNonEmptyString
+from middlewared.api.base import LongNonEmptyString, OneOf, model
 from middlewared.api.base.handler.accept import accept_params
 from middlewared.service_exception import ValidationErrors
 
 
-class Provider1(BaseModel):
+@model
+class Provider1:
     type: Literal["PROVIDER1"]
     credentials1: LongNonEmptyString
 
 
-class Provider2(BaseModel):
+@model
+class Provider2:
     type: Literal["PROVIDER2"]
     credentials2: LongNonEmptyString
 
 
-class DiscriminatorMethodArgs(BaseModel):
-    data: Annotated[Provider1 | Provider2, Discriminator("type")]
+@model
+class DiscriminatorMethodArgs:
+    data: Annotated[Provider1 | Provider2, OneOf("type")]
 
 
 def test_discriminator_error():

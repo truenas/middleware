@@ -1,6 +1,4 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, IPvAnyAddress
+from middlewared.api.base import Field, IPvAnyAddress, model
 
 __all__ = [
     "RouteSystemRoutesItem",
@@ -9,7 +7,8 @@ __all__ = [
 ]
 
 
-class RouteSystemRoutesItem(BaseModel):
+@model
+class RouteSystemRoutesItem:
     network: IPvAnyAddress = Field(description="Network address for this route.")
     netmask: IPvAnyAddress = Field(description="Network mask for this route.")
     gateway: IPvAnyAddress | None = Field(
@@ -26,9 +25,11 @@ class RouteSystemRoutesItem(BaseModel):
     )
 
 
-class RouteIpv4gwReachableArgs(BaseModel):
+@model
+class RouteIpv4gwReachableArgs:
     ipv4_gateway: str = Field(description="IPv4 gateway address to test for reachability.")
 
 
-class RouteIpv4gwReachableResult(BaseModel):
+@model
+class RouteIpv4gwReachableResult:
     result: bool = Field(description="Whether the specified IPv4 gateway is reachable.")

@@ -5,7 +5,7 @@ import os
 import subprocess
 from typing import TYPE_CHECKING
 
-from middlewared.api.base import BaseModel
+from middlewared.api.base import model
 from middlewared.service_exception import CallError, ValidationErrors
 from middlewared.utils import UnexpectedFailure, run
 
@@ -14,13 +14,15 @@ if TYPE_CHECKING:
     from middlewared.service import ServiceContext
 
 
-class DiskResizeDisk(BaseModel):
+@model
+class DiskResizeDisk:
     name: str
     size: int | None = None
     """Size in gigabytes to overprovision the disk to. `null` restores the original size of the disk."""
 
 
-class DiskResizeArgs(BaseModel):
+@model
+class DiskResizeArgs:
     data: list[DiskResizeDisk]
     sync: bool = True
     """Synchronize the new size of the disks with the database cache."""
@@ -28,7 +30,8 @@ class DiskResizeArgs(BaseModel):
     """Raise a `CallError` when a disk fails to resize instead of logging the failure."""
 
 
-class DiskResizeResult(BaseModel):
+@model
+class DiskResizeResult:
     result: None
 
 

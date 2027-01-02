@@ -1,8 +1,11 @@
 from typing import Any, Literal
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, SnapshotNameSchema, TimeString, excluded_field
+from middlewared.api.base import (
+    Field,
+    SnapshotNameSchema,
+    TimeString,
+    model,
+)
 
 from .common import CronModel
 
@@ -32,13 +35,15 @@ __all__ = [
 ]
 
 
+@model
 class PoolSnapshotTaskCron(CronModel):
     minute: str = Field(default="00", description="Minute when snapshots should be taken (cron format).")
     begin: TimeString = Field(default="00:00", description="Start time of the window when snapshots can be taken.")
     end: TimeString = Field(default="23:59", description="End time of the window when snapshots can be taken.")
 
 
-class PeriodicSnapshotTaskEntry(BaseModel):
+@model
+class PeriodicSnapshotTaskEntry:
     id: int = Field(description="Unique identifier for the periodic snapshot task.")
     dataset: str = Field(description="The dataset to take snapshots of.")
     recursive: bool = Field(default=False, description="Whether to recursively snapshot child datasets.")
@@ -69,52 +74,59 @@ class PeriodicSnapshotTaskEntry(BaseModel):
     state: Any = Field(description="Detailed state information for the task.")
 
 
+@model(omit=("vmware_sync",))
 class PoolSnapshotTaskDBEntry(PeriodicSnapshotTaskEntry):
-    vmware_sync: Excluded = excluded_field()
     state: str
 
 
+@model(omit=("id", "vmware_sync", "state"))
 class PoolSnapshotTaskCreate(PeriodicSnapshotTaskEntry):
-    id: Excluded = excluded_field()
-    vmware_sync: Excluded = excluded_field()
-    state: Excluded = excluded_field()
+    pass
 
 
-class PoolSnapshotTaskUpdate(PoolSnapshotTaskCreate, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class PoolSnapshotTaskUpdate(PoolSnapshotTaskCreate):
     fixate_removal_date: bool = Field(
         description="Whether to fix the removal date of existing snapshots when retention settings change.",
     )
 
 
-class PoolSnapshotTaskUpdateWillChangeRetentionFor(PoolSnapshotTaskCreate, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class PoolSnapshotTaskUpdateWillChangeRetentionFor(PoolSnapshotTaskCreate):
     pass
 
 
-class PoolSnapshotTaskDeleteOptions(BaseModel):
+@model
+class PoolSnapshotTaskDeleteOptions:
     fixate_removal_date: bool = Field(
         default=False,
         description="Whether to fix the removal date of existing snapshots when the task is deleted.",
     )
 
 
-class PeriodicSnapshotTaskCreateArgs(BaseModel):
+@model
+class PeriodicSnapshotTaskCreateArgs:
     data: PoolSnapshotTaskCreate = Field(description="Configuration for the new periodic snapshot task.")
 
 
-class PeriodicSnapshotTaskCreateResult(BaseModel):
+@model
+class PeriodicSnapshotTaskCreateResult:
     result: PeriodicSnapshotTaskEntry = Field(description="The newly created periodic snapshot task configuration.")
 
 
-class PeriodicSnapshotTaskUpdateArgs(BaseModel):
+@model
+class PeriodicSnapshotTaskUpdateArgs:
     id: int = Field(description="ID of the periodic snapshot task to update.")
     data: PoolSnapshotTaskUpdate = Field(description="Updated configuration for the periodic snapshot task.")
 
 
-class PeriodicSnapshotTaskUpdateResult(BaseModel):
+@model
+class PeriodicSnapshotTaskUpdateResult:
     result: PeriodicSnapshotTaskEntry = Field(description="The updated periodic snapshot task configuration.")
 
 
-class PeriodicSnapshotTaskDeleteArgs(BaseModel):
+@model
+class PeriodicSnapshotTaskDeleteArgs:
     id: int = Field(description="ID of the periodic snapshot task to delete.")
     options: PoolSnapshotTaskDeleteOptions = Field(
         default_factory=PoolSnapshotTaskDeleteOptions,
@@ -122,50 +134,61 @@ class PeriodicSnapshotTaskDeleteArgs(BaseModel):
     )
 
 
-class PeriodicSnapshotTaskDeleteResult(BaseModel):
+@model
+class PeriodicSnapshotTaskDeleteResult:
     result: Literal[True] = Field(description="Indicates successful deletion of the periodic snapshot task.")
 
 
-class PeriodicSnapshotTaskMaxCountArgs(BaseModel):
+@model
+class PeriodicSnapshotTaskMaxCountArgs:
     pass
 
 
-class PeriodicSnapshotTaskMaxCountResult(BaseModel):
+@model
+class PeriodicSnapshotTaskMaxCountResult:
     result: int = Field(description="Maximum number of periodic snapshot tasks allowed.")
 
 
-class PeriodicSnapshotTaskMaxTotalCountArgs(BaseModel):
+@model
+class PeriodicSnapshotTaskMaxTotalCountArgs:
     pass
 
 
-class PeriodicSnapshotTaskMaxTotalCountResult(BaseModel):
+@model
+class PeriodicSnapshotTaskMaxTotalCountResult:
     result: int = Field(description="Maximum total number of snapshots allowed across all tasks.")
 
 
-class PeriodicSnapshotTaskRunArgs(BaseModel):
+@model
+class PeriodicSnapshotTaskRunArgs:
     id: int = Field(description="ID of the periodic snapshot task to run immediately.")
 
 
-class PeriodicSnapshotTaskRunResult(BaseModel):
+@model
+class PeriodicSnapshotTaskRunResult:
     result: None = Field(description="Returns `null` on successful task execution.")
 
 
-class PeriodicSnapshotTaskUpdateWillChangeRetentionForArgs(BaseModel):
+@model
+class PeriodicSnapshotTaskUpdateWillChangeRetentionForArgs:
     id: int = Field(description="ID of the periodic snapshot task to analyze.")
     data: PoolSnapshotTaskUpdateWillChangeRetentionFor = Field(description="Proposed configuration changes to analyze.")
 
 
-class PeriodicSnapshotTaskUpdateWillChangeRetentionForResult(BaseModel):
+@model
+class PeriodicSnapshotTaskUpdateWillChangeRetentionForResult:
     result: dict[str, list[str]] = Field(
         description="Object mapping retention change types to arrays of affected snapshot names.",
     )
 
 
-class PeriodicSnapshotTaskDeleteWillChangeRetentionForArgs(BaseModel):
+@model
+class PeriodicSnapshotTaskDeleteWillChangeRetentionForArgs:
     id: int = Field(description="ID of the periodic snapshot task to analyze for deletion impact.")
 
 
-class PeriodicSnapshotTaskDeleteWillChangeRetentionForResult(BaseModel):
+@model
+class PeriodicSnapshotTaskDeleteWillChangeRetentionForResult:
     result: dict[str, list[str]] = Field(
         description=(
             "Object mapping retention change types to arrays of snapshots that would be affected by task deletion."

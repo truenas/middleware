@@ -54,7 +54,7 @@ def schedule_ui_restart(context: ServiceContext, delay: int) -> None:
 
 async def local_url(context: ServiceContext) -> str:
     config = await context.call2(context.s.system.general.config)
-    if config.ui_certificate.get_secret_value():
+    if config.ui_certificate:
         protocol = "https"
         port = config.ui_httpsport
     else:
@@ -92,7 +92,7 @@ async def get_ui_urls(context: ServiceContext) -> list[str]:
     http_port = config.ui_port
 
     https_port = None
-    if config.ui_certificate.get_secret_value():
+    if config.ui_certificate:
         https_port = config.ui_httpsport
 
     all_ip4 = "0.0.0.0" in config.ui_address

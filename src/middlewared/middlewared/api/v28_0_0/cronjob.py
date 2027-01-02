@@ -1,8 +1,6 @@
 from typing import Literal
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, ForUpdateMetaclass, Multiline
+from middlewared.api.base import Field, Multiline, model
 
 from .common import CronModel
 
@@ -22,11 +20,13 @@ __all__ = [
 ]
 
 
+@model
 class CronJobSchedule(CronModel):
     minute: str = Field(default="00", description='"00" - "59".')
 
 
-class CronJobCreate(BaseModel):
+@model
+class CronJobCreate:
     enabled: bool = Field(default=True, description="Whether the cron job is active and will be executed.")
     stderr: bool = Field(
         default=False,
@@ -48,43 +48,53 @@ class CronJobCreate(BaseModel):
     user: str = Field(description="System user account to run the command as.")
 
 
+@model
 class CronJobEntry(CronJobCreate):
     id: int = Field(description="Unique identifier for the cron job.")
 
 
-class CronJobUpdate(CronJobCreate, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class CronJobUpdate(CronJobCreate):
     pass
 
 
-class CronJobCreateArgs(BaseModel):
+@model
+class CronJobCreateArgs:
     data: CronJobCreate = Field(description="Cron job configuration data for the new job.")
 
 
-class CronJobCreateResult(BaseModel):
+@model
+class CronJobCreateResult:
     result: CronJobEntry = Field(description="The created cron job configuration.")
 
 
-class CronJobUpdateArgs(BaseModel):
+@model
+class CronJobUpdateArgs:
     id: int = Field(description="ID of the cron job to update.")
     data: CronJobUpdate = Field(description="Updated cron job configuration data.")
 
 
-class CronJobUpdateResult(BaseModel):
+@model
+class CronJobUpdateResult:
     result: CronJobEntry = Field(description="The updated cron job configuration.")
 
 
-class CronJobDeleteArgs(BaseModel):
+@model
+class CronJobDeleteArgs:
     id: int = Field(description="ID of the cron job to delete.")
 
 
-class CronJobDeleteResult(BaseModel):
+@model
+class CronJobDeleteResult:
     result: Literal[True] = Field(description="Returns `true` when the cron job is successfully deleted.")
 
 
-class CronJobRunArgs(BaseModel):
+@model
+class CronJobRunArgs:
     id: int = Field(description="ID of the cron job to run immediately.")
     skip_disabled: bool = Field(default=False, description="Whether to skip execution if the cron job is disabled.")
 
 
-class CronJobRunResult(BaseModel):
+@model
+class CronJobRunResult:
     result: None = Field(description="Returns `null` when the cron job is successfully started.")

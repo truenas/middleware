@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import errno
 
+from middlewared.api.base import dump, validate
 from middlewared.api.current import (
     UpdateDownloadProgress,
     UpdateStatus,
@@ -57,7 +58,7 @@ async def status_internal(context: ServiceContext, propagate_exception: bool = F
             releases = await get_train_releases(context, next_train)
             for version_number, version in reversed(releases.items()):
                 if await profile_matches(context, version.profile, config.profile):
-                    new_version = ReleaseManifest(**{**version.model_dump(), "train": next_train,
+                    new_version = validate(ReleaseManifest, {**dump(version), "train": next_train,
                                                      "version": version_number})
                     break
 
@@ -134,6 +135,6 @@ async def set_update_download_progress(
     global _update_download_progress
     _update_download_progress = progress
     context.middleware.send_event('update.status', 'CHANGED', status={
-        **update_status.model_dump(),
+        **dump(update_status),
         'update_download_progress': progress,
     })

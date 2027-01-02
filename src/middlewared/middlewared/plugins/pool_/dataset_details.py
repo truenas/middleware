@@ -4,6 +4,7 @@ from truenas_os_pyutils.mount import statmount
 import truenas_pylibzfs
 
 from middlewared.api import api_method
+from middlewared.api.base import dump
 from middlewared.api.current import (
     PoolDatasetDetailsArgs,
     PoolDatasetDetailsResult,
@@ -171,7 +172,7 @@ class PoolDatasetService(Service):
             for share in self.middleware.call_sync(f'sharing.{key}.query'):
                 if not isinstance(share, dict):
                     # FIXME: Remove this eventually
-                    share = share.model_dump()
+                    share = dump(share)
 
                 share['mount_info'] = self.get_mount_info(share['path'])
                 results[key].append(share)
@@ -201,14 +202,14 @@ class PoolDatasetService(Service):
 
         # rsync
         for rsync_task in self.call_sync2(self.s.rsynctask.query):
-            task = rsync_task.model_dump()
+            task = dump(rsync_task)
             task['mount_info'] = self.get_mount_info(task['path'])
             results['rsync'].append(task)
 
         # vm
         vms = {vm['id']: vm for vm in self.middleware.call_sync('datastore.query', 'vm.vm')}
         for vm_device in self.call_sync2(self.s.vm.device.query, [['attributes.dtype', 'in', ['RAW', 'DISK']]]):
-            vm_device_dict = vm_device.model_dump()
+            vm_device_dict = dump(vm_device)
             results['vm'].append(vm_device_dict | self._parse_virtualization_device_info(vm_device_dict) | {
                 'vm_name': vms[vm_device.vm]['name'],
             })
@@ -221,7 +222,7 @@ class PoolDatasetService(Service):
         for container_dev_entry in self.middleware.call_sync(
             'container.device.query', [['attributes.dtype', 'in', ['RAW', 'DISK', 'FILESYSTEM']]]
         ):
-            container_dev = container_dev_entry.model_dump()
+            container_dev = dump(container_dev_entry)
             results['container'].append(
                 container_dev | self._parse_virtualization_device_info(container_dev) | {
                     'container_name': containers[container_dev['container']]['name'],

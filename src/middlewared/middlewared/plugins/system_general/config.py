@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from truenas_pylicensed.features import LicenseFeature
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import SystemGeneralEntry, SystemGeneralUpdate
 from middlewared.async_validators import validate_port
 from middlewared.service import ConfigServicePart, ValidationErrors
@@ -209,7 +210,7 @@ class SystemGeneralConfigServicePart(ConfigServicePart[SystemGeneralEntry]):
             verrors.add("ui_httpsprotocols", "At least one HTTPS protocol must be enabled in GPOS STIG mode")
 
     async def do_update(self, data: SystemGeneralUpdate) -> SystemGeneralEntry:
-        update = data.model_dump()
+        update = dump(data)
         rollback_timeout: int | None = update.get("rollback_timeout")
         ui_restart_delay: int | None = update.get("ui_restart_delay")
 
@@ -219,17 +220,17 @@ class SystemGeneralConfigServicePart(ConfigServicePart[SystemGeneralEntry]):
 
         old = await self.config()
         if not old.usage_collection_is_set:
-            old = old.model_copy(update={"usage_collection": None})
-        new = old.updated(data)
+            old = updated(old, usage_collection=None)
+        new = updated(old, data)
 
         await settings.validate(
             self,
             "general_settings",
-            old.model_dump(expose_secrets=True),
-            new.model_dump(expose_secrets=True),
+            dump(old, secrets=True),
+            dump(new, secrets=True),
         )
 
-        db_payload = new.model_dump(expose_secrets=True)
+        db_payload = dump(new, secrets=True)
         for key in ("id", "usage_collection_is_set", "ui_certificate_name"):
             db_payload.pop(key)
         for key in list(db_payload):

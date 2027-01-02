@@ -1,10 +1,6 @@
-from pydantic import Field
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
-    excluded_field,
+    Field,
+    model,
     single_argument_args,
 )
 
@@ -15,7 +11,8 @@ __all__ = [
 ]
 
 
-class ReplicationConfigEntry(BaseModel):
+@model
+class ReplicationConfigEntry:
     id: int = Field(description="Unique identifier for the replication configuration.")
     max_parallel_replication_tasks: int | None = Field(
         ge=1,
@@ -24,9 +21,11 @@ class ReplicationConfigEntry(BaseModel):
 
 
 @single_argument_args("replication_config_update")
-class ReplicationConfigUpdateArgs(ReplicationConfigEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
+@model(update=True, omit=("id",))
+class ReplicationConfigUpdateArgs(ReplicationConfigEntry):
+    pass
 
 
-class ReplicationConfigUpdateResult(BaseModel):
+@model
+class ReplicationConfigUpdateResult:
     result: ReplicationConfigEntry = Field(description="The updated replication configuration.")

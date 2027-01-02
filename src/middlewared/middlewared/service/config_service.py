@@ -1,10 +1,9 @@
 import asyncio
-from typing import Annotated
-
-from pydantic import Field, create_model
+from typing import Any
 
 from middlewared.api import api_method
-from middlewared.api.base.model import BaseModel
+from middlewared.api.base import validate
+from middlewared.api.base.models import make_model
 
 from .base import ServiceBase
 from .decorators import pass_app, private
@@ -15,21 +14,12 @@ from .service_mixin import ServiceChangeMixin
 get_or_insert_lock = asyncio.Lock()
 
 
-def config_args(entry: type[BaseModel]) -> type[BaseModel]:
-    return create_model(
-        entry.__name__.removesuffix("Entry") + 'ConfigArgs',
-        __base__=(BaseModel,),
-        __module__=entry.__module__,
-    )
+def config_args(entry: type[Any]) -> type[Any]:
+    return make_model(entry.__name__.removesuffix('Entry') + 'ConfigArgs', entry.__module__, {})
 
 
-def config_result(entry: type[BaseModel]) -> type[BaseModel]:
-    return create_model(
-        entry.__name__.removesuffix('Entry') + 'ConfigResult',
-        __base__=(BaseModel,),
-        __module__=entry.__module__,
-        result=Annotated[entry, Field()],
-    )
+def config_result(entry: type[Any]) -> type[Any]:
+    return make_model(entry.__name__.removesuffix('Entry') + 'ConfigResult', entry.__module__, {'result': entry})
 
 
 class ConfigServiceMetabase(ServiceBase):
@@ -70,12 +60,6 @@ class ConfigServiceMetabase(ServiceBase):
                 private=private,
                 cli_private=config.cli_private,
             )(klass.config)
-
-            # Models must be registered with their factories for backwards compatibility.
-            klass._register_models = [
-                (accepts_model, config_args, entry.__name__),
-                (result_model, config_result, entry.__name__),
-            ] + klass._register_models
 
         return klass
 
@@ -124,7 +108,7 @@ class ConfigService[E](ServiceChangeMixin, Service, metaclass=ConfigServiceMetab
                     rows = [await self.middleware.call('datastore.config', datastore, options)]
 
         if self._config.generic:
-            rows[0] = self._config.entry(**rows[0])
+            rows[0] = validate(self._config.entry, rows[0])
 
         return rows[0]
 

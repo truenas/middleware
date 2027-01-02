@@ -12,7 +12,8 @@ import pytest
 
 import middlewared
 import middlewared.api
-from middlewared.api.base import BaseModel
+from middlewared.api.base import is_model
+from middlewared.api.base.fields import specs
 from middlewared.api.base.handler.full_admin import full_admin_fields, full_admin_payload_fields
 from middlewared.api.base.server.doc import reflow_docstring
 
@@ -89,7 +90,7 @@ def check_docstring(docstr: str | None, must_have: bool = False, allow_markdown:
 
 
 def test_api_current_module_exports(current_api_package):
-    assert "BaseModel" not in dir(current_api_package), "__all__ must be defined in all API model modules"
+    assert "Field" not in dir(current_api_package), "__all__ must be defined in all API model modules"
 
 
 def test_api_docstrings(current_api_package):
@@ -102,17 +103,17 @@ def test_api_docstrings(current_api_package):
         module = importer.find_spec(modname).loader.load_module(modname)
 
         for name, obj in inspect.getmembers(module):
-            if inspect.isclass(obj) and issubclass(obj, BaseModel):
+            if inspect.isclass(obj) and is_model(obj):
                 # Check model's docstring
-                if err := check_docstring(obj.__doc__):
+                if not obj.__doc__.startswith(f"{name}(") and (err := check_docstring(obj.__doc__)):
                     errors.append(SyntaxWarning(f"{name}: {err}"))
 
                 # Iterate over field docstrings
-                for field_name, field_info in obj.model_fields.items():
-                    if field_info.exclude:
+                for spec in specs(obj):
+                    if spec.metadata["exclude"]:
                         continue
-                    if err := check_docstring(field_info.description, field_name != "result"):
-                        errors.append(SyntaxWarning(f"{modname}.{name}.{field_name}: {err}"))
+                    if err := check_docstring(spec.metadata["description"], spec.name != "result"):
+                        errors.append(SyntaxWarning(f"{modname}.{name}.{spec.name}: {err}"))
 
     if errors:
         raise ExceptionGroup(f"Improper docstring(s) detected in {current_api_package.__name__}", errors)
@@ -336,7 +337,7 @@ def full_admin_args_models(current_api_package):
     result = {}
     for name in dir(current_api_package):
         model = getattr(current_api_package, name)
-        if not (isinstance(model, type) and issubclass(model, BaseModel) and name.endswith("Args")):
+        if not (isinstance(model, type) and is_model(model) and name.endswith("Args")):
             continue
 
         # Walk the whole args model, not just its payload: a method free to put its payload anywhere in its

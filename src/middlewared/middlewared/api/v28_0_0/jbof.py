@@ -1,15 +1,12 @@
 from typing import Literal
 
-from pydantic import Field, Secret
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     IPvAnyAddress,
     Multiline,
     NotRequired,
-    excluded_field,
+    Secret,
+    model,
 )
 
 __all__ = [
@@ -27,7 +24,8 @@ __all__ = [
 ]
 
 
-class JBOFEntry(BaseModel):
+@model
+class JBOFEntry:
     id: int = Field(description="Unique identifier for the JBOF configuration.")
     description: Multiline[str] = Field(default=NotRequired, description="Optional description of the JBOF.")
     mgmt_ip1: IPvAnyAddress = Field(description="IP of first Redfish management interface.")
@@ -41,53 +39,63 @@ class JBOFEntry(BaseModel):
     uuid: str = Field(description="UUID of the JBOF as reported by the enclosure firmware.")
 
 
+@model(omit=("id", "index", "uuid"))
 class JBOFCreate(JBOFEntry):
-    id: Excluded = excluded_field()
-    index: Excluded = excluded_field()
-    uuid: Excluded = excluded_field()
-
-
-class JBOFUpdate(JBOFCreate, metaclass=ForUpdateMetaclass):
     pass
 
 
-class JBOFCreateArgs(BaseModel):
+@model(update=True)
+class JBOFUpdate(JBOFCreate):
+    pass
+
+
+@model
+class JBOFCreateArgs:
     data: JBOFCreate = Field(description="JBOF configuration data for creation.")
 
 
-class JBOFCreateResult(BaseModel):
+@model
+class JBOFCreateResult:
     result: JBOFEntry = Field(description="The created JBOF configuration.")
 
 
-class JBOFDeleteArgs(BaseModel):
+@model
+class JBOFDeleteArgs:
     id: int = Field(description="ID of the JBOF to delete.")
     force: bool = Field(default=False, description="Whether to force deletion even if the JBOF is in use.")
 
 
-class JBOFDeleteResult(BaseModel):
+@model
+class JBOFDeleteResult:
     result: Literal[True] = Field(description="Returns `true` when the JBOF is successfully deleted.")
 
 
-class JBOFLicensedArgs(BaseModel):
+@model
+class JBOFLicensedArgs:
     pass
 
 
-class JBOFLicensedResult(BaseModel):
+@model
+class JBOFLicensedResult:
     result: int = Field(description="Number of JBOF units licensed.")
 
 
-class JBOFReapplyConfigArgs(BaseModel):
+@model
+class JBOFReapplyConfigArgs:
     pass
 
 
-class JBOFReapplyConfigResult(BaseModel):
+@model
+class JBOFReapplyConfigResult:
     result: None = Field(description="Returns `null` when the JBOF configuration is successfully reapplied.")
 
 
-class JBOFUpdateArgs(BaseModel):
+@model
+class JBOFUpdateArgs:
     id: int = Field(description="ID of the JBOF to update.")
     data: JBOFUpdate = Field(description="Updated JBOF configuration data.")
 
 
-class JBOFUpdateResult(BaseModel):
+@model
+class JBOFUpdateResult:
     result: JBOFEntry = Field(description="The updated JBOF configuration.")

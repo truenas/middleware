@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from middlewared.api import api_method
-from middlewared.api.base import BaseModel
+from middlewared.api.base import model, validate
 from middlewared.api.current import (
     DeviceDisk,
     DeviceGetInfoArgs,
@@ -21,11 +21,13 @@ from . import udev as _udev
 __all__ = ("DeviceService",)
 
 
-class DeviceGetDisksArgs(BaseModel):
+@model
+class DeviceGetDisksArgs:
     get_partitions: bool = False
 
 
-class DeviceGetDisksResult(BaseModel):
+@model
+class DeviceGetDisksResult:
     result: dict[str, DeviceDisk]
 
 
@@ -64,7 +66,7 @@ class DeviceService(Service):
 
     @private
     def get_serials(self) -> list[SerialInfo]:
-        return [SerialInfo.model_validate(serial) for serial in serial_port_choices()]
+        return [validate(SerialInfo, serial) for serial in serial_port_choices()]
 
     @private
     def get_gpus(self) -> list[GPUInfo]:

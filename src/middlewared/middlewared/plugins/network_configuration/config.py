@@ -3,11 +3,13 @@ from __future__ import annotations
 import ipaddress
 from typing import Any
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import NetworkConfigurationEntry, NetworkConfigurationUpdate, ServiceVerb
 from middlewared.plugins.network_.common import DEFAULT_NETWORK_DOMAIN
 from middlewared.service import ConfigServicePart
 import middlewared.sqlalchemy as sa
 from middlewared.utils.directoryservices.constants import DSStatus, DSType
+from middlewared.utils.lang import undefined
 
 from .hosts import read_etc_hosts_file
 from .validation import validate_general_settings
@@ -75,11 +77,9 @@ class NetworkConfigurationConfigServicePart(ConfigServicePart[NetworkConfigurati
 
     async def do_update(self, data: NetworkConfigurationUpdate) -> NetworkConfigurationEntry:
         old = await self.config()
-        new = old.updated(data)
-        if "service_announcement" in data.model_fields_set:
-            new = new.model_copy(
-                update={"service_announcement": old.service_announcement.updated(data.service_announcement)},
-            )
+        new = updated(old, data)
+        if data.service_announcement is not undefined:
+            new = updated(new, service_announcement=updated(old.service_announcement, data.service_announcement))
         if new == old:
             return old
 
@@ -142,7 +142,7 @@ class NetworkConfigurationConfigServicePart(ConfigServicePart[NetworkConfigurati
 
         verrors.check()
 
-        db_payload = new.model_dump()
+        db_payload = dump(new)
         for key in ("id", "hostname_local", "state"):
             db_payload.pop(key)
         db_payload["domains"] = " ".join(new.domains)

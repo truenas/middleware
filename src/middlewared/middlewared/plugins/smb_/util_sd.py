@@ -4,21 +4,21 @@ import json
 import subprocess
 from typing import Literal
 
-from pydantic import Field, Secret
-
 from middlewared.api import api_method
-from middlewared.api.base import BaseModel, NonEmptyString, single_argument_args
+from middlewared.api.base import Field, NonEmptyString, Secret, model, single_argument_args
 from middlewared.plugins.smb import SMBCmd
 from middlewared.service import CallError, Service, private
 
 
-class GetRemoteAclOpts(BaseModel):
+@model
+class GetRemoteAclOpts:
     use_kerberos: bool = False
     output_format: Literal['SMB', 'LOCAL'] = 'SMB'
 
 
 @single_argument_args('get_remote_acl')
-class GetRemoteAclArgs(BaseModel):
+@model
+class GetRemoteAclArgs:
     server: NonEmptyString
     share: NonEmptyString
     username: NonEmptyString
@@ -27,7 +27,8 @@ class GetRemoteAclArgs(BaseModel):
     options: GetRemoteAclOpts = Field(default_factory=GetRemoteAclOpts)
 
 
-class GetRemoteAclResult(BaseModel):
+@model
+class GetRemoteAclResult:
     result: dict
 
 

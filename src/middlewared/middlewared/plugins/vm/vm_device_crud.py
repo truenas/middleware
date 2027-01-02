@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 from truenas_os_pyutils.io import safe_open_raw
 from truenas_pylibvirt.domain.start_validator import check_pci_slot_conflicts
 
-from middlewared.api.base.handler.accept import validate_model
+from middlewared.api.base import dump, validate
 from middlewared.api.current import (
     QueryOptions,
     VMDeviceCreate,
@@ -70,7 +70,7 @@ class VMDeviceServicePart(CRUDServicePart[VMDeviceEntry]):
         return data
 
     async def do_create(self, data: VMDeviceCreate) -> VMDeviceEntry:
-        data_dict = data.model_dump(expose_secrets=True)
+        data_dict = dump(data, secrets=True)
         await self._validate_device(data_dict, update=False)
         data_dict = await self._update_device(data_dict)
         id_ = await self.middleware.call('datastore.insert', self._datastore, data_dict)
@@ -81,8 +81,8 @@ class VMDeviceServicePart(CRUDServicePart[VMDeviceEntry]):
         self, id_: int, data: VMDeviceUpdate, *, audit_callback: AuditCallback,
     ) -> VMDeviceEntry:
         device = await self.get_instance(id_)
-        device_dict = device.model_dump(expose_secrets=True)
-        data_dict = data.model_dump(exclude_unset=True)
+        device_dict = dump(device, secrets=True)
+        data_dict = dump(data)
         new_attrs = data_dict.pop('attributes', {})
         device_dict.update(data_dict)
         device_dict['attributes'].update(new_attrs)
@@ -90,12 +90,12 @@ class VMDeviceServicePart(CRUDServicePart[VMDeviceEntry]):
 
         # We have to do this specially because of how we want to allow to optionally
         # update attributes dict
-        # In the pydantic model, we have -> attributes: dict
+        # In the API model, we have -> attributes: dict
         # This means that someone can send something wrong here and when we try
         # to make libvirt device out of it, it will error out before we actually validate
         # device itself
-        validate_model(self._entry, device_dict)
-        old_dict = device.model_dump(expose_secrets=True)
+        dump(validate(self._entry, device_dict), secrets=True)
+        old_dict = dump(device, secrets=True)
         await self._validate_device(device_dict, old_dict)
         device_dict = await self._update_device(device_dict, old_dict)
         await self.middleware.call('datastore.update', self._datastore, id_, device_dict)
@@ -146,7 +146,7 @@ class VMDeviceServicePart(CRUDServicePart[VMDeviceEntry]):
     async def _validate_device(
         self, device: dict[str, Any], old: dict[str, Any] | None = None, update: bool = True,
     ) -> None:
-        svc_instance = (await self.call2(self.s.vm.get_instance, device['vm'])).model_dump()
+        svc_instance = dump(await self.call2(self.s.vm.get_instance, device['vm']))
         verrors = ValidationErrors()
         if old and old['attributes']['dtype'] != device['attributes']['dtype']:
             verrors.add('attributes.dtype', 'Device type cannot be changed')
@@ -193,7 +193,7 @@ class VMDeviceServicePart(CRUDServicePart[VMDeviceEntry]):
                     ZFSResourceCreateArgsData(
                         path=zvol_name,
                         type='VOLUME',
-                        properties=ZFSResourceCreateProperties(**{
+                        properties=validate(ZFSResourceCreateProperties, {
                             'volsize': data['attributes'].pop('zvol_volsize'),
                             'volblocksize': await self.call2(
                                 self.s.zfs.resource.recommended_zvol_blocksize, zvol_name.split('/', 1)[0]

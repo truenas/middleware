@@ -13,7 +13,7 @@ MIB = 1024 * 1024
 
 # Expected topology of `metrics.system_stats` (and the matching
 # `reporting.realtime` event payload). Mirrors `ReportingRealtimeEventSourceEvent`
-# in src/middlewared/middlewared/api/v27_0_0/reporting.py.
+# in src/middlewared/middlewared/api/v28_0_0/reporting.py.
 #
 # Top-level keys are fixed. Sub-keys are fixed for memory / zfs / disks. Sub-keys
 # for cpu / interfaces / pools are host-dependent (per-core, per-interface,
@@ -271,7 +271,9 @@ def test_arc_reads():
     assert zfs["demand_data_hit_percentage"] > 50
     for kind in ("demand_data", "demand_metadata"):
         parts = [zfs[f"{kind}_{name}_percentage"] for name in ("hit", "io_hit", "miss")]
-        assert sum(parts) == pytest.approx(100, abs=2)
+        # There can be a second without any metadata reads, because ZFS has all of it in the cache
+        if zfs[f"{kind}_accesses_per_second"]:
+            assert sum(parts) == pytest.approx(100, abs=2)
         rates = [zfs[f"{kind}_{name}_per_second"] for name in ("hits", "io_hits", "misses")]
         assert sum(rates) == pytest.approx(zfs[f"{kind}_accesses_per_second"], abs=2)
 

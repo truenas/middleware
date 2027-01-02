@@ -1,10 +1,9 @@
 from unittest.mock import ANY
 
-import pytest
-
 from middlewared.test.integration.assets.account import unprivileged_user_client
 from middlewared.test.integration.utils import call, mock
 from middlewared.test.integration.utils.audit import expect_audit_log
+import pytest
 from truenas_api_client import ClientException
 
 
@@ -49,26 +48,18 @@ def test_authorized():
 def test_authorized_audit():
     with unprivileged_user_client(roles=["MOCK"]) as c:
         with mock("test.test1", """
-            from typing import Annotated
-            from pydantic import create_model, Field
             from middlewared.api import api_method
-            from middlewared.api.base import BaseModel
+            from middlewared.api.base import model
             
-            @api_method(
-                create_model(
-                    "MockArgs",
-                    __base__=(BaseModel,),
-                    args=Annotated[int, Field()],
-                ),
-                create_model(
-                    "MockResult",
-                    __base__=(BaseModel,),
-                    result=Annotated[int, Field()],
-                ),
-                audit="Mock",
-                audit_extended=lambda param: str(param),
-                private=True,
-            )
+            @model
+            class MockArgs:
+                args: int
+
+            @model
+            class MockResult:
+                result: int
+
+            @api_method(MockArgs, MockResult, audit="Mock", audit_extended=lambda param: str(param), private=True)
             async def mock(self, param):
                 return 
         """):

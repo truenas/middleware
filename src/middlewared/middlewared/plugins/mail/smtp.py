@@ -44,12 +44,12 @@ def get_smtp_server(
         if config.security == "TLS":
             server.starttls(context=ssl_context)
 
-        oauth = config.oauth.get_secret_value()
+        oauth = config.oauth
         if oauth and oauth.provider == "outlook":
             outlook.xoauth2(server, config)
         elif config.smtp:
             username: str = config.user  # type: ignore[assignment]
-            password: str = config.pass_.get_secret_value() or ""
+            password: str = config.pass_ or ""
             server.login(username, password)
 
         yield server

@@ -1,36 +1,36 @@
-from pydantic import Field
 import pytest
 
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
-    excluded_field,
-    model_subset,
+    Field,
+    model,
     single_argument_args,
     single_argument_result,
 )
-from middlewared.api.base.handler.accept import accept_params, validate_model
+from middlewared.api.base.handler.accept import accept_params
 from middlewared.api.base.handler.result import serialize_result
-from middlewared.api.v25_10_0.pool_snapshottask import PoolSnapshotTaskCron
+from middlewared.api.v28_0_0.pool_snapshottask import PoolSnapshotTaskCron
 from middlewared.service_exception import ValidationErrors
 
 
-class Object(BaseModel):
+@model
+class Object:
     id: int
     name: str
     count: int = 0
 
 
+@model(omit=("id",))
 class CreateObject(Object):
-    id: Excluded = excluded_field()
-
-
-class UpdateObject(CreateObject, metaclass=ForUpdateMetaclass):
     pass
 
 
-class UpdateArgs(BaseModel):
+@model(update=True)
+class UpdateObject(CreateObject):
+    pass
+
+
+@model
+class UpdateArgs:
     id: int
     data: UpdateObject
 
@@ -47,7 +47,8 @@ def test_for_update(data):
 
 def test_single_argument_args():
     @single_argument_args("param")
-    class MethodArgs(BaseModel):
+    @model
+    class MethodArgs:
         name: str
         count: int = 1
 
@@ -56,7 +57,8 @@ def test_single_argument_args():
 
 def test_single_argument_args_required():
     @single_argument_args("param")
-    class MethodArgs(BaseModel):
+    @model
+    class MethodArgs:
         name: str
         count: int = 1
 
@@ -66,7 +68,8 @@ def test_single_argument_args_required():
 
 def test_single_argument_args_not_required():
     @single_argument_args("param")
-    class MethodArgs(BaseModel):
+    @model
+    class MethodArgs:
         name: str = Field(default_factory=lambda: "not required")
         count: int = 1
 
@@ -75,7 +78,8 @@ def test_single_argument_args_not_required():
 
 def test_single_argument_args_error():
     @single_argument_args("param")
-    class MethodArgs(BaseModel):
+    @model
+    class MethodArgs:
         name: str
         count: int = 1
 
@@ -87,7 +91,8 @@ def test_single_argument_args_error():
 
 def test_single_argument_result():
     @single_argument_result
-    class MethodResult(BaseModel):
+    @model
+    class MethodResult:
         name: str
         count: int
 
@@ -95,13 +100,16 @@ def test_single_argument_result():
 
 
 def test_update_with_cron():
-    class CreateObjectWithCron(BaseModel):
+    @model
+    class CreateObjectWithCron:
         schedule: PoolSnapshotTaskCron = Field(default_factory=PoolSnapshotTaskCron)
 
-    class UpdateObjectWithCron(CreateObjectWithCron, metaclass=ForUpdateMetaclass):
+    @model(update=True)
+    class UpdateObjectWithCron(CreateObjectWithCron):
         pass
 
-    class UpdateWithCronArgs(BaseModel):
+    @model
+    class UpdateWithCronArgs:
         id: int
         data: UpdateObjectWithCron
 
@@ -109,37 +117,19 @@ def test_update_with_cron():
 
 
 def test_update_with_alias():
-    class CreateObjectWithAlias(BaseModel):
-        pass_: str = Field(alias="pass")
+    @model
+    class CreateObjectWithAlias:
+        pass_: str = Field(api_name="pass")
 
-    class UpdateObjectWithAlias(CreateObjectWithAlias, metaclass=ForUpdateMetaclass):
+    @model(update=True)
+    class UpdateObjectWithAlias(CreateObjectWithAlias):
         pass
 
-    class UpdateWithAliasArgs(BaseModel):
+    @model
+    class UpdateWithAliasArgs:
         id: int
         data: UpdateObjectWithAlias
 
     assert accept_params(UpdateWithAliasArgs, [1, {"pass": "1"}]) == [1, {"pass": "1"}]
 
 
-class ModelSubsetTest(BaseModel, metaclass=ForUpdateMetaclass):
-    b2_chunk_size: int = Field(alias="chunk_size", default=10)
-    dropbox_chunk_size: int = Field(alias="chunk_size", default=20)
-    fast_list: bool = False
-
-
-@pytest.mark.parametrize("fields,data,result", [
-    (["b2_chunk_size"], {}, {"chunk_size": 10}),
-    (["dropbox_chunk_size"], {}, {"chunk_size": 20}),
-    (["dropbox_chunk_size"], {"chunk_size": 25}, {"chunk_size": 25}),
-    (["fast_list"], {}, {"fast_list": False}),
-    (["fast_list"], {"fast_list": True}, {"fast_list": True}),
-])
-def test_model_subset(fields, data, result):
-    assert validate_model(model_subset(ModelSubsetTest, fields), data) == result
-
-
-def test_model_subset_is_subclass():
-    subset = model_subset(ModelSubsetTest, ["fast_list"])
-    assert issubclass(subset, ModelSubsetTest)
-    assert isinstance(subset(), ModelSubsetTest)

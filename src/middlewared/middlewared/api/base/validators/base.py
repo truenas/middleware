@@ -4,8 +4,6 @@ from collections.abc import Callable
 from datetime import time
 import re
 
-from pydantic import HttpUrl
-
 __all__ = ["match_validator", "time_validator", "https_only_check", "email_validator"]
 
 
@@ -34,8 +32,8 @@ def time_validator(value: str) -> str:
     return ':'.join(digits.rjust(2, '0') for digits in (hours, minutes))
 
 
-def https_only_check(url: HttpUrl) -> HttpUrl:
-    if url.scheme != 'https':
+def https_only_check(url: str) -> str:
+    if not url.startswith('https://'):
         raise ValueError('URL scheme must be https')
     return url
 

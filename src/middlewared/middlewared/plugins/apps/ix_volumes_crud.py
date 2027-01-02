@@ -3,6 +3,7 @@ from __future__ import annotations
 import collections
 from typing import TYPE_CHECKING, Any, overload
 
+from middlewared.api.base import dump
 from middlewared.api.current import AppsIxVolumeEntry, QueryOptions, ZFSResourceQuery
 from middlewared.service import ServiceContext
 from middlewared.utils.filter_list import filter_list
@@ -36,11 +37,11 @@ def query_ix_volumes(
     context: ServiceContext, filters: list[Any], options: QueryOptions,
 ) -> list[AppsIxVolumeEntry] | AppsIxVolumeEntry | int:
     if not context.call_sync2(context.s.docker.validate_state, False):
-        return to_entries(filter_list([], filters, options.model_dump()), AppsIxVolumeEntry)
+        return to_entries(filter_list([], filters, dump(options)), AppsIxVolumeEntry)
 
     docker_config = context.call_sync2(context.s.docker.config)
     if not docker_config.dataset:
-        return to_entries(filter_list([], filters, options.model_dump()), AppsIxVolumeEntry)
+        return to_entries(filter_list([], filters, dump(options)), AppsIxVolumeEntry)
 
     datasets = context.call_sync2(
         context.s.zfs.resource.list_impl,
@@ -64,4 +65,4 @@ def query_ix_volumes(
         for volume in app_volumes:
             volumes.append({'name': volume, 'app_name': app_name})
 
-    return to_entries(filter_list(volumes, filters, options.model_dump()), AppsIxVolumeEntry)
+    return to_entries(filter_list(volumes, filters, dump(options)), AppsIxVolumeEntry)

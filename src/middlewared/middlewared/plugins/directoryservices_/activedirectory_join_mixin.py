@@ -4,6 +4,7 @@ from time import sleep, time
 
 import wbclient
 
+from middlewared.api.base import validate
 from middlewared.api.current import NetworkConfigurationUpdate, PrivilegeCreate, ServiceOptions
 from middlewared.job import Job
 from middlewared.plugins.dns_client import DNSClientReverseLookupData
@@ -76,9 +77,9 @@ class ADJoinMixin:
         for etc_file in DSType.AD.etc_files:
             self.middleware.call_sync('etc.generate', etc_file)
 
-        self.call_sync2(self.s.service.control, 'STOP', 'idmap', ServiceOptions(**DEF_SVC_OPTS)).wait_sync()
+        self.call_sync2(self.s.service.control, 'STOP', 'idmap', validate(ServiceOptions, DEF_SVC_OPTS)).wait_sync()
         self.call_sync2(
-            self.s.service.control, 'START', 'idmap', ServiceOptions(**DEF_SVC_OPTS)
+            self.s.service.control, 'START', 'idmap', validate(ServiceOptions, DEF_SVC_OPTS)
         ).wait_sync(raise_error=True)
 
         # Wait for winbind to come online to provide some time for sysvol replication

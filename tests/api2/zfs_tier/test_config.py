@@ -2,16 +2,15 @@
 and service-control behavior on update.
 
 The bound-checking tests do not depend on the tier_pool fixture — they
-exercise the Pydantic input gate at the API layer, which runs before the
+exercise the input validation of the API, which runs before the
 method body's entitlement check. The entitlement, kernel-param, and
 service-control tests do require tier_pool (which itself requires the ZFSTIER
 entitlement + 6 disks).
 """
 
-import pytest
-
 from middlewared.service_exception import ValidationErrors
 from middlewared.test.integration.utils import call, enterprise_test, ssh
+import pytest
 
 pytestmark = enterprise_test
 
@@ -20,13 +19,13 @@ _KERNEL_PARAM_PATH = "/sys/module/zfs/parameters/zfs_special_class_metadata_rese
 
 
 # ----------------------------------------------------------------------------
-# Pydantic bounds: these run at the API gateway before any service code, so
+# Model bounds: these run at the API gateway before any service code, so
 # they don't require the ZFSTIER entitlement or a SPECIAL vdev.
 # ----------------------------------------------------------------------------
 
 
 def _assert_bounds_rejected(payload):
-    """Pydantic bound failures arrive as middlewared.service_exception.ValidationErrors
+    """Bound failures arrive as middlewared.service_exception.ValidationErrors
     via the integration client's py_exceptions=True path."""
     with pytest.raises(ValidationErrors) as exc:
         call("zfs.tier.update", payload)

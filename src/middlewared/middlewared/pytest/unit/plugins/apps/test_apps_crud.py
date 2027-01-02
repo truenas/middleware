@@ -3,7 +3,6 @@ import errno
 import types
 from unittest.mock import MagicMock, patch
 
-from pydantic import ValidationError
 import pytest
 
 from middlewared.api.current import AppCreate, AppOptions
@@ -81,7 +80,7 @@ def test_row_with_a_non_string_key_is_reported_as_broken(key):
 def test_row_we_cannot_even_name_is_not_swallowed():
     # Only a query which selected neither `name` nor `id` produces a row of this shape, and there is
     # no entry we could report such an app as
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         to_app_entry({"version": 1.13}, False)
 
 
@@ -123,7 +122,7 @@ def test_an_app_we_cannot_name_does_not_fail_the_rest():
 
 def test_a_single_row_we_cannot_name_is_not_swallowed():
     # `get: true` is typed as returning an entry, so there is nothing to leave out here
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         to_app_entries({"version": 1.13}, False)
 
 

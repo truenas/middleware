@@ -3,14 +3,16 @@ import unittest
 import pytest
 
 from middlewared.api import api_method
-from middlewared.api.base import BaseModel
+from middlewared.api.base import model
 
 
-class MethodArgs(BaseModel):
+@model
+class MethodArgs:
     ...
 
 
-class MethodResult(BaseModel):
+@model
+class MethodResult:
     result: None
 
 

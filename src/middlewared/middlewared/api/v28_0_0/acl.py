@@ -1,17 +1,14 @@
-from typing import Annotated, Literal, Self
-
-from pydantic import Field, model_validator
+from typing import Annotated, Literal
 
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
+    Limits,
     LocalUsername,
     Multiline,
     NonEmptyString,
     Private,
     RemoteUsername,
-    excluded_field,
+    model,
     single_argument_args,
 )
 from middlewared.utils.filesystem.acl import (
@@ -49,7 +46,7 @@ __all__ = [
 
 ACL_MAX_ID = 2**32 // 2 - 1
 
-AceWhoId = Annotated[int, Field(ge=ACL_UNDEFINED_ID, le=ACL_MAX_ID)]
+AceWhoId = Annotated[int, Limits(ge=ACL_UNDEFINED_ID, le=ACL_MAX_ID)]
 
 NFS4ACE_BasicPermset = Literal[
     NFS4ACE_MaskSimple.FULL_CONTROL, NFS4ACE_MaskSimple.MODIFY, NFS4ACE_MaskSimple.READ, NFS4ACE_MaskSimple.TRAVERSE
@@ -71,7 +68,8 @@ NFS4ACE_Tags = Literal[
 NFS4ACE_EntryTypes = Literal[NFS4ACE_Type.ALLOW, NFS4ACE_Type.DENY]
 
 
-class NFS4ACE_AdvancedPerms(BaseModel):
+@model
+class NFS4ACE_AdvancedPerms:
     READ_DATA: bool = Field(default=False, description="Permission to read file data or list directory contents.")
     WRITE_DATA: bool = Field(default=False, description="Permission to write file data or create files in directory.")
     APPEND_DATA: bool = Field(default=False, description="Permission to append data to files or create subdirectories.")
@@ -100,7 +98,8 @@ class NFS4ACE_AdvancedPerms(BaseModel):
     )
 
 
-class NFS4ACE_BasicPerms(BaseModel):
+@model
+class NFS4ACE_BasicPerms:
     BASIC: NFS4ACE_BasicPermset = Field(
         description=(
             "Basic permission level for NFS4 ACE.\n"
@@ -113,7 +112,8 @@ class NFS4ACE_BasicPerms(BaseModel):
     )
 
 
-class NFS4ACE_AdvancedFlags(BaseModel):
+@model
+class NFS4ACE_AdvancedFlags:
     FILE_INHERIT: bool = Field(default=False, description="Apply this ACE to files within directories.")
     DIRECTORY_INHERIT: bool = Field(default=False, description="Apply this ACE to subdirectories within directories.")
     NO_PROPAGATE_INHERIT: bool = Field(
@@ -123,10 +123,9 @@ class NFS4ACE_AdvancedFlags(BaseModel):
     INHERIT_ONLY: bool = Field(default=False, description="This ACE only affects inheritance, not the object itself.")
     INHERITED: bool = Field(default=False, description="This ACE was inherited from a parent directory.")
 
-    @model_validator(mode="after")
-    def check_inherit_only(self) -> Self:
+    def verify(self) -> None:
         if not self.INHERIT_ONLY:
-            return self
+            return
 
         if not self.FILE_INHERIT and not self.DIRECTORY_INHERIT:
             raise ValueError(
@@ -134,10 +133,9 @@ class NFS4ACE_AdvancedFlags(BaseModel):
                 "be set if INHERIT_ONLY is present in the ACE flags"
             )
 
-        return self
 
-
-class NFS4ACE_BasicFlags(BaseModel):
+@model
+class NFS4ACE_BasicFlags:
     BASIC: NFS4ACE_BasicFlagset = Field(
         description=(
             "Basic inheritance behavior for NFS4 ACE.\n"
@@ -148,7 +146,8 @@ class NFS4ACE_BasicFlags(BaseModel):
     )
 
 
-class NFS4ACE(BaseModel):
+@model
+class NFS4ACE:
     tag: NFS4ACE_Tags = Field(
         description=(
             "Subject type for this ACE.\n"
@@ -181,8 +180,7 @@ class NFS4ACE(BaseModel):
         description='Username or group name when `tag` is "USER" or "GROUP". `null` for special entries.',
     )
 
-    @model_validator(mode="after")
-    def check_ace_valid(self) -> Self:
+    def verify(self) -> None:
         if self.tag in NFS4_SPECIAL_ENTRIES:
             if self.id not in (-1, None):
                 raise ValueError(
@@ -193,10 +191,9 @@ class NFS4ACE(BaseModel):
             if not self.who and self.id in (None, -1):
                 raise ValueError('Numeric ID "id" or account name "who" must be specified')
 
-        return self
 
-
-class NFS4ACL_Flags(BaseModel):
+@model
+class NFS4ACL_Flags:
     autoinherit: bool = Field(
         default=False,
         description="Whether inheritance is automatically applied from parent directories.",
@@ -218,13 +215,15 @@ POSIXACE_Tags = Literal[
 ]
 
 
-class POSIXACE_Perms(BaseModel):
+@model
+class POSIXACE_Perms:
     READ: bool = Field(description="Permission to read file contents or list directory contents.")
     WRITE: bool = Field(description="Permission to write file contents or create/delete files in directory.")
     EXECUTE: bool = Field(description="Permission to execute files or traverse directories.")
 
 
-class POSIXACE(BaseModel):
+@model
+class POSIXACE:
     tag: POSIXACE_Tags = Field(
         description=(
             "Subject type for this POSIX ACE.\n"
@@ -248,8 +247,7 @@ class POSIXACE(BaseModel):
         description="Username or group name when tag is `USER` or `GROUP`. `null` for object entries.",
     )
 
-    @model_validator(mode="after")
-    def check_ace_valid(self) -> Self:
+    def verify(self) -> None:
         if self.tag in POSIX_SPECIAL_ENTRIES:
             if self.id not in (-1, None):
                 raise ValueError(
@@ -260,10 +258,9 @@ class POSIXACE(BaseModel):
             if not self.who and self.id in (None, -1):
                 raise ValueError('Numeric ID "id" or account name "who" must be specified')
 
-        return self
 
-
-class AclBaseInfo(BaseModel):
+@model
+class AclBaseInfo:
     uid: AceWhoId | None = Field(
         description="Numeric user ID for file/directory ownership or `null` to preserve existing.",
     )
@@ -272,6 +269,7 @@ class AclBaseInfo(BaseModel):
     )
 
 
+@model
 class NFS4ACL(AclBaseInfo):
     acltype: Literal[FS_ACL_Type.NFS4] = Field(description="ACL type identifier for NFS4 access control lists.")
     acl: list[NFS4ACE] = Field(description="Array of NFS4 Access Control Entries defining permissions.")
@@ -279,6 +277,7 @@ class NFS4ACL(AclBaseInfo):
     trivial: bool = Field(description="Whether this ACL is a simple/trivial ACL equivalent to POSIX permissions.")
 
 
+@model
 class POSIXACL(AclBaseInfo):
     acltype: Literal[FS_ACL_Type.POSIX1E] = Field(description="ACL type identifier for POSIX.1e access control lists.")
     acl: list[POSIXACE] = Field(description="Array of POSIX Access Control Entries defining permissions.")
@@ -287,6 +286,7 @@ class POSIXACL(AclBaseInfo):
     )
 
 
+@model
 class DISABLED_ACL(AclBaseInfo):
     # ACL response paths with ACL entirely disabled
     acltype: Literal[FS_ACL_Type.DISABLED] = Field(
@@ -298,7 +298,8 @@ class DISABLED_ACL(AclBaseInfo):
     )
 
 
-class FilesystemGetaclArgs(BaseModel):
+@model
+class FilesystemGetaclArgs:
     path: NonEmptyString = Field(description="Absolute filesystem path to get ACL information for.")
     simplified: bool = Field(
         default=True,
@@ -314,31 +315,37 @@ class FilesystemGetaclArgs(BaseModel):
     )
 
 
-class AclBaseResult(BaseModel):
+@model
+class AclBaseResult:
     path: NonEmptyString = Field(description="Absolute filesystem path this ACL information applies to.")
     user: NonEmptyString | None = Field(description="Username of the file/directory owner or `null` if unresolved.")
     group: NonEmptyString | None = Field(description="Group name of the file/directory group or `null` if unresolved.")
 
 
+@model
 class NFS4ACLResult(NFS4ACL, AclBaseResult):
     pass
 
 
+@model
 class POSIXACLResult(POSIXACL, AclBaseResult):
     pass
 
 
+@model
 class DISABLED_ACLResult(DISABLED_ACL, AclBaseResult):
     pass
 
 
-class FilesystemGetaclResult(BaseModel):
+@model
+class FilesystemGetaclResult:
     result: NFS4ACLResult | POSIXACLResult | DISABLED_ACLResult = Field(
         description="ACL information for the requested filesystem path.",
     )
 
 
-class FilesystemSetAclOptions(BaseModel):
+@model
+class FilesystemSetAclOptions:
     stripacl: bool = Field(
         default=False,
         description="Whether to remove the ACL entirely and revert to basic POSIX permissions.",
@@ -365,7 +372,8 @@ class FilesystemSetAclOptions(BaseModel):
 
 
 @single_argument_args("filesystem_acl")
-class FilesystemSetaclArgs(BaseModel):
+@model
+class FilesystemSetaclArgs:
     path: NonEmptyString = Field(description="Absolute filesystem path to set ACL on.")
     dacl: list[NFS4ACE] | list[POSIXACE] = Field(
         description=(
@@ -412,19 +420,18 @@ class FilesystemSetaclArgs(BaseModel):
         description="ACL type to use or `null` to auto-detect from filesystem capabilities.",
     )
 
-    @model_validator(mode="after")
-    def check_setacl_valid(self) -> Self:
+    def verify(self) -> None:
         if len(self.dacl) != 0 and self.options.stripacl:
             raise ValueError("Simultaneosuly setting and removing ACL from path is not supported")
 
-        return self
 
-
+@model
 class FilesystemSetaclResult(FilesystemGetaclResult):
     pass
 
 
-class ACLTemplateEntry(BaseModel):
+@model
+class ACLTemplateEntry:
     id: int = Field(description="Unique identifier for the ACL template.")
     builtin: bool = Field(description="Whether this is a built-in system template or user-created.")
     name: str = Field(description="Human-readable name for the ACL template.")
@@ -436,41 +443,49 @@ class ACLTemplateEntry(BaseModel):
     )
 
 
+@model(omit=("id", "builtin"))
 class AclTemplateCreate(ACLTemplateEntry):
-    id: Excluded = excluded_field()
-    builtin: Excluded = excluded_field()
-
-
-class ACLTemplateCreateArgs(BaseModel):
-    acltemplate_create: AclTemplateCreate = Field(description="ACL template configuration data for the new template.")
-
-
-class ACLTemplateCreateResult(BaseModel):
-    result: ACLTemplateEntry = Field(description="The created ACL template configuration.")
-
-
-class AclTemplateUpdate(AclTemplateCreate, metaclass=ForUpdateMetaclass):
     pass
 
 
-class ACLTemplateUpdateArgs(BaseModel):
+@model
+class ACLTemplateCreateArgs:
+    acltemplate_create: AclTemplateCreate = Field(description="ACL template configuration data for the new template.")
+
+
+@model
+class ACLTemplateCreateResult:
+    result: ACLTemplateEntry = Field(description="The created ACL template configuration.")
+
+
+@model(update=True)
+class AclTemplateUpdate(AclTemplateCreate):
+    pass
+
+
+@model
+class ACLTemplateUpdateArgs:
     id: int = Field(description="ID of the ACL template to update.")
     acltemplate_update: AclTemplateUpdate = Field(description="Updated ACL template configuration data.")
 
 
-class ACLTemplateUpdateResult(BaseModel):
+@model
+class ACLTemplateUpdateResult:
     result: ACLTemplateEntry = Field(description="The updated ACL template configuration.")
 
 
-class ACLTemplateDeleteArgs(BaseModel):
+@model
+class ACLTemplateDeleteArgs:
     id: int = Field(description="ID of the ACL template to delete.")
 
 
-class ACLTemplateDeleteResult(BaseModel):
+@model
+class ACLTemplateDeleteResult:
     result: Literal[True] = Field(description="Returns `true` when the ACL template is successfully deleted.")
 
 
-class AclTemplateFormatOptions(BaseModel):
+@model
+class AclTemplateFormatOptions:
     ensure_builtins: bool = Field(
         default=False,
         description=(
@@ -484,35 +499,35 @@ class AclTemplateFormatOptions(BaseModel):
     )
 
 
+@model(omit=("extra", "select", "count", "get"))
 class ACLTemplateByPathQueryOptions(QueryOptions):
-    extra: Excluded = excluded_field()
-    select: Excluded = excluded_field()
-    count: Excluded = excluded_field()
-    get: Excluded = excluded_field()
+    pass
 
 
 @single_argument_args("filesystem_acl")
-class ACLTemplateByPathArgs(BaseModel):
+@model
+class ACLTemplateByPathArgs:
     path: str = Field(
         default="",
         description="Filesystem path to filter templates by compatibility or empty string for all.",
     )
     query_filters: QueryFilters = Field(
-        alias="query-filters",
+        api_name="query-filters",
         default=[],
         description="Query filters to apply when selecting templates.",
     )
     query_options: ACLTemplateByPathQueryOptions = Field(
-        alias="query-options",
+        api_name="query-options",
         default=ACLTemplateByPathQueryOptions(),
         description="Query options for pagination and ordering of results.",
     )
     format_options: AclTemplateFormatOptions = Field(
-        alias="format-options",
+        api_name="format-options",
         default=AclTemplateFormatOptions(),
         description="Formatting options for how template data is returned.",
     )
 
 
-class ACLTemplateByPathResult(BaseModel):
+@model
+class ACLTemplateByPathResult:
     result: list[ACLTemplateEntry] = Field(description="Array of ACL templates matching the query criteria.")

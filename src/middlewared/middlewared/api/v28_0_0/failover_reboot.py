@@ -3,9 +3,8 @@
 # Licensed under the terms of the TrueNAS Enterprise License Agreement
 # See the file LICENSE.IX for complete terms and conditions
 
-from pydantic import Field
 
-from middlewared.api.base import BaseModel, NonEmptyString
+from middlewared.api.base import Field, NonEmptyString, model
 
 from .system_reboot import RebootInfo
 
@@ -18,7 +17,8 @@ __all__ = [
 ]
 
 
-class FailoverRebootOtherNodeOptions(BaseModel):
+@model
+class FailoverRebootOtherNodeOptions:
     reason: NonEmptyString = Field(default="System upgrade", description="Reason for the system reboot.")
     graceful: bool = Field(
         default=False,
@@ -30,32 +30,38 @@ class FailoverRebootOtherNodeOptions(BaseModel):
     )
 
 
-class FailoverRebootInfoArgs(BaseModel):
+@model
+class FailoverRebootInfoArgs:
     pass
 
 
-class FailoverRebootInfo(BaseModel):
+@model
+class FailoverRebootInfo:
     this_node: RebootInfo = Field(description="Reboot information for the current node.")
     other_node: RebootInfo | None = Field(
         description="Reboot information for the other node in the failover pair or `null` if not available.",
     )
 
 
-class FailoverRebootInfoResult(BaseModel):
+@model
+class FailoverRebootInfoResult:
     result: FailoverRebootInfo
 
 
-class FailoverRebootOtherNodeArgs(BaseModel):
+@model
+class FailoverRebootOtherNodeArgs:
     options: FailoverRebootOtherNodeOptions = Field(
         default=FailoverRebootOtherNodeOptions(),
         description="Options for rebooting the other node.",
     )
 
 
-class FailoverRebootOtherNodeResult(BaseModel):
+@model
+class FailoverRebootOtherNodeResult:
     result: None = Field(description="Returns `null` when the other node reboot is successfully initiated.")
 
 
-class FailoverRebootInfoChangedEvent(BaseModel):
+@model
+class FailoverRebootInfoChangedEvent:
     id: None = Field(description="Always null.")
     fields: FailoverRebootInfo = Field(description="Event fields.")

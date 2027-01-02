@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import typing
 
+from middlewared.api.base import updated
 from middlewared.api.current import SystemSecurityEntry, SystemSecurityUpdate
 from middlewared.plugins.system.reboot import RebootReason
 from middlewared.service import ConfigServicePart, ValidationError
@@ -37,7 +38,7 @@ class SystemSecurityConfigServicePart(ConfigServicePart[SystemSecurityEntry]):
         reasons = await self.middleware.call("failover.disabled.reasons")
 
         old_config = await self.config()
-        new = old_config.updated(data)
+        new = updated(old_config, data)
         if new == old_config:
             return old_config
 

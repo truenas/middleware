@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from truenas_connect_utils.config import get_account_id_and_system_id
 
+from middlewared.api.base import dump
 from middlewared.api.current import TrueNASConnectSignature, TrueNASConnectSignResponse
 from middlewared.service import CallError
 
@@ -164,7 +165,7 @@ async def ensure_system_key(context: ServiceContext) -> str:
         )
 
     entry = await context.call2(context.s.tn_connect.config)
-    context.middleware.send_event("tn_connect.config", "CHANGED", fields=entry.model_dump())
+    context.middleware.send_event("tn_connect.config", "CHANGED", fields=dump(entry))
     return public_key
 
 

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from truenas_os_pyutils.mount import statmount
 
+from middlewared.api.base import validate
 from middlewared.api.current import (
     QueryOptions,
     WebUIDatasetConsumers,
@@ -231,8 +232,8 @@ def _entry(
         thick_provisioned=(
             bool(props["reservation"]["value"] or props["refreservation"]["value"]) if row["type"] == "VOLUME" else None
         ),
-        consumers=WebUIDatasetConsumers(**consumer_fields),
-        tasks=WebUIDatasetTasks(**task_fields),
+        consumers=validate(WebUIDatasetConsumers, consumer_fields),
+        tasks=validate(WebUIDatasetTasks, task_fields),
     )
 
 

@@ -1,8 +1,6 @@
 from typing import Literal
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, Multiline, excluded_field
+from middlewared.api.base import Field, Multiline, model
 
 __all__ = [
     "iSCSITargetAuthorizedInitiatorEntry",
@@ -15,7 +13,8 @@ __all__ = [
 ]
 
 
-class iSCSITargetAuthorizedInitiatorEntry(BaseModel):
+@model
+class iSCSITargetAuthorizedInitiatorEntry:
     id: int = Field(description="Unique identifier for the authorized initiator group.")
     initiators: list[str] = Field(
         default=[],
@@ -30,44 +29,52 @@ class iSCSITargetAuthorizedInitiatorEntry(BaseModel):
     )
 
 
+@model(omit=("id",))
 class IscsiInitiatorCreate(iSCSITargetAuthorizedInitiatorEntry):
-    id: Excluded = excluded_field()
+    pass
 
 
-class iSCSITargetAuthorizedInitiatorCreateArgs(BaseModel):
+@model
+class iSCSITargetAuthorizedInitiatorCreateArgs:
     iscsi_initiator_create: IscsiInitiatorCreate = Field(
         description="Authorized initiator group configuration data for creation.",
     )
 
 
-class iSCSITargetAuthorizedInitiatorCreateResult(BaseModel):
+@model
+class iSCSITargetAuthorizedInitiatorCreateResult:
     result: iSCSITargetAuthorizedInitiatorEntry = Field(
         description="The created authorized initiator group configuration.",
     )
 
 
-class IscsiInitiatorUpdate(iSCSITargetAuthorizedInitiatorEntry, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class IscsiInitiatorUpdate(iSCSITargetAuthorizedInitiatorEntry):
     pass
 
 
-class iSCSITargetAuthorizedInitiatorUpdateArgs(BaseModel):
+@model
+class iSCSITargetAuthorizedInitiatorUpdateArgs:
     id: int = Field(description="ID of the authorized initiator group to update.")
     iscsi_initiator_update: IscsiInitiatorUpdate = Field(
         description="Updated authorized initiator group configuration data.",
     )
 
 
-class iSCSITargetAuthorizedInitiatorUpdateResult(BaseModel):
+@model
+class iSCSITargetAuthorizedInitiatorUpdateResult:
     result: iSCSITargetAuthorizedInitiatorEntry = Field(
         description="The updated authorized initiator group configuration.",
     )
 
 
-class iSCSITargetAuthorizedInitiatorDeleteArgs(BaseModel):
+@model
+class iSCSITargetAuthorizedInitiatorDeleteArgs:
     id: int = Field(description="ID of the authorized initiator group to delete.")
 
 
-class iSCSITargetAuthorizedInitiatorDeleteResult(BaseModel):
+@model
+class iSCSITargetAuthorizedInitiatorDeleteResult:
     result: Literal[True] = Field(
         description="Returns `true` when the authorized initiator group is successfully deleted.",
     )

@@ -4,6 +4,7 @@ import collections
 import os
 import typing
 
+from middlewared.api.base import dump
 from middlewared.api.current import VMCDROMDevice, VMDeviceEntry, VMDiskDevice, VMRAWDevice, ZFSResourceQuery
 from middlewared.plugins.zfs.zvol_utils import zvol_path_to_name
 from middlewared.service import ServiceContext
@@ -74,9 +75,9 @@ async def query_snapshot_begin(
         dataset_path = os.path.join('/mnt', dataset)
         if await determine_recursive_search(recursive, device, datasets):
             if await context.middleware.call('filesystem.is_child', path, dataset_path):
-                vms[device.vm].append(device.model_dump())
+                vms[device.vm].append(dump(device))
         elif dataset_path == path:
-            vms[device.vm].append(device.model_dump())
+            vms[device.vm].append(dump(device))
 
     return vms
 

@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-import pydantic
 from truenas_crypto_utils.csr import generate_certificate_signing_request
 from truenas_crypto_utils.key import export_private_key
 
+from middlewared.api.base import dump, validate
+from middlewared.api.base.fields import specs
 from middlewared.api.current import CertificateCreate
 from middlewared.service import ServiceContext, ValidationErrors
 
@@ -29,21 +30,15 @@ __all__ = (
 )
 
 
-def _raise_validation_errors(
-    exc: pydantic.ValidationError,
-    schema_prefix: str = "certificate_create",
-) -> None:
-    verrors = ValidationErrors()
-    for err in exc.errors():
-        loc = ".".join(str(p) for p in err["loc"])
-        verrors.add(f"{schema_prefix}.{loc}" if loc else schema_prefix, err["msg"])
-    verrors.check()
-
-
-def _flatten(data: CertificateCreate) -> dict[str, Any]:
-    """Unwrap Secret-wrapped fields and nested Pydantic models into a plain dict
-    so the per-type private payload models can re-validate the same input."""
-    return data.model_dump(expose_secrets=True)
+def _payload[T](type_: type[T], data: CertificateCreate) -> T:
+    """The fields of `data` that this type of certificate needs."""
+    raw = dump(data, secrets=True)
+    try:
+        return validate(type_, {spec.key: raw[spec.key] for spec in specs(type_)})
+    except ValidationErrors as e:
+        verrors = ValidationErrors()
+        verrors.add_child("certificate_create", e)
+        raise verrors
 
 
 def create_imported_certificate(
@@ -51,17 +46,7 @@ def create_imported_certificate(
     job: Job,
     data: CertificateCreate,
 ) -> dict[str, Any]:
-    raw = _flatten(data)
-    try:
-        payload = CertificateCreateImportedCertificatePayload(
-            name=raw["name"],
-            certificate=raw["certificate"],
-            privatekey=raw["privatekey"],
-            passphrase=raw["passphrase"],
-        )
-    except pydantic.ValidationError as e:
-        _raise_validation_errors(e)
-        raise
+    payload = _payload(CertificateCreateImportedCertificatePayload, data)
 
     job.set_progress(90, "Finalizing changes")
     return {
@@ -76,17 +61,7 @@ def create_imported_csr(
     job: Job,
     data: CertificateCreate,
 ) -> dict[str, Any]:
-    raw = _flatten(data)
-    try:
-        payload = CertificateCreateImportedCSRPayload(
-            name=raw["name"],
-            CSR=raw["CSR"],
-            privatekey=raw["privatekey"],
-            passphrase=raw["passphrase"],
-        )
-    except pydantic.ValidationError as e:
-        _raise_validation_errors(e)
-        raise
+    payload = _payload(CertificateCreateImportedCSRPayload, data)
 
     # FIXME: Validate private key matches CSR
     job.set_progress(90, "Finalizing changes")
@@ -102,30 +77,9 @@ def create_csr(
     job: Job,
     data: CertificateCreate,
 ) -> dict[str, Any]:
-    raw = _flatten(data)
-    try:
-        payload = CertificateCreateCSRPayload(
-            name=raw["name"],
-            key_length=raw["key_length"],
-            key_type=raw["key_type"],
-            ec_curve=raw["ec_curve"],
-            passphrase=raw["passphrase"],
-            city=raw["city"],
-            common=raw["common"],
-            country=raw["country"],
-            email=raw["email"],
-            organization=raw["organization"],
-            organizational_unit=raw["organizational_unit"],
-            state=raw["state"],
-            digest_algorithm=raw["digest_algorithm"],
-            cert_extensions=raw["cert_extensions"],
-            san=raw["san"],
-        )
-    except pydantic.ValidationError as e:
-        _raise_validation_errors(e)
-        raise
+    payload = _payload(CertificateCreateCSRPayload, data)
 
-    cert_info = get_cert_info_from_data(payload.model_dump())
+    cert_info = get_cert_info_from_data(dump(payload))
     cert_info["cert_extensions"] = payload.cert_extensions
     req, key = generate_certificate_signing_request(cert_info)
     job.set_progress(90, "Finalizing changes")
@@ -141,19 +95,7 @@ def create_acme_certificate(
     job: Job,
     data: CertificateCreate,
 ) -> dict[str, Any]:
-    raw = _flatten(data)
-    try:
-        payload = CertificateCreateACMEPayload(
-            name=raw["name"],
-            tos=raw["tos"],
-            csr_id=raw["csr_id"],
-            renew_days=raw["renew_days"],
-            acme_directory_uri=raw["acme_directory_uri"],
-            dns_mapping=raw["dns_mapping"],
-        )
-    except pydantic.ValidationError as e:
-        _raise_validation_errors(e)
-        raise
+    payload = _payload(CertificateCreateACMEPayload, data)
 
     csr_data = context.call_sync2(context.s.certificate.get_instance, payload.csr_id)
     directory_uri = payload.acme_directory_uri
@@ -170,7 +112,7 @@ def create_acme_certificate(
             "acme_directory_uri": directory_uri,
             "dns_mapping": payload.dns_mapping,
         },
-        csr_data.model_dump(expose_secrets=True),
+        dump(csr_data, secrets=True),
     )
     job.set_progress(95, "Final order received from ACME server")
 
@@ -183,7 +125,7 @@ def create_acme_certificate(
         "acme_uri": final_order.uri,
         "certificate": final_order.fullchain_pem,
         "CSR": csr_data.CSR,
-        "privatekey": csr_data.privatekey.get_secret_value(),
+        "privatekey": csr_data.privatekey,
         "name": payload.name,
         "type": CERT_TYPE_EXISTING,
         "domains_authenticators": payload.dns_mapping,

@@ -2,6 +2,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
+from middlewared.api.base import validate
 from middlewared.api.current import UpdateAvailableVersion
 from middlewared.plugins.update_ import UpdateService
 from middlewared.plugins.update_.trains import Release
@@ -32,7 +33,7 @@ release_manifest = {
             },
         },
         [
-            UpdateAvailableVersion.model_validate({
+            validate(UpdateAvailableVersion, {
                 "train": "TrueNAS-SCALE-Fangtooth",
                 "version": {
                     "version": "25.04.1",
@@ -46,7 +47,7 @@ release_manifest = {
                 },
             }),
 
-            UpdateAvailableVersion.model_validate({
+            validate(UpdateAvailableVersion, {
                 "train": "TrueNAS-SCALE-Fangtooth",
                 "version": {
                     "version": "25.04.0",
@@ -60,7 +61,7 @@ release_manifest = {
                 },
             }),
 
-            UpdateAvailableVersion.model_validate({
+            validate(UpdateAvailableVersion, {
                 "train": "TrueNAS-SCALE-ElectricEel",
                 "version": {
                     "version": "24.10.2",
@@ -89,7 +90,7 @@ async def test_update_available_versions(trains_releases, result):
                AsyncMock(return_value=list(reversed(trains_releases.keys())))), \
          patch('middlewared.plugins.update_.version.get_train_releases',
                AsyncMock(side_effect=lambda ctx, train: {
-                   k: Release(**release_manifest, **v) for k, v in trains_releases[train].items()
+                   k: validate(Release, {**release_manifest, **v}) for k, v in trains_releases[train].items()
                })), \
          patch('middlewared.plugins.update_.version.release_notes', AsyncMock(
              side_effect=lambda ctx, train, filename: f"Release notes for {train}/{filename}"

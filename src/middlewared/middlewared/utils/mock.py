@@ -1,91 +1,48 @@
 from collections.abc import Sequence
-from typing import Any, Literal
+from typing import Any, get_args, get_origin
 
-from pydantic import BaseModel
-
-from middlewared.api.base.handler.inspect import (
-    model_field_is_dict_of_models,
-    model_field_is_list_of_models,
-    model_field_is_model,
-)
-
-MockReturnModel = tuple[Literal['model', 'list', 'dict'], type[BaseModel]]
+from middlewared.api.base.fields import alternatives, is_model, specs
+from middlewared.api.base.validation import unchecked_object, validate
 
 
 def mock_args_match(args: list[Any] | None, params: Sequence[Any]) -> bool:
     """Check whether the arguments a mock was registered for match the call arguments.
 
-    New style methods receive Pydantic models, whereas mocks are always registered with JSON arguments.
+    New style methods receive API objects, whereas mocks are always registered with JSON arguments.
     """
     if args is None or len(args) != len(params):
         return False
 
-    for arg, param in zip(args, params):
-        if isinstance(param, BaseModel):
-            arg = type(param).model_validate(arg)
-
-        if arg != param:
-            return False
-
-    return True
+    return all(
+        (validate(type(param), arg) if is_model(param) else arg) == param
+        for arg, param in zip(args, params)
+    )
 
 
-def coerce_mock_result(result: Any, mock_return_model: MockReturnModel | None) -> Any:
-    """Convert dict mock results to Pydantic models for generic services."""
-    if mock_return_model is None:
-        return result
+def coerce_mock_result(result: Any, return_type: Any) -> Any:
+    """Convert the dicts of a mock result to API objects, which methods of generic services return.
 
-    kind, entry_type = mock_return_model
-
-    if kind == 'model' and isinstance(result, dict):
-        return entry_type.model_construct(**result)
-
-    if kind == 'list' and isinstance(result, list):
-        return [
-            entry_type.model_construct(**item) if isinstance(item, dict) else item
-            for item in result
-        ]
-
-    if kind == 'dict' and isinstance(result, dict):
-        return {
-            k: entry_type.model_construct(**v) if isinstance(v, dict) else v
-            for k, v in result.items()
-        }
+    :param return_type: from `get_mock_return_type`.
+    """
+    for type_, _ in alternatives(return_type):
+        if is_model(type_) and isinstance(result, dict):
+            return unchecked_object(type_, result)
+        if get_origin(type_) is list and isinstance(result, list) and is_model(item := get_args(type_)[0]):
+            return [unchecked_object(item, value) if isinstance(value, dict) else value for value in result]
+        if get_origin(type_) is dict and isinstance(result, dict) and is_model(item := get_args(type_)[1]):
+            return {
+                key: unchecked_object(item, value) if isinstance(value, dict) else value
+                for key, value in result.items()
+            }
 
     return result
 
 
-def get_mock_return_model(serviceobj: Any, methodobj: Any) -> MockReturnModel | None:
-    """Get the Pydantic model for auto-wrapping mock return values.
-
-    Only applies to generic services (``_config.generic = True``) where
-    methods return Pydantic model instances at runtime.
-    """
-    config = getattr(serviceobj, '_config', None)
-    if not getattr(config, 'generic', False):
+def get_mock_return_type(serviceobj: Any, methodobj: Any) -> Any:
+    """The type of the result, if the method returns API objects. That is only so for generic services."""
+    if not getattr(getattr(serviceobj, '_config', None), 'generic', False):
         return None
-
     if not hasattr(methodobj, 'new_style_returns'):
         return None
 
-    try:
-        annotation = methodobj.new_style_returns.model_fields['result'].annotation
-    except (AttributeError, KeyError):
-        return None
-
-    if model := model_field_is_model(annotation):
-        return ('model', model)
-
-    if (
-        (model := model_field_is_list_of_models(annotation))
-        and isinstance(model, type) and issubclass(model, BaseModel)
-    ):
-        return ('list', model)
-
-    if (
-        (model := model_field_is_dict_of_models(annotation))
-        and isinstance(model, type) and issubclass(model, BaseModel)
-    ):
-        return ('dict', model)
-
-    return None
+    return specs(methodobj.new_style_returns)[0].type

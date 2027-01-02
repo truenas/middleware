@@ -2,9 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal, overload
 
-from pydantic import Secret
-
 from middlewared.api import api_method
+from middlewared.api.base import Secret
 from middlewared.api.current import (
     QueryOptions,
     TwofactorOptions,
@@ -247,7 +246,7 @@ class UserService(GenericCRUDService[UserEntry]):
         Set up local administrator (this method does not require authentication if local administrator is not already
         set up).
         """
-        await setup_local_administrator(self.context, username, password.get_secret_value(), options)
+        await setup_local_administrator(self.context, username, password, options)
 
     @api_method(
         UserSetPasswordArgs,

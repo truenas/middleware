@@ -1,14 +1,14 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, Multiline
+from middlewared.api.base import Field, Multiline, model
 
 __all__ = ["EnclosureLabelSetArgs", "EnclosureLabelSetResult"]
 
 
-class EnclosureLabelSetArgs(BaseModel):
+@model
+class EnclosureLabelSetArgs:
     id: str = Field(description="Enclosure identifier to set the label for.")
     label: Multiline[str] = Field(description="New label to assign to the enclosure.")
 
 
-class EnclosureLabelSetResult(BaseModel):
+@model
+class EnclosureLabelSetResult:
     result: None = Field(description="Returns `null` when the enclosure label is successfully updated.")

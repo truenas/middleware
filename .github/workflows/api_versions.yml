@@ -1,0 +1,47 @@
+name: API versions
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/truenas/middleware:master
+    defaults:
+      run:
+        working-directory: src/middlewared
+    env:
+      PYTHONPATH: .
+      FAKE_ENV: 1
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the converters are for types that exist
+        run: python3 -m middlewared.test.linter.api_versions_check
+
+      - name: Write the schema of this version
+        id: freeze
+        run: |
+          FILE=$(sed -n 's/^CURRENT_VERSION = "\(.*\)"/\1/p' middlewared/api/__init__.py | tr . _).json
+          echo "file=$FILE" >> "$GITHUB_OUTPUT"
+          python3 -m middlewared.main --freeze-api > "$FILE"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.freeze.outputs.file }}
+          path: src/middlewared/${{ steps.freeze.outputs.file }}
+
+      - name: Compare it with the file of the release
+        env:
+          FILE: ${{ steps.freeze.outputs.file }}
+        run: |
+          # Only a release branch has the file of its own version.
+          if [ -f "middlewared/api/versions/$FILE" ] && ! cmp "$FILE" "middlewared/api/versions/$FILE"; then
+            echo "The API of this release has changed. Replace api/versions/$FILE with the artifact of this run."
+            exit 1
+          fi

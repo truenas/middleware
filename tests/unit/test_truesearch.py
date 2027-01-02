@@ -7,15 +7,15 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from unittest.mock import Mock
 
+from middlewared.api.base import dump, validate
+from middlewared.api.base.handler.frozen import downgrade_result
+from middlewared.api.current import TruesearchQuery, TruesearchStatusResult
+import middlewared.plugins.truesearch as truesearch_plugin
+from middlewared.plugins.truesearch import DatasetInfo, TruesearchService, beneath, carried_rows
+from middlewared.service_exception import ValidationErrors
 import pytest
 from truesearch_client.config import TargetRow
 from truesearch_client.control import DaemonStatus, IndexerStatus, IndexerTarget, UnindexedTarget
-
-from middlewared.api.base.handler.model_provider import ModuleModelProvider
-from middlewared.api.base.handler.version import APIVersion, APIVersionsAdapter
-from middlewared.api.current import TruesearchQuery
-import middlewared.plugins.truesearch as truesearch_plugin
-from middlewared.plugins.truesearch import DatasetInfo, TruesearchService, beneath, carried_rows
 
 
 @pytest.mark.parametrize(
@@ -31,8 +31,8 @@ from middlewared.plugins.truesearch import DatasetInfo, TruesearchService, benea
     ],
 )
 def test_query_options_take_only_a_limit(options):
-    with pytest.raises(ValueError):
-        TruesearchQuery.model_validate({"path": "/mnt/tank/data", "query-options": options})
+    with pytest.raises(ValidationErrors):
+        validate(TruesearchQuery, {"path": "/mnt/tank/data", "query-options": options})
 
 
 @pytest.mark.parametrize(
@@ -122,18 +122,10 @@ def test_a_locked_dataset_is_unavailable(indexer, daemon):
     ]
 
 
-@pytest.mark.asyncio
-async def test_a_v27_0_0_caller_gets_served_only_for_ready():
-    adapter = APIVersionsAdapter(
-        [
-            APIVersion("v27.0.0", ModuleModelProvider("middlewared.api.v27_0_0")),
-            APIVersion("v27.1.0", ModuleModelProvider("middlewared.api.v27_1_0")),
-        ]
-    )
+def test_a_v27_0_0_caller_gets_served_only_for_ready():
     status = truesearch_plugin._status([ROW, LOCKED], indexer_with(ds1=IDLE), SERVED, {"tank/locked"}.__contains__)
-    adapted = await adapter.adapt({"result": status.model_dump()}, "TruesearchStatusResult", "v27.1.0", "v27.0.0")
-    datasets = adapted["result"]["datasets"]
-    assert [(d["served"], d["last_directory_pass"]) for d in datasets] == [(True, None), (False, None)]
+    result = downgrade_result("v27.0.0", "truesearch.status", dump(status), TruesearchStatusResult)
+    assert [(d["served"], d["last_directory_pass"]) for d in result["datasets"]] == [(True, None), (False, None)]
 
 
 def test_a_row_that_the_indexer_does_not_run_is_unavailable():

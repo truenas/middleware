@@ -113,9 +113,7 @@ class CatalogService(GenericConfigService[CatalogEntry]):
         """
         Retrieve available trains.
         """
-        return CatalogTrainsResponse.model_validate(
-            list(apps_impl(self.context, CatalogApps(cache=True, cache_only=True)).root)
-        )
+        return list(apps_impl(self.context, CatalogApps(cache=True, cache_only=True)))
 
     @private
     async def train_data_available(self) -> bool:

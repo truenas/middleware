@@ -9,6 +9,7 @@ from fenced.fence import ExitCode as FencedExitCodes
 from truenas_pylibzfs import ZFSException
 from truenas_pylicensed.features import LicenseFeature
 
+from middlewared.api.base import dump
 from middlewared.api.current import ZFSResourceSetArgsData, ZpoolCreate, ZpoolEntry, ZpoolListOptions
 from middlewared.plugins.disk.resize import DiskResizeDisk
 from middlewared.plugins.pool_.utils import ZPOOL_CACHE_FILE
@@ -242,7 +243,7 @@ def create_impl(context: ServiceContext, tls: Any, job: Job, data: ZpoolCreate) 
         pool_names=[name],
         topology=True,
         scan=True,
-        properties=[*EVENT_PROPERTIES, *properties.model_dump(exclude_none=True)],
+        properties=[*EVENT_PROPERTIES, *dump(properties, exclude_none=True)],
     )
     entries = context.call_sync2(context.s.zpool.list, options)
     if not entries:

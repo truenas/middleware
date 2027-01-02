@@ -7,12 +7,11 @@ from typing import TYPE_CHECKING, Any
 from middlewared.service import CallError
 
 if TYPE_CHECKING:
-    from middlewared.api.base import BaseModel
     from middlewared.main import Middleware
     from middlewared.plugins.cloud.rclone.base import BaseRcloneRemote
 
 
-def get_remote_path[T: BaseModel](provider: BaseRcloneRemote[T], attributes: dict[str, Any]) -> str:
+def get_remote_path[T](provider: BaseRcloneRemote[T], attributes: dict[str, Any]) -> str:
     remote_path: str = attributes["folder"].rstrip("/")
     if not remote_path:
         remote_path = "/"

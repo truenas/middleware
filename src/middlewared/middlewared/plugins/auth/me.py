@@ -4,6 +4,7 @@ import asyncio
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from middlewared.api.base import dump, validate
 from middlewared.api.current import (
     AuthUserInfo,
     ComposedPrivilege,
@@ -54,12 +55,15 @@ async def me(context: ServiceContext, app: App) -> AuthUserInfo:
         context.logger.error("%s: failed to look up 2fa details", user.user_obj.pw_name, exc_info=True)
         twofactor_config = None
 
-    return AuthUserInfo(
-        **user.user_obj.model_dump(),
-        attributes=attributes,
-        two_factor_config=twofactor_config,
-        privilege=user.privilege,
-        account_attributes=user.account_attributes,
+    return validate(
+        AuthUserInfo,
+        {
+            **dump(user.user_obj),
+            "attributes": attributes,
+            "two_factor_config": twofactor_config,
+            "privilege": user.privilege,
+            "account_attributes": user.account_attributes,
+        },
     )
 
 

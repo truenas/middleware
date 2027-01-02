@@ -1,18 +1,17 @@
 from typing import Annotated, Literal
 
-from pydantic import Field, Secret
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
+    Field,
+    Limits,
     Multiline,
     NonEmptyString,
     NotRequired,
     Private,
+    Secret,
     UniqueList,
     ZFSSize,
     ZFSSpaceLimit,
-    excluded_field,
+    model,
 )
 
 from .pool import PoolAttachment, PoolProcess
@@ -157,18 +156,21 @@ CANMOUNT = Literal["off", "on", "noauto"]
 NORMALIZATION = Literal["none", "formD", "formKC", "formC", "formKD"]
 
 
-class SourceValue(BaseModel):
+@model
+class SourceValue:
     type: PROP_SRC = Field(description="The source type.")
     value: Multiline[str] | None = Field(description="The source value.")
 
 
-class PropertyValue(BaseModel):
+@model
+class PropertyValue:
     raw: str = Field(description="The raw value of the property.")
     source: SourceValue | None = Field(description="The source from where this property received its value.")
     value: int | float | Multiline[str] | bool | None = Field(description="The parsed raw value of the property.")
 
 
-class ZFSPropertiesEntry(BaseModel):
+@model
+class ZFSPropertiesEntry:
     aclinherit: PropertyValue = Field(
         default=NotRequired,
         description="Controls how ACEs are inherited for new files/directories.",
@@ -416,7 +418,8 @@ class ZFSPropertiesEntry(BaseModel):
     volthreading: PropertyValue = Field(default=NotRequired, description="Controls volume threading behavior.")
 
 
-class ZFSResourceEntry(BaseModel):
+@model
+class ZFSResourceEntry:
     createtxg: int = Field(description="Transaction group when resource was created.")
     guid: int = Field(description="Globally unique identifier for the resource.")
     name: str = Field(description="The name of the zfs resource.")
@@ -436,7 +439,8 @@ class ZFSResourceEntry(BaseModel):
     )
 
 
-class ZFSResourceQuery(BaseModel):
+@model
+class ZFSResourceQuery:
     paths: UniqueList[str] | set[str] = Field(
         default=list(),
         description=(
@@ -507,37 +511,42 @@ class ZFSResourceQuery(BaseModel):
     )
 
 
-class ZFSResourceListArgs(BaseModel):
+@model
+class ZFSResourceListArgs:
     data: ZFSResourceQuery = Field(
         default_factory=ZFSResourceQuery,
         description="Query parameters for retrieving ZFS resource information.",
     )
 
 
-class ZFSResourceListResult(BaseModel):
+@model
+class ZFSResourceListResult:
     result: list[ZFSResourceEntry]
 
 
+@model
 class ZFSResourceQueryArgs(ZFSResourceListArgs):
     pass
 
 
+@model
 class ZFSResourceQueryResult(ZFSResourceListResult):
     pass
 
 
-class ZFSResourceCreateEncryption(BaseModel):
+@model
+class ZFSResourceCreateEncryption:
     """Exactly one of `key`, `passphrase`, or `generate_key` must be provided."""
 
     generate_key: bool = Field(
         default=False,
         description="Automatically generate a 64-character hex key for the new encryption root.",
     )
-    key: Secret[Annotated[str, Field(min_length=64, max_length=64, pattern=r"^[0-9a-fA-F]+$")] | None] = Field(
+    key: Secret[Annotated[str, Limits(min_length=64, max_length=64, pattern=r"^[0-9a-fA-F]+$")] | None] = Field(
         default=None,
         description="A 64-character hex-encoded key for the new encryption root.",
     )
-    passphrase: Secret[Annotated[str, Field(min_length=8)] | None] = Field(
+    passphrase: Secret[Annotated[str, Limits(min_length=8)] | None] = Field(
         default=None,
         description=(
             "A passphrase (at least 8 characters) for the new encryption root. Passphrases are never stored by the "
@@ -554,7 +563,8 @@ class ZFSResourceCreateEncryption(BaseModel):
     )
 
 
-class ZFSResourceCreateProperties(BaseModel):
+@model
+class ZFSResourceCreateProperties:
     """ZFS properties that may be set at creation time.
 
     Each field is the native ZFS property name and values are handed to ZFS verbatim.
@@ -579,7 +589,7 @@ class ZFSResourceCreateProperties(BaseModel):
     compression: ZFSResourceCompression | None = Field(
         default=None, description="Compression algorithm for the resource."
     )
-    copies: Annotated[int, Field(ge=1, le=3)] | None = Field(
+    copies: Annotated[int, Limits(ge=1, le=3)] | None = Field(
         default=None,
         description="Number of copies of data blocks to store (1, 2, or 3).",
     )
@@ -635,7 +645,7 @@ class ZFSResourceCreateProperties(BaseModel):
             "Block size of the volume. Takes a size as described for 'volsize'. Settable at creation time only."
         ),
     )
-    volsize: Annotated[ZFSSize, Field(gt=0)] | None = Field(
+    volsize: Annotated[ZFSSize, Limits(gt=0)] | None = Field(
         default=None,
         description=(
             "Logical size of the volume. Required when creating a VOLUME. A byte count, or a string with a binary "
@@ -706,7 +716,8 @@ class ZFSResourceCreateProperties(BaseModel):
 ZFSResourceShareType = Literal["smb", "multiprotocol", "nfs", "apps"]
 
 
-class ZFSResourceCreateArgsData(BaseModel):
+@model
+class ZFSResourceCreateArgsData:
     path: DATASET_NAME = Field(
         description=(
             "Path of the zfs resource (dataset or volume) to be created, of the form 'pool/name'. It must be a valid "
@@ -793,19 +804,20 @@ class ZFSResourceCreateArgsData(BaseModel):
     )
 
 
-class ZFSResourceCreateArgs(BaseModel):
+@model
+class ZFSResourceCreateArgs:
     data: ZFSResourceCreateArgsData = Field(description="Create parameters for creating a ZFS resource.")
 
 
-class ZFSResourceCreateResult(BaseModel):
+@model
+class ZFSResourceCreateResult:
     result: ZFSResourceEntry
 
 
+@model(omit=("casesensitivity", "volblocksize", "normalization", "utf8only", "encryption"))
 class ZFSResourceSetProperties(ZFSResourceCreateProperties):
     """ZFS properties that may be changed on an existing resource."""
 
-    casesensitivity: Excluded = excluded_field()
-    volblocksize: Excluded = excluded_field()
     refreservation: ZFSSpaceLimit | Literal["auto"] | None = Field(
         default=None,
         description=(
@@ -825,16 +837,14 @@ class ZFSResourceSetProperties(ZFSResourceCreateProperties):
             "'refreservation' 'auto' does, unless 'refreservation' is given in the same request."
         ),
     )
-    normalization: Excluded = excluded_field()
-    utf8only: Excluded = excluded_field()
-    encryption: Excluded = excluded_field()
     volthreading: Private[ON_OFF | None] = Field(
         default=None,
         description="Whether a volume's I/O is handed to ZFS worker threads. Accepted for volumes only.",
     )
 
 
-class ZFSResourceSetArgsData(BaseModel):
+@model
+class ZFSResourceSetArgsData:
     path: DATASET_NAME = Field(
         description=(
             "Path of the zfs resource (dataset or volume) to be updated. Must be of the form 'pool/name'. Snapshot "
@@ -891,15 +901,18 @@ class ZFSResourceSetArgsData(BaseModel):
     )
 
 
-class ZFSResourceSetArgs(BaseModel):
+@model
+class ZFSResourceSetArgs:
     data: ZFSResourceSetArgsData = Field(description="Set parameters for changing a ZFS resource.")
 
 
-class ZFSResourceSetResult(BaseModel):
+@model
+class ZFSResourceSetResult:
     result: ZFSResourceEntry
 
 
-class ZFSResourceDestroyArgsData(BaseModel):
+@model
+class ZFSResourceDestroyArgsData:
     path: NonEmptyString = Field(
         description=(
             "Path of the zfs resource (dataset or volume) to be destroyed. Must be of the form 'pool/name'. It cannot "
@@ -920,78 +933,95 @@ class ZFSResourceDestroyArgsData(BaseModel):
     )
 
 
-class ZFSResourceDestroyArgs(BaseModel):
+@model
+class ZFSResourceDestroyArgs:
     data: ZFSResourceDestroyArgsData = Field(description="Parameters.")
 
 
-class ZFSResourceDestroyResult(BaseModel):
+@model
+class ZFSResourceDestroyResult:
     result: None
 
 
-class ZFSResourceChecksumChoicesArgs(BaseModel):
+@model
+class ZFSResourceChecksumChoicesArgs:
     pass
 
 
-class ZFSResourceChecksumChoicesResult(BaseModel):
+@model
+class ZFSResourceChecksumChoicesResult:
     result: dict[str, str] = Field(description="Object mapping checksum algorithm names to their descriptions.")
 
 
-class ZFSResourceCompressionChoicesArgs(BaseModel):
+@model
+class ZFSResourceCompressionChoicesArgs:
     pass
 
 
-class ZFSResourceCompressionChoicesResult(BaseModel):
+@model
+class ZFSResourceCompressionChoicesResult:
     result: dict[str, str] = Field(description="Object mapping compression algorithm names to their descriptions.")
 
 
-class ZFSResourceShareTypeChoicesArgs(BaseModel):
+@model
+class ZFSResourceShareTypeChoicesArgs:
     pass
 
 
-class ZFSResourceShareTypeChoicesResult(BaseModel):
+@model
+class ZFSResourceShareTypeChoicesResult:
     result: dict[str, dict[str, str]] = Field(
         description="Object mapping each share_type to the native properties it sets and their values."
     )
 
 
-class ZFSResourceRecordsizeChoicesArgs(BaseModel):
+@model
+class ZFSResourceRecordsizeChoicesArgs:
     pool_name: str | None = Field(
         default=None,
         description="Optional pool name to get record size choices for. If not provided, returns general choices.",
     )
 
 
-class ZFSResourceRecordsizeChoicesResult(BaseModel):
+@model
+class ZFSResourceRecordsizeChoicesResult:
     result: list[str] = Field(description="Array of available record size options for filesystem datasets.")
 
 
-class ZFSResourceRecommendedZvolBlocksizeArgs(BaseModel):
+@model
+class ZFSResourceRecommendedZvolBlocksizeArgs:
     pool: str = Field(description="The pool name to get the recommended volume block size for.")
 
 
-class ZFSResourceRecommendedZvolBlocksizeResult(BaseModel):
+@model
+class ZFSResourceRecommendedZvolBlocksizeResult:
     result: str = Field(description="The recommended block size for volumes on this pool.")
 
 
-class ZFSResourceAttachmentsArgs(BaseModel):
+@model
+class ZFSResourceAttachmentsArgs:
     path: str = Field(description="Path of the zfs resource (filesystem or volume) whose dependents to list.")
 
 
-class ZFSResourceAttachmentsResult(BaseModel):
+@model
+class ZFSResourceAttachmentsResult:
     result: list[PoolAttachment] = Field(
         description="Array of the shares, tasks and services using the resource, grouped by kind."
     )
 
 
-class ZFSResourceProcessesArgs(BaseModel):
+@model
+class ZFSResourceProcessesArgs:
     path: str = Field(description="Path of the zfs resource to list processes for.")
 
 
-class ZFSResourceProcessesResult(BaseModel):
+@model
+class ZFSResourceProcessesResult:
     result: list[PoolProcess] = Field(description="Array of processes with open files on the resource.")
 
 
-class ZFSResourceRenameArgsData(BaseModel):
+@model
+class ZFSResourceRenameArgsData:
     current_name: DATASET_NAME = Field(
         description=(
             "The existing name of the zfs resource to be renamed. Snapshot paths (containing '@') are not accepted; "
@@ -1034,27 +1064,33 @@ class ZFSResourceRenameArgsData(BaseModel):
     )
 
 
-class ZFSResourceRenameArgs(BaseModel):
+@model
+class ZFSResourceRenameArgs:
     data: ZFSResourceRenameArgsData = Field(description="Rename parameters for renaming a ZFS resource.")
 
 
-class ZFSResourceRenameResult(BaseModel):
+@model
+class ZFSResourceRenameResult:
     result: None
 
 
-class ZFSResourcePromoteArgsData(BaseModel):
+@model
+class ZFSResourcePromoteArgsData:
     path: DATASET_NAME = Field(description="Path of the cloned zfs resource to be promoted.")
 
 
-class ZFSResourcePromoteArgs(BaseModel):
+@model
+class ZFSResourcePromoteArgs:
     data: ZFSResourcePromoteArgsData = Field(description="Promote parameters for promoting a ZFS clone.")
 
 
-class ZFSResourcePromoteResult(BaseModel):
+@model
+class ZFSResourcePromoteResult:
     result: None
 
 
-class ZFSResourceSetChange(BaseModel):
+@model
+class ZFSResourceSetChange:
     properties: dict[str, PropertyValue] | None = Field(
         description=(
             "The native properties the operation set, inherited or derived, with their values as read back after the "
@@ -1076,17 +1112,20 @@ class ZFSResourceSetChange(BaseModel):
     )
 
 
-class ZFSResourceListAddedEvent(BaseModel):
+@model
+class ZFSResourceListAddedEvent:
     id: str = Field(description="Path of the filesystem or volume that was created or renamed into place.")
     fields: ZFSResourceEntry = Field(description="The resource as read back after the operation.")
 
 
-class ZFSResourceListChangedEvent(BaseModel):
+@model
+class ZFSResourceListChangedEvent:
     id: str = Field(description="Path of the filesystem or volume that changed.")
     fields: ZFSResourceSetChange = Field(
         description="What the operation changed. Only the properties it touched are present.",
     )
 
 
-class ZFSResourceListRemovedEvent(BaseModel):
+@model
+class ZFSResourceListRemovedEvent:
     id: str = Field(description="Path of the filesystem or volume that was destroyed or renamed away.")

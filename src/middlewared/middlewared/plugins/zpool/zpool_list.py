@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Iterable
 
+from middlewared.api.base import dump, updated, validate
 from middlewared.api.current import QueryOptions, ZpoolEntry, ZpoolListOptions
 
 from .list_impl import list_impl as _raw_list
@@ -28,7 +29,7 @@ EVENT_PROPERTIES = (
 
 
 def list_impl(tls: Any, data: ZpoolListOptions) -> list[dict[str, Any]]:
-    return _raw_list(tls.lzh, data.model_dump())
+    return _raw_list(tls.lzh, dump(data))
 
 
 def offline_entries(
@@ -105,7 +106,7 @@ def list_pools(context: ServiceContext, data: ZpoolListOptions) -> list[ZpoolEnt
     if requested_names is not None and boot_pool_name in requested_names:
         pool_names.append(boot_pool_name)
 
-    results = context.call_sync2(context.s.zpool.list_impl, data.model_copy(update={"pool_names": pool_names}))
+    results = context.call_sync2(context.s.zpool.list_impl, updated(data, pool_names=pool_names))
     for entry in results:
         entry.update({"id": None, "all_sed": None})
         db_entry = db_pools.get(entry["name"])
@@ -116,7 +117,7 @@ def list_pools(context: ServiceContext, data: ZpoolListOptions) -> list[ZpoolEnt
     offline_names = [name for name in pool_names if name not in imported_names]
     results.extend(offline_entries(context, db_pools, offline_names))
 
-    return [ZpoolEntry(**pool) for pool in results]
+    return [validate(ZpoolEntry, pool) for pool in results]
 
 
 def send_change_event(context: ServiceContext, pool_name: str, event_type: EventType = "CHANGED") -> None:
@@ -134,4 +135,4 @@ def send_change_event(context: ServiceContext, pool_name: str, event_type: Event
     )
     if not pools or pools[0].id is None:
         return
-    context.middleware.send_event("zpool.list", event_type, id=pools[0].id, fields=pools[0].model_dump())
+    context.middleware.send_event("zpool.list", event_type, id=pools[0].id, fields=dump(pools[0]))

@@ -5,10 +5,10 @@ import re
 import sys
 import types
 import typing
+from typing import Any
 
-from ..base.model import BaseModel
+from .fields import Mark, specs, unwrap
 from .handler.accept import accept_params
-from .private import private_fields
 
 __all__ = ["api_method", "private_method"]
 
@@ -116,8 +116,8 @@ def calculate_args_index(f: typing.Any, audit_callback: bool, check_annotations:
 
 
 def api_method[**P, T](
-    accepts: type[BaseModel],
-    returns: type[BaseModel],
+    accepts: type[Any],
+    returns: type[Any],
     *,
     audit: str | None = None,
     audit_callback: bool = False,
@@ -138,7 +138,7 @@ def api_method[**P, T](
     """
     Mark a `Service` class method as an API method.
 
-    `accepts` and `returns` are classes derived from `BaseModel` that correspond to the method's call arguments and
+    `accepts` and `returns` are API models that correspond to the method's call arguments and
     return value.
 
     `audit` is the message that will be logged to the audit log when the decorated function is called.
@@ -221,8 +221,8 @@ def private_method[**P, T](
 
 
 def decorator[**P, T](
-    accepts: type[BaseModel] | None,
-    returns: type[BaseModel] | None,
+    accepts: type[Any] | None,
+    returns: type[Any] | None,
     audit: str | None,
     audit_callback: bool,
     audit_extended: typing.Callable[..., str] | None,
@@ -240,13 +240,13 @@ def decorator[**P, T](
     check_annotations: bool,
 ) -> typing.Callable[[typing.Callable[P, T]], typing.Callable[P, T]]:
     if accepts is not None and returns is not None:
-        if list(returns.model_fields.keys()) != ["result"]:
+        if [spec.name for spec in specs(returns)] != ["result"]:
             raise TypeError("`returns` model must only have one field called `result`")
 
         check_model_module(accepts, private)
         check_model_module(returns, private)
 
-    if accepts is not None and (names := private_fields(accepts)):
+    if accepts is not None and (names := [spec.name for spec in specs(accepts) if Mark.PRIVATE in spec.marks]):
         # A top-level `Private` field is unusable: middleware itself has to pass its own params to the method
         # positionally, and a bare value is validated (and therefore rejected) like any caller-supplied one.
         # Nesting it in a model lets internal callers pass an already-validated instance instead.
@@ -350,7 +350,7 @@ def decorator[**P, T](
     return wrapper
 
 
-def check_model_module(model: type[BaseModel], private: bool) -> None:
+def check_model_module(model: type[Any], private: bool) -> None:
     module_name = model.__module__
 
     # CRUDService and ConfigService dynamically generate models.
@@ -393,9 +393,9 @@ def _resolve_annotation(func: types.FunctionType, name: str) -> typing.Any:
 
 
 def check_method_annotations(
-    func: types.FunctionType, args_index: int, accepts: type[BaseModel], returns: type[BaseModel]
+    func: types.FunctionType, args_index: int, accepts: type[Any], returns: type[Any]
 ) -> None:
-    expected_args = [(name, field.annotation) for name, field in accepts.model_fields.items()]
+    expected_args = [(spec.name, spec.type) for spec in specs(accepts)]
     # Resolve string annotations (from `from __future__ import annotations`) into real types
     # so that normalize_annotation can decompose them via union/generic recursion.
     # We only resolve the params we actually check (after args_index) plus the return type,
@@ -410,11 +410,10 @@ def check_method_annotations(
 
     # When a model field has a default, allow the function to annotate `T | None`
     # even though the model field is just `T`.
-    for i, (name, _) in enumerate(expected_args):
-        field = accepts.model_fields[name]
+    for i, spec in enumerate(specs(accepts)):
         if (
             i < len(func_annotations)
-            and not field.is_required()
+            and spec.default is not None
             and func_annotations[i] == f"{expected_annotations[i]} | None"
         ):
             func_annotations[i] = expected_annotations[i]
@@ -429,23 +428,21 @@ def check_method_annotations(
         raise ValueError(f"{func.__name__}: must have the following signature: {expected!r}. "
                          f"Got {found!r}.")
 
-    expected_return_annotation = normalize_annotation(returns.model_fields["result"].annotation, returns)
+    expected_return_annotation = normalize_annotation(specs(returns)[0].type, returns)
     return_annotation = normalize_annotation(_resolve_annotation(func, "return"), returns)
     if return_annotation != expected_return_annotation:
         raise ValueError(f"{func.__name__}: must have a `return` annotation of {expected_return_annotation!r}. "
                          f"Got {return_annotation!r}.")
 
 
-def normalize_annotation(annotation: typing.Any, parent_model: type[BaseModel] | None = None) -> str | None:
-    origin = typing.get_origin(annotation)
+def normalize_annotation(annotation: typing.Any, parent_model: type[Any] | None = None) -> str | None:
+    # `Annotated[X, ...]` and the markers only add to a type, so a method may annotate its parameter with or
+    # without them.
+    annotation, marks = unwrap(annotation)
+    if marks:
+        return normalize_annotation(annotation, parent_model)
 
-    # `Annotated[X, ...]` only carries metadata (e.g. a pydantic `Discriminator` on a discriminated union).
-    # pydantic strips that metadata when exposing a model field's `.annotation`, so a method may annotate its
-    # parameter with the bare `X` or the `Annotated[X, ...]` alias and both must normalize identically.
-    # Recurse into the wrapped type so, for example, `Annotated[A | B, Discriminator(...)]` decomposes to
-    # `A | B` just like the bare union does.
-    if origin is typing.Annotated:
-        return normalize_annotation(typing.get_args(annotation)[0], parent_model)
+    origin = typing.get_origin(annotation)
 
     # Recurse into union members (handles both `X | Y` and `typing.Union[X, Y]`)
     if origin is types.UnionType or origin is typing.Union:
@@ -478,9 +475,8 @@ def normalize_annotation(annotation: typing.Any, parent_model: type[BaseModel] |
         result_annotation = annotation._evaluate(globals(), sys.modules[parent_model.__module__].__dict__,
                                                  type_params=(), recursive_guard=frozenset())
 
-    # Allow types to declare their annotation-check equivalent
-    if isinstance(result_annotation, type) and hasattr(result_annotation, '__normalize_as__'):
-        result_annotation = result_annotation.__normalize_as__
+    # An item of a query result stands for the entry
+    result_annotation = getattr(result_annotation, '_entry', result_annotation)
 
     if result_annotation is None or result_annotation is type(None) or result_annotation == "None":
         return None

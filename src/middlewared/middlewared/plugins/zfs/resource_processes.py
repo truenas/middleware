@@ -6,6 +6,7 @@ import os
 import re
 from typing import TYPE_CHECKING, Any
 
+from middlewared.api.base import validate
 from middlewared.api.current import PoolProcess, ZFSResourceQuery
 from middlewared.service_exception import CallError, ValidationError
 
@@ -44,7 +45,7 @@ def processes(context: ServiceContext, path: str) -> list[PoolProcess]:
         paths.append(mountpoint)
 
     found = processes_using_paths(context, paths)
-    return [PoolProcess(**proc) for proc in found]
+    return [validate(PoolProcess, proc) for proc in found]
 
 
 def kill_processes(context: ServiceContext, oid: str, control_services: bool, max_tries: int = 5) -> None:

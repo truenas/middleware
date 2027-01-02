@@ -4,7 +4,7 @@ import asyncio
 import errno
 from typing import TYPE_CHECKING, Any, Literal
 
-from middlewared.api.base import BaseModel
+from middlewared.api.base import model
 from middlewared.api.current import (
     DiskEntry,
     DiskResetSedArgs,
@@ -20,12 +20,14 @@ if TYPE_CHECKING:
     from middlewared.service import ServiceContext
 
 
-class DiskSedCredential(BaseModel):
+@model
+class DiskSedCredential:
     name: str
     passwd: str
 
 
-class DiskSedSetupDisk(BaseModel):
+@model
+class DiskSedSetupDisk:
     name: str
     real_name: str
     passwd: str
@@ -33,19 +35,23 @@ class DiskSedSetupDisk(BaseModel):
     sed_status: str
 
 
-class DiskSetupSedDiskArgs(BaseModel):
+@model
+class DiskSetupSedDiskArgs:
     disk: DiskSedSetupDisk
 
 
-class DiskSetupSedDiskResult(BaseModel):
+@model
+class DiskSetupSedDiskResult:
     result: tuple[bool, str, str | None]
 
 
-class DiskMapDisksToPasswdArgs(BaseModel):
+@model
+class DiskMapDisksToPasswdArgs:
     disk_name: str | None = None
 
 
-class DiskMapDisksToPasswdResult(BaseModel):
+@model
+class DiskMapDisksToPasswdResult:
     result: list[DiskSedCredential]
 
 
@@ -121,7 +127,7 @@ async def setup_sed_disks_for_pool(
     if not to_setup_sed_disks:
         return
 
-    global_sed_password = (await context.call2(context.s.system.advanced.sed_global_password)).get_secret_value()
+    global_sed_password = await context.call2(context.s.system.advanced.sed_global_password)
     if not global_sed_password:
         verrors.add(
             schema_name,
@@ -133,8 +139,8 @@ async def setup_sed_disks_for_pool(
         if disk.sed_status != "UNINITIALIZED":
             continue
         device = disk_class.DiskEntry(name=str(disk.real_name), devpath=f"/dev/{disk.real_name}")
-        password = disk.passwd.get_secret_value() or global_sed_password
-        is_global = not disk.passwd.get_secret_value()
+        password = disk.passwd or global_sed_password
+        is_global = not disk.passwd
         if error := await asyncio.to_thread(device.sed_password_error, password, is_global):
             verrors.add(schema_name, error)
     verrors.check()
@@ -146,7 +152,7 @@ async def setup_sed_disks_for_pool(
             DiskSedSetupDisk(
                 name=disk.name,
                 real_name=str(disk.real_name),
-                passwd=disk.passwd.get_secret_value(),
+                passwd=disk.passwd,
                 global_passwd=global_sed_password,
                 sed_status=str(disk.sed_status),
             ),
@@ -208,19 +214,15 @@ async def reset_sed(context: ServiceContext, options: DiskResetSedArgs) -> Liter
 
 async def setup_sed(context: ServiceContext, options: DiskSetupSedArgs) -> Literal[True]:
     disk, verrors = await common_sed_validation(context, "disk_sed_setup", options.name, "UNINITIALIZED")
-    given_password = options.password.get_secret_value()
-    password = (
-        given_password
-        or disk.passwd.get_secret_value()
-        or (await context.call2(context.s.system.advanced.sed_global_password)).get_secret_value()
-    )
+    given_password = options.password
+    password = given_password or disk.passwd or (await context.call2(context.s.system.advanced.sed_global_password))
     if not password:
         verrors.add("disk_sed_setup.password", "Please specify a password to be used for setting up SED disk")
 
     verrors.check()
 
     device = disk_class.DiskEntry(name=str(disk.real_name), devpath=f"/dev/{disk.real_name}")
-    is_global = not (given_password or disk.passwd.get_secret_value())
+    is_global = not (given_password or disk.passwd)
     if error := await asyncio.to_thread(device.sed_password_error, password, is_global):
         verrors.add("disk_sed_setup.password", error)
     verrors.check()
@@ -247,9 +249,9 @@ async def setup_sed(context: ServiceContext, options: DiskSetupSedArgs) -> Liter
 
 async def unlock_sed(context: ServiceContext, options: DiskUnlockSedArgs) -> Literal[True]:
     disk, verrors = await common_sed_validation(context, "disk_sed_unlock", options.name, "LOCKED")
-    given_password = options.password.get_secret_value()
-    disk_password = disk.passwd.get_secret_value()
-    global_sed_password = (await context.call2(context.s.system.advanced.sed_global_password)).get_secret_value()
+    given_password = options.password
+    disk_password = disk.passwd
+    global_sed_password = await context.call2(context.s.system.advanced.sed_global_password)
     password = given_password or disk_password or global_sed_password
     if not password:
         verrors.add("disk_sed_unlock.password", "Please specify a password to be used for unlocking SED disk")
@@ -300,7 +302,7 @@ async def should_try_unlock(context: ServiceContext, force: bool) -> bool:
 
 
 async def map_disks_to_passwd(context: ServiceContext, disk_name: str | None) -> list[DiskSedCredential]:
-    global_passwd = (await context.call2(context.s.system.advanced.sed_global_password)).get_secret_value()
+    global_passwd = await context.call2(context.s.system.advanced.sed_global_password)
     disks = []
     filters = []
     if disk_name is not None:
@@ -319,7 +321,7 @@ async def map_disks_to_passwd(context: ServiceContext, disk_name: str | None) ->
             continue
         # user can specify a per-disk password and/or a global password
         # we default to using the per-disk password with fallback to global
-        passwd = disk.passwd.get_secret_value() or global_passwd
+        passwd = disk.passwd or global_passwd
         if passwd:
             disks.append(DiskSedCredential(name=name, passwd=passwd))
     return disks

@@ -3,12 +3,11 @@ import os
 from typing import TYPE_CHECKING, Any
 
 from licenselib.license import License
-from pydantic import Secret
 from truenas_pylicensed import LicenseType
 from truenas_pylicensed.features import LicenseFeature
 
 from middlewared.api import api_method
-from middlewared.api.base import LongNonEmptyString, Multiline
+from middlewared.api.base import LongNonEmptyString, Multiline, Secret
 from middlewared.api.current import (
     LicenseFeatureEntry,
     LicenseInfoEntry,
@@ -55,7 +54,7 @@ def _license_entry(info: LicenseInfo) -> LicenseInfoEntry:
     so `features[].expires_at` is the only date here, and the end of the support
     contract is the SUPPORT entry's.
     """
-    # Copied rather than passed through: pydantic's strict mode rejects a tuple for a list and a
+    # Copied rather than passed through: the API model rejects a tuple for a list and a
     # MappingProxyType for a dict, and LicenseType is an IntEnum that would otherwise go out as a
     # bare integer.
     return LicenseInfoEntry(
@@ -99,7 +98,7 @@ class TrueNASLicenseService(TrueNASLicenseReconcileService, Service):
 
         # `check_annotations` hands the method the undumped model value, so the PEM arrives still
         # boxed in the Secret that keeps it off the audit trail.
-        text = license_.get_secret_value()
+        text = license_
         # The daemon only knows PEM and would reject a legacy blob with a parser error that tells the
         # user nothing useful, so catch it before it is written over the installed license.
         if _is_legacy_license(text):

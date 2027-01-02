@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeAlias
 
 from middlewared.alert.applicability.engine import Rule
 from middlewared.alert.schedule import BaseSchedule, CrontabSchedule, IntervalSchedule
-from middlewared.api.base import BaseModel
 from middlewared.api.current import MailSendMessage
 from middlewared.utils import ProductName
 from middlewared.utils.html_text import html_to_text
@@ -486,7 +485,7 @@ class ThreadedAlertSource(AlertSource):
         ...
 
 
-class AlertService[T: BaseModel](CallMixin, ABC):
+class AlertService[T](CallMixin, ABC):
     by_name: dict[str, type[AlertService[Any]]] = {}
 
     title: str
@@ -545,7 +544,7 @@ class AlertService[T: BaseModel](CallMixin, ABC):
         return html_to_text(html)
 
 
-class ThreadedAlertService[T: BaseModel](AlertService[T]):
+class ThreadedAlertService[T](AlertService[T]):
     async def send(
         self,
         alerts: list[Alert[Any]],
@@ -583,7 +582,7 @@ class ThreadedAlertService[T: BaseModel](AlertService[T]):
         return html_to_text(html)
 
 
-class ProThreadedAlertService[T: BaseModel](ThreadedAlertService[T]):
+class ProThreadedAlertService[T](ThreadedAlertService[T]):
     def send_sync(
         self,
         alerts: list[Alert[Any]],

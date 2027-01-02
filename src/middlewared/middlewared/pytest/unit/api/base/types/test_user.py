@@ -1,7 +1,7 @@
-from pydantic import ValidationError
 import pytest
 
-from middlewared.api.base import BaseModel, GroupName
+from middlewared.api.base import GroupName, model
+from middlewared.service_exception import ValidationErrors
 
 
 @pytest.mark.parametrize("value, error", [
@@ -11,11 +11,12 @@ from middlewared.api.base import BaseModel, GroupName
     ("_abcd-1234.ABCD", None),
 ])
 def test_group_name(value, error: str | None):
-    class Model(BaseModel):
+    @model
+    class Model:
         group: GroupName
 
     if error:
-        with pytest.raises(ValidationError) as ve:
+        with pytest.raises(ValidationErrors) as ve:
             Model(group=value)
         assert ve.match(error)
     else:

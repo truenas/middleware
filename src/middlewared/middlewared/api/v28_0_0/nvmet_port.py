@@ -1,9 +1,12 @@
 from abc import ABC
-from typing import Literal, TypeAlias
+from typing import Annotated, Literal, TypeAlias
 
-from pydantic import Field, field_validator
-
-from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, IPvAnyAddress, NonEmptyString, excluded_field
+from middlewared.api.base import (
+    Field,
+    IPvAnyAddress,
+    NonEmptyString,
+    model,
+)
 
 __all__ = [
     "NVMetPortEntry",
@@ -22,7 +25,8 @@ FabricTransportType: TypeAlias = Literal["TCP", "RDMA", "FC"]
 AddressFamily: TypeAlias = Literal["IPV4", "IPV6", "FC"]
 
 
-class NVMetPortEntry(BaseModel):
+@model
+class NVMetPortEntry:
     id: int = Field(description="Unique identifier for the NVMe-oF port.")
     index: int = Field(description="Index of the port, for internal use.")
     addr_trtype: FabricTransportType = Field(description="Fabric transport technology name.")
@@ -62,25 +66,25 @@ class NVMetPortEntry(BaseModel):
     )
 
 
+@model(omit=("id", "index", "addr_adrfam"))
 class NVMetPortCreateTemplate(NVMetPortEntry, ABC):
-    id: Excluded = excluded_field()
-    index: Excluded = excluded_field()
-    addr_adrfam: Excluded = excluded_field()
+    pass
 
 
+def validate_addr_traddr(value: str) -> str:
+    if not value:
+        raise ValueError("addr_traddr is required")
+    return value
+
+
+@model
 class NVMetPortCreateRDMATCP(NVMetPortCreateTemplate):
     addr_trtype: Literal["TCP", "RDMA"]
     addr_trsvcid: int = Field(ge=1024, le=65535, default=4420)
-    addr_traddr: IPvAnyAddress
-
-    @field_validator("addr_traddr")
-    @classmethod
-    def normalize_addr_traddr(cls, value: str) -> str:
-        if not value:
-            raise ValueError("addr_traddr is required")
-        return value
+    addr_traddr: Annotated[IPvAnyAddress, validate_addr_traddr]
 
 
+@model(omit=("addr_trsvcid",))
 class NVMetPortCreateFC(NVMetPortCreateTemplate):
     addr_trtype: Literal["FC"] = Field(description="Fabric transport technology name.")
     addr_traddr: NonEmptyString = Field(
@@ -88,40 +92,46 @@ class NVMetPortCreateFC(NVMetPortCreateTemplate):
             "A transport-specific field identifying the NVMe host port to use for the connection to the controller."
         ),
     )
-    addr_trsvcid: Excluded = excluded_field()
 
 
-class NVMetPortCreateArgs(BaseModel):
+@model
+class NVMetPortCreateArgs:
     nvmet_port_create: NVMetPortCreateRDMATCP | NVMetPortCreateFC = Field(
         discriminator="addr_trtype",
         description="NVMe-oF port configuration data for creation (TCP/RDMA or Fibre Channel).",
     )
 
 
-class NVMetPortCreateResult(BaseModel):
+@model
+class NVMetPortCreateResult:
     result: NVMetPortEntry = Field(description="The created NVMe-oF port configuration.")
 
 
-class NVMetPortUpdateRDMATCP(NVMetPortCreateRDMATCP, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class NVMetPortUpdateRDMATCP(NVMetPortCreateRDMATCP):
     pass
 
 
-class NVMetPortUpdateFC(NVMetPortCreateFC, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class NVMetPortUpdateFC(NVMetPortCreateFC):
     pass
 
 
-class NVMetPortUpdateArgs(BaseModel):
+@model
+class NVMetPortUpdateArgs:
     id: int = Field(description="ID of the NVMe-oF port to update.")
     nvmet_port_update: NVMetPortUpdateRDMATCP | NVMetPortUpdateFC = Field(
         description="Updated NVMe-oF port configuration data.",
     )
 
 
-class NVMetPortUpdateResult(BaseModel):
+@model
+class NVMetPortUpdateResult:
     result: NVMetPortEntry = Field(description="The updated NVMe-oF port configuration.")
 
 
-class NVMetPortDeleteOptions(BaseModel):
+@model
+class NVMetPortDeleteOptions:
     force: bool = Field(
         default=False,
         description=(
@@ -130,7 +140,8 @@ class NVMetPortDeleteOptions(BaseModel):
     )
 
 
-class NVMetPortDeleteArgs(BaseModel):
+@model
+class NVMetPortDeleteArgs:
     id: int = Field(description="ID of the NVMe-oF port to delete.")
     options: NVMetPortDeleteOptions = Field(
         default_factory=NVMetPortDeleteOptions,
@@ -138,14 +149,17 @@ class NVMetPortDeleteArgs(BaseModel):
     )
 
 
-class NVMetPortDeleteResult(BaseModel):
+@model
+class NVMetPortDeleteResult:
     result: Literal[True] = Field(description="Returns `true` when the NVMe-oF port is successfully deleted.")
 
 
-class NVMetPortTransportAddressChoicesArgs(BaseModel):
+@model
+class NVMetPortTransportAddressChoicesArgs:
     addr_trtype: FabricTransportType = Field(description="Fabric transport technology name.")
     force_ana: bool = Field(default=False, description="Return information as if ANA was enabled.")
 
 
-class NVMetPortTransportAddressChoicesResult(BaseModel):
+@model
+class NVMetPortTransportAddressChoicesResult:
     result: dict[str, str] = Field(description="Object mapping transport addresses to their descriptions.")

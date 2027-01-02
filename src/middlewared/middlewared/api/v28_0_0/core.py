@@ -1,13 +1,11 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import ConfigDict, Field
-
 from middlewared.api.base import (
-    BaseModel,
-    ForUpdateMetaclass,
+    Field,
     LongString,
     Multiline,
+    model,
     single_argument_args,
     single_argument_result,
 )
@@ -47,7 +45,8 @@ __all__ = [
 ]
 
 
-class CoreGetServicesArgs(BaseModel):
+@model
+class CoreGetServicesArgs:
     target: Literal["WS", "CLI", "REST"] = Field(
         default="WS",
         description=(
@@ -56,13 +55,15 @@ class CoreGetServicesArgs(BaseModel):
     )
 
 
-class CoreGetServicesResult(BaseModel):
+@model
+class CoreGetServicesResult:
     result: dict[str, Any] = Field(
         description="Object mapping service names to their configuration and available methods.",
     )
 
 
-class CoreGetMethodsArgs(BaseModel):
+@model
+class CoreGetMethodsArgs:
     service: str | None = Field(default=None, description="Filters the result for a single service.")
     target: Literal["WS", "CLI", "REST"] = Field(
         default="WS",
@@ -72,13 +73,15 @@ class CoreGetMethodsArgs(BaseModel):
     )
 
 
-class CoreGetMethodsResult(BaseModel):
+@model
+class CoreGetMethodsResult:
     result: dict[str, Any] = Field(
         description="Object mapping method names to their signatures, documentation, and metadata.",
     )
 
 
-class CoreGetJobsItemProgress(BaseModel):
+@model
+class CoreGetJobsItemProgress:
     percent: int | None = Field(description="Completion percentage of the job. `null` if not available.")
     description: Multiline[LongString] | None = Field(
         description="Human-readable description of the current progress. `null` if not available.",
@@ -86,7 +89,8 @@ class CoreGetJobsItemProgress(BaseModel):
     extra: Any = Field(description="Additional progress information specific to the job type.")
 
 
-class CoreGetJobsItemExcInfo(BaseModel):
+@model
+class CoreGetJobsItemExcInfo:
     repr: Multiline[LongString] | None = Field(
         description="String representation of the exception. `null` if no exception occurred.",
     )
@@ -96,12 +100,14 @@ class CoreGetJobsItemExcInfo(BaseModel):
     extra: Any = Field(description="Additional exception information.")
 
 
-class CoreGetJobsItemCredentials(BaseModel):
+@model
+class CoreGetJobsItemCredentials:
     type: str = Field(description="Authentication type used for the job.")
     data: dict = Field(description="Authentication data and credentials for the job.")
 
 
-class CoreGetJobsItem(BaseModel):
+@model
+class CoreGetJobsItem:
     id: int = Field(description="Unique identifier for this job.")
     message_ids: list = Field(description="Array of message IDs associated with this job.")
     method: str = Field(description="Name of the method/service being executed by this job.")
@@ -142,62 +148,75 @@ class CoreGetJobsItem(BaseModel):
     )
 
 
-class CoreGetJobsAddedEvent(BaseModel):
+@model
+class CoreGetJobsAddedEvent:
     id: int = Field(description="ID of the job that was added.")
     fields: CoreGetJobsItem = Field(description="Complete job information for the newly added job.")
 
 
-class CoreGetJobsChangedEvent(BaseModel):
+@model
+class CoreGetJobsChangedEvent:
     id: int = Field(description="ID of the job that was updated.")
     fields: CoreGetJobsItem = Field(description="Updated job information with changes.")
 
 
-class CoreResizeShellArgs(BaseModel):
+@model
+class CoreResizeShellArgs:
     id: str = Field(description="Shell session identifier.")
     cols: int = Field(description="New terminal width in columns.")
     rows: int = Field(description="New terminal height in rows.")
 
 
-class CoreResizeShellResult(BaseModel):
+@model
+class CoreResizeShellResult:
     result: None = Field(description="Returns `null` when the shell is successfully resized.")
 
 
-class CoreJobDownloadLogsArgs(BaseModel):
+@model
+class CoreJobDownloadLogsArgs:
     id: int = Field(description="ID of the job to download logs for.")
     filename: str = Field(description="Filename for the downloaded log file.")
     buffered: bool = Field(default=False, description="Whether to buffer the entire log file before download.")
 
 
-class CoreJobDownloadLogsResult(BaseModel):
+@model
+class CoreJobDownloadLogsResult:
     result: str = Field(description="URL for downloading the job log file.")
 
 
-class CoreJobWaitArgs(BaseModel):
+@model
+class CoreJobWaitArgs:
     id: int = Field(description="ID of the job to wait for completion.")
 
 
-class CoreJobWaitResult(BaseModel):
+@model
+class CoreJobWaitResult:
     result: Any = Field(description="The result data returned by the completed job.")
 
 
-class CoreJobAbortArgs(BaseModel):
+@model
+class CoreJobAbortArgs:
     id: int = Field(description="ID of the job to abort.")
 
 
-class CoreJobAbortResult(BaseModel):
+@model
+class CoreJobAbortResult:
     result: None = Field(description="Returns `null` when the job is successfully aborted.")
 
 
-class CorePingArgs(BaseModel):
+@model
+class CorePingArgs:
     pass
 
 
-class CorePingResult(BaseModel):
+@model
+class CorePingResult:
     result: Literal["pong"] = Field(description="Always returns `pong` to confirm system responsiveness.")
 
 
 @single_argument_args("options")
-class CorePingRemoteArgs(BaseModel):
+@model
+class CorePingRemoteArgs:
     type: Literal["ICMP", "ICMPV4", "ICMPV6"] = Field(
         default="ICMP",
         description=(
@@ -218,21 +237,25 @@ class CorePingRemoteArgs(BaseModel):
     interval: str | None = Field(default=None, description="Interval between ping packets or `null` for default.")
 
 
-class CorePingRemoteResult(BaseModel):
+@model
+class CorePingRemoteResult:
     result: bool = Field(description="Returns `true` if the remote host responded to ping, `false` otherwise.")
 
 
 @single_argument_args("options")
-class CoreArpArgs(BaseModel):
+@model
+class CoreArpArgs:
     ip: str | None = Field(default=None, description="IP address to look up in ARP table or `null` for all entries.")
     interface: str | None = Field(default=None, description="Network interface to query or `null` for all interfaces.")
 
 
-class CoreArpResult(BaseModel):
+@model
+class CoreArpResult:
     result: dict[str, str] = Field(description="Object mapping IP addresses to MAC addresses from the ARP table.")
 
 
-class CoreDownloadArgs(BaseModel):
+@model
+class CoreDownloadArgs:
     method: str = Field(examples=["config.save"], description="Name of the job method to execute.")
     args: list = Field(description="Arguments to pass to the job method.")
     filename: str = Field(
@@ -253,7 +276,8 @@ class CoreDownloadArgs(BaseModel):
     )
 
 
-class CoreDownloadResult(BaseModel):
+@model
+class CoreDownloadResult:
     result: tuple[int, str] = Field(
         examples=[(86, "/_download/86?auth_token=9WIqYg4jAYEOGQ4g319Bkr64Oj8CZk1VACfyN68M7hgjGTdeSSgZjSf5lJEshS8M")],
         description=(
@@ -265,7 +289,8 @@ class CoreDownloadResult(BaseModel):
     )
 
 
-class CoreBulkArgs(BaseModel):
+@model
+class CoreBulkArgs:
     method: str = Field(description="Method name to execute for each parameter set.")
     params: list[list] = Field(description="Array of parameter arrays, each representing one method call.")
     description: Multiline[str] | None = Field(
@@ -274,45 +299,46 @@ class CoreBulkArgs(BaseModel):
     )
 
 
-class CoreBulkResultItem(BaseModel):
+@model
+class CoreBulkResultItem:
     job_id: int | None = Field(description="Job ID for this bulk operation item or `null` if it failed to start.")
     error: Multiline[LongString] | None = Field(description="Error message if this item failed or `null` on success.")
     result: Any = Field(description="Result data returned by this bulk operation item.")
 
 
-class CoreBulkResult(BaseModel):
+@model
+class CoreBulkResult:
     result: list[CoreBulkResultItem] = Field(description="Array of results for each bulk operation item.")
 
 
-class CoreOptions(BaseModel, metaclass=ForUpdateMetaclass):
-    # We can't use `extra="forbid"` here because newer version clients might try to set more options than we support
-    model_config = ConfigDict(
-        strict=True,
-        str_max_length=1024,
-        extra="ignore",
-    )
-
+# A client of a newer version might set more options than we support
+@model(update=True, unknown="ignore")
+class CoreOptions:
     legacy_jobs: bool = Field(description="Whether to enable legacy job behavior for backward compatibility.")
     private_methods: bool = Field(description="Whether to expose private methods in API introspection.")
     py_exceptions: bool = Field(description="Whether to include Python exception details in error responses.")
 
 
-class CoreSetOptionsArgs(BaseModel):
+@model
+class CoreSetOptionsArgs:
     options: CoreOptions = Field(description="Core system options to update.")
 
 
-class CoreSetOptionsResult(BaseModel):
+@model
+class CoreSetOptionsResult:
     result: CoreOptions = Field(description="The updated core system options.")
 
 
-class CoreSubscribeArgs(BaseModel):
+@model
+class CoreSubscribeArgs:
     event: str = Field(description="Event name to subscribe to for real-time updates.")
 
 
 CoreSubscribeResult = single_argument_result(str, "CoreSubscribeResult")
 
 
-class CoreUnsubscribeArgs(BaseModel):
+@model
+class CoreUnsubscribeArgs:
     id_: str = Field(description="Subscription ID to cancel.")
 
 

@@ -8,6 +8,7 @@ from truenas_pylicensed.features import LicenseFeature
 from truenas_pynetif.ethtool import NetlinkError, get_ethtool
 from truenas_pynetif.interface_state import list_interface_states
 
+from middlewared.api.base import updated
 from middlewared.api.current import (
     FecModeName,
     InterfaceCommitOptions,
@@ -19,6 +20,7 @@ from middlewared.api.current import (
 from middlewared.common.listen import ListenDelegate
 from middlewared.service import CallError, CRUDServicePart, InstanceNotFound, ServiceContext, ValidationErrors
 import middlewared.sqlalchemy as sa
+from middlewared.utils.lang import undefined
 from middlewared.utils.types import AuditCallback
 
 from .datastore import aliases_rows, create_interface_rows, interface_row, set_lag_ports
@@ -186,7 +188,7 @@ class InterfaceServicePart(CRUDServicePart[InterfaceEntry, str]):
         elif data.type == "VLAN":
             required_attrs = ("vlan_parent_interface", "vlan_tag")
         for i in required_attrs:
-            if i not in data.model_fields_set:
+            if getattr(data, i) is undefined:
                 verrors.add(f"interface_create.{i}", "This field is required")
         verrors.check()
 
@@ -198,7 +200,7 @@ class InterfaceServicePart(CRUDServicePart[InterfaceEntry, str]):
 
         await self.save_datastores()
 
-        if "name" in data.model_fields_set:
+        if data.name is not undefined:
             name = data.name
         else:
             name = await self.get_next({"BRIDGE": "br", "LINK_AGGREGATION": "bond", "VLAN": "vlan"}[data.type])
@@ -287,17 +289,16 @@ class InterfaceServicePart(CRUDServicePart[InterfaceEntry, str]):
         iface = await self.get_instance(id_)
         audit_callback(iface.name)
 
-        new = iface.updated(data)
+        new = updated(iface, data)
 
         await validate_interface(self, verrors, "interface_update", new, iface.type, update=iface)
         licensed = await self.middleware.call("failover.licensed")
         if licensed and (
-            ("ipv4_dhcp" in data.model_fields_set and data.ipv4_dhcp)
-            or ("ipv6_auto" in data.model_fields_set and data.ipv6_auto)
+            (data.ipv4_dhcp is not undefined and data.ipv4_dhcp) or (data.ipv6_auto is not undefined and data.ipv6_auto)
         ):
             verrors.add("interface_update.dhcp", "Enabling DHCPv4/v6 on HA systems is unsupported.")
 
-        if "fec_mode" in data.model_fields_set:
+        if data.fec_mode is not undefined:
             entitlement = await self.call2(self.s.truenas.entitlements.check, LicenseFeature.NETWORK_FEC)
             if entitlement.entitled:
                 if new.type == "PHYSICAL":
@@ -372,10 +373,10 @@ class InterfaceServicePart(CRUDServicePart[InterfaceEntry, str]):
 
             if iface.type == "BRIDGE":
                 options = {}
-                if "bridge_members" in data.model_fields_set:
+                if data.bridge_members is not undefined:
                     options["members"] = data.bridge_members
                 for key in ("stp", "enable_learning"):
-                    if key in data.model_fields_set:
+                    if getattr(data, key) is not undefined:
                         options[key] = getattr(data, key)
                 if options:
                     filters = [("interface", "=", config["id"])]
@@ -397,7 +398,7 @@ class InterfaceServicePart(CRUDServicePart[InterfaceEntry, str]):
                         "lagg_lacpdu_rate": lacpdu,
                     },
                 )
-                if "lag_ports" in data.model_fields_set:
+                if data.lag_ports is not undefined:
                     await self.middleware.call(
                         "datastore.delete",
                         "network.lagginterfacemembers",

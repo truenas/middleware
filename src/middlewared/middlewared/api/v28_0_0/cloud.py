@@ -1,20 +1,27 @@
 from typing import Literal
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, ForUpdateMetaclass, FullAdmin, LongString, Multiline, NonEmptyString
+from middlewared.api.base import (
+    Field,
+    FullAdmin,
+    LongString,
+    Multiline,
+    NonEmptyString,
+    model,
+)
 
 from .cloud_credential import CredentialsEntry
 from .common import CronModel
 
-__all__ = ["BaseCloudEntry", "CloudTaskAttributes"]
+__all__ = ["BaseCloudEntry", "CloudTaskAttributes", "CloudTaskAttributesBase"]
 
 
+@model
 class CloudCron(CronModel):
     minute: str = "00"
 
 
-class CloudTaskAttributes(BaseModel, metaclass=ForUpdateMetaclass):
+@model
+class CloudTaskAttributesBase:
     bucket: NonEmptyString = Field(description="Name of the cloud storage bucket or container.")
     folder: str = Field(description="Path within the cloud storage bucket to use as the root directory for operations.")
     fast_list: bool = Field(
@@ -32,7 +39,7 @@ class CloudTaskAttributes(BaseModel, metaclass=ForUpdateMetaclass):
         ),
     )
     b2_chunk_size: int = Field(
-        alias="chunk_size",
+        api_name="chunk_size",
         default=96,
         description=(
             "Valid only for B2 provider. Upload chunk size. Must fit in memory. Note that these chunks are buffered in "
@@ -41,7 +48,7 @@ class CloudTaskAttributes(BaseModel, metaclass=ForUpdateMetaclass):
         ),
     )
     dropbox_chunk_size: int = Field(
-        alias="chunk_size",
+        api_name="chunk_size",
         default=48,
         description=(
             "Valid only for DROPBOX provider. Upload chunk size in MiB. Must fit in memory. Note that these chunks are "
@@ -81,7 +88,13 @@ class CloudTaskAttributes(BaseModel, metaclass=ForUpdateMetaclass):
     )
 
 
-class BaseCloudEntry(BaseModel):
+@model(update=True)
+class CloudTaskAttributes(CloudTaskAttributesBase):
+    pass
+
+
+@model
+class BaseCloudEntry:
     id: int = Field(description="Unique identifier for this cloud storage configuration.")
     description: Multiline[str] = Field(default="", description="The name of the task to display in the UI.")
     path: str = Field(description="The local path to back up beginning with `/mnt` or `/dev/zvol`.")

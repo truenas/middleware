@@ -1,6 +1,4 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 __all__ = [
     "ConfigSaveArgs",
@@ -12,7 +10,8 @@ __all__ = [
 ]
 
 
-class ConfigSave(BaseModel):
+@model
+class ConfigSave:
     secretseed: bool = Field(
         default=True,
         description="Whether to include the secret seed in the configuration backup. The seed decrypts every password, "
@@ -30,35 +29,42 @@ class ConfigSave(BaseModel):
     )
 
 
-class ConfigReset(BaseModel):
+@model
+class ConfigReset:
     reboot: bool = Field(default=True, description="Whether to reboot the system after resetting configuration.")
 
 
-class ConfigSaveArgs(BaseModel):
+@model
+class ConfigSaveArgs:
     options: ConfigSave = Field(
         default=ConfigSave(),
         description="Options controlling what data to include in the configuration backup.",
     )
 
 
-class ConfigSaveResult(BaseModel):
+@model
+class ConfigSaveResult:
     result: None = Field(description="Returns `null` when the configuration backup is successfully created.")
 
 
-class ConfigUploadArgs(BaseModel):
+@model
+class ConfigUploadArgs:
     pass
 
 
-class ConfigUploadResult(BaseModel):
+@model
+class ConfigUploadResult:
     result: None = Field(description="Returns `null` when the configuration file is successfully uploaded.")
 
 
-class ConfigResetArgs(BaseModel):
+@model
+class ConfigResetArgs:
     options: ConfigReset = Field(
         default=ConfigReset(),
         description="Options controlling the configuration reset behavior.",
     )
 
 
-class ConfigResetResult(BaseModel):
+@model
+class ConfigResetResult:
     result: None = Field(description="Returns `null` when the configuration reset is successfully initiated.")

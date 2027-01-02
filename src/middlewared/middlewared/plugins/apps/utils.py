@@ -8,7 +8,7 @@ import threading
 import time
 from typing import IO, TYPE_CHECKING, Any, Callable, TypeVar, cast
 
-from middlewared.api.base import BaseModel
+from middlewared.api.base import query_result_item, validate
 from middlewared.api.current import AppEntry, AppUpgradeSummary
 from middlewared.job import JobCancelledException
 from middlewared.plugins.docker.state_utils import (
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger('app_lifecycle')
 
-T = TypeVar('T', bound=BaseModel)
+T = TypeVar('T')
 UPGRADE_SNAP_PREFIX = 'ix-app-upgrade-'
 
 
@@ -36,12 +36,12 @@ def to_entries(
     result: list[dict[str, Any]] | dict[str, Any] | int,
     model: type[T],
 ) -> list[T] | T | int:
-    constructor = cast(type[T], getattr(model, '__query_result_item__', model))
+    item_type = query_result_item(model)
     if isinstance(result, int):
         return result
     if isinstance(result, dict):
-        return constructor(**result)
-    return [constructor(**row) for row in result]
+        return cast(T, validate(item_type, result))
+    return [validate(item_type, row) for row in result]
 
 
 def assert_app_usable(app: AppEntry) -> None:

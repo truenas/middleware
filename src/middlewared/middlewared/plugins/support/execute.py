@@ -12,6 +12,7 @@ import aiohttp
 import requests
 from truenas_pylicensed.features import LicenseFeature
 
+from middlewared.api.base import dump, validate
 from middlewared.api.current import (
     SupportAttachTicket,
     SupportNewTicket,
@@ -64,7 +65,7 @@ async def similar_issues(context: ServiceContext, query: str) -> list[SupportSim
     if "error" in data:
         raise CallError(data["message"], errno.EINVAL)
 
-    return [SupportSimilarIssue(**issue) for issue in data]
+    return [validate(SupportSimilarIssue, issue) for issue in data]
 
 
 async def new_ticket(
@@ -83,7 +84,7 @@ async def new_ticket(
     entitled = (await context.call2(context.s.truenas.entitlements.check, LicenseFeature.SUPPORT)).entitled
     sw_name = "truenas" if entitled else "freenas"
 
-    payload = data.model_dump(expose_secrets=True)
+    payload = dump(data, secrets=True)
 
     required_attrs: tuple[str, ...]
     if sw_name == "freenas":
@@ -215,7 +216,7 @@ def attach_ticket(context: ServiceContext, job: Job, data: SupportAttachTicket) 
     entitled = context.call_sync2(context.s.truenas.entitlements.check, LicenseFeature.SUPPORT).entitled
     sw_name = "truenas" if entitled else "freenas"
 
-    payload = data.model_dump(expose_secrets=True)
+    payload = dump(data, secrets=True)
     payload["ticketnum"] = payload.pop("ticket")
     filename = payload.pop("filename")
 

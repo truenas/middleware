@@ -2,9 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from pydantic import PositiveInt
-
 from middlewared.api import api_method
+from middlewared.api.base import PositiveInt, validate
 from middlewared.api.current import (
     BootAttachArgs,
     BootAttachOptions,
@@ -65,7 +64,7 @@ class BootService(Service):
         """
         # WebUI expects same data as `pool.pool_extend`
         info = await self.middleware.call("pool.pool_normalize_info", boot_pool.get_name())
-        return BootGetState.model_validate(info)
+        return validate(BootGetState, info)
 
     @api_method(BootGetDisksArgs, BootGetDisksResult, roles=["DISK_READ"], check_annotations=True)
     async def get_disks(self) -> list[str]:

@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from middlewared.api import api_method
+from middlewared.api.base import dump, updated
 from middlewared.api.current import ReplicationConfigEntry, ReplicationConfigUpdateArgs, ReplicationConfigUpdateResult
 from middlewared.service import ConfigServicePart, GenericConfigService
 import middlewared.sqlalchemy as sa
@@ -24,15 +25,15 @@ class ReplicationConfigServicePart(ConfigServicePart[ReplicationConfigEntry]):
 
     async def do_update(self, data: ReplicationConfigUpdateArgs) -> ReplicationConfigEntry:
         old_config = await self.config()
-        new_config = old_config.updated(data)
+        new_config = updated(old_config, data)
 
-        write = new_config.model_dump()
+        write = dump(new_config)
         write.pop("id", None)
         await self.middleware.call("datastore.update", self._datastore, old_config.id, write)
 
         update = {
             k: getattr(new_config, k)
-            for k in new_config.model_fields
+            for k in dump(new_config)
             if getattr(new_config, k) != getattr(old_config, k)
         }
         if update:

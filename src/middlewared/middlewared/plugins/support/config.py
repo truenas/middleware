@@ -1,3 +1,4 @@
+from middlewared.api.base import updated
 from middlewared.api.current import SupportEntry, SupportUpdate
 from middlewared.service import ConfigServicePart, ValidationErrors
 import middlewared.sqlalchemy as sa
@@ -23,7 +24,7 @@ class SupportConfigServicePart(ConfigServicePart[SupportEntry]):
     _entry = SupportEntry
 
     async def do_update(self, data: SupportUpdate) -> SupportEntry:
-        new = (await self.config()).updated(data)
+        new = updated(await self.config(), data)
         self.validate(new)
         await self._update(new)
         return await self.config()

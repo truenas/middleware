@@ -1,6 +1,4 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 __all__ = (
     "CertificateCountryChoicesArgs",
@@ -14,35 +12,43 @@ __all__ = (
 )
 
 
-class CertificateCountryChoicesArgs(BaseModel):
+@model
+class CertificateCountryChoicesArgs:
     pass
 
 
-class CertificateCountryChoicesResult(BaseModel):
+@model
+class CertificateCountryChoicesResult:
     result: dict[str, str] = Field(
         description="Object mapping country codes to country names for certificate creation.",
     )
 
 
-class CertificateAcmeServerChoicesArgs(BaseModel):
+@model
+class CertificateAcmeServerChoicesArgs:
     pass
 
 
-class CertificateAcmeServerChoicesResult(BaseModel):
+@model
+class CertificateAcmeServerChoicesResult:
     result: dict[str, str] = Field(description="Object mapping ACME server identifiers to their directory URLs.")
 
 
-class CertificateEcCurveChoicesArgs(BaseModel):
+@model
+class CertificateEcCurveChoicesArgs:
     pass
 
 
-class CertificateEcCurveChoicesResult(BaseModel):
+@model
+class CertificateEcCurveChoicesResult:
     result: dict[str, str] = Field(description="Object mapping elliptic curve identifiers.")
 
 
-class CertificateExtendedKeyUsageChoicesArgs(BaseModel):
+@model
+class CertificateExtendedKeyUsageChoicesArgs:
     pass
 
 
-class CertificateExtendedKeyUsageChoicesResult(BaseModel):
+@model
+class CertificateExtendedKeyUsageChoicesResult:
     result: dict[str, str] = Field(description="Object mapping extended key usage OIDs.")

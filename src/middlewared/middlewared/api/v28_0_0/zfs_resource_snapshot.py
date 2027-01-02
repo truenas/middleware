@@ -1,16 +1,13 @@
 from typing import Literal
 
-from pydantic import Field
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
+    Field,
     NonEmptyString,
     NotRequired,
     Private,
     UniqueList,
     ZFSSpaceLimit,
-    excluded_field,
+    model,
 )
 
 from .zfs_resource_crud import PropertyValue, ZFSResourceSetProperties
@@ -59,7 +56,8 @@ __all__ = (
 )
 
 
-class ZFSResourceSnapshotPropertiesEntry(BaseModel):
+@model
+class ZFSResourceSnapshotPropertiesEntry:
     # Common properties (both filesystem and volume snapshots)
     type: PropertyValue = Field(
         default=NotRequired,
@@ -171,7 +169,8 @@ class ZFSResourceSnapshotPropertiesEntry(BaseModel):
     volsize: PropertyValue = Field(default=NotRequired, description="Logical size of the volume.")
 
 
-class ZFSResourceSnapshotEntry(BaseModel):
+@model
+class ZFSResourceSnapshotEntry:
     createtxg: int = Field(description="The TXG in which the snapshot was created.")
     guid: int = Field(description="A GUID for the snapshot.")
     name: str = Field(description="Full snapshot path (`dataset@snapshot`).")
@@ -192,7 +191,8 @@ class ZFSResourceSnapshotEntry(BaseModel):
     )
 
 
-class ZFSResourceSnapshotQueryBase(BaseModel):
+@model
+class ZFSResourceSnapshotQueryBase:
     paths: UniqueList[str] = Field(
         default=list(),
         description=(
@@ -210,6 +210,7 @@ class ZFSResourceSnapshotQueryBase(BaseModel):
     )
 
 
+@model
 class ZFSResourceSnapshotQuery(ZFSResourceSnapshotQueryBase):
     properties: list[str] | None = Field(
         default=list(),
@@ -231,41 +232,49 @@ class ZFSResourceSnapshotQuery(ZFSResourceSnapshotQueryBase):
     )
 
 
-class ZFSResourceSnapshotListArgs(BaseModel):
+@model
+class ZFSResourceSnapshotListArgs:
     data: ZFSResourceSnapshotQuery = Field(
         default_factory=ZFSResourceSnapshotQuery,
         description="Parameters selecting the snapshots to list and the information to retrieve.",
     )
 
 
-class ZFSResourceSnapshotListResult(BaseModel):
+@model
+class ZFSResourceSnapshotListResult:
     result: list[ZFSResourceSnapshotEntry]
 
 
+@model
 class ZFSResourceSnapshotQueryArgs(ZFSResourceSnapshotListArgs):
     pass
 
 
+@model
 class ZFSResourceSnapshotQueryResult(ZFSResourceSnapshotListResult):
     pass
 
 
+@model
 class ZFSResourceSnapshotCountQuery(ZFSResourceSnapshotQueryBase):
     pass
 
 
-class ZFSResourceSnapshotCountArgs(BaseModel):
+@model
+class ZFSResourceSnapshotCountArgs:
     data: ZFSResourceSnapshotCountQuery = Field(
         default=ZFSResourceSnapshotCountQuery(),
         description="Count parameters for counting ZFS snapshots.",
     )
 
 
-class ZFSResourceSnapshotCountResult(BaseModel):
+@model
+class ZFSResourceSnapshotCountResult:
     result: dict[str, int] = Field(description="Mapping of dataset names to their snapshot counts.")
 
 
-class ZFSResourceSnapshotDestroyArgsData(BaseModel):
+@model
+class ZFSResourceSnapshotDestroyArgsData:
     path: NonEmptyString = Field(
         description=(
             "Path to destroy. Either a snapshot path (e.g., 'pool/dataset@snapshot') or a dataset path when "
@@ -286,15 +295,18 @@ class ZFSResourceSnapshotDestroyArgsData(BaseModel):
     )
 
 
-class ZFSResourceSnapshotDestroyArgs(BaseModel):
+@model
+class ZFSResourceSnapshotDestroyArgs:
     data: ZFSResourceSnapshotDestroyArgsData = Field(description="Destroy parameters for removing ZFS snapshots.")
 
 
-class ZFSResourceSnapshotDestroyResult(BaseModel):
+@model
+class ZFSResourceSnapshotDestroyResult:
     result: None
 
 
-class ZFSResourceSnapshotRenameArgsData(BaseModel):
+@model
+class ZFSResourceSnapshotRenameArgsData:
     current_name: NonEmptyString = Field(description="Current snapshot path (e.g., 'pool/dataset@old_name').")
     new_name: NonEmptyString = Field(description="New snapshot path (e.g., 'pool/dataset@new_name').")
     recursive: bool = Field(default=False, description="Recursively rename matching snapshots in child datasets.")
@@ -314,20 +326,17 @@ class ZFSResourceSnapshotRenameArgsData(BaseModel):
     )
 
 
-class ZFSResourceSnapshotRenameArgs(BaseModel):
+@model
+class ZFSResourceSnapshotRenameArgs:
     data: ZFSResourceSnapshotRenameArgsData = Field(description="Rename parameters for renaming ZFS snapshots.")
 
-    @classmethod
-    def from_previous(cls, value):
-        # Clients of the previous API had no `force` and were never refused.
-        value["data"]["force"] = True
-        return value
 
-
-class ZFSResourceSnapshotRenameResult(BaseModel):
+@model
+class ZFSResourceSnapshotRenameResult:
     result: None
 
 
+@model(omit=("volsize",))
 class ZFSResourceSnapshotCloneProperties(ZFSResourceSetProperties):
     """ZFS properties that may be set when cloning a snapshot.
 
@@ -336,7 +345,6 @@ class ZFSResourceSnapshotCloneProperties(ZFSResourceSetProperties):
     Fields marked `Private` are settable by internal callers only.
     """
 
-    volsize: Excluded = excluded_field()
     refreservation: ZFSSpaceLimit | Literal["auto"] | None = Field(
         default=None,
         description=(
@@ -347,7 +355,8 @@ class ZFSResourceSnapshotCloneProperties(ZFSResourceSetProperties):
     )
 
 
-class ZFSResourceSnapshotCloneArgsData(BaseModel):
+@model
+class ZFSResourceSnapshotCloneArgsData:
     snapshot: NonEmptyString = Field(description="Source snapshot path to clone (e.g., 'pool/dataset@snapshot').")
     dataset: NonEmptyString = Field(description="Destination dataset path for the clone (e.g., 'pool/clone').")
     properties: ZFSResourceSnapshotCloneProperties = Field(
@@ -383,22 +392,18 @@ class ZFSResourceSnapshotCloneArgsData(BaseModel):
     )
 
 
-class ZFSResourceSnapshotCloneArgs(BaseModel):
+@model
+class ZFSResourceSnapshotCloneArgs:
     data: ZFSResourceSnapshotCloneArgsData = Field(description="Clone parameters for cloning ZFS snapshots.")
 
-    @classmethod
-    def from_previous(cls, value):
-        properties = value["data"].get("properties") or {}
-        value["data"]["properties"] = {k: v for k, v in properties.items() if ":" not in k}
-        value["data"]["user_properties"] = {k: str(v) for k, v in properties.items() if ":" in k}
-        return value
 
-
-class ZFSResourceSnapshotCloneResult(BaseModel):
+@model
+class ZFSResourceSnapshotCloneResult:
     result: None
 
 
-class ZFSResourceSnapshotCreateArgsData(BaseModel):
+@model
+class ZFSResourceSnapshotCreateArgsData:
     dataset: NonEmptyString = Field(description="Dataset path to snapshot (e.g., 'pool/dataset').")
     name: NonEmptyString = Field(description="Snapshot name (the part after @).")
     recursive: bool = Field(default=False, description="Create snapshots recursively for child datasets.")
@@ -416,15 +421,18 @@ class ZFSResourceSnapshotCreateArgsData(BaseModel):
     )
 
 
-class ZFSResourceSnapshotCreateArgs(BaseModel):
+@model
+class ZFSResourceSnapshotCreateArgs:
     data: ZFSResourceSnapshotCreateArgsData = Field(description="Create parameters for creating ZFS snapshots.")
 
 
-class ZFSResourceSnapshotCreateResult(BaseModel):
+@model
+class ZFSResourceSnapshotCreateResult:
     result: ZFSResourceSnapshotEntry
 
 
-class ZFSResourceSnapshotHoldArgsData(BaseModel):
+@model
+class ZFSResourceSnapshotHoldArgsData:
     path: NonEmptyString = Field(description="Snapshot path to hold (e.g., 'pool/dataset@snapshot').")
     tag: str = Field(default="truenas", description="Hold tag name to apply.")
     recursive: bool = Field(
@@ -439,27 +447,33 @@ class ZFSResourceSnapshotHoldArgsData(BaseModel):
     )
 
 
-class ZFSResourceSnapshotHoldArgs(BaseModel):
+@model
+class ZFSResourceSnapshotHoldArgs:
     data: ZFSResourceSnapshotHoldArgsData = Field(description="Hold parameters for holding ZFS snapshots.")
 
 
-class ZFSResourceSnapshotHoldResult(BaseModel):
+@model
+class ZFSResourceSnapshotHoldResult:
     result: None
 
 
-class ZFSResourceSnapshotHoldsQuery(BaseModel):
+@model
+class ZFSResourceSnapshotHoldsQuery:
     path: NonEmptyString = Field(description="Snapshot path to query holds for (e.g., 'pool/dataset@snapshot').")
 
 
-class ZFSResourceSnapshotHoldsArgs(BaseModel):
+@model
+class ZFSResourceSnapshotHoldsArgs:
     data: ZFSResourceSnapshotHoldsQuery = Field(description="Query parameters for getting holds on a ZFS snapshot.")
 
 
-class ZFSResourceSnapshotHoldsResult(BaseModel):
+@model
+class ZFSResourceSnapshotHoldsResult:
     result: list[str] = Field(description="List of hold tag names on the snapshot.")
 
 
-class ZFSResourceSnapshotReleaseArgsData(BaseModel):
+@model
+class ZFSResourceSnapshotReleaseArgsData:
     path: NonEmptyString = Field(description="Snapshot path to release holds from (e.g., 'pool/dataset@snapshot').")
     tag: str | None = Field(default=None, description="Specific tag to release. If None, releases all hold tags.")
     recursive: bool = Field(
@@ -475,17 +489,20 @@ class ZFSResourceSnapshotReleaseArgsData(BaseModel):
     )
 
 
-class ZFSResourceSnapshotReleaseArgs(BaseModel):
+@model
+class ZFSResourceSnapshotReleaseArgs:
     data: ZFSResourceSnapshotReleaseArgsData = Field(
         description="Release parameters for releasing holds on ZFS snapshots.",
     )
 
 
-class ZFSResourceSnapshotReleaseResult(BaseModel):
+@model
+class ZFSResourceSnapshotReleaseResult:
     result: None
 
 
-class ZFSResourceSnapshotRollbackArgsData(BaseModel):
+@model
+class ZFSResourceSnapshotRollbackArgsData:
     path: NonEmptyString = Field(description="Snapshot path to rollback to (e.g., 'pool/dataset@snapshot').")
     recursive: bool = Field(
         default=False,
@@ -503,29 +520,35 @@ class ZFSResourceSnapshotRollbackArgsData(BaseModel):
     )
 
 
-class ZFSResourceSnapshotRollbackArgs(BaseModel):
+@model
+class ZFSResourceSnapshotRollbackArgs:
     data: ZFSResourceSnapshotRollbackArgsData = Field(
         description="Rollback parameters for rolling back to ZFS snapshots.",
     )
 
 
-class ZFSResourceSnapshotRollbackResult(BaseModel):
+@model
+class ZFSResourceSnapshotRollbackResult:
     result: None
 
 
-class ZFSResourceSnapshotHoldsChange(BaseModel):
+@model
+class ZFSResourceSnapshotHoldsChange:
     holds: list[str] = Field(description="Hold tags on the snapshot after the operation.")
 
 
-class ZFSResourceSnapshotListAddedEvent(BaseModel):
+@model
+class ZFSResourceSnapshotListAddedEvent:
     id: str = Field(description="Path of the snapshot that was created or renamed into place.")
     fields: ZFSResourceSnapshotEntry = Field(description="The snapshot as read back after the operation.")
 
 
-class ZFSResourceSnapshotListChangedEvent(BaseModel):
+@model
+class ZFSResourceSnapshotListChangedEvent:
     id: str = Field(description="Path of the snapshot whose holds changed.")
     fields: ZFSResourceSnapshotHoldsChange = Field(description="The holds of the snapshot after a hold or release.")
 
 
-class ZFSResourceSnapshotListRemovedEvent(BaseModel):
+@model
+class ZFSResourceSnapshotListRemovedEvent:
     id: str = Field(description="Path of the snapshot that was destroyed or renamed away.")

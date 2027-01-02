@@ -4,6 +4,7 @@ from xml.etree import ElementTree
 
 import pytest
 
+from middlewared.api.base import validate
 from middlewared.api.current import VMEntry
 from middlewared.plugins.vm.lifecycle import pylibvirt_vm
 from middlewared.pytest.unit.middleware import Middleware
@@ -20,7 +21,7 @@ def make_vm_entry(**overrides: Any) -> VMEntry:
         display_available=False,
         status={"state": "STOPPED", "pid": None, "domain_state": None},
     )
-    return VMEntry(**(defaults | overrides))
+    return validate(VMEntry, defaults | overrides)
 
 
 def clock_xml(vm: VMEntry) -> str:

@@ -45,7 +45,7 @@ class GMail:
         r.raise_for_status()
 
     def access_token(self, context: ServiceContext, config: MailEntry) -> str:
-        oauth = config.oauth.get_secret_value()
+        oauth = config.oauth
         if oauth is None:
             raise RuntimeError("GMail OAuth is not configured")
 
@@ -75,7 +75,7 @@ class GMail:
     def discard_config(self, context: ServiceContext, config: MailEntry) -> None:
         # Only discard the saved credentials, not new ones that the caller is testing
         saved = context.call_sync2(context.s.mail.config)
-        if saved.oauth.get_secret_value() != config.oauth.get_secret_value():
+        if saved.oauth != config.oauth:
             return
 
         context.middleware.logger.warning("GMail refresh token was rejected. Discarding GMail OAuth")

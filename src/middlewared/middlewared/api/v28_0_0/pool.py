@@ -1,15 +1,16 @@
 from typing import Annotated, Literal, TypeAlias
 
-from pydantic import Discriminator, Field, PositiveInt, Secret
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
+    JsonSchemaExtra,
+    Limits,
     LongString,
     Multiline,
     NonEmptyString,
-    excluded_field,
+    OneOf,
+    PositiveInt,
+    Secret,
+    model,
     single_argument_args,
 )
 
@@ -73,7 +74,8 @@ __all__ = [
 ]
 
 
-class PoolTopology(BaseModel):
+@model
+class PoolTopology:
     data: list = Field(description="Array of data vdev configurations in the pool.")
     log: list = Field(description="Array of ZFS Intent Log (ZIL) vdev configurations.")
     cache: list = Field(description="Array of L2ARC cache vdev configurations.")
@@ -82,7 +84,8 @@ class PoolTopology(BaseModel):
     dedup: list = Field(description="Array of deduplication table vdev configurations.")
 
 
-class PoolEntry(BaseModel):
+@model
+class PoolEntry:
     id: int = Field(description="Unique identifier for this storage pool.")
     name: str = Field(description="Name of the storage pool.")
     guid: str = Field(description="Globally unique identifier (GUID) for this pool.")
@@ -97,7 +100,7 @@ class PoolEntry(BaseModel):
     expand: (
         Annotated[
             dict,
-            Field(
+            JsonSchemaExtra(
                 examples=[
                     {
                         "state": "FINISHED",
@@ -176,7 +179,8 @@ class PoolEntry(BaseModel):
     )
 
 
-class PoolAttach(BaseModel):
+@model
+class PoolAttach:
     target_vdev: str = Field(description="GUID or device name of the target vdev to attach to.")
     new_disk: str = Field(description="Name of the new disk to attach.")
     allow_duplicate_serials: bool = Field(
@@ -185,13 +189,15 @@ class PoolAttach(BaseModel):
     )
 
 
-class PoolAttachment(BaseModel):
+@model
+class PoolAttachment:
     type: str = Field(description="Type of attachment.")
     service: str | None = Field(description="Name of the service using this pool. `null` if not a service attachment.")
     attachments: list[str] = Field(description="Array of specific attachment identifiers or paths.")
 
 
-class PoolCreateEncryptionOptions(BaseModel):
+@model
+class PoolCreateEncryptionOptions:
     """Encryption options for pool creation. Keys are stored by the system for automatic locking/unlocking on \
     import/export of encrypted datasets. If that is not desired, datasets should be created with a passphrase as a \
     key."""
@@ -208,17 +214,18 @@ class PoolCreateEncryptionOptions(BaseModel):
             " brute force attacks but increase unlock time."
         ),
     )
-    passphrase: Secret[Annotated[str, Field(min_length=8)] | None] = Field(
+    passphrase: Secret[Annotated[str, Limits(min_length=8)] | None] = Field(
         default=None,
         description="Must be specified if encryption for root dataset is desired with a passphrase as a key.",
     )
-    key: Secret[Annotated[str, Field(min_length=64, max_length=64)] | None] = Field(
+    key: Secret[Annotated[str, Limits(min_length=64, max_length=64)] | None] = Field(
         default=None,
         description="A hex-encoded key specified as an alternative to using `passphrase`.",
     )
 
 
-class PoolCreateTopologyVdevDRAID(BaseModel):
+@model
+class PoolCreateTopologyVdevDRAID:
     type: Literal["DRAID1", "DRAID2", "DRAID3"] = Field(description="Type of distributed RAID configuration.")
     disks: list[str] = Field(description="Array of disk names to use in this DRAID vdev.")
     draid_data_disks: int | None = Field(default=None, description="Defaults to `zfs.VDEV_DRAID_MAX_CHILDREN`.")
@@ -228,35 +235,40 @@ class PoolCreateTopologyVdevDRAID(BaseModel):
     )
 
 
-class PoolCreateTopologyVdevNonDRAID(BaseModel):
+@model
+class PoolCreateTopologyVdevNonDRAID:
     type: Literal["RAIDZ1", "RAIDZ2", "RAIDZ3", "MIRROR", "STRIPE"] = Field(description="Type of vdev configuration.")
     disks: list[str] = Field(description="Array of disk names to use in this vdev.")
 
 
 PoolCreateTopologyDataVdev: TypeAlias = Annotated[
-    PoolCreateTopologyVdevDRAID | PoolCreateTopologyVdevNonDRAID, Discriminator("type")
+    PoolCreateTopologyVdevDRAID | PoolCreateTopologyVdevNonDRAID, OneOf("type")
 ]
 
 
 PoolCreateTopologySpecialVdev: TypeAlias = PoolCreateTopologyDataVdev
 
 
-class PoolCreateTopologyDedupVdev(BaseModel):
+@model
+class PoolCreateTopologyDedupVdev:
     type: Literal["MIRROR", "STRIPE"] = Field(description="Type of deduplication table vdev configuration.")
     disks: list[str] = Field(description="Array of disk names to use in this dedup vdev.")
 
 
-class PoolCreateTopologyCacheVdev(BaseModel):
+@model
+class PoolCreateTopologyCacheVdev:
     type: Literal["STRIPE"] = Field(description="Type of L2ARC cache vdev configuration (always stripe).")
     disks: list[str] = Field(description="Array of disk names to use in this cache vdev.")
 
 
-class PoolCreateTopologyLogVdev(BaseModel):
+@model
+class PoolCreateTopologyLogVdev:
     type: Literal["MIRROR", "STRIPE"] = Field(description="Type of ZFS Intent Log (ZIL) vdev configuration.")
     disks: list[str] = Field(description="Array of disk names to use in this log vdev.")
 
 
-class PoolCreateTopology(BaseModel):
+@model
+class PoolCreateTopology:
     data: list[PoolCreateTopologyDataVdev] = Field(min_length=1, description="All vdevs must be of the same `type`.")
     special: list[PoolCreateTopologySpecialVdev] = Field(
         default=[],
@@ -277,7 +289,8 @@ class PoolCreateTopology(BaseModel):
     spares: list[str] = Field(default=[], description="Array of spare disk names for the pool.")
 
 
-class PoolCreate(BaseModel):
+@model
+class PoolCreate:
     name: NonEmptyString = Field(description="Name for the new storage pool.")
     encryption: bool = Field(default=False, description="If set, create a ZFS encrypted root dataset for this pool.")
     dedup_table_quota: Literal["AUTO", "CUSTOM", None] = Field(
@@ -331,36 +344,42 @@ class PoolCreate(BaseModel):
     )
 
 
-class PoolDetachOptions(BaseModel):
+@model
+class PoolDetachOptions:
     label: Multiline[str] = Field(description="GUID or device name of the vdev to detach.")
     wipe: bool = Field(default=False, description="Whether to wipe the detached disk after removal.")
 
 
-class PoolExport(BaseModel):
+@model
+class PoolExport:
     cascade: bool = Field(default=False, description="Delete all attachments of the given pool (`pool.attachments`).")
     restart_services: bool = Field(default=False, description="Restart services that have open files on given pool.")
     destroy: bool = Field(default=False, description="PERMANENTLY destroy the pool/data.")
 
 
-class PoolImportFind(BaseModel):
+@model
+class PoolImportFind:
     name: str = Field(description="Name of the pool available for import.")
     guid: str = Field(description="GUID of the pool available for import.")
     status: str = Field(description="Current status of the importable pool.")
     hostname: str = Field(description="Hostname where the pool was last mounted.")
 
 
-class PoolLabel(BaseModel):
+@model
+class PoolLabel:
     label: Multiline[str] = Field(description="The vdev guid or device name.")
 
 
-class PoolProcess(BaseModel):
+@model
+class PoolProcess:
     pid: int = Field(description="Process ID of the process using the pool.")
     name: str = Field(description="Name of the process using the pool.")
     service: str | None = Field(description="Name of the service if this process belongs to a system service.")
     cmdline: Multiline[LongString] | None = Field(description="Full command line of the process.")
 
 
-class PoolReplace(BaseModel):
+@model
+class PoolReplace:
     label: Multiline[str] = Field(description="GUID or device name of the disk to replace.")
     disk: str = Field(description="Name of the new disk to use as replacement.")
     force: bool = Field(default=False, description="Force the replacement even if the new disk appears to be in use.")
@@ -374,29 +393,27 @@ class PoolReplace(BaseModel):
     )
 
 
-class PoolUpdateTopology(PoolCreateTopology, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class PoolUpdateTopology(PoolCreateTopology):
     """Cannot change type of existing vdevs."""
 
     data: list[PoolCreateTopologyDataVdev]
 
 
-class PoolUpdate(PoolCreate, metaclass=ForUpdateMetaclass):
+@model(update=True, omit=("name", "encryption", "encryption_options", "deduplication", "checksum"))
+class PoolUpdate(PoolCreate):
     autotrim: Literal["ON", "OFF"] = Field(description="Whether to enable automatic TRIM operations on the pool.")
-    name: Excluded = excluded_field()
-    encryption: Excluded = excluded_field()
-    encryption_options: Excluded = excluded_field()
-    deduplication: Excluded = excluded_field()
-    checksum: Excluded = excluded_field()
     topology: PoolUpdateTopology = Field(description="Updated topology configuration for adding new vdevs to the pool.")
 
 
-class PoolDdtPruneOptions(BaseModel):
+@model
+class PoolDdtPruneOptions:
     pool_name: NonEmptyString = Field(description="Name of the pool to prune deduplication table entries from.")
-    percentage: Annotated[int, Field(ge=1, le=100)] | None = Field(
+    percentage: Annotated[int, Limits(ge=1, le=100)] | None = Field(
         default=None,
         description="Percentage of deduplication table entries to prune.",
     )
-    days: Annotated[int, Field(ge=1)] | None = Field(
+    days: Annotated[int, Limits(ge=1)] | None = Field(
         default=None,
         description="Remove entries older than this many days.",
     )
@@ -405,73 +422,90 @@ class PoolDdtPruneOptions(BaseModel):
 # -----------------   Args and Results   -------------------- #
 
 
-class PoolDdtPruneArgs(BaseModel):
+@model
+class PoolDdtPruneArgs:
     options: PoolDdtPruneOptions = Field(description="Options for pruning the deduplication table.")
 
 
-class PoolDdtPruneResult(BaseModel):
+@model
+class PoolDdtPruneResult:
     result: None = Field(description="Returns `null` on successful deduplication table pruning.")
 
 
-class PoolDdtPrefetchArgs(BaseModel):
+@model
+class PoolDdtPrefetchArgs:
     pool_name: NonEmptyString = Field(description="Name of the pool to prefetch deduplication table entries for.")
 
 
-class PoolDdtPrefetchResult(BaseModel):
+@model
+class PoolDdtPrefetchResult:
     result: None = Field(description="Returns `null` on successful deduplication table prefetch.")
 
 
-class PoolPrefetchArgs(BaseModel):
+@model
+class PoolPrefetchArgs:
     pool_name: NonEmptyString = Field(description="Name of the pool to prefetch metadata for.")
 
 
-class PoolPrefetchResult(BaseModel):
+@model
+class PoolPrefetchResult:
     result: None = Field(description="Returns `null` on successful metadata prefetch.")
 
 
-class PoolAttachArgs(BaseModel):
+@model
+class PoolAttachArgs:
     oid: int = Field(description="ID of the pool to attach a disk to.")
     options: PoolAttach = Field(description="Configuration for the disk attachment operation.")
 
 
-class PoolAttachResult(BaseModel):
+@model
+class PoolAttachResult:
     result: None = Field(description="Returns `null` on successful disk attachment.")
 
 
-class PoolAttachmentsArgs(BaseModel):
+@model
+class PoolAttachmentsArgs:
     id: int = Field(description="ID of the pool to retrieve attachments for.")
 
 
-class PoolAttachmentsResult(BaseModel):
+@model
+class PoolAttachmentsResult:
     result: list[PoolAttachment] = Field(description="Array of services and resources using this pool.")
 
 
-class PoolCreateArgs(BaseModel):
+@model
+class PoolCreateArgs:
     data: PoolCreate = Field(description="Configuration for creating a new storage pool.")
 
 
-class PoolCreateResult(BaseModel):
+@model
+class PoolCreateResult:
     result: PoolEntry = Field(description="Information about the newly created pool.")
 
 
-class PoolDetachArgs(BaseModel):
+@model
+class PoolDetachArgs:
     id: int = Field(description="ID of the pool to detach a disk from.")
     options: PoolDetachOptions = Field(description="Configuration for the disk detachment operation.")
 
 
-class PoolDetachResult(BaseModel):
+@model
+class PoolDetachResult:
     result: Literal[True] = Field(description="Indicates successful disk detachment.")
 
 
-class PoolExpandArgs(BaseModel):
+@model
+class PoolExpandArgs:
     id: int = Field(description="ID of the pool to expand.")
 
 
-class PoolExpandResult(BaseModel):
+@model
+class PoolExpandResult:
     result: None = Field(description="Returns `null` on successful pool expansion initiation.")
 
 
-class PoolExportArgs(BaseModel):
+@model
+class PoolExportArgs:
     id: int = Field(description="ID of the pool to export.")
     options: PoolExport = Field(
         default_factory=PoolExport,
@@ -479,139 +513,170 @@ class PoolExportArgs(BaseModel):
     )
 
 
-class PoolExportResult(BaseModel):
+@model
+class PoolExportResult:
     result: None = Field(description="Returns `null` on successful pool export.")
 
 
-class PoolFilesystemChoicesArgs(BaseModel):
+@model
+class PoolFilesystemChoicesArgs:
     types: list[Literal["FILESYSTEM", "VOLUME"]] = Field(
         default=["FILESYSTEM", "VOLUME"],
         description="Dataset types to include in the results.",
     )
 
 
-class PoolFilesystemChoicesResult(BaseModel):
+@model
+class PoolFilesystemChoicesResult:
     result: list[str] = Field(description="Array of available filesystem/dataset paths.")
 
 
-class PoolGetDisksArgs(BaseModel):
+@model
+class PoolGetDisksArgs:
     id: int | None = Field(
         default=None,
         description="ID of the pool to get disks for. If `null`, returns disks from all pools.",
     )
 
 
-class PoolGetDisksResult(BaseModel):
+@model
+class PoolGetDisksResult:
     result: list[str] = Field(description="Array of disk device names used in the specified pool(s).")
 
 
-class PoolImportFindArgs(BaseModel):
+@model
+class PoolImportFindArgs:
     pass
 
 
-class PoolImportFindResult(BaseModel):
+@model
+class PoolImportFindResult:
     result: list[PoolImportFind] = Field(description="Pools available for import.")
 
 
 @single_argument_args("pool_import")
-class PoolImportPoolArgs(BaseModel):
+@model
+class PoolImportPoolArgs:
     guid: str = Field(description="GUID of the pool to import.")
     name: NonEmptyString | None = Field(default=None, description="If specified, import the pool using this name.")
 
 
-class PoolImportPoolResult(BaseModel):
+@model
+class PoolImportPoolResult:
     result: Literal[True] = Field(description="Indicates successful pool import.")
 
 
-class PoolReimportArgs(BaseModel):
+@model
+class PoolReimportArgs:
     id: int = Field(description="ID of the pool to reimport.")
 
 
-class PoolReimportResult(BaseModel):
+@model
+class PoolReimportResult:
     result: Literal[True] = Field(description="Indicates successful pool reimport.")
 
 
-class PoolIsUpgradedArgs(BaseModel):
+@model
+class PoolIsUpgradedArgs:
     id: int = Field(description="ID of the pool to check upgrade status for.")
 
 
-class PoolIsUpgradedResult(BaseModel):
+@model
+class PoolIsUpgradedResult:
     result: bool = Field(description="Whether the pool has been upgraded to the latest feature flags.")
 
 
-class PoolOfflineArgs(BaseModel):
+@model
+class PoolOfflineArgs:
     id: int = Field(description="ID of the pool to modify.")
     options: PoolLabel = Field(description="Disk identifier to take offline.")
 
 
-class PoolOfflineResult(BaseModel):
+@model
+class PoolOfflineResult:
     result: Literal[True]
 
 
-class PoolOnlineArgs(BaseModel):
+@model
+class PoolOnlineArgs:
     id: int = Field(description="ID of the pool to bring a disk online in.")
     options: PoolLabel = Field(description="Disk identifier to bring online.")
 
 
-class PoolOnlineResult(BaseModel):
+@model
+class PoolOnlineResult:
     result: Literal[True] = Field(description="Indicates successful disk online operation.")
 
 
-class PoolProcessesArgs(BaseModel):
+@model
+class PoolProcessesArgs:
     id: int = Field(description="ID of the pool to get processes for.")
 
 
-class PoolProcessesResult(BaseModel):
+@model
+class PoolProcessesResult:
     result: list[PoolProcess] = Field(description="Array of processes currently using the pool.")
 
 
-class PoolRemoveArgs(BaseModel):
+@model
+class PoolRemoveArgs:
     id: int = Field(description="ID of the pool to remove a disk from.")
     options: PoolLabel = Field(description="Disk identifier to remove from the pool.")
 
 
-class PoolRemoveResult(BaseModel):
+@model
+class PoolRemoveResult:
     result: None = Field(description="Returns `null` on successful disk removal.")
 
 
-class PoolReplaceArgs(BaseModel):
+@model
+class PoolReplaceArgs:
     id: int = Field(description="ID of the pool to replace a disk in.")
     options: PoolReplace = Field(description="Configuration for the disk replacement operation.")
 
 
-class PoolReplaceResult(BaseModel):
+@model
+class PoolReplaceResult:
     result: Literal[True] = Field(description="Indicates successful disk replacement initiation.")
 
 
-class PoolScrubArgs(BaseModel):
+@model
+class PoolScrubArgs:
     id: int = Field(description="ID of the pool to perform scrub action on.")
     action: Literal["START", "STOP", "PAUSE"] = Field(description="The scrub action to perform.")
 
 
-class PoolScrubResult(BaseModel):
+@model
+class PoolScrubResult:
     result: None = Field(description="Returns `null` on successful scrub action.")
 
 
-class PoolUpdateArgs(BaseModel):
+@model
+class PoolUpdateArgs:
     id: int = Field(description="ID of the pool to update.")
     data: PoolUpdate = Field(description="Updated configuration for the pool.")
 
 
-class PoolUpdateResult(BaseModel):
+@model
+class PoolUpdateResult:
     result: PoolEntry = Field(description="The updated pool configuration.")
 
 
-class PoolUpgradeArgs(BaseModel):
+@model
+class PoolUpgradeArgs:
     id: int = Field(description="ID of the pool to upgrade to the latest feature flags.")
 
 
-class PoolUpgradeResult(BaseModel):
+@model
+class PoolUpgradeResult:
     result: Literal[True] = Field(description="Indicates successful pool upgrade.")
 
 
-class PoolValidateNameArgs(BaseModel):
+@model
+class PoolValidateNameArgs:
     pool_name: NonEmptyString = Field(description="Pool name to validate for compliance with naming rules.")
 
 
-class PoolValidateNameResult(BaseModel):
+@model
+class PoolValidateNameResult:
     result: Literal[True] = Field(description="Indicates the pool name is valid.")

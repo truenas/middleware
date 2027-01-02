@@ -12,7 +12,7 @@ from typing import Any
 import truenas_keyring
 from truenas_pam_session import iterate_sessions
 
-from middlewared.api.base import BaseModel, NonEmptyString
+from middlewared.api.base import NonEmptyString, model
 from middlewared.api.current import QueryOptions
 from middlewared.service import Service, filterable_api_method, periodic, private
 from middlewared.utils.filter_list import filter_list
@@ -30,7 +30,8 @@ KEYRING_KEEPALIVE_INTERVAL = 86400
 # expose in future by moving APIs here to formal external definitions
 
 
-class SecuritySessionEntry(BaseModel):
+@model
+class SecuritySessionEntry:
     session_uuid: NonEmptyString
     """ UUID for the PAM session """
     pid: int

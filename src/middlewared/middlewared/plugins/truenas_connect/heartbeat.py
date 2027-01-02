@@ -5,12 +5,12 @@ import datetime
 import logging
 from typing import Any
 
-from pydantic import Secret
 from truenas_connect_utils.config import decode_and_validate_token, get_account_id_and_system_id
 from truenas_connect_utils.exceptions import UnauthorizedError
 from truenas_connect_utils.urls import get_heartbeat_url
 
 from middlewared.alert.source.truenas_connect import TNCHeartbeatConnectionFailureAlert
+from middlewared.api.base import dump
 from middlewared.api.current import TrueNASLicenseUploadOptions
 from middlewared.service import CallError, ServiceContext
 from middlewared.utils.license import LicenseOrigin
@@ -72,7 +72,7 @@ async def _build_payload(context: ServiceContext) -> dict[str, Any]:
     issued_at = issued.issued_at if issued is not None else None
 
     return {
-        'alerts': [alert.model_dump() for alert in await context.call2(context.s.alert.list)],
+        'alerts': [dump(alert) for alert in await context.call2(context.s.alert.list)],
         'stats': stats,
         'fingerprint': fingerprint,
         'license_id': license_id,
@@ -105,7 +105,7 @@ async def _persist_new_token(context: ServiceContext, tnc_config: dict[str, Any]
     # The daemon follows system_id through this event. Its middleware subscriber refreshes the credential
     # on disk; only the public entry, never the token, goes to subscribers.
     entry = await context.call2(context.s.tn_connect.config)
-    context.middleware.send_event('tn_connect.config', 'CHANGED', fields=entry.model_dump())
+    context.middleware.send_event('tn_connect.config', 'CHANGED', fields=dump(entry))
 
 
 async def _maybe_install_license(context: ServiceContext, pem: str) -> None:
@@ -117,7 +117,7 @@ async def _maybe_install_license(context: ServiceContext, pem: str) -> None:
         return
 
     try:
-        await context.call2(context.s.truenas.license.upload, Secret(pem), TrueNASLicenseUploadOptions())
+        await context.call2(context.s.truenas.license.upload, pem, TrueNASLicenseUploadOptions())
     except Exception:
         logger.error('TNC Heartbeat: failed to install delivered license', exc_info=True)
     else:

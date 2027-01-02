@@ -25,7 +25,7 @@ class PagerDutyAlertService(ProThreadedAlertService[PagerDutyServiceModel]):
             "https://events.pagerduty.com/generic/2010-04-15/create_event.json",
             headers={"Content-type": "application/json"},
             data=json.dumps({
-                "service_key": self.attributes.service_key.get_secret_value(),
+                "service_key": self.attributes.service_key,
                 "event_type": event_type,
                 "description": description,
                 "incident_key": alert.uuid,

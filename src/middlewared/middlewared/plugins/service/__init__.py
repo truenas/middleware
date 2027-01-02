@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, overload
 
 from middlewared.alert.source.deprecated_service import DeprecatedServiceAlert
 from middlewared.api import api_method
+from middlewared.api.base import dump, validate
 from middlewared.api.current import (
     QueryFilters,
     QueryOptions,
@@ -162,14 +163,14 @@ class ServiceService(CRUDService[ServiceEntry]):
 
         if set(filter_getattrs(filters)) & {'state', 'pids'}:
             services = [
-                ServiceEntry(**row)
+                validate(ServiceEntry, row)
                 for row in await self.middleware.call('datastore.query', 'services.services', [], default_options)
             ]
             return filter_list(services, filters, options, model=ServiceEntry)
 
         return self._handle_generic_query_result(
             await self.middleware.call(
-                'datastore.query', 'services.services', filters, options.model_dump() | default_options,
+                'datastore.query', 'services.services', filters, dump(options) | default_options,
             ),
             options.count,
             options.get,

@@ -8,12 +8,13 @@ from truenas_pynetif.address.netlink import IFOperState, get_link, get_link_addr
 from truenas_pynetif.netlink import AddressAlreadyExists, AddressDoesNotExist, DeviceNotFound, netlink_route
 
 from middlewared.api import api_method
-from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, IPvAnyAddress, excluded_field
+from middlewared.api.base import IPvAnyAddress, model
 from middlewared.service import CallError, CRUDService
 import middlewared.sqlalchemy as sa
 
 
-class RDMAInterfaceEntry(BaseModel):
+@model
+class RDMAInterfaceEntry:
     id: int
     node: str = ''
     ifname: str
@@ -22,43 +23,51 @@ class RDMAInterfaceEntry(BaseModel):
     mtu: int = 5000
 
 
-class RdmaInterfaceCreateCheck(BaseModel):
+@model
+class RdmaInterfaceCreateCheck:
     ping_ip: str
     ping_mac: str
 
 
+@model(omit=("id",))
 class RdmaInterfaceCreate(RDMAInterfaceEntry):
-    id: Excluded = excluded_field()
     check: RdmaInterfaceCreateCheck | None = None
 
 
-class RdmaInterfaceUpdate(RdmaInterfaceCreate, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class RdmaInterfaceUpdate(RdmaInterfaceCreate):
     pass
 
 
-class RdmaInterfaceCreateArgs(BaseModel):
+@model
+class RdmaInterfaceCreateArgs:
     data: RdmaInterfaceCreate
 
 
-class RdmaInterfaceCreateResult(BaseModel):
+@model
+class RdmaInterfaceCreateResult:
     result: RDMAInterfaceEntry | None
     """`None` indicates that the RDMA interface failed to be created."""
 
 
-class RdmaInterfaceUpdateArgs(BaseModel):
+@model
+class RdmaInterfaceUpdateArgs:
     id: int
     data: RdmaInterfaceUpdate
 
 
-class RdmaInterfaceUpdateResult(BaseModel):
+@model
+class RdmaInterfaceUpdateResult:
     result: RDMAInterfaceEntry
 
 
-class RdmaInterfaceDeleteArgs(BaseModel):
+@model
+class RdmaInterfaceDeleteArgs:
     id: int
 
 
-class RdmaInterfaceDeleteResult(BaseModel):
+@model
+class RdmaInterfaceDeleteResult:
     result: Literal[True]
 
 

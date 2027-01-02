@@ -11,6 +11,7 @@ import contextlib
 import errno
 from typing import TYPE_CHECKING, Any
 
+from middlewared.api.base import dump
 from middlewared.api.current import (
     TrueNASConnectEnrolledKey,
     TrueNASConnectEnrollKey,
@@ -107,7 +108,7 @@ async def all_keys(context: ServiceContext) -> list[TrueNASConnectEnrolledKey]:
 async def send_keys_changed(context: ServiceContext) -> None:
     # The last event has to have the latest list.
     async with send_lock:
-        keys = [key.model_dump() for key in await all_keys(context)]
+        keys = [dump(key) for key in await all_keys(context)]
         context.middleware.send_event("tn_connect.enrolled_keys", "CHANGED", fields={"keys": keys})
 
 

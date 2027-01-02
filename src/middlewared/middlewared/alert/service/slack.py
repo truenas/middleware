@@ -16,7 +16,7 @@ class SlackAlertService(ThreadedAlertService[SlackServiceModel]):
 
     def send_sync(self, alerts: list[Alert[Any]], gone_alerts: list[Alert[Any]], new_alerts: list[Alert[Any]]) -> None:
         r = requests.post(
-            self.attributes.url.get_secret_value(),
+            self.attributes.url,
             headers={"Content-type": "application/json"},
             data=json.dumps({
                 "text": html.escape(self._format_alerts_sync(alerts, gone_alerts, new_alerts), quote=False),

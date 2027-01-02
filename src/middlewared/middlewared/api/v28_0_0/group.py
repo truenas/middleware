@@ -1,16 +1,12 @@
 from typing import Literal
 
-from pydantic import Field
-
 from middlewared.api.base import (
-    BaseModel,
     ContainerXID,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     GroupName,
     LocalUID,
     NonEmptyString,
-    excluded_field,
+    model,
 )
 
 __all__ = [
@@ -35,7 +31,8 @@ __all__ = [
 ]
 
 
-class GroupEntry(BaseModel):
+@model
+class GroupEntry:
     id: int = Field(
         description=(
             "This is the API identifier for the group. Use this ID for `group.update` and `group.delete` API calls. "
@@ -126,15 +123,8 @@ class GroupEntry(BaseModel):
     )
 
 
+@model(omit=("id", "builtin", "immutable", "group", "local", "sid", "roles"))
 class GroupCreate(GroupEntry):
-    id: Excluded = excluded_field()
-    builtin: Excluded = excluded_field()
-    immutable: Excluded = excluded_field()
-    group: Excluded = excluded_field()
-    local: Excluded = excluded_field()
-    sid: Excluded = excluded_field()
-    roles: Excluded = excluded_field()
-
     gid: LocalUID | None = Field(
         default=None,
         description="If `null`, it is automatically filled with the next one available.",
@@ -142,35 +132,42 @@ class GroupCreate(GroupEntry):
     name: GroupName
 
 
-class GroupCreateArgs(BaseModel):
+@model
+class GroupCreateArgs:
     group_create: GroupCreate = Field(description="Group configuration data for the new group.")
 
 
-class GroupCreateResult(BaseModel):
+@model
+class GroupCreateResult:
     result: int = Field(description="The API identifier of the newly created group.")
 
 
-class GroupUpdate(GroupCreate, metaclass=ForUpdateMetaclass):
-    gid: Excluded = excluded_field()
+@model(update=True, omit=("gid",))
+class GroupUpdate(GroupCreate):
+    pass
 
 
-class GroupUpdateArgs(BaseModel):
+@model
+class GroupUpdateArgs:
     id: int = Field(description="The API identifier of the group to update.")
     group_update: GroupUpdate = Field(description="Updated group configuration data.")
 
 
-class GroupUpdateResult(BaseModel):
+@model
+class GroupUpdateResult:
     result: int = Field(description="The API identifier of the updated group.")
 
 
-class GroupDeleteOptions(BaseModel):
+@model
+class GroupDeleteOptions:
     delete_users: bool = Field(
         default=False,
         description="Deletes all users that have this group as their primary group.",
     )
 
 
-class GroupDeleteArgs(BaseModel):
+@model
+class GroupDeleteArgs:
     id: int = Field(description="API identifier of the group to delete.")
     options: GroupDeleteOptions = Field(
         default=GroupDeleteOptions(),
@@ -178,32 +175,38 @@ class GroupDeleteArgs(BaseModel):
     )
 
 
-class GroupDeleteResult(BaseModel):
+@model
+class GroupDeleteResult:
     result: int = Field(description="The API identifier of the deleted group.")
 
 
-class GroupGetNextGidArgs(BaseModel):
+@model
+class GroupGetNextGidArgs:
     pass
 
 
-class GroupGetNextGidResult(BaseModel):
+@model
+class GroupGetNextGidResult:
     result: int = Field(description="The next available group ID number.")
 
 
-class GroupGetGroupObj(BaseModel):
+@model
+class GroupGetGroupObj:
     groupname: str | None = Field(default=None, description="Name of the group to look up or `null`.")
     gid: int | None = Field(default=None, description="Group ID to look up or `null`.")
     sid_info: bool = Field(default=False, description="Whether to include SID information in the response.")
 
 
-class GroupGetGroupObjArgs(BaseModel):
+@model
+class GroupGetGroupObjArgs:
     get_group_obj: GroupGetGroupObj = Field(
         default_factory=GroupGetGroupObj,
         description="GroupGetGroupObj parameters.",
     )
 
 
-class GroupGetGroupObjData(BaseModel):
+@model
+class GroupGetGroupObjData:
     gr_name: str = Field(description="Name of the group.")
     gr_gid: int = Field(description="Group ID of the group.")
     gr_mem: list[str] = Field(description="List of group names that are members of the group.")
@@ -223,14 +226,17 @@ class GroupGetGroupObjData(BaseModel):
     local: bool = Field(description="This group is local to the NAS or provided by a directory service.")
 
 
-class GroupGetGroupObjResult(BaseModel):
+@model
+class GroupGetGroupObjResult:
     result: GroupGetGroupObjData = Field(description="Group information from the name service switch.")
 
 
-class GroupHasPasswordEnabledUserArgs(BaseModel):
+@model
+class GroupHasPasswordEnabledUserArgs:
     gids: list[int] = Field(description="Array of group IDs to check for password-enabled users.")
     exclude_user_ids: list[int] = Field(default=[], description="Array of user IDs to exclude from the check.")
 
 
-class GroupHasPasswordEnabledUserResult(BaseModel):
+@model
+class GroupHasPasswordEnabledUserResult:
     result: bool = Field(description="Returns `true` if any of the groups contain password-enabled users.")

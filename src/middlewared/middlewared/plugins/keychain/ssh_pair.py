@@ -8,11 +8,17 @@ import ssl
 from typing import cast
 import urllib.parse
 
-from pydantic import Secret
 from truenas_api_client import Client
 from truenas_api_client.exc import ClientException
 
-from middlewared.api.base import BaseModel, LongString, Multiline, NonEmptyString, convert_model
+from middlewared.api.base import (
+    LongString,
+    Multiline,
+    NonEmptyString,
+    dump,
+    model,
+    validate,
+)
 from middlewared.api.current import (
     KeychainCredentialCreateSSHCredentialsEntry,
     KeychainCredentialCreateSSHKeyPairEntry,
@@ -31,22 +37,26 @@ from middlewared.service_exception import CallError, MatchNotFound
 from .ssh_key import process_ssh_keyscan_output
 
 
-class KeychainCredentialSSHPairArg(BaseModel):
+@model
+class KeychainCredentialSSHPairArg:
     remote_hostname: NonEmptyString
     username: str = "root"
     public_key: Multiline[LongString]
 
 
-class KeychainCredentialSSHPairArgs(BaseModel):
+@model
+class KeychainCredentialSSHPairArgs:
     data: KeychainCredentialSSHPairArg
 
 
-class KeychainCredentialSSHPairResultData(BaseModel):
+@model
+class KeychainCredentialSSHPairResultData:
     port: int
     host_key: Multiline[LongString]
 
 
-class KeychainCredentialSSHPairResult(BaseModel):
+@model
+class KeychainCredentialSSHPairResult:
     result: KeychainCredentialSSHPairResultData
 
 
@@ -115,7 +125,7 @@ def get_ssh_key_pair_with_private_key(context: ServiceContext, id_: int) -> SSHK
 
     ssh_keypair = cast(SSHKeyPairEntry, credential)
 
-    if not ssh_keypair.attributes.get_secret_value().private_key:
+    if not ssh_keypair.attributes.private_key:
         return None
 
     return ssh_keypair
@@ -125,7 +135,7 @@ def remote_ssh_semiautomatic_setup(
     context: ServiceContext,
     data: KeychainCredentialRemoteSSHSemiautomaticSetup,
 ) -> SSHCredentialsEntry:
-    replication_key = get_ssh_key_pair_with_private_key(context, data.private_key.get_secret_value())
+    replication_key = get_ssh_key_pair_with_private_key(context, data.private_key)
     if replication_key is None:
         raise CallError("Specified key pair not found")
 
@@ -137,15 +147,15 @@ def remote_ssh_semiautomatic_setup(
         raise CallError(f"Unable to connect to remote system: {e}")
 
     with client as c:
-        if data.token.get_secret_value():
-            if not c.call("auth.login_with_token", data.token.get_secret_value()):
+        if data.token:
+            if not c.call("auth.login_with_token", data.token):
                 raise CallError("Invalid token")
-        elif data.password.get_secret_value():
+        elif data.password:
             try:
                 c.login_with_password(
                     data.admin_username,
-                    data.password.get_secret_value(),
-                    otp_token=data.otp_token.get_secret_value() or None,
+                    data.password,
+                    otp_token=data.otp_token or None,
                 )
             except ValueError as e:
                 # login_with_password raises ValueError with a descriptive message for:
@@ -161,7 +171,7 @@ def remote_ssh_semiautomatic_setup(
                 {
                     "remote_hostname": "any-host",
                     "username": data.username,
-                    "public_key": replication_key.attributes.get_secret_value().public_key,
+                    "public_key": replication_key.attributes.public_key,
                 },
             )
         except ClientException as e:
@@ -187,26 +197,22 @@ def remote_ssh_semiautomatic_setup(
         except Exception as e:
             raise CallError(f"Error updating remote user attributes: {e}")
 
-    return convert_model(
-        context.call_sync2(
-            context.s.keychaincredential.do_create,
-            KeychainCredentialCreateSSHCredentialsEntry(
-                name=data.name,
-                type="SSH_CREDENTIALS",
-                attributes=Secret(
-                    SSHCredentials(
-                        host=urllib.parse.urlparse(data.url).hostname or "",
-                        port=response["port"],
-                        username=data.username,
-                        private_key=replication_key.id,
-                        remote_host_key=process_ssh_keyscan_output(response["host_key"]),
-                        connect_timeout=data.connect_timeout,
-                    )
-                ),
+    entry = context.call_sync2(
+        context.s.keychaincredential.do_create,
+        KeychainCredentialCreateSSHCredentialsEntry(
+            name=data.name,
+            type="SSH_CREDENTIALS",
+            attributes=SSHCredentials(
+                host=urllib.parse.urlparse(data.url).hostname or "",
+                port=response["port"],
+                username=data.username,
+                private_key=replication_key.id,
+                remote_host_key=process_ssh_keyscan_output(response["host_key"]),
+                connect_timeout=data.connect_timeout,
             ),
         ),
-        SSHCredentialsEntry,
     )
+    return validate(SSHCredentialsEntry, dump(entry, secrets=True))
 
 
 async def _validate_options(
@@ -252,7 +258,7 @@ async def setup_ssh_connection(
             KeychainCredentialCreateSSHKeyPairEntry(
                 name=pkey_config_.name,
                 type="SSH_KEY_PAIR",
-                attributes=Secret(key_config),
+                attributes=key_config,
             ),
         )
     else:
@@ -266,10 +272,13 @@ async def setup_ssh_connection(
         if options.setup_type == "SEMI-AUTOMATIC":
             resp = await context.call2(
                 context.s.keychaincredential.remote_ssh_semiautomatic_setup,
-                KeychainCredentialRemoteSSHSemiautomaticSetup(
-                    **options.semi_automatic_setup.model_dump(expose_secrets=True),
-                    private_key=Secret(ssh_key_pair.id),
-                    name=options.connection_name,
+                validate(
+                    KeychainCredentialRemoteSSHSemiautomaticSetup,
+                    {
+                        **dump(options.semi_automatic_setup, secrets=True),
+                        "private_key": ssh_key_pair.id,
+                        "name": options.connection_name,
+                    },
                 ),
             )
         else:
@@ -278,12 +287,7 @@ async def setup_ssh_connection(
                 KeychainCredentialCreateSSHCredentialsEntry(
                     type="SSH_CREDENTIALS",
                     name=options.connection_name,
-                    attributes=Secret(
-                        SSHCredentials(
-                            **options.manual_setup.model_dump(),
-                            private_key=ssh_key_pair.id,
-                        )
-                    ),
+                    attributes=validate(SSHCredentials, {**dump(options.manual_setup), "private_key": ssh_key_pair.id}),
                 ),
             )
     except Exception:
@@ -291,4 +295,4 @@ async def setup_ssh_connection(
             await context.call2(context.s.keychaincredential.delete, ssh_key_pair.id)
         raise
     else:
-        return convert_model(resp, SSHCredentialsEntry)
+        return validate(SSHCredentialsEntry, dump(resp, secrets=True))

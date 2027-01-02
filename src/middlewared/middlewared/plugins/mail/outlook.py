@@ -23,7 +23,7 @@ class Outlook:
     def xoauth2(self, server: smtplib.SMTP, config: MailEntry) -> None:
         server.ehlo()
 
-        oauth = config.oauth.get_secret_value()
+        oauth = config.oauth
         if not oauth:
             raise CallError("OAuth is not configured")
 

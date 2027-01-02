@@ -1,6 +1,6 @@
 from typing import Literal
 
-from middlewared.api.base import BaseModel
+from middlewared.api.base import model
 from middlewared.api.current import NFSEntry
 
 from .utils import NFSProtocol
@@ -8,12 +8,14 @@ from .utils import NFSProtocol
 NfsSecurityFlavor = Literal["sys", "krb5", "krb5i", "krb5p"]
 
 
-class NFSSecArgs(BaseModel):
+@model
+class NFSSecArgs:
     config: NFSEntry
     has_nfs_principal: bool
 
 
-class NFSSecResult(BaseModel):
+@model
+class NFSSecResult:
     result: list[NfsSecurityFlavor]
 
 

@@ -1,6 +1,4 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 __all__ = [
     "ContainerImageQueryRegistryArgs",
@@ -10,18 +8,22 @@ __all__ = [
 ]
 
 
-class ContainerImageQueryRegistryArgs(BaseModel):
+@model
+class ContainerImageQueryRegistryArgs:
     pass
 
 
-class ContainerImageQueryRegistryResult(BaseModel):
+@model
+class ContainerImageQueryRegistryResult:
     result: list["ContainerImageQueryRegistryResultImage"]
 
 
-class ContainerImageQueryRegistryResultImage(BaseModel):
+@model
+class ContainerImageQueryRegistryResultImage:
     name: str = Field(description="Image name.")
     versions: list["ContainerImageQueryRegistryResultImageVersion"] = Field(description="Available image versions.")
 
 
-class ContainerImageQueryRegistryResultImageVersion(BaseModel):
+@model
+class ContainerImageQueryRegistryResultImageVersion:
     version: str = Field(description="Image version name.")

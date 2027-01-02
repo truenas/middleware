@@ -5,6 +5,7 @@ from typing import Any, cast
 from truenas_acme_utils.client_utils import ACMEClientAndKeyData
 from truenas_acme_utils.client_utils import get_acme_client_and_key as _get_client_and_key
 
+from middlewared.api.base import dump
 from middlewared.plugins.acme_registration.models import ACMERegistrationCreate
 from middlewared.service import ServiceContext
 
@@ -20,9 +21,9 @@ def get_acme_client_and_key_payload(
             context.s.acme.registration.create,
             ACMERegistrationCreate(tos=tos, acme_directory_uri=acme_directory_uri),
         )
-        payload = cast(ACMEClientAndKeyData, entry.model_dump())
+        payload = cast(ACMEClientAndKeyData, dump(entry))
     else:
-        payload = cast(ACMEClientAndKeyData, data[0].model_dump())
+        payload = cast(ACMEClientAndKeyData, dump(data[0]))
     return payload
 
 

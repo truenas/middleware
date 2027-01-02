@@ -6,6 +6,7 @@ from itertools import batched
 import time
 import typing
 
+from middlewared.api.base import dump, query_result_item, validate
 from middlewared.api.current import (
     GraphIdentifier,
     MetricsQuery,
@@ -33,14 +34,13 @@ def to_entries(
     result: list[dict[str, typing.Any]] | dict[str, typing.Any] | int,
     model: type[T],
 ) -> list[T] | T | int:
-    # filterable result models expect the `__query_result_item__` variant of the item model,
-    # not the plain item; constructing the plain model fails serialization validation.
-    constructor = typing.cast(type[T], getattr(model, "__query_result_item__", model))
+    # `select` can leave out any field, which the plain model does not allow.
+    item_type = query_result_item(model)
     if isinstance(result, int):
         return result
     if isinstance(result, dict):
-        return constructor(**result)
-    return [constructor(**row) for row in result]
+        return typing.cast(T, validate(item_type, result))
+    return [validate(item_type, row) for row in result]
 
 
 def disk_identifier(name: str) -> str:
@@ -66,7 +66,7 @@ def list_graphs(
         }
         for graph in GRAPHS.values()
     ]
-    return filter_list(rows, filters, options.model_dump())
+    return filter_list(rows, filters, dump(options))
 
 
 def query_range(query: ReportingQuery) -> tuple[int, int]:

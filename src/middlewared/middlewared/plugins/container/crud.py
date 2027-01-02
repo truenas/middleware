@@ -13,7 +13,7 @@ from truenas_pylibvirt import DomainDoesNotExistError
 from truenas_pylibvirt.domain.base.configuration import parse_numeric_set
 from truenas_pylibvirt.nsexec import ALL_CAPABILITIES as CAPABILITIES
 
-from middlewared.api.base import BaseModel, Excluded, excluded_field
+from middlewared.api.base import dump, model, updated, validate
 from middlewared.api.current import (
     ContainerCreate,
     ContainerCreateResult,
@@ -82,17 +82,18 @@ def cpuset_error(cpuset: str, online: frozenset[int]) -> str | None:
     return None
 
 
+@model(omit=("pool", "image"))
 class ContainerCreateWithDataset(ContainerCreate):
-    pool: Excluded = excluded_field()
-    image: Excluded = excluded_field()
-    dataset: str  # type: ignore[assignment]
+    dataset: str
 
 
-class ContainerCreateWithDatasetArgs(BaseModel):
+@model
+class ContainerCreateWithDatasetArgs:
     container_create: ContainerCreateWithDataset
     """Container create with dataset parameters."""
 
 
+@model
 class ContainerCreateWithDatasetResult(ContainerCreateResult):
     pass
 
@@ -155,7 +156,7 @@ class ContainerServicePart(CRUDServicePart[ContainerEntry]):
     def state_entry(self, row: dict[str, Any]) -> ContainerEntry:
         # State gathering only reads the container's identity to find its libvirt domain, so
         # the runtime-only fields are filled with placeholders just to satisfy the model.
-        return ContainerEntry(**{
+        return validate(ContainerEntry, {
             **self.extend_container(dict(row)),
             'devices': [],
             'status': {'state': 'STOPPED', 'pid': None, 'domain_state': None},
@@ -203,7 +204,7 @@ class ContainerServicePart(CRUDServicePart[ContainerEntry]):
         data = await self.validate(verrors, 'container_create', data)
         verrors.check()
 
-        entry = await self._create(data.model_dump())
+        entry = await self._create(dump(data))
         await self.middleware.call('etc.generate', 'libvirt_guests')
         return entry
 
@@ -224,7 +225,7 @@ class ContainerServicePart(CRUDServicePart[ContainerEntry]):
         verrors.check()
         assert pool is not None
 
-        image = data.image.model_dump()
+        image = dump(data.image)
         pull_job = await self.call2(self.s.container.image.pull, pool, image)
         try:
             image_snapshot = await job.wrap(pull_job)
@@ -270,7 +271,7 @@ class ContainerServicePart(CRUDServicePart[ContainerEntry]):
                 ZFSResourceSnapshotDestroyArgsData(path=f'{dataset}@{source_snapshot}', bypass=True),
             )
 
-        entry = await self._create(data.model_dump(exclude={'pool', 'image'}) | {'dataset': dataset})
+        entry = await self._create(dump(data, exclude={'pool', 'image'}) | {'dataset': dataset})
         await self.middleware.call('etc.generate', 'libvirt_guests')
         return entry
 
@@ -278,7 +279,7 @@ class ContainerServicePart(CRUDServicePart[ContainerEntry]):
         self, id_: int, data: ContainerUpdate, *, audit_callback: AuditCallback,
     ) -> ContainerEntry:
         old = await self.get_instance(id_)
-        new = old.model_copy(update=data.model_dump(exclude_unset=True))
+        new = updated(old, data)
         audit_callback(new.name)
 
         verrors = ValidationErrors()
@@ -296,9 +297,9 @@ class ContainerServicePart(CRUDServicePart[ContainerEntry]):
                 self.s.zfs.resource.rename_impl,
                 ZFSResourceRenameArgsData(current_name=old_dataset, new_name=new_dataset, bypass=True),
             )
-            new = new.model_copy(update={'dataset': new_dataset})
+            new = updated(new, dataset=new_dataset)
 
-        entry = await self._update(id_, new.model_dump(exclude={'id', 'devices', 'status_or_null'}))
+        entry = await self._update(id_, dump(new, exclude={'id', 'devices', 'status_or_null'}))
 
         if old.shutdown_timeout != new.shutdown_timeout:
             await self.middleware.call('etc.generate', 'libvirt_guests')
@@ -396,7 +397,7 @@ class ContainerServicePart(CRUDServicePart[ContainerEntry]):
             )
 
         if data.uuid is None:
-            data = data.model_copy(update={'uuid': str(uuid.uuid4())})
+            data = updated(data, uuid=str(uuid.uuid4()))
 
         if old is None or data.uuid != old.uuid:
             rows = await self.middleware.call('datastore.query', 'container.container', [])
@@ -417,9 +418,8 @@ class ContainerServicePart(CRUDServicePart[ContainerEntry]):
                     idmap_slice = next(
                         s for s in itertools.count(1) if s not in used_slices
                     )
-                    data = data.model_copy(update={
-                        'idmap': data.idmap.model_copy(update={'slice': idmap_slice}),
-                    })
+                    data = updated(data,
+                        idmap=updated(data.idmap, slice=idmap_slice))
 
         if invalid_caps := set(data.capabilities_state) - CAPABILITIES:
             verrors.add(

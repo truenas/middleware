@@ -1,3 +1,4 @@
+from middlewared.api.base import dump, updated
 from middlewared.api.current import SSHEntry, SSHUpdate
 from middlewared.async_validators import validate_port
 from middlewared.service import SystemServicePart, ValidationErrors
@@ -44,7 +45,7 @@ class SSHServicePart(SystemServicePart[SSHEntry]):
 
     async def do_update(self, data: SSHUpdate) -> SSHEntry:
         old = await self.config()
-        new = old.updated(data)
+        new = updated(old, data)
 
         verrors = ValidationErrors()
         if new.bindiface:
@@ -59,7 +60,7 @@ class SSHServicePart(SystemServicePart[SSHEntry]):
         verrors.extend(await validate_port(self.middleware, "ssh_update.tcpport", new.tcpport, "ssh"))
         verrors.check()
 
-        update = new.model_dump()
+        update = dump(new)
         update.pop("id", None)
         await self._update_service(old.id, update)
 

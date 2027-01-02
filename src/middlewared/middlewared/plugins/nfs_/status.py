@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from truenas_os_pyutils.io import atomic_write
 
-from middlewared.api.base import BaseModel
+from middlewared.api.base import model
 from middlewared.api.current import NFSGetNfs3ClientsEntry, NFSGetNfs4ClientsEntry
 from middlewared.service_exception import CallError
 from middlewared.utils.yaml import safe_yaml_load
@@ -18,59 +18,73 @@ NFS4_CLIENTS_DIR = "/proc/fs/nfsd/clients"
 POOL_MODE_PATH = "/sys/module/sunrpc/parameters/pool_mode"
 
 
-class NFSGetRmtabArgs(BaseModel):
+@model
+class NFSGetRmtabArgs:
     pass
 
 
-class NFSGetRmtabResult(BaseModel):
+@model
+class NFSGetRmtabResult:
     result: list[NFSGetNfs3ClientsEntry]
 
 
-class NFSClearNfs3RmtabArgs(BaseModel):
+@model
+class NFSClearNfs3RmtabArgs:
     ip_to_clear: list[str] | None = None
 
 
-class NFSClearNfs3RmtabResult(BaseModel):
+@model
+class NFSClearNfs3RmtabResult:
     result: None
 
 
-class NFSGetNfs4ClientInfoArgs(BaseModel):
+@model
+class NFSGetNfs4ClientInfoArgs:
     id_: str
 
 
-class NFSGetNfs4ClientInfoResult(BaseModel):
+@model
+class NFSGetNfs4ClientInfoResult:
     result: dict[str, Any]
 
 
-class NFSGetNfs4ClientStatesArgs(BaseModel):
+@model
+class NFSGetNfs4ClientStatesArgs:
     id_: str
 
 
-class NFSGetNfs4ClientStatesResult(BaseModel):
+@model
+class NFSGetNfs4ClientStatesResult:
     result: list[Any]
 
 
-class NFSCloseClientStateArgs(BaseModel):
+@model
+class NFSCloseClientStateArgs:
     client_id: str
 
 
-class NFSCloseClientStateResult(BaseModel):
+@model
+class NFSCloseClientStateResult:
     result: None
 
 
-class NFSGetThreadpoolModeArgs(BaseModel):
+@model
+class NFSGetThreadpoolModeArgs:
     pass
 
 
-class NFSGetThreadpoolModeResult(BaseModel):
+@model
+class NFSGetThreadpoolModeResult:
     result: ThreadpoolMode
 
 
-class NFSSetThreadpoolModeArgs(BaseModel):
+@model
+class NFSSetThreadpoolModeArgs:
     pool_mode: ThreadpoolMode
 
 
-class NFSSetThreadpoolModeResult(BaseModel):
+@model
+class NFSSetThreadpoolModeResult:
     result: None
 
 

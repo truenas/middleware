@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import subprocess
 
+from middlewared.api.base import dump
 from middlewared.api.current import CloudBackupEntry, CredentialsEntry
 from middlewared.plugins.cloud_backup.restic import ResticConfig, get_restic_config, restic_error_message
 from middlewared.service import CallError, ServiceContext
@@ -14,7 +15,7 @@ class IncorrectPassword(CallError):
 def ensure_initialized(context: ServiceContext, entry: CloudBackupEntry, credentials: CredentialsEntry) -> None:
     context.call_sync2(context.s.network.general.will_perform_activity, "cloud_backup")
 
-    attrs = entry.attributes.model_dump()
+    attrs = dump(entry.attributes)
     if "bucket" in attrs:
         existing_buckets = [b["Name"] for b in context.call_sync2(context.s.cloudsync.list_buckets, credentials.id)]
         if attrs["bucket"] not in existing_buckets:

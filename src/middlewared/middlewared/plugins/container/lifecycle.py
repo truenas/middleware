@@ -14,6 +14,7 @@ from truenas_pylibvirt import (
 )
 from truenas_pylibvirt import Error as PyLibvirtError
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import (
     ContainerEntry,
     ContainerFilesystemDevice,
@@ -35,7 +36,7 @@ IDMAPPED_ROOT_DIR = "/run/truenas_containers/root"
 # The full enumeration of host UIDs any container's container-uid-0 ever
 # maps to: CONTAINER_ROOT_UID + slice*IDMAP_COUNT for slice in range(1000).
 # - slice 0 is the DEFAULT-idmap row (stored internally; not user-settable).
-# - slice [1, 999] is the ISOLATED range per api/v27_0_0/container.py
+# - slice [1, 999] is the ISOLATED range per api/v28_0_0/container.py
 #   (PositiveInt with lt=1000).
 # - ContainerXID is `ge=1` in api/base/types/user.py, so no local account
 #   can ever claim container-uid 0; container 0 therefore always maps to
@@ -129,7 +130,7 @@ def start(context: ServiceContext, id_: int) -> None:
 
     if container.memory is None:
         # LXC requires <memory> and shows it as MemTotal, so "no limit" has to be the host's RAM.
-        container = container.model_copy(update={"memory": get_memory_info()["total"] // 1024 ** 2})
+        container = updated(container, memory=get_memory_info()["total"] // 1024 ** 2)
 
     pylibvirt_obj = pylibvirt_container(context, container, True)
 
@@ -206,7 +207,7 @@ def stop(context: ServiceContext, id_: int, options: ContainerStopOptions) -> No
 def pylibvirt_container(
     context: ServiceContext, container: ContainerEntry, check_ds: bool = False
 ) -> ContainerDomain:
-    data = container.model_dump()
+    data = dump(container)
 
     data.pop("id", None)
     data.pop("status", None)

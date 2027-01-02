@@ -7,6 +7,7 @@ from middlewared.alert.base import Alert, AlertLevel, OneShotAlertClass
 from middlewared.api.current import Alert as AlertListItem
 from middlewared.api.current import AlertClassConfiguration
 from middlewared.service import ServiceContext
+from middlewared.utils.lang import undefined
 
 from .state import DEFAULT_POLICY
 
@@ -19,7 +20,7 @@ AlertClasses: TypeAlias = dict[str, AlertClassConfiguration]
 
 
 def get_alert_level(alert: Alert[Any], classes: AlertClasses) -> AlertLevel:
-    if (config := classes.get(alert.instance.config.name)) is not None and "level" in config.model_fields_set:
+    if (config := classes.get(alert.instance.config.name)) is not None and config.level is not undefined:
         return AlertLevel[config.level]
 
     level: AlertLevel = alert.instance.config.level
@@ -27,16 +28,14 @@ def get_alert_level(alert: Alert[Any], classes: AlertClasses) -> AlertLevel:
 
 
 def get_alert_policy(alert: Alert[Any], classes: AlertClasses) -> str:
-    if (config := classes.get(alert.instance.config.name)) is not None and "policy" in config.model_fields_set:
+    if (config := classes.get(alert.instance.config.name)) is not None and config.policy is not undefined:
         return config.policy
 
     return DEFAULT_POLICY
 
 
 def get_alert_proactive_support(alert: Alert[Any], classes: AlertClasses) -> bool:
-    if (
-        config := classes.get(alert.instance.config.name)
-    ) is not None and "proactive_support" in config.model_fields_set:
+    if (config := classes.get(alert.instance.config.name)) is not None and config.proactive_support is not undefined:
         return config.proactive_support
 
     return True

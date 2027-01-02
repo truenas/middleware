@@ -3,13 +3,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from middlewared.api.base import BaseModel
     from middlewared.api.current import CloudTaskAttributes
     from middlewared.main import Middleware
     from middlewared.service_exception import ValidationErrors
 
 
-class BaseRcloneRemote[CredentialsT: BaseModel]:
+class BaseRcloneRemote[CredentialsT]:
     credentials_schema: type[CredentialsT]
 
     name: str

@@ -1,8 +1,6 @@
 from typing import Literal
 
-from pydantic import Field
-
-from middlewared.api.base import MAX_SCRUB_THRESHOLD, BaseModel
+from middlewared.api.base import MAX_SCRUB_THRESHOLD, Field, model
 
 __all__ = [
     "ZpoolScrubRun",
@@ -11,7 +9,8 @@ __all__ = [
 ]
 
 
-class ZpoolScrubRun(BaseModel):
+@model
+class ZpoolScrubRun:
     pool_name: str = Field(description="Name of the zpool.")
     scan_type: Literal["SCRUB", "ERRORSCRUB"] = Field(
         default="SCRUB",
@@ -28,9 +27,11 @@ class ZpoolScrubRun(BaseModel):
     )
 
 
-class ZpoolScrubRunArgs(BaseModel):
+@model
+class ZpoolScrubRunArgs:
     data: ZpoolScrubRun = Field(description="Scrub run parameters.")
 
 
-class ZpoolScrubRunResult(BaseModel):
+@model
+class ZpoolScrubRunResult:
     result: None

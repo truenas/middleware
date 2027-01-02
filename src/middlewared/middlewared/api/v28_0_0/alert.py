@@ -1,16 +1,12 @@
 from datetime import datetime
 from typing import Any, Literal, TypeAlias
 
-from pydantic import Field
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     LongString,
     Multiline,
     NotRequired,
-    excluded_field,
+    model,
 )
 
 __all__ = [
@@ -42,14 +38,15 @@ __all__ = [
 AlertLevel: TypeAlias = Literal["INFO", "NOTICE", "WARNING", "ERROR", "CRITICAL", "ALERT", "EMERGENCY"]
 
 
-class Alert(BaseModel):
+@model
+class Alert:
     uuid: str = Field(description="Unique identifier for the alert.")
     source: str = Field(description="Source component that generated the alert.")
     klass: str = Field(description="Alert class identifier for categorization.")
     args: Any = Field(description="Arguments and parameters specific to the alert type.")
     node: str = Field(description="Node identifier in HA systems or hostname for single-node systems.")
     key: LongString = Field(description="Unique key used for alert deduplication and identification.")
-    datetime_: datetime = Field(alias="datetime", description="Timestamp when the alert was first created.")
+    datetime_: datetime = Field(api_name="datetime", description="Timestamp when the alert was first created.")
     last_occurrence: datetime = Field(description="Timestamp of the most recent occurrence of this alert.")
     dismissed: bool = Field(description="Whether the alert has been manually dismissed by a user.")
     mail: Any = Field(description="Email notification configuration and status for this alert.")
@@ -60,20 +57,23 @@ class Alert(BaseModel):
     one_shot: bool = Field(description="Whether this alert will not be dismissed automatically.")
 
 
-class AlertCategoryClass(BaseModel):
+@model
+class AlertCategoryClass:
     id: str = Field(description="Unique identifier for the alert class.")
     title: str = Field(description="Human-readable title for the alert class.")
     level: str = Field(description="Default severity level for alerts in this class.")
     proactive_support: bool = Field(description="Whether this alert class is included in proactive support monitoring.")
 
 
-class AlertCategory(BaseModel):
+@model
+class AlertCategory:
     id: str = Field(description="Unique identifier for the alert category.")
     title: str = Field(description="Human-readable title for the alert category.")
     classes: list[AlertCategoryClass] = Field(description="Array of alert classes within this category.")
 
 
-class AlertClassConfiguration(BaseModel):
+@model
+class AlertClassConfiguration:
     level: AlertLevel = Field(default=NotRequired, description="Severity level for alerts of this class.")
     policy: Literal["IMMEDIATELY", "HOURLY", "DAILY", "NEVER"] = Field(
         default=NotRequired,
@@ -92,34 +92,41 @@ class AlertClassConfiguration(BaseModel):
     )
 
 
-class AlertClassesEntry(BaseModel):
+@model
+class AlertClassesEntry:
     id: int = Field(description="Unique identifier for the alert classes configuration.")
     classes: dict[str, AlertClassConfiguration] = Field(
         description="Object mapping alert class names to their configuration settings.",
     )
 
 
-class AlertClassesUpdate(AlertClassesEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
-
-
-class AlertDismissArgs(BaseModel):
-    uuid: str = Field(description="UUID of the alert to dismiss.")
-
-
-class AlertDismissResult(BaseModel):
-    result: None = Field(description="Returns `null` when the alert is successfully dismissed.")
-
-
-class AlertListArgs(BaseModel):
+@model(update=True, omit=("id",))
+class AlertClassesUpdate(AlertClassesEntry):
     pass
 
 
-class AlertListResult(BaseModel):
+@model
+class AlertDismissArgs:
+    uuid: str = Field(description="UUID of the alert to dismiss.")
+
+
+@model
+class AlertDismissResult:
+    result: None = Field(description="Returns `null` when the alert is successfully dismissed.")
+
+
+@model
+class AlertListArgs:
+    pass
+
+
+@model
+class AlertListResult:
     result: list[Alert] = Field(description="Array of all current alerts in the system.")
 
 
-class AlertListCategoriesOptions(BaseModel):
+@model
+class AlertListCategoriesOptions:
     include_all_products: bool = Field(
         default=False,
         description=(
@@ -129,47 +136,58 @@ class AlertListCategoriesOptions(BaseModel):
     include_hidden_classes: bool = Field(default=False, description="Include hidden alert classes.")
 
 
-class AlertListCategoriesArgs(BaseModel):
+@model
+class AlertListCategoriesArgs:
     options: AlertListCategoriesOptions = Field(default=AlertListCategoriesOptions(), description="List options.")
 
 
-class AlertListCategoriesResult(BaseModel):
+@model
+class AlertListCategoriesResult:
     result: list[AlertCategory] = Field(description="Array of available alert categories and their classes.")
 
 
-class AlertListPoliciesArgs(BaseModel):
+@model
+class AlertListPoliciesArgs:
     pass
 
 
-class AlertListPoliciesResult(BaseModel):
+@model
+class AlertListPoliciesResult:
     result: list[str] = Field(description="Array of available notification policies for alert classes.")
 
 
-class AlertRestoreArgs(BaseModel):
+@model
+class AlertRestoreArgs:
     uuid: str = Field(description="UUID of the dismissed alert to restore.")
 
 
-class AlertRestoreResult(BaseModel):
+@model
+class AlertRestoreResult:
     result: None = Field(description="Returns `null` when the alert is successfully restored.")
 
 
-class AlertClassesUpdateArgs(BaseModel):
+@model
+class AlertClassesUpdateArgs:
     alert_class_update: AlertClassesUpdate = Field(description="Updated alert class configuration settings.")
 
 
-class AlertClassesUpdateResult(BaseModel):
+@model
+class AlertClassesUpdateResult:
     result: AlertClassesEntry = Field(description="The updated alert classes configuration.")
 
 
-class AlertListAddedEvent(BaseModel):
+@model
+class AlertListAddedEvent:
     id: int = Field(description="Event identifier for the added alert.")
     fields: Alert = Field(description="Complete alert data for the newly added alert.")
 
 
-class AlertListChangedEvent(BaseModel):
+@model
+class AlertListChangedEvent:
     id: int = Field(description="Event identifier for the changed alert.")
     fields: Alert = Field(description="Updated alert data with changes.")
 
 
-class AlertListRemovedEvent(BaseModel):
+@model
+class AlertListRemovedEvent:
     id: int = Field(description="Event identifier for the removed alert.")

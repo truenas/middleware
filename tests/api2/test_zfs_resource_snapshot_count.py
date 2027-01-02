@@ -1,10 +1,9 @@
 import time
 
-import pytest
-
 from middlewared.service_exception import ValidationError
 from middlewared.test.integration.assets.pool import dataset, snapshot
 from middlewared.test.integration.utils import call, mock, pool, ssh
+import pytest
 
 
 def test_zfs_resource_snapshot_count_single_dataset():
@@ -155,7 +154,7 @@ def test_zfs_resource_snapshot_count_overlapping_paths_non_recursive():
 
 
 def test_zfs_resource_snapshot_count_duplicate_paths():
-    """Test that duplicate paths are rejected by Pydantic UniqueList"""
+    """Test that duplicate paths are rejected by `UniqueList`"""
     with dataset("test_snap_count_dup") as ds:
         with pytest.raises(Exception) as exc_info:
             call(

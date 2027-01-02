@@ -1,8 +1,8 @@
 from typing import Annotated, Any
 
-from pydantic import BeforeValidator
-
 from middlewared.utils.size import zfs_size_bytes
+
+from ..fields import Before
 
 __all__ = ["MAX_SCRUB_THRESHOLD", "ZFSSize", "ZFSSpaceLimit"]
 
@@ -18,5 +18,5 @@ def _space_limit(value: Any) -> int:
     return zfs_size_bytes(value)
 
 
-ZFSSize = Annotated[int, BeforeValidator(zfs_size_bytes)]
-ZFSSpaceLimit = Annotated[int, BeforeValidator(_space_limit)]
+ZFSSize = Annotated[int, Before(zfs_size_bytes)]
+ZFSSpaceLimit = Annotated[int, Before(_space_limit)]

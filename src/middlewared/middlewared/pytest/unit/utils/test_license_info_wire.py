@@ -127,7 +127,7 @@ def test_projection_matches_the_recorded_wire(label, build, expected):
 
 def test_dates_reach_the_client_as_ejson_dates():
     # WebUI's `ApiDate` is `{$type: 'date', $value: string}`. Keeping the fields as `date`
-    # objects through `model_dump()` is what produces that; a `datetime` would emit `$date`
+    # objects through `dump()` is what produces that; a `datetime` would emit `$date`
     # and a `str` a bare ISO string, either of which breaks the dashboard.
     # Decoded with plain `json`, since `ejson.loads` would turn the wrapper back into a `date`.
     encoded = json.loads(ejson.dumps(_serialized(_v2_license())))

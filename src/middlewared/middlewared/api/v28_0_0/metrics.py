@@ -1,8 +1,11 @@
 from typing import Annotated, Literal
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, NonEmptyString, excluded_field
+from middlewared.api.base import (
+    Field,
+    Limits,
+    NonEmptyString,
+    model,
+)
 
 __all__ = [
     "MetricsCollector",
@@ -36,10 +39,11 @@ __all__ = [
 ]
 
 # The last second of the year 9999
-Timestamp = Annotated[int, Field(ge=0, le=253402300799)]
+Timestamp = Annotated[int, Limits(ge=0, le=253402300799)]
 
 
-class MetricsEntry(BaseModel):
+@model
+class MetricsEntry:
     id: int = Field(description="Placeholder identifier. Not used as there is only one.")
     keep_fine_days: int = Field(
         ge=1,
@@ -60,19 +64,23 @@ class MetricsEntry(BaseModel):
     )
 
 
-class MetricsUpdate(MetricsEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
+@model(update=True, omit=("id",))
+class MetricsUpdate(MetricsEntry):
+    pass
 
 
-class MetricsUpdateArgs(BaseModel):
+@model
+class MetricsUpdateArgs:
     metrics_update: MetricsUpdate = Field(description="Updated metrics configuration.")
 
 
-class MetricsUpdateResult(BaseModel):
+@model
+class MetricsUpdateResult:
     result: MetricsEntry = Field(description="The updated metrics configuration.")
 
 
-class MetricsEntity(BaseModel):
+@model
+class MetricsEntity:
     key: str = Field(
         description=(
             "Identifies the history of the entity. Save this value and not the name, because the name of a disk can "
@@ -82,7 +90,8 @@ class MetricsEntity(BaseModel):
     name: str | None = Field(description="Current name, such as `sda`. `null` for an entity that is not in the system.")
 
 
-class MetricsField(BaseModel):
+@model
+class MetricsField:
     name: str = Field(description="Name of the field in `metrics.query`.")
     kind: Literal["total", "gauge", "peak"] = Field(
         description=(
@@ -97,7 +106,8 @@ class MetricsField(BaseModel):
     description: str = Field(description="What the field counts.")
 
 
-class MetricsCollector(BaseModel):
+@model
+class MetricsCollector:
     name: str = Field(description="Name of the collector in `metrics.query`.")
     interval: int = Field(description="Seconds between two samples.")
     entities: list[MetricsEntity] = Field(
@@ -106,15 +116,18 @@ class MetricsCollector(BaseModel):
     fields: list[MetricsField] = Field(description="The values that each sample has.")
 
 
-class MetricsListArgs(BaseModel):
+@model
+class MetricsListArgs:
     pass
 
 
-class MetricsListResult(BaseModel):
+@model
+class MetricsListResult:
     result: list[MetricsCollector] = Field(description="The collectors with their entities and fields.")
 
 
-class MetricsQuery(BaseModel):
+@model
+class MetricsQuery:
     collector: NonEmptyString = Field(description="Name of a collector, such as `disk`.")
     entities: list[NonEmptyString] | None = Field(
         default=None,
@@ -126,11 +139,13 @@ class MetricsQuery(BaseModel):
     points: int = Field(default=1000, ge=2, le=3000, description="The most points that the answer can have.")
 
 
-class MetricsQueryArgs(BaseModel):
+@model
+class MetricsQueryArgs:
     query: MetricsQuery = Field(description="The values and the time range to read.")
 
 
-class MetricsSeries(BaseModel):
+@model
+class MetricsSeries:
     key: str = Field(description="Key of the entity.")
     name: str | None = Field(
         description="Current name. `null` for an unknown key and for an entity that is not in the system.",
@@ -141,7 +156,8 @@ class MetricsSeries(BaseModel):
     resets: list[int] = Field(description="Times when the totals of this entity started again.")
 
 
-class MetricsHistory(BaseModel):
+@model
+class MetricsHistory:
     step: int = Field(description="Seconds between two points.")
     ts: list[int] = Field(
         description=(
@@ -153,11 +169,13 @@ class MetricsHistory(BaseModel):
     failovers: list[int] = Field(description="Times when the other controller became active.")
 
 
-class MetricsQueryResult(BaseModel):
+@model
+class MetricsQueryResult:
     result: MetricsHistory = Field(description="The history in the time range.")
 
 
-class MetricsLiveEventSourceArgs(BaseModel):
+@model
+class MetricsLiveEventSourceArgs:
     collector: NonEmptyString = Field(description="Name of a collector, such as `disk`.")
     entities: list[NonEmptyString] | None = Field(
         default=None,
@@ -170,7 +188,8 @@ class MetricsLiveEventSourceArgs(BaseModel):
     interval: int = Field(default=1, ge=1, le=300, description="Seconds between two events.")
 
 
-class MetricsLiveEntity(BaseModel):
+@model
+class MetricsLiveEntity:
     key: str = Field(description="Key of the entity.")
     name: str | None = Field(
         description="Current name. `null` for an unknown key and for an entity that is not in the system.",
@@ -186,16 +205,19 @@ class MetricsLiveEntity(BaseModel):
     )
 
 
-class MetricsLive(BaseModel):
+@model
+class MetricsLive:
     ts: float = Field(description="Time of the values in seconds since the epoch.")
     entities: list[MetricsLiveEntity] = Field(description="The values of each entity.")
 
 
-class MetricsLiveEventSourceEvent(BaseModel):
+@model
+class MetricsLiveEventSourceEvent:
     result: MetricsLive = Field(description="The current values.")
 
 
-class MetricsGraphiteExporter(BaseModel):
+@model
+class MetricsGraphiteExporter:
     type: Literal["GRAPHITE"] = Field(description="Send the metrics to a Graphite server over TCP.")
     host: NonEmptyString = Field(description="IP address or hostname of the Graphite server.")
     port: int = Field(
@@ -213,7 +235,8 @@ class MetricsGraphiteExporter(BaseModel):
     )
 
 
-class MetricsExportersEntry(BaseModel):
+@model
+class MetricsExportersEntry:
     id: int = Field(description="Unique identifier of the exporter.")
     name: NonEmptyString = Field(description="Unique name of the exporter.")
     enabled: bool = Field(default=True, description="Whether the exporter sends metrics.")
@@ -231,34 +254,42 @@ class MetricsExportersEntry(BaseModel):
     attributes: MetricsGraphiteExporter = Field(description="Settings that depend on the type of the exporter.")
 
 
+@model(omit=("id",))
 class MetricsExportersCreate(MetricsExportersEntry):
-    id: Excluded = excluded_field()
+    pass
 
 
-class MetricsExportersCreateArgs(BaseModel):
+@model
+class MetricsExportersCreateArgs:
     metrics_exporter_create: MetricsExportersCreate = Field(description="Configuration of the new exporter.")
 
 
-class MetricsExportersCreateResult(BaseModel):
+@model
+class MetricsExportersCreateResult:
     result: MetricsExportersEntry = Field(description="The new exporter.")
 
 
-class MetricsExportersUpdate(MetricsExportersEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
+@model(update=True, omit=("id",))
+class MetricsExportersUpdate(MetricsExportersEntry):
+    pass
 
 
-class MetricsExportersUpdateArgs(BaseModel):
+@model
+class MetricsExportersUpdateArgs:
     id: int = Field(description="ID of the exporter to update.")
     metrics_exporter_update: MetricsExportersUpdate = Field(description="Updated configuration of the exporter.")
 
 
-class MetricsExportersUpdateResult(BaseModel):
+@model
+class MetricsExportersUpdateResult:
     result: MetricsExportersEntry = Field(description="The updated exporter.")
 
 
-class MetricsExportersDeleteArgs(BaseModel):
+@model
+class MetricsExportersDeleteArgs:
     id: int = Field(description="ID of the exporter to delete.")
 
 
-class MetricsExportersDeleteResult(BaseModel):
+@model
+class MetricsExportersDeleteResult:
     result: Literal[True] = Field(description="Always `true` when the exporter was deleted.")

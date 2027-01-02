@@ -1,11 +1,7 @@
-from pydantic import Field
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     NonEmptyString,
-    excluded_field,
+    model,
 )
 
 __all__ = [
@@ -32,7 +28,8 @@ __all__ = [
 ]
 
 
-class FailoverEntry(BaseModel):
+@model
+class FailoverEntry:
     id: int = Field(description="Unique identifier for the failover configuration.")
     disabled: bool = Field(description="When true, HA will be administratively disabled.")
     timeout: int = Field(
@@ -45,18 +42,14 @@ class FailoverEntry(BaseModel):
         ),
     )
 
-    @classmethod
-    def to_previous(cls, value):
-        value["master"] = True
-        return value
 
-
-class FailoverSyncToPeer(BaseModel):
+@model
+class FailoverSyncToPeer:
     reboot: bool = Field(default=False, description="Reboot the other controller after syncing.")
 
 
-class FailoverUpdate(FailoverEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
+@model(update=True, omit=("id",))
+class FailoverUpdate(FailoverEntry):
     timeout: int = Field(
         ge=0,
         le=120,
@@ -73,7 +66,8 @@ class FailoverUpdate(FailoverEntry, metaclass=ForUpdateMetaclass):
     )
 
 
-class FailoverUpgrade(BaseModel):
+@model
+class FailoverUpgrade:
     train: NonEmptyString | None = Field(
         default=None,
         description="Update train to use for the upgrade or `null` for default.",
@@ -91,89 +85,109 @@ class FailoverUpgrade(BaseModel):
     resume_manual: bool = Field(default=False, description="Whether to resume a manual upgrade operation.")
 
 
-class FailoverBecomePassiveArgs(BaseModel):
+@model
+class FailoverBecomePassiveArgs:
     pass
 
 
-class FailoverBecomePassiveResult(BaseModel):
+@model
+class FailoverBecomePassiveResult:
     result: None = Field(description="Returns `null` when the node successfully becomes passive.")
 
 
-class FailoverGetIpsArgs(BaseModel):
+@model
+class FailoverGetIpsArgs:
     pass
 
 
-class FailoverGetIpsResult(BaseModel):
+@model
+class FailoverGetIpsResult:
     result: list[str] = Field(description="Array of IP addresses configured for failover.")
 
 
-class FailoverLicensedArgs(BaseModel):
+@model
+class FailoverLicensedArgs:
     pass
 
 
-class FailoverLicensedResult(BaseModel):
+@model
+class FailoverLicensedResult:
     result: bool = Field(
         description="Returns `true` if the system is licensed for high availability, `false` otherwise.",
     )
 
 
-class FailoverNodeArgs(BaseModel):
+@model
+class FailoverNodeArgs:
     pass
 
 
-class FailoverNodeResult(BaseModel):
+@model
+class FailoverNodeResult:
     result: str = Field(description="Identifier of the current failover node (A or B).")
 
 
-class FailoverStatusArgs(BaseModel):
+@model
+class FailoverStatusArgs:
     pass
 
 
-class FailoverStatusResult(BaseModel):
+@model
+class FailoverStatusResult:
     result: str = Field(description="Current status of the failover system.")
 
 
-class FailoverSyncFromPeerArgs(BaseModel):
+@model
+class FailoverSyncFromPeerArgs:
     pass
 
 
-class FailoverSyncFromPeerResult(BaseModel):
+@model
+class FailoverSyncFromPeerResult:
     result: None = Field(description="Returns `null` when the sync from peer operation is successfully started.")
 
 
-class FailoverSyncToPeerArgs(BaseModel):
+@model
+class FailoverSyncToPeerArgs:
     options: FailoverSyncToPeer = Field(
         default=FailoverSyncToPeer(),
         description="Options for syncing configuration to the peer node.",
     )
 
 
-class FailoverSyncToPeerResult(BaseModel):
+@model
+class FailoverSyncToPeerResult:
     result: None = Field(description="Returns `null` when the sync to peer operation is successfully started.")
 
 
-class FailoverUpdateArgs(BaseModel):
+@model
+class FailoverUpdateArgs:
     data: FailoverUpdate = Field(description="Updated failover configuration data.")
 
 
-class FailoverUpdateResult(BaseModel):
+@model
+class FailoverUpdateResult:
     result: FailoverEntry = Field(description="The updated failover configuration.")
 
 
-class FailoverUpgradeArgs(BaseModel):
+@model
+class FailoverUpgradeArgs:
     failover_upgrade: FailoverUpgrade = Field(
         default=FailoverUpgrade(),
         description="Failover upgrade configuration options.",
     )
 
 
-class FailoverUpgradeResult(BaseModel):
+@model
+class FailoverUpgradeResult:
     result: bool = Field(description="Returns `true` when the failover upgrade is successfully initiated.")
 
 
-class FailoverStatusChangedEvent(BaseModel):
+@model
+class FailoverStatusChangedEvent:
     fields: "FailoverStatusChangedEventFields" = Field(description="Event fields.")
 
 
-class FailoverStatusChangedEventFields(BaseModel):
+@model
+class FailoverStatusChangedEventFields:
     status: str = Field(description="Current status of the failover system.")

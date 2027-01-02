@@ -4,6 +4,7 @@ import subprocess
 
 from truenas_os_pyutils.io import atomic_write
 
+from middlewared.api.base import dump
 from middlewared.main import Middleware
 from middlewared.service import CallError, Service
 
@@ -48,7 +49,7 @@ def render(service: Service, middleware: Middleware) -> None:
 
     expected_files = set()
     certs = [
-        c.model_dump(expose_secrets=True)
+        dump(c, secrets=True)
         for c in middleware.call_sync2(middleware.services.certificate.query)
     ]
 

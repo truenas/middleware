@@ -2,18 +2,19 @@ from abc import ABC
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BeforeValidator, Field, StringConstraints
 from zettarepl.snapshot.name import validate_snapshot_naming_schema
 
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
+    Before,
+    Field,
     JsonSchemaExtra,
+    Limits,
     LongString,
     Multiline,
     NonEmptyString,
     NotRequired,
-    excluded_field,
+    OneOf,
+    model,
     single_argument_args,
 )
 from middlewared.plugins.zfs_.validation_utils import validate_snapshot_name
@@ -50,14 +51,14 @@ def validate_snapshot_naming_schema_and_return(value: NonEmptyString):
     return value
 
 
-ReplicationSnapshotNamingSchema = Annotated[NonEmptyString, AfterValidator(validate_snapshot_naming_schema_and_return)]
+ReplicationSnapshotNamingSchema = Annotated[NonEmptyString, validate_snapshot_naming_schema_and_return]
 SNAPSHOT_NAME = Annotated[
     NonEmptyString,
-    BeforeValidator(_validate_snapshot_name),
+    Before(_validate_snapshot_name),
 ]
 UserPropertyKey = Annotated[
     str,
-    StringConstraints(pattern=".*:.*"),
+    Limits(pattern=".*:.*"),
     JsonSchemaExtra(
         description="ZFS user property key in namespace:property format (e.g., "
         "'custom:backup_policy', 'org:created_by')."
@@ -65,7 +66,8 @@ UserPropertyKey = Annotated[
 ]
 
 
-class PoolSnapshotEntryPropertyFields(BaseModel):
+@model
+class PoolSnapshotEntryPropertyFields:
     value: Multiline[LongString] = Field(description="Current effective value of the ZFS property as a string.")
     rawvalue: Multiline[LongString] = Field(description="Raw string value of the ZFS property as stored.")
     source: Literal["NONE", "DEFAULT", "LOCAL", "TEMPORARY", "INHERITED", "RECEIVED"] = Field(
@@ -83,13 +85,15 @@ class PoolSnapshotEntryPropertyFields(BaseModel):
     parsed: Any = Field(description="Property value parsed into the appropriate type (string, boolean, integer, etc.).")
 
 
-class PoolSnapshotHoldTag(BaseModel):
+@model
+class PoolSnapshotHoldTag:
     truenas: int = Field(default=NotRequired, description="Present if a hold has been placed on the snapshot.")
 
 
-class PoolSnapshotRetentionPST(BaseModel):
+@model
+class PoolSnapshotRetentionPST:
     datetime_: datetime = Field(
-        alias="datetime",
+        api_name="datetime",
         description="Timestamp when the snapshot will be eligible for removal.",
     )
     source: Literal["periodic_snapshot_task"] = Field(
@@ -98,15 +102,17 @@ class PoolSnapshotRetentionPST(BaseModel):
     periodic_snapshot_task_id: int = Field(description="ID of the periodic snapshot task managing this retention.")
 
 
-class PoolSnapshotRetentionProperty(BaseModel):
+@model
+class PoolSnapshotRetentionProperty:
     datetime_: datetime = Field(
-        alias="datetime",
+        api_name="datetime",
         description="Timestamp when the snapshot will be eligible for removal.",
     )
     source: Literal["property"] = Field(description="Indicates retention is managed by ZFS properties.")
 
 
-class PoolSnapshotEntry(BaseModel):
+@model
+class PoolSnapshotEntry:
     id: str = Field(description="Full snapshot identifier including dataset and snapshot name.")
     properties: dict[str, PoolSnapshotEntryPropertyFields] = Field(
         description="Object mapping ZFS property names to their values and metadata.",
@@ -118,17 +124,18 @@ class PoolSnapshotEntry(BaseModel):
     dataset: str = Field(description="Name of the dataset this snapshot was taken from.")
     createtxg: str = Field(description="Transaction group ID when the snapshot was created.")
     holds: PoolSnapshotHoldTag = Field(default=NotRequired, description="Returned when options.extra.holds is set.")
-    retention: (
-        Annotated[PoolSnapshotRetentionPST | PoolSnapshotRetentionProperty, Field(discriminator="source")] | None
-    ) = Field(default=NotRequired, description="Returned when options.extra.retention is set.")
+    retention: Annotated[PoolSnapshotRetentionPST | PoolSnapshotRetentionProperty, OneOf("source")] | None = Field(
+        default=NotRequired, description="Returned when options.extra.retention is set."
+    )
 
 
+@model(omit=("holds", "retention"))
 class PoolSnapshotCreateUpdateEntry(PoolSnapshotEntry):
-    holds: Excluded = excluded_field()
-    retention: Excluded = excluded_field()
+    pass
 
 
-class PoolSnapshotCreateTemplate(BaseModel, ABC):
+@model
+class PoolSnapshotCreateTemplate(ABC):
     dataset: NonEmptyString = Field(description="Name of the dataset to create a snapshot of.")
     recursive: bool = Field(default=False, description="Whether to recursively snapshot child datasets.")
     exclude: list[str] = Field(default=[], description="Array of dataset patterns to exclude from recursive snapshots.")
@@ -140,26 +147,31 @@ class PoolSnapshotCreateTemplate(BaseModel, ABC):
     )
 
 
+@model
 class PoolSnapshotCreateWithName(PoolSnapshotCreateTemplate):
     name: NonEmptyString = Field(description="Explicit name for the snapshot.")
 
 
+@model
 class PoolSnapshotCreateWithSchema(PoolSnapshotCreateTemplate):
     naming_schema: ReplicationSnapshotNamingSchema = Field(
         description="Naming schema pattern to generate the snapshot name automatically.",
     )
 
 
-class PoolSnapshotDeleteOptions(BaseModel):
+@model
+class PoolSnapshotDeleteOptions:
     defer: bool = Field(default=False, description="Defer deletion of the snapshot.")
     recursive: bool = Field(default=False, description="Whether to recursively delete child snapshots.")
 
 
-class PoolSnapshotHoldOptions(BaseModel):
+@model
+class PoolSnapshotHoldOptions:
     recursive: bool = Field(default=False, description="Hold snapshots recursively.")
 
 
-class PoolSnapshotReleaseOptions(BaseModel):
+@model
+class PoolSnapshotReleaseOptions:
     recursive: bool = Field(
         default=False,
         description=(
@@ -169,7 +181,8 @@ class PoolSnapshotReleaseOptions(BaseModel):
     )
 
 
-class PoolSnapshotRollbackOptions(BaseModel):
+@model
+class PoolSnapshotRollbackOptions:
     recursive: bool = Field(
         default=False,
         description="Destroy any snapshots more recent than the one specified.",
@@ -185,12 +198,14 @@ class PoolSnapshotRollbackOptions(BaseModel):
     )
 
 
-class PoolSnapshotUserPropertyUpdate(BaseModel):
+@model
+class PoolSnapshotUserPropertyUpdate:
     key: UserPropertyKey = Field(description="The property name in namespace:property format.")
     value: Multiline[LongString] = Field(description="The new value to assign to the user property.")
 
 
-class PoolSnapshotUpdate(BaseModel):
+@model
+class PoolSnapshotUpdate:
     user_properties_update: list[PoolSnapshotUserPropertyUpdate] = Field(
         default=[],
         description="User properties to set. Snapshot user properties cannot be changed, so the call fails.",
@@ -202,7 +217,8 @@ class PoolSnapshotUpdate(BaseModel):
 
 
 @single_argument_args("data")
-class PoolSnapshotCloneArgs(BaseModel):
+@model
+class PoolSnapshotCloneArgs:
     snapshot: NonEmptyString = Field(description="Full name of the snapshot to clone from.")
     dataset_dst: NonEmptyString = Field(description="Name for the new dataset created from the snapshot.")
     dataset_properties: dict = Field(
@@ -211,21 +227,25 @@ class PoolSnapshotCloneArgs(BaseModel):
     )
 
 
-class PoolSnapshotCloneResult(BaseModel):
+@model
+class PoolSnapshotCloneResult:
     result: Literal[True] = Field(description="Clone succeeded.")
 
 
-class PoolSnapshotCreateArgs(BaseModel):
+@model
+class PoolSnapshotCreateArgs:
     data: PoolSnapshotCreateWithName | PoolSnapshotCreateWithSchema = Field(
         description="Configuration for creating a snapshot with either an explicit name or naming schema.",
     )
 
 
-class PoolSnapshotCreateResult(BaseModel):
+@model
+class PoolSnapshotCreateResult:
     result: PoolSnapshotCreateUpdateEntry = Field(description="Information about the newly created snapshot.")
 
 
-class PoolSnapshotDeleteArgs(BaseModel):
+@model
+class PoolSnapshotDeleteArgs:
     id: str = Field(description="ID of the snapshot to delete.")
     options: PoolSnapshotDeleteOptions = Field(
         default_factory=PoolSnapshotDeleteOptions,
@@ -233,11 +253,13 @@ class PoolSnapshotDeleteArgs(BaseModel):
     )
 
 
-class PoolSnapshotDeleteResult(BaseModel):
+@model
+class PoolSnapshotDeleteResult:
     result: Literal[True] = Field(description="Indicates successful snapshot deletion.")
 
 
-class PoolSnapshotHoldArgs(BaseModel):
+@model
+class PoolSnapshotHoldArgs:
     id: str = Field(description="ID of the snapshot to hold.")
     options: PoolSnapshotHoldOptions = Field(
         default_factory=PoolSnapshotHoldOptions,
@@ -245,11 +267,13 @@ class PoolSnapshotHoldArgs(BaseModel):
     )
 
 
-class PoolSnapshotHoldResult(BaseModel):
+@model
+class PoolSnapshotHoldResult:
     result: None = Field(description="Returns `null` on successful snapshot hold.")
 
 
-class PoolSnapshotReleaseArgs(BaseModel):
+@model
+class PoolSnapshotReleaseArgs:
     id: str = Field(description="ID of the held snapshot to release.")
     options: PoolSnapshotReleaseOptions = Field(
         default_factory=PoolSnapshotReleaseOptions,
@@ -257,11 +281,13 @@ class PoolSnapshotReleaseArgs(BaseModel):
     )
 
 
-class PoolSnapshotReleaseResult(BaseModel):
+@model
+class PoolSnapshotReleaseResult:
     result: None = Field(description="Returns `null` on successful snapshot release.")
 
 
-class PoolSnapshotRollbackArgs(BaseModel):
+@model
+class PoolSnapshotRollbackArgs:
     id: str = Field(description="ID of the snapshot to rollback to.")
     options: PoolSnapshotRollbackOptions = Field(
         default_factory=PoolSnapshotRollbackOptions,
@@ -269,20 +295,24 @@ class PoolSnapshotRollbackArgs(BaseModel):
     )
 
 
-class PoolSnapshotRollbackResult(BaseModel):
+@model
+class PoolSnapshotRollbackResult:
     result: None = Field(description="Returns `null` on successful snapshot rollback.")
 
 
-class PoolSnapshotUpdateArgs(BaseModel):
+@model
+class PoolSnapshotUpdateArgs:
     id: str = Field(description="ID of the snapshot to update.")
     data: PoolSnapshotUpdate = Field(description="The property updates to apply to the snapshot.")
 
 
-class PoolSnapshotUpdateResult(BaseModel):
+@model
+class PoolSnapshotUpdateResult:
     result: PoolSnapshotCreateUpdateEntry = Field(description="Information about the updated snapshot.")
 
 
-class PoolSnapshotRenameOptions(BaseModel):
+@model
+class PoolSnapshotRenameOptions:
     new_name: SNAPSHOT_NAME = Field(description="The new name for the snapshot.")
     force: bool = Field(
         default=False,
@@ -296,12 +326,14 @@ class PoolSnapshotRenameOptions(BaseModel):
     recursive: bool = Field(default=False, description="Recursively rename the snapshots of all descendant resources.")
 
 
-class PoolSnapshotRenameArgs(BaseModel):
+@model
+class PoolSnapshotRenameArgs:
     id: NonEmptyString = Field(description="Current ID of the snapshot to rename.")
     options: PoolSnapshotRenameOptions = Field(
         description="The rename operation options including the new name and force flag.",
     )
 
 
-class PoolSnapshotRenameResult(BaseModel):
+@model
+class PoolSnapshotRenameResult:
     result: None = Field(description="Returns `null` on successful snapshot rename.")

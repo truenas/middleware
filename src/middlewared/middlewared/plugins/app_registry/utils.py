@@ -29,7 +29,7 @@ def _docker_cli_auth_key(uri: str) -> str:
 def generate_docker_auth_config(auth_list: list[AppRegistryEntry]) -> dict[str, Any]:
     auths: dict[str, dict[str, str]] = {}
     for auth in auth_list:
-        creds = f'{auth.username.get_secret_value()}:{auth.password.get_secret_value()}'
+        creds = f'{auth.username}:{auth.password}'
         # Key by what docker CLI will look up, not by the raw stored URI — see
         # _docker_cli_auth_key for the Docker Hub quirk this guards against.
         auths[_docker_cli_auth_key(auth.uri)] = {

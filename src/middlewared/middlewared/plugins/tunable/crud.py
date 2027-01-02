@@ -3,6 +3,7 @@ from __future__ import annotations
 import errno
 from typing import TYPE_CHECKING, Any
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import TunableCreate, TunableEntry, TunableUpdate
 from middlewared.service import CRUDServicePart, ValidationErrors
 from middlewared.service_exception import CallError
@@ -99,7 +100,7 @@ class TunableServicePart(CRUDServicePart[TunableEntry]):
         elif data.type == 'ZFS':
             orig_value = await self.to_thread(zfs_parameter_value, data.var)
 
-        create_data = data.model_dump()
+        create_data = dump(data)
         create_data['orig_value'] = orig_value
 
         entry = await self._create(create_data)
@@ -115,7 +116,7 @@ class TunableServicePart(CRUDServicePart[TunableEntry]):
                     if data.update_initramfs:
                         await update_initramfs(self.middleware, failover_licensed)
             else:
-                await handle_tunable_change(self.middleware, entry.model_dump(), failover_licensed)
+                await handle_tunable_change(self.middleware, dump(entry), failover_licensed)
         except Exception:
             await self._delete(entry.id)
             raise
@@ -127,7 +128,7 @@ class TunableServicePart(CRUDServicePart[TunableEntry]):
 
         failover_licensed = await self._check_ha()
 
-        new = old.updated(data)
+        new = updated(old, data)
         if new.value != old.value:
             if restriction := line_break_restriction(new.type, new.value):
                 verrors = ValidationErrors()
@@ -138,10 +139,10 @@ class TunableServicePart(CRUDServicePart[TunableEntry]):
                 verrors.add('tunable_update.value', restriction, errno.EPERM)
                 raise verrors
 
-        if old.model_dump(exclude={'update_initramfs'}) == new.model_dump(exclude={'update_initramfs'}):
+        if dump(old, exclude={'update_initramfs'}) == dump(new, exclude={'update_initramfs'}):
             return old
 
-        await self._update(id_, new.model_dump())
+        await self._update(id_, dump(new))
 
         try:
             if new.type == 'SYSCTL':
@@ -165,9 +166,9 @@ class TunableServicePart(CRUDServicePart[TunableEntry]):
                     if data.update_initramfs:
                         await update_initramfs(self.middleware, failover_licensed)
             else:
-                await handle_tunable_change(self.middleware, new.model_dump(), failover_licensed)
+                await handle_tunable_change(self.middleware, dump(new), failover_licensed)
         except Exception:
-            await self._update(id_, old.model_dump())
+            await self._update(id_, dump(old))
             raise
 
         return await self.get_instance(id_)
@@ -186,7 +187,7 @@ class TunableServicePart(CRUDServicePart[TunableEntry]):
             await self.to_thread(reset_zfs_parameter, self.middleware, entry, failover_licensed)
             await update_initramfs(self.middleware, failover_licensed)
         else:
-            await handle_tunable_change(self.middleware, entry.model_dump(), failover_licensed)
+            await handle_tunable_change(self.middleware, dump(entry), failover_licensed)
 
     async def _check_ha(self) -> bool:
         failover_licensed = await self.middleware.call('failover.licensed')

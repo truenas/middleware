@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy.exc import IntegrityError
 
+from middlewared.api.base import dump, validate
 from middlewared.api.current import InterfaceEntry, VMNICDevice
 from middlewared.service import ServiceContext
 
@@ -42,7 +43,7 @@ async def persist_link_addresses(ctx: ServiceContext) -> None:
             try:
                 real_interfaces_remote = RealInterfaceCollection(
                     [
-                        InterfaceEntry(**i)
+                        validate(InterfaceEntry, i)
                         for i in await ctx.middleware.call(
                             "failover.call_remote", "interface.query", [INTERFACE_FILTERS]
                         )
@@ -259,7 +260,7 @@ class InterfaceRenamer:
                     "vm.device",
                     vm_device.id,
                     {
-                        "attributes": {**attributes.model_dump(), "nic_attach": new_name},
+                        "attributes": {**dump(attributes), "nic_attach": new_name},
                     },
                     {"ha_sync": False},
                 )

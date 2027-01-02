@@ -1,5 +1,6 @@
 from typing import Any
 
+from middlewared.api.base import dump
 from middlewared.api.current import GPUInfo
 
 
@@ -23,7 +24,7 @@ def get_normalized_gpu_choices(
         gpu_config = get_gpu_base_dict() | {
             'vendor': gpu_info.vendor,
             'description': gpu_info.description,
-            'gpu_details': gpu_info.model_dump(),
+            'gpu_details': dump(gpu_info),
             'pci_slot': pci_slot,
         }
         gpus.append(gpu_config)

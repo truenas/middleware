@@ -19,6 +19,7 @@ import requests
 from truenas_api_client import CALL_TIMEOUT, Client, ClientException, TCPKeepalive
 from websocket._exceptions import WebSocketBadStatusException
 
+from middlewared.api.base import dump
 from middlewared.plugins.failover_.constants import NETWORK_ERRORS
 from middlewared.service import CallError, Service, private
 from middlewared.service_exception import ValidationError
@@ -339,7 +340,7 @@ class FailoverService(Service):
         raise_connect_error = opts.pop('raise_connect_error')
 
         try:
-            return self.CLIENT.call(method, *args, **opts)
+            return self.CLIENT.call(method, *dump(list(args)), **opts)
         except (CallError, ClientException) as e:
             if e.errno in NETWORK_ERRORS + (CallError.ENOMETHOD,):
                 if raise_connect_error:

@@ -2,6 +2,7 @@ import collections
 import enum
 import os
 
+from middlewared.api.base import dump, validate
 from middlewared.api.current import ZFSResourceCreateProperties, ZFSResourceSetProperties
 
 APPS_STATUS = collections.namedtuple('APPS_STATUS', ['status', 'description'])
@@ -29,10 +30,13 @@ class DatasetDefaults:
 
     @staticmethod
     def create_time_props(ds_name: str | None = None) -> ZFSResourceCreateProperties:
-        props = ZFSResourceCreateProperties(
-            casesensitivity='sensitive',
-            normalization='none',
-            **DatasetDefaults.update_only().model_dump(exclude_none=True),
+        props = validate(
+            ZFSResourceCreateProperties,
+            {
+                "casesensitivity": 'sensitive',
+                "normalization": 'none',
+                **dump(DatasetDefaults.update_only(), exclude_none=True),
+            },
         )
         if ds_name == DOCKER_DATASET_NAME:
             props.encryption = 'off'

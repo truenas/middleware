@@ -1,8 +1,6 @@
 from typing import final
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 __all__ = (
     "WebUICryptoCsrProfilesArgs",
@@ -19,14 +17,16 @@ KEY_LENGTH = 2048
 
 
 @final
-class BasicConstraintsModel(BaseModel):
+@model
+class BasicConstraintsModel:
     enabled: bool = Field(default=True, description="Whether the basic constraints extension is enabled.")
     ca: bool = Field(default=False, description="Whether this certificate can act as a certificate authority.")
     extension_critical: bool = Field(default=True, description="Whether this extension is marked as critical.")
 
 
 @final
-class ServerAuthExtendedKeyUsageModel(BaseModel):
+@model
+class ServerAuthExtendedKeyUsageModel:
     # clientAuth is deliberately absent: Google Trust Services answers badCSR to any request asserting it,
     # and the Chrome root programme requires server certificates issued from March 2027 to assert serverAuth
     # alone. Naming serverAuth rather than staying silent matters for a private CA that copies extensions
@@ -41,7 +41,8 @@ class ServerAuthExtendedKeyUsageModel(BaseModel):
 
 
 @final
-class ClientAuthExtendedKeyUsageModel(BaseModel):
+@model
+class ClientAuthExtendedKeyUsageModel:
     # A certificate carrying an extended key usage is only usable for the purposes it names, so a client
     # certificate has to say so or the peer rejects it. Requesting clientAuth means no public CA will issue
     # this, since the baseline requirements make serverAuth mandatory; these profiles target a private CA.
@@ -54,14 +55,16 @@ class ClientAuthExtendedKeyUsageModel(BaseModel):
 
 
 @final
-class SigningKeyUsageModel(BaseModel):
+@model
+class SigningKeyUsageModel:
     enabled: bool = Field(default=True, description="Whether the key usage extension is enabled.")
     extension_critical: bool = Field(default=True, description="Whether this extension is marked as critical.")
     digital_signature: bool = Field(default=True, description="Whether the key can be used for digital signatures.")
 
 
 @final
-class ServerRSAKeyUsageModel(BaseModel):
+@model
+class ServerRSAKeyUsageModel:
     # keyEncipherment is only exercised by the RSA key transport cipher suites, which TLS 1.3 dropped and the
     # nginx template no longer offers. It stays for FTPS and app workloads, which can still negotiate them over
     # TLS 1.2. CA/Browser Forum TLS Baseline Requirements v2.2.9 section 7.1.2.7.11 calls asserting it alongside
@@ -74,7 +77,8 @@ class ServerRSAKeyUsageModel(BaseModel):
 
 
 @final
-class ServerRSACSRExtensionsModel(BaseModel):
+@model
+class ServerRSACSRExtensionsModel:
     BasicConstraints: BasicConstraintsModel = Field(
         default=BasicConstraintsModel(),
         description="Basic constraints extension configuration.",
@@ -90,7 +94,8 @@ class ServerRSACSRExtensionsModel(BaseModel):
 
 
 @final
-class ServerECCSRExtensionsModel(BaseModel):
+@model
+class ServerECCSRExtensionsModel:
     BasicConstraints: BasicConstraintsModel = Field(
         default=BasicConstraintsModel(),
         description="Basic constraints extension configuration.",
@@ -106,7 +111,8 @@ class ServerECCSRExtensionsModel(BaseModel):
 
 
 @final
-class ClientCSRExtensionsModel(BaseModel):
+@model
+class ClientCSRExtensionsModel:
     BasicConstraints: BasicConstraintsModel = Field(
         default=BasicConstraintsModel(),
         description="Basic constraints extension configuration.",
@@ -122,7 +128,8 @@ class ClientCSRExtensionsModel(BaseModel):
 
 
 @final
-class TLSServerRSAProfile(BaseModel):
+@model
+class TLSServerRSAProfile:
     cert_extensions: ServerRSACSRExtensionsModel = Field(
         default=ServerRSACSRExtensionsModel(),
         description="Certificate extensions configuration for RSA certificates.",
@@ -133,7 +140,8 @@ class TLSServerRSAProfile(BaseModel):
 
 
 @final
-class TLSServerECProfile(BaseModel):
+@model
+class TLSServerECProfile:
     cert_extensions: ServerECCSRExtensionsModel = Field(
         default=ServerECCSRExtensionsModel(),
         description="Certificate extensions configuration for EC certificates.",
@@ -144,7 +152,8 @@ class TLSServerECProfile(BaseModel):
 
 
 @final
-class TLSClientRSAProfile(BaseModel):
+@model
+class TLSClientRSAProfile:
     cert_extensions: ClientCSRExtensionsModel = Field(
         default=ClientCSRExtensionsModel(),
         description="Certificate extensions configuration for RSA certificates.",
@@ -155,7 +164,8 @@ class TLSClientRSAProfile(BaseModel):
 
 
 @final
-class TLSClientECProfile(BaseModel):
+@model
+class TLSClientECProfile:
     cert_extensions: ClientCSRExtensionsModel = Field(
         default=ClientCSRExtensionsModel(),
         description="Certificate extensions configuration for EC certificates.",
@@ -166,10 +176,11 @@ class TLSClientECProfile(BaseModel):
 
 
 @final
-class CSRProfilesModel(BaseModel):
+@model
+class CSRProfilesModel:
     tls_server_rsa: TLSServerRSAProfile = Field(
         default_factory=TLSServerRSAProfile,
-        alias="TLS Server (e.g. Web UI, FTPS, Apps) - RSA",
+        api_name="TLS Server (e.g. Web UI, FTPS, Apps) - RSA",
         description=(
             "RSA certificate for services where TrueNAS accepts incoming TLS connections, such as the web UI, "
             "FTPS, and apps. Requests TLS Web Server Authentication only, which every public and ACME CA "
@@ -178,7 +189,7 @@ class CSRProfilesModel(BaseModel):
     )
     tls_server_ec: TLSServerECProfile = Field(
         default_factory=TLSServerECProfile,
-        alias="TLS Server (e.g. Web UI, FTPS, Apps) - EC",
+        api_name="TLS Server (e.g. Web UI, FTPS, Apps) - EC",
         description=(
             "Elliptic curve certificate for services where TrueNAS accepts incoming TLS connections, such as the "
             "web UI, FTPS, and apps. Requests TLS Web Server Authentication only, which every public and ACME CA "
@@ -187,7 +198,7 @@ class CSRProfilesModel(BaseModel):
     )
     tls_client_rsa: TLSClientRSAProfile = Field(
         default_factory=TLSClientRSAProfile,
-        alias="TLS Client (e.g. Syslog, LDAP, KMIP) - RSA",
+        api_name="TLS Client (e.g. Syslog, LDAP, KMIP) - RSA",
         description=(
             "RSA certificate for services where TrueNAS connects out and must authenticate itself, such as remote "
             "syslog over TLS, LDAP mutual TLS, and KMIP. Requests TLS Web Client Authentication and is intended "
@@ -196,7 +207,7 @@ class CSRProfilesModel(BaseModel):
     )
     tls_client_ec: TLSClientECProfile = Field(
         default_factory=TLSClientECProfile,
-        alias="TLS Client (e.g. Syslog, LDAP, KMIP) - EC",
+        api_name="TLS Client (e.g. Syslog, LDAP, KMIP) - EC",
         description=(
             "Elliptic curve certificate for services where TrueNAS connects out and must authenticate itself, such "
             "as remote syslog over TLS, LDAP mutual TLS, and KMIP. Requests TLS Web Client Authentication and is "
@@ -205,12 +216,14 @@ class CSRProfilesModel(BaseModel):
     )
 
 
-class WebUICryptoCsrProfilesArgs(BaseModel):
+@model
+class WebUICryptoCsrProfilesArgs:
     pass
 
 
 @final
-class WebUICryptoCsrProfilesResult(BaseModel):
+@model
+class WebUICryptoCsrProfilesResult:
     result: CSRProfilesModel = Field(
         default=CSRProfilesModel(),
         description="Predefined certificate profiles for common use cases.",

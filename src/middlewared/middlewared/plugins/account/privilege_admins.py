@@ -85,7 +85,7 @@ async def local_administrators(
     if not administrators:
         root_user = next(u for u in users if u.username == "root")
         if root_user.id not in exclude_user_ids:
-            if unixhash_is_valid(root_user.unixhash.get_secret_value()):
+            if unixhash_is_valid(root_user.unixhash):
                 # This can only be if `always_has_root_password_enabled` is `True`
                 administrators = [root_user]
 

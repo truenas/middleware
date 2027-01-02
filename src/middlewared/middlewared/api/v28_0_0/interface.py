@@ -1,18 +1,15 @@
-from typing import Annotated, Any, Literal
-
-from pydantic import Field
+from typing import Annotated, Literal
 
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     IPv4Address,
     IPvAnyAddress,
+    Limits,
     Multiline,
     NonEmptyString,
     NotRequired,
     UniqueList,
-    excluded_field,
+    model,
     single_argument_args,
 )
 
@@ -81,7 +78,8 @@ __all__ = [
 FecModeName = Literal["AUTO", "OFF", "RS", "BASER", "LLRS"]
 
 
-class InterfaceEntryAlias(BaseModel):
+@model
+class InterfaceEntryAlias:
     type: str = Field(description="The type of IP address (INET for IPv4, INET6 for IPv6).")
     address: str = Field(description="The IP address value.")
     netmask: str | int = Field(
@@ -89,17 +87,20 @@ class InterfaceEntryAlias(BaseModel):
     )
 
 
+@model
 class InterfaceEntryStateAlias(InterfaceEntryAlias):
     netmask: str | int = NotRequired
     broadcast: str = Field(default=NotRequired, description="Broadcast address for the network interface.")
 
 
-class InterfaceEntryStatePort(BaseModel):
+@model
+class InterfaceEntryStatePort:
     name: str = Field(description="The name of the port interface.")
     flags: list[str] = Field(description="List of flags associated with the port.")
 
 
-class InterfaceEntryState(BaseModel):
+@model
+class InterfaceEntryState:
     name: str = Field(description="Current name of the network interface.")
     orig_name: str = Field(description="Original name of the network interface before any renaming.")
     description: Multiline[str] = Field(description="Human-readable description of the network interface.")
@@ -212,7 +213,8 @@ class InterfaceEntryState(BaseModel):
     )
 
 
-class InterfaceCommonOptions(BaseModel):
+@model
+class InterfaceCommonOptions:
     bridge_members: list[str] = Field(
         default=[],
         description="Interface names that are members of this bridge. Only relevant for BRIDGE interfaces.",
@@ -266,6 +268,7 @@ class InterfaceCommonOptions(BaseModel):
     )
 
 
+@model
 class InterfaceEntry(InterfaceCommonOptions):
     id: str = Field(description="Unique identifier for the network interface.")
     name: str = Field(description="Name of the network interface.")
@@ -369,15 +372,9 @@ class InterfaceEntry(InterfaceCommonOptions):
         ),
     )
 
-    @classmethod
-    def to_previous(cls, value: dict[str, Any]) -> dict[str, Any]:
-        for key in ("fec_mode", "lag_protocol", "enable_learning"):
-            if value.get(key) is None:
-                value.pop(key, None)
-        return value
 
-
-class InterfaceChoicesOptions(BaseModel):
+@model
+class InterfaceChoicesOptions:
     bridge_members: bool = Field(default=False, description="Include BRIDGE members.")
     lag_ports: bool = Field(default=False, description="Include LINK_AGGREGATION ports.")
     vlan_parent: bool = Field(default=True, description="Include VLAN parent interface.")
@@ -395,7 +392,8 @@ class InterfaceChoicesOptions(BaseModel):
     )
 
 
-class InterfaceCommitOptions(BaseModel):
+@model
+class InterfaceCommitOptions:
     rollback: bool = Field(default=True, description="Roll back changes in case they fail to apply.")
     checkin_timeout: int = Field(
         default=60,
@@ -406,7 +404,8 @@ class InterfaceCommitOptions(BaseModel):
     )
 
 
-class InterfaceCreateFailoverAlias(BaseModel):
+@model
+class InterfaceCreateFailoverAlias:
     type: Literal["INET", "INET6"] = Field(
         default="INET",
         description="The type of IP address (INET for IPv4, INET6 for IPv6).",
@@ -414,10 +413,12 @@ class InterfaceCreateFailoverAlias(BaseModel):
     address: IPvAnyAddress = Field(description="The IP address for the failover alias.")
 
 
+@model
 class InterfaceCreateAlias(InterfaceCreateFailoverAlias):
     netmask: int = Field(description="The network mask in CIDR notation.")
 
 
+@model
 class InterfaceCreate(InterfaceCommonOptions):
     name: str = Field(
         default=NotRequired,
@@ -438,7 +439,7 @@ class InterfaceCreate(InterfaceCommonOptions):
             "failover events and can trigger failover when they fail."
         ),
     )
-    failover_vhid: Annotated[int, Field(ge=1, le=255)] | None = Field(
+    failover_vhid: Annotated[int, Limits(ge=1, le=255)] | None = Field(
         default=None,
         description=(
             "Virtual Host ID for VRRP failover configuration. Must be unique within the VRRP group and match between "
@@ -503,20 +504,21 @@ class InterfaceCreate(InterfaceCommonOptions):
     )
     vlan_parent_interface: str = Field(default=NotRequired, description="Parent interface for VLAN configuration.")
     vlan_tag: int = Field(ge=1, le=4094, default=NotRequired, description="VLAN tag number (1-4094).")
-    vlan_pcp: Annotated[int, Field(ge=0, le=7)] | None = Field(
+    vlan_pcp: Annotated[int, Limits(ge=0, le=7)] | None = Field(
         default=None,
         description=(
             "Priority Code Point for VLAN traffic prioritization (0-7). Values 0-7 map to different QoS priority "
             "levels, with 0 being lowest and 7 highest priority."
         ),
     )
-    mtu: Annotated[int, Field(ge=68, le=9216)] | None = Field(
+    mtu: Annotated[int, Limits(ge=68, le=9216)] | None = Field(
         default=None,
         description="Maximum transmission unit size for the interface (68-9216 bytes).",
     )
 
 
-class InterfaceIPInUseOptions(BaseModel):
+@model
+class InterfaceIPInUseOptions:
     ipv4: bool = Field(default=True, description="Include IPv4 addresses in the results.")
     ipv6: bool = Field(default=True, description="Include IPv6 addresses in the results.")
     ipv6_link_local: bool = Field(default=False, description="Include IPv6 link-local addresses in the results.")
@@ -529,21 +531,23 @@ class InterfaceIPInUseOptions(BaseModel):
     )
 
 
-class InterfaceIPInUseItem(BaseModel):
+@model
+class InterfaceIPInUseItem:
     type: str = Field(description="The type of IP address (INET for IPv4, INET6 for IPv6).")
     address: IPvAnyAddress = Field(description="The IP address that is in use.")
     netmask: int = Field(description="The network mask in CIDR notation.")
     broadcast: str = Field(default=NotRequired, description="The broadcast address for IPv4 networks.")
 
 
-class InterfaceServicesRestartedOnSyncItem(BaseModel):
+@model
+class InterfaceServicesRestartedOnSyncItem:
     type: str = Field(description="The type of service restart event.")
     service: str = Field(description="The name of the service that was restarted.")
     ips: list[str] = Field(description="List of IP addresses associated with the service restart.")
 
 
-class InterfaceUpdate(InterfaceCreate, metaclass=ForUpdateMetaclass):
-    type: Excluded = excluded_field()
+@model(update=True, omit=("type",))
+class InterfaceUpdate(InterfaceCreate):
     fec_mode: FecModeName = Field(
         description=(
             "Forward Error Correction (FEC) mode. Only valid for physical interfaces.\n"
@@ -564,76 +568,92 @@ class InterfaceUpdate(InterfaceCreate, metaclass=ForUpdateMetaclass):
 # -------------------   Args and Results   ------------------- #
 
 
-class InterfaceBridgeMembersChoicesArgs(BaseModel):
+@model
+class InterfaceBridgeMembersChoicesArgs:
     id: str | None = Field(
         default=None,
         description="Name of existing bridge interface whose member interfaces should be included in the result.",
     )
 
 
-class InterfaceBridgeMembersChoicesResult(BaseModel):
+@model
+class InterfaceBridgeMembersChoicesResult:
     result: dict[str, str] = Field(description="IDs of available interfaces that can be added to a bridge interface.")
 
 
-class InterfaceCancelRollbackArgs(BaseModel):
+@model
+class InterfaceCancelRollbackArgs:
     pass
 
 
-class InterfaceCancelRollbackResult(BaseModel):
+@model
+class InterfaceCancelRollbackResult:
     result: None = Field(description="No return value for successful cancel rollback operation.")
 
 
-class InterfaceCheckinArgs(BaseModel):
+@model
+class InterfaceCheckinArgs:
     pass
 
 
-class InterfaceCheckinResult(BaseModel):
+@model
+class InterfaceCheckinResult:
     result: None = Field(description="No return value for successful checkin operation.")
 
 
-class InterfaceCheckinWaitingArgs(BaseModel):
+@model
+class InterfaceCheckinWaitingArgs:
     pass
 
 
-class InterfaceCheckinWaitingResult(BaseModel):
+@model
+class InterfaceCheckinWaitingResult:
     result: int | None = Field(description="Number of seconds left to wait or `null` if not waiting.")
 
 
-class InterfaceChoicesArgs(BaseModel):
+@model
+class InterfaceChoicesArgs:
     options: InterfaceChoicesOptions = Field(
         default_factory=InterfaceChoicesOptions,
         description="Options for filtering interface choices.",
     )
 
 
-class InterfaceChoicesResult(BaseModel):
+@model
+class InterfaceChoicesResult:
     result: dict[str, str] = Field(description="Names and descriptions of available network interfaces.")
 
 
-class InterfaceCommitArgs(BaseModel):
+@model
+class InterfaceCommitArgs:
     options: InterfaceCommitOptions = Field(
         default_factory=InterfaceCommitOptions,
         description="Options for committing interface changes.",
     )
 
 
-class InterfaceCommitResult(BaseModel):
+@model
+class InterfaceCommitResult:
     result: None = Field(description="No return value for successful commit operation.")
 
 
-class InterfaceCreateArgs(BaseModel):
+@model
+class InterfaceCreateArgs:
     data: InterfaceCreate = Field(description="Configuration data for the new interface.")
 
 
-class InterfaceCreateResult(BaseModel):
+@model
+class InterfaceCreateResult:
     result: InterfaceEntry = Field(description="The created interface configuration.")
 
 
-class InterfaceNetworkConfigToBeRemovedArgs(BaseModel):
+@model
+class InterfaceNetworkConfigToBeRemovedArgs:
     pass
 
 
-class InterfaceNetworkConfigToBeRemovedResult(BaseModel):
+@model
+class InterfaceNetworkConfigToBeRemovedResult:
     result: list[Literal["ipv4gateway", "nameserver1", "nameserver2", "nameserver3"]] = Field(
         description=(
             "The network configuration fields that will be wiped on the next `interface.checkin` call. The current "
@@ -642,30 +662,36 @@ class InterfaceNetworkConfigToBeRemovedResult(BaseModel):
     )
 
 
-class InterfaceDeleteArgs(BaseModel):
+@model
+class InterfaceDeleteArgs:
     id: str = Field(description="ID of the interface to delete.")
 
 
-class InterfaceDeleteResult(BaseModel):
+@model
+class InterfaceDeleteResult:
     result: str = Field(description="ID of the interface that was deleted.")
 
 
-class InterfaceHasPendingChangesArgs(BaseModel):
+@model
+class InterfaceHasPendingChangesArgs:
     pass
 
 
-class InterfaceHasPendingChangesResult(BaseModel):
+@model
+class InterfaceHasPendingChangesResult:
     result: bool = Field(description="Whether there are pending interface changes that need to be committed.")
 
 
-class InterfaceIpInUseArgs(BaseModel):
+@model
+class InterfaceIpInUseArgs:
     options: InterfaceIPInUseOptions = Field(
         default_factory=InterfaceIPInUseOptions,
         description="Options for filtering IP addresses in use.",
     )
 
 
-class InterfaceIpInUseResult(BaseModel):
+@model
+class InterfaceIpInUseResult:
     result: list[InterfaceIPInUseItem] = Field(
         examples=[
             [
@@ -676,136 +702,162 @@ class InterfaceIpInUseResult(BaseModel):
     )
 
 
-class InterfaceLacpduRateChoicesArgs(BaseModel):
+@model
+class InterfaceLacpduRateChoicesArgs:
     pass
 
 
-class InterfaceLacpduRateChoices(BaseModel):
+@model
+class InterfaceLacpduRateChoices:
     SLOW: Literal["SLOW"] = Field(description="Send LACPDUs every 30 seconds for standard link monitoring.")
     FAST: Literal["FAST"] = Field(description="Send LACPDUs every 1 second for rapid link failure detection.")
 
 
-class InterfaceLacpduRateChoicesResult(BaseModel):
+@model
+class InterfaceLacpduRateChoicesResult:
     result: InterfaceLacpduRateChoices = Field(description="Available LACPDU rates for LACP bond interfaces.")
 
 
-class InterfaceLagPortsChoicesArgs(BaseModel):
+@model
+class InterfaceLagPortsChoicesArgs:
     id: str | None = Field(
         default=None,
         description="Name of existing bond interface whose member interfaces should be included in the result.",
     )
 
 
-class InterfaceLagPortsChoicesResult(BaseModel):
+@model
+class InterfaceLagPortsChoicesResult:
     result: dict[str, str] = Field(description="IDs of available interfaces that can be added to a bond interface.")
 
 
-class InterfaceLagSupportedProtocolsArgs(BaseModel):
+@model
+class InterfaceLagSupportedProtocolsArgs:
     pass
 
 
-class InterfaceLagSupportedProtocolsResult(BaseModel):
+@model
+class InterfaceLagSupportedProtocolsResult:
     result: list[Literal["LACP", "FAILOVER", "LOADBALANCE"]] = Field(
         description="Link aggregation protocols a new or updated bond interface may use.",
     )
 
 
-class InterfaceRollbackArgs(BaseModel):
+@model
+class InterfaceRollbackArgs:
     pass
 
 
-class InterfaceRollbackResult(BaseModel):
+@model
+class InterfaceRollbackResult:
     result: None = Field(description="No return value for successful rollback operation.")
 
 
 @single_argument_args("config")
-class InterfaceSaveNetworkConfigArgs(BaseModel):
+@model
+class InterfaceSaveNetworkConfigArgs:
     ipv4gateway: IPv4Address = Field(description="IPv4 address of the default gateway to save.")
     nameserver1: IPvAnyAddress = Field(default=NotRequired, description="Primary DNS server.")
     nameserver2: IPvAnyAddress = Field(default=NotRequired, description="Secondary DNS server.")
     nameserver3: IPvAnyAddress = Field(default=NotRequired, description="Tertiary DNS server.")
 
 
-class InterfaceSaveNetworkConfigResult(BaseModel):
+@model
+class InterfaceSaveNetworkConfigResult:
     result: None = Field(description="No return value for successful save default route operation.")
 
 
-class InterfaceServicesRestartedOnSyncArgs(BaseModel):
+@model
+class InterfaceServicesRestartedOnSyncArgs:
     pass
 
 
-class InterfaceServicesRestartedOnSyncResult(BaseModel):
+@model
+class InterfaceServicesRestartedOnSyncResult:
     result: list[InterfaceServicesRestartedOnSyncItem] = Field(
         description="List of services that were restarted during interface synchronization.",
     )
 
 
-class InterfaceUpdateArgs(BaseModel):
+@model
+class InterfaceUpdateArgs:
     id: str = Field(description="ID of the interface to update.")
     data: InterfaceUpdate = Field(description="Updated interface configuration data.")
 
 
-class InterfaceUpdateResult(BaseModel):
+@model
+class InterfaceUpdateResult:
     result: InterfaceEntry = Field(description="The updated interface configuration.")
 
 
-class InterfaceVlanParentInterfaceChoicesArgs(BaseModel):
+@model
+class InterfaceVlanParentInterfaceChoicesArgs:
     pass
 
 
-class InterfaceVlanParentInterfaceChoicesResult(BaseModel):
+@model
+class InterfaceVlanParentInterfaceChoicesResult:
     result: dict[str, str] = Field(
         description="Names and descriptions of available interfaces for `vlan_parent_interface` attribute.",
     )
 
 
-class InterfaceWebsocketInterfaceArgs(BaseModel):
+@model
+class InterfaceWebsocketInterfaceArgs:
     pass
 
 
-class InterfaceWebsocketInterfaceResult(BaseModel):
+@model
+class InterfaceWebsocketInterfaceResult:
     result: InterfaceEntry | None = Field(
         description="The interface used for the current websocket connection or `null` if not available.",
     )
 
 
-class InterfaceWebsocketLocalIpArgs(BaseModel):
+@model
+class InterfaceWebsocketLocalIpArgs:
     pass
 
 
-class InterfaceWebsocketLocalIpResult(BaseModel):
+@model
+class InterfaceWebsocketLocalIpResult:
     result: IPvAnyAddress | None = Field(
         description="The local IP address for the current websocket session or `null`.",
     )
 
 
-class InterfaceXmitHashPolicyChoicesArgs(BaseModel):
+@model
+class InterfaceXmitHashPolicyChoicesArgs:
     pass
 
 
-class InterfaceXmitHashPolicyChoices(BaseModel):
+@model
+class InterfaceXmitHashPolicyChoices:
     LAYER2: Literal["LAYER2"] = Field(description="Use MAC addresses for traffic distribution across bond members.")
     LAYER2_3: Literal["LAYER2+3"] = Field(
-        alias="LAYER2+3",
+        api_name="LAYER2+3",
         description="Use MAC and IP addresses for traffic distribution across bond members.",
     )
     LAYER3_4: Literal["LAYER3+4"] = Field(
-        alias="LAYER3+4",
+        api_name="LAYER3+4",
         description="Use MAC, IP, and TCP/UDP port information for traffic distribution across bond members.",
     )
 
 
-class InterfaceXmitHashPolicyChoicesResult(BaseModel):
+@model
+class InterfaceXmitHashPolicyChoicesResult:
     result: InterfaceXmitHashPolicyChoices = Field(
         description="Available transmit hash policies for LACP and LOADBALANCE bond interfaces.",
     )
 
 
-class InterfaceAvailableFecModesArgs(BaseModel):
+@model
+class InterfaceAvailableFecModesArgs:
     id: str = Field(description="ID of the interface to query for supported FEC modes.")
 
 
-class InterfaceAvailableFecModesResult(BaseModel):
+@model
+class InterfaceAvailableFecModesResult:
     result: list[FecModeName] = Field(
         description=(
             "List of FEC modes supported by the interface. Empty list if FEC is not supported.\n"

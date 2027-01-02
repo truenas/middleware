@@ -1,36 +1,42 @@
 import pytest
 
-from middlewared.api.base import BaseModel, ForUpdateMetaclass, NotRequired, query_result_item
+from middlewared.api.base import NotRequired, model, query_result_item
 
 from .test_api_dumper_keep_refs import FakeMethod, make_dumper
 
 
-class BareOptions(BaseModel):
+@model
+class BareOptions:
     verbose: bool = False
 
 
-class BareEntry(BaseModel):
+@model
+class BareEntry:
     id: int
     name: str = NotRequired
     options: BareOptions = NotRequired
 
 
-class BareUpdate(BaseModel, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class BareUpdate:
     name: str
     options: BareOptions
 
 
-class BareResultData(BaseModel):
+@model
+class BareResultData:
     entry: BareEntry
     updated: BareUpdate
     queried: list[query_result_item(BareEntry)]
 
 
-class BareTestArgs(BaseModel):
+@model
+class BareTestArgs:
     data: BareUpdate
 
 
-class BareTestResult(BaseModel):
+@model
+class BareTestResult:
     result: BareResultData
 
 

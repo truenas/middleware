@@ -9,9 +9,10 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       alembic: ${{ steps.diff.outputs.alembic }}
+      api: ${{ steps.diff.outputs.api }}
     steps:
       - uses: actions/checkout@v4
-      - name: Find changed alembic files
+      - name: Find changed alembic and API files
         id: diff
         env:
           BASE_SHA: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
@@ -26,6 +27,13 @@ jobs:
             echo "✅ No alembic files changed"
             echo "alembic=false" >> "$GITHUB_OUTPUT"
           fi
+          if git diff --quiet "$BASE_SHA" HEAD -- src/middlewared/middlewared/api .github; then
+            echo "✅ No API files changed"
+            echo "api=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "API files changed"
+            echo "api=true" >> "$GITHUB_OUTPUT"
+          fi
 
   alembic-heads:
     needs: changes
@@ -39,3 +47,34 @@ jobs:
         run: |
           cd src/middlewared
           PYTHONPATH=. python3 -m middlewared.test.linter.alembic_heads
+
+  # The 27 branches do not have `api/versions`, so a change of their API must be copied to this branch.
+  api-stable-27:
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    uses: ./.github/workflows/freeze_api.yml
+    with:
+      branch: stable/27
+      image: "27"
+      compare: true
+
+  api-release-27:
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the files of the 27 releases are up to date
+        run: |
+          # The image follows stable/27, so this compares the models that the files were made from.
+          git ls-remote --heads origin 'release/27.*' | sed 's#.*refs/heads/##' | sort -V |
+            awk -F. '{last[$2] = $0} END {for (i in last) print last[i]}' > branches
+          while read -r BRANCH; do
+            git fetch -q --depth=1 origin "$BRANCH"
+            LINE="$BRANCH $(git rev-parse FETCH_HEAD:src/middlewared/middlewared/api)"
+            if ! grep -qxF "$LINE" .github/api_27_releases.txt; then
+              echo "The API of $BRANCH is new or has changed. Run the Freeze API workflow with $BRANCH, commit its file to"
+              echo "api/versions, and put this line in .github/api_27_releases.txt: $LINE"
+              exit 1
+            fi
+          done < branches

@@ -1,10 +1,8 @@
 from time import sleep
-from typing import Literal, Self
-
-from pydantic import Field, model_validator
+from typing import Literal
 
 from middlewared.api import api_method
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, dump, model, validate
 from middlewared.api.current import GroupEntry, GroupGetGroupObj, UserEntry, UserGetUserObj
 from middlewared.plugins.idmap_.idmap_constants import IDType
 from middlewared.plugins.idmap_.idmap_winbind import WBClient
@@ -27,48 +25,53 @@ from .util_cache import (
 dscache_idtype = Literal['USER', 'GROUP']
 
 
-class DscachePrincipalInfo(BaseModel):
+@model
+class DscachePrincipalInfo:
     idtype: dscache_idtype
     who: str | None = None
     id: int | None = None
 
-    @model_validator(mode='after')
-    def check_identifier(self) -> Self:
+    def verify(self) -> None:
         if self.who is None and self.id is None:
             raise ValueError('who or id required')
 
-        return self
 
-
-class DscacheInsertArgs(BaseModel):
+@model
+class DscacheInsertArgs:
     idtype: dscache_idtype
     cache_entry: UserEntry | GroupEntry
 
 
-class DscacheInsertResult(BaseModel):
+@model
+class DscacheInsertResult:
     result: None
 
 
-class DscacheRetrieveOptions(BaseModel):
+@model
+class DscacheRetrieveOptions:
     smb: bool = True
 
 
-class DscacheRetrieveArgs(BaseModel):
+@model
+class DscacheRetrieveArgs:
     principal_info: DscachePrincipalInfo
     options: DscacheRetrieveOptions = Field(default=DscacheRetrieveOptions())
 
 
-class DscacheRetrieveResult(BaseModel):
+@model
+class DscacheRetrieveResult:
     result: UserEntry | GroupEntry | None
 
 
-class DscacheQueryArgs(BaseModel):
+@model
+class DscacheQueryArgs:
     idtype: dscache_idtype = 'USER'
     filters: list = []
     options: dict = {}
 
 
-class DscacheQueryResult(BaseModel):
+@model
+class DscacheQueryResult:
     result: list[UserEntry | GroupEntry]
 
 
@@ -133,14 +136,14 @@ class DSCache(Service):
 
                     pwdobj = self.call_sync2(
                         self.s.user.get_user_obj,
-                        UserGetUserObj(get_groups=False, sid_info=options['smb'], **who),
+                        validate(UserGetUserObj, {"get_groups": False, "sid_info": options['smb'], **who}),
                     )
                     if options['smb'] and pwdobj.sid is None:
                         # This indicates that idmapping is significantly broken
                         return None
 
                     entry = self.middleware.call_sync('idmap.synthetic_user',
-                                                      pwdobj.model_dump(), pwdobj.sid)
+                                                      dump(pwdobj), pwdobj.sid)
                     if entry is None:
                         return None
                 else:
@@ -150,14 +153,14 @@ class DSCache(Service):
                         who = {'gid': data.get('id')}
 
                     grpobj = self.call_sync2(
-                        self.s.group.get_group_obj, GroupGetGroupObj(sid_info=options['smb'], **who),
+                        self.s.group.get_group_obj, validate(GroupGetGroupObj, {"sid_info": options['smb'], **who}),
                     )
                     if options['smb'] and grpobj.sid is None:
                         # This indicates that idmapping is significantly broken
                         return None
 
                     entry = self.middleware.call_sync('idmap.synthetic_group',
-                                                      grpobj.model_dump(), grpobj.sid)
+                                                      dump(grpobj), grpobj.sid)
                     if entry is None:
                         return None
 

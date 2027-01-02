@@ -1,9 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import ConfigDict, Field, RootModel
-
-from middlewared.api.base import BaseModel, ForUpdateMetaclass, LongString, Multiline, NonEmptyString
+from middlewared.api.base import Field, LongString, Multiline, NonEmptyString, model
 
 __all__ = [
     "CatalogEntry",
@@ -29,7 +27,8 @@ __all__ = [
 ]
 
 
-class CatalogEntry(BaseModel):
+@model
+class CatalogEntry:
     id: NonEmptyString = Field(description="Unique identifier for the catalog.")
     label: Multiline[NonEmptyString] = Field(
         pattern=r"^\w+[\w.-]*$",
@@ -39,55 +38,65 @@ class CatalogEntry(BaseModel):
     location: NonEmptyString = Field(description="Git repository URL or local path to the catalog.")
 
 
-class CatalogUpdate(BaseModel, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class CatalogUpdate:
     preferred_trains: list[NonEmptyString] = Field(
         description="Updated array of preferred train names for the catalog.",
     )
 
 
-class CatalogUpdateArgs(BaseModel):
+@model
+class CatalogUpdateArgs:
     data: CatalogUpdate = Field(description="Catalog update parameters.")
 
 
-class CatalogUpdateResult(BaseModel):
+@model
+class CatalogUpdateResult:
     result: CatalogEntry = Field(description="The updated catalog configuration.")
 
 
-class CatalogTrainsArgs(BaseModel):
+@model
+class CatalogTrainsArgs:
     pass
 
 
-class CatalogTrainsResponse(RootModel[list[NonEmptyString]]):
-    pass
+type CatalogTrainsResponse = list[NonEmptyString]
 
 
-class CatalogTrainsResult(BaseModel):
+@model
+class CatalogTrainsResult:
     result: CatalogTrainsResponse = Field(description="Array of available train names in the catalog.")
 
 
-class CatalogSyncArgs(BaseModel):
+@model
+class CatalogSyncArgs:
     pass
 
 
-class CatalogSyncResult(BaseModel):
+@model
+class CatalogSyncResult:
     result: None = Field(description="Returns `null` when the catalog sync is successfully completed.")
 
 
-class CatalogSyncedArgs(BaseModel):
+@model
+class CatalogSyncedArgs:
     pass
 
 
-class CatalogSyncedResult(BaseModel):
+@model
+class CatalogSyncedResult:
     result: bool = Field(description="Returns `true` if the catalog has been synced at least once, `false` otherwise.")
 
 
-class Maintainer(BaseModel):
+@model
+class Maintainer:
     name: str = Field(description="Name of the app maintainer.")
     email: str = Field(description="Email address of the app maintainer.")
     url: str | None = Field(description="Website URL of the app maintainer or `null`.")
 
 
-class CatalogAppInfo(BaseModel):
+@model(unknown="keep")
+class CatalogAppInfo:
     app_readme: Multiline[LongString] | None = Field(description="HTML content of the app README.")
     categories: list[str] = Field(description="List of categories for the app.")
     description: Multiline[str] = Field(description="Short description of the app.")
@@ -108,16 +117,14 @@ class CatalogAppInfo(BaseModel):
     sources: list[str] = Field(description="List of source URLs.")
     icon_url: str | None = Field(default=None, description="URL of the app icon.")
 
-    # We do this because if we change anything in catalog.json, even older releases will
-    # get this new field and different roles will start breaking due to this
-    model_config = ConfigDict(extra="allow")
 
-
+@model
 class CatalogAppDetails(CatalogAppInfo):
     versions: dict[str, Any] = Field(description="Mapping of version strings.")
 
 
-class CatalogApps(BaseModel):
+@model
+class CatalogApps:
     cache: bool = Field(default=True, description="Whether to use cached catalog data if available.")
     cache_only: bool = Field(default=False, description="Whether to only return cached data without fetching updates.")
     retrieve_all_trains: bool = Field(default=True, description="Whether to retrieve apps from all available trains.")
@@ -127,34 +134,37 @@ class CatalogApps(BaseModel):
     )
 
 
-class CatalogAppsArgs(BaseModel):
+@model
+class CatalogAppsArgs:
     data: CatalogApps = Field(description="Catalog apps query parameters.")
 
 
-class CatalogTrainInfo(RootModel[dict[str, CatalogAppInfo]]):
-    pass
+type CatalogTrainInfo = dict[str, CatalogAppInfo]
 
 
-class CatalogAppsResponse(RootModel[dict[str, CatalogTrainInfo]]):
-    pass
+type CatalogAppsResponse = dict[str, CatalogTrainInfo]
 
 
-class CatalogAppsResult(BaseModel):
+@model
+class CatalogAppsResult:
     result: CatalogAppsResponse = Field(description="Object mapping train names to their app information.")
 
 
-class CatalogAppVersionDetails(BaseModel):
+@model
+class CatalogAppVersionDetails:
     train: NonEmptyString = Field(description="Train name where the app version is located.")
 
 
-class CatalogGetAppDetailsArgs(BaseModel):
+@model
+class CatalogGetAppDetailsArgs:
     app_name: NonEmptyString = Field(description="Name of the app to get details for.")
     app_version_details: CatalogAppVersionDetails = Field(
         description="Version and train information for the specific app.",
     )
 
 
-class CatalogGetAppDetailsResult(BaseModel):
+@model
+class CatalogGetAppDetailsResult:
     result: CatalogAppDetails = Field(
         description="Detailed information about the requested app, including all available versions.",
     )

@@ -5,7 +5,7 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from middlewared.alert.source.dif_formatted_disks import DifFormattedAlert
-from middlewared.api.base import BaseModel
+from middlewared.api.base import dump, model
 from middlewared.api.current import DeviceDisk
 from middlewared.utils.disks import dev_to_ident, get_disks_with_identifiers
 from middlewared.utils.time_utils import utc_now
@@ -18,16 +18,19 @@ RE_IDENT = re.compile(r"^\{(?P<type>.+?)\}(?P<value>.+)$")
 DISK_EXPIRECACHE_DAYS = 7
 
 
-class DiskSyncAllOptions(BaseModel):
+@model
+class DiskSyncAllOptions:
     zfs_guid: bool = False
     """Also synchronize the ZFS GUID of every disk."""
 
 
-class DiskSyncAllArgs(BaseModel):
+@model
+class DiskSyncAllArgs:
     opts: DiskSyncAllOptions = DiskSyncAllOptions()
 
 
-class DiskSyncAllResult(BaseModel):
+@model
+class DiskSyncAllResult:
     result: str | None
 
 
@@ -262,9 +265,9 @@ def sync_all(context: ServiceContext, job: Job, opts: DiskSyncAllOptions) -> str
         job.set_progress(94, "Emitting disk events")
         disks = {i.identifier: i for i in context.call_sync2(context.s.disk.query, [])}
         for add in added:
-            context.middleware.send_event("disk.query", "ADDED", id=add, fields=disks[add].model_dump())
+            context.middleware.send_event("disk.query", "ADDED", id=add, fields=dump(disks[add]))
         for change in changed:
-            context.middleware.send_event("disk.query", "CHANGED", id=change, fields=disks[change].model_dump())
+            context.middleware.send_event("disk.query", "CHANGED", id=change, fields=dump(disks[change]))
         for delete in deleted:
             context.middleware.send_event("disk.query", "REMOVED", id=delete)
 

@@ -1,17 +1,15 @@
 from datetime import datetime
-from typing import Annotated, Literal
-
-from pydantic import Field, Secret, StringConstraints
+from typing import Annotated, Any, Literal
 
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Before,
+    Field,
     HttpVerb,
     LocalUsername,
     NonEmptyString,
     RemoteUsername,
-    excluded_field,
+    Secret,
+    model,
 )
 
 __all__ = [
@@ -33,14 +31,20 @@ __all__ = [
 ]
 
 
-class AllowListItem(BaseModel):
+def strip_whitespace(value: Any) -> Any:
+    return value.strip() if isinstance(value, str) else value
+
+
+@model
+class AllowListItem:
     method: HttpVerb = Field(description="Method allowed for this API endpoint.")
     resource: NonEmptyString = Field(description="API resource path or endpoint this permission applies to.")
 
 
-class ApiKeyEntry(BaseModel):
+@model
+class ApiKeyEntry:
     id: int = Field(description="Unique identifier for the API key.")
-    name: Annotated[NonEmptyString, StringConstraints(strip_whitespace=True)] = Field(
+    name: Annotated[NonEmptyString, Before(strip_whitespace)] = Field(
         max_length=200,
         description="Human-readable name for the API key.",
     )
@@ -64,70 +68,85 @@ class ApiKeyEntry(BaseModel):
     revoked_reason: str | None = Field(description="Reason for API key revocation or `null` if not revoked.")
 
 
+@model
 class ApiKeyEntryWithKey(ApiKeyEntry):
     key: str = Field(description="The actual API key value (only returned on creation).")
     client_key: str = Field(description="Pre-computed SCRAM ClientKey.")
 
 
+@model(
+    omit=(
+        "id",
+        "user_identifier",
+        "salt",
+        "stored_key",
+        "server_key",
+        "iterations",
+        "created_at",
+        "local",
+        "revoked",
+        "revoked_reason",
+    ),
+)
 class ApiKeyCreate(ApiKeyEntry):
-    id: Excluded = excluded_field()
     username: LocalUsername | RemoteUsername
-    user_identifier: Excluded = excluded_field()
-    salt: Excluded = excluded_field()
-    stored_key: Excluded = excluded_field()
-    server_key: Excluded = excluded_field()
-    iterations: Excluded = excluded_field()
-    created_at: Excluded = excluded_field()
-    local: Excluded = excluded_field()
-    revoked: Excluded = excluded_field()
-    revoked_reason: Excluded = excluded_field()
 
 
-class ApiKeyCreateArgs(BaseModel):
+@model
+class ApiKeyCreateArgs:
     api_key_create: ApiKeyCreate = Field(description="API key configuration data for the new key.")
 
 
-class ApiKeyCreateResult(BaseModel):
+@model
+class ApiKeyCreateResult:
     result: ApiKeyEntryWithKey = Field(description="The created API key with the actual key value.")
 
 
-class ApiKeyUpdate(ApiKeyCreate, metaclass=ForUpdateMetaclass):
-    username: Excluded = excluded_field()
+@model(update=True, omit=("username",))
+class ApiKeyUpdate(ApiKeyCreate):
     reset: bool = Field(description="Whether to regenerate a new API key value for this entry.")
 
 
-class ApiKeyUpdateArgs(BaseModel):
+@model
+class ApiKeyUpdateArgs:
     id: int = Field(description="ID of the API key to update.")
     api_key_update: ApiKeyUpdate = Field(description="Updated API key configuration data.")
 
 
-class ApiKeyUpdateResult(BaseModel):
+@model
+class ApiKeyUpdateResult:
     result: ApiKeyEntryWithKey | ApiKeyEntry = Field(
         description="The updated API key (includes key value if reset was performed).",
     )
 
 
-class ApiKeyDeleteArgs(BaseModel):
+@model
+class ApiKeyDeleteArgs:
     id: int = Field(description="ID of the API key to delete.")
 
 
-class ApiKeyDeleteResult(BaseModel):
+@model
+class ApiKeyDeleteResult:
     result: Literal[True] = Field(description="Returns `true` when the API key is successfully deleted.")
 
 
-class ApiKeyMyKeysArgs(BaseModel):
+@model
+class ApiKeyMyKeysArgs:
     pass
 
 
-class ApiKeyMyKeysResult(BaseModel):
+@model
+class ApiKeyMyKeysResult:
     result: list[ApiKeyEntry] = Field(description="Array of API keys owned by the current authenticated user.")
 
 
-class ApiKeyConvertRawKeyArgs(BaseModel):
+@model
+class ApiKeyConvertRawKeyArgs:
     raw_key: Secret[NonEmptyString] = Field(description="The raw API key to convert (format: id-key).")
 
 
-class ApiKeyScramData(BaseModel):
+@model
+class ApiKeyScramData:
     api_key_id: int = Field(description="API key ID.")
     iterations: int = Field(description="Number of iterations of PBKDF2-SHA512.")
     salt: str = Field(description="Base64 encoded salt for API key.")
@@ -136,5 +155,6 @@ class ApiKeyScramData(BaseModel):
     server_key: str = Field(description="SCRAM ServerKey for API key.")
 
 
-class ApiKeyConvertRawKeyResult(BaseModel):
+@model
+class ApiKeyConvertRawKeyResult:
     result: ApiKeyScramData = Field(description="SCRAM authentication data derived from the raw API key.")

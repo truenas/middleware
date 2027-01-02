@@ -1,7 +1,6 @@
-import pytest
-
 from middlewared.test.integration.assets.pool import dataset, snapshot
 from middlewared.test.integration.utils import call, pool, ssh
+import pytest
 
 
 def test_zfs_resource_snapshot_list_specific_path():
@@ -303,7 +302,7 @@ def test_zfs_resource_snapshot_list_overlapping_paths_non_recursive():
 
 
 def test_zfs_resource_snapshot_list_duplicate_paths():
-    """Test that duplicate paths are rejected by Pydantic UniqueList"""
+    """Test that duplicate paths are rejected by `UniqueList`"""
     with dataset("test_snap_query_dup") as ds:
         # Query with duplicate paths should be rejected
         with pytest.raises(Exception) as exc_info:

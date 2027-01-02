@@ -1,6 +1,9 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, Multiline, NonEmptyString, excluded_field
+from middlewared.api.base import (
+    Field,
+    Multiline,
+    NonEmptyString,
+    model,
+)
 
 __all__ = [
     "StaticRouteEntry",
@@ -15,41 +18,50 @@ __all__ = [
 ]
 
 
-class StaticRouteEntry(BaseModel):
+@model
+class StaticRouteEntry:
     destination: NonEmptyString = Field(description="Destination network or host for this static route.")
     gateway: NonEmptyString = Field(description="Gateway IP address for this static route.")
     description: Multiline[str] = Field(default="", description="Optional description for this static route.")
     id: int = Field(description="Unique identifier for this static route.")
 
 
+@model(omit=("id",))
 class StaticRouteCreate(StaticRouteEntry):
-    id: Excluded = excluded_field()
-
-
-class StaticRouteCreateArgs(BaseModel):
-    data: StaticRouteCreate = Field(description="Configuration for the new static route.")
-
-
-class StaticRouteCreateResult(BaseModel):
-    result: StaticRouteEntry = Field(description="The newly created static route configuration.")
-
-
-class StaticRouteUpdate(StaticRouteCreate, metaclass=ForUpdateMetaclass):
     pass
 
 
-class StaticRouteUpdateArgs(BaseModel):
+@model
+class StaticRouteCreateArgs:
+    data: StaticRouteCreate = Field(description="Configuration for the new static route.")
+
+
+@model
+class StaticRouteCreateResult:
+    result: StaticRouteEntry = Field(description="The newly created static route configuration.")
+
+
+@model(update=True)
+class StaticRouteUpdate(StaticRouteCreate):
+    pass
+
+
+@model
+class StaticRouteUpdateArgs:
     id: int = Field(description="ID of the static route to update.")
     data: StaticRouteUpdate = Field(description="Updated configuration for the static route.")
 
 
-class StaticRouteUpdateResult(BaseModel):
+@model
+class StaticRouteUpdateResult:
     result: StaticRouteEntry = Field(description="The updated static route configuration.")
 
 
-class StaticRouteDeleteArgs(BaseModel):
+@model
+class StaticRouteDeleteArgs:
     id: int = Field(description="ID of the static route to delete.")
 
 
-class StaticRouteDeleteResult(BaseModel):
+@model
+class StaticRouteDeleteResult:
     result: bool = Field(description="Whether the static route was successfully deleted.")

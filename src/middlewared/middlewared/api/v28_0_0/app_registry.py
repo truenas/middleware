@@ -1,6 +1,9 @@
-from pydantic import Field, Secret
-
-from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, Multiline, excluded_field
+from middlewared.api.base import (
+    Field,
+    Multiline,
+    Secret,
+    model,
+)
 
 __all__ = [
     "AppRegistryEntry",
@@ -15,7 +18,8 @@ __all__ = [
 ]
 
 
-class AppRegistryEntry(BaseModel):
+@model
+class AppRegistryEntry:
     id: int = Field(description="Unique identifier for the container registry configuration.")
     name: str = Field(description="Human-readable name for the container registry.")
     description: Multiline[str] | None = Field(
@@ -29,40 +33,47 @@ class AppRegistryEntry(BaseModel):
     uri: str = Field(description="Container registry URI endpoint.")
 
 
+@model(omit=("id",))
 class AppRegistryCreate(AppRegistryEntry):
-    id: Excluded = excluded_field()
     uri: str = Field(
         default="https://index.docker.io/v1/",
         description="Container registry URI endpoint (defaults to Docker Hub).",
     )
 
 
-class AppRegistryCreateArgs(BaseModel):
+@model
+class AppRegistryCreateArgs:
     app_registry_create: AppRegistryCreate = Field(
         description="Container registry configuration data for the new registry.",
     )
 
 
-class AppRegistryCreateResult(BaseModel):
+@model
+class AppRegistryCreateResult:
     result: AppRegistryEntry = Field(description="The created container registry configuration.")
 
 
-class AppRegistryUpdate(AppRegistryCreate, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class AppRegistryUpdate(AppRegistryCreate):
     pass
 
 
-class AppRegistryUpdateArgs(BaseModel):
+@model
+class AppRegistryUpdateArgs:
     id: int = Field(description="ID of the container registry to update.")
     data: AppRegistryUpdate = Field(description="Updated container registry configuration data.")
 
 
-class AppRegistryUpdateResult(BaseModel):
+@model
+class AppRegistryUpdateResult:
     result: AppRegistryEntry = Field(description="The updated container registry configuration.")
 
 
-class AppRegistryDeleteArgs(BaseModel):
+@model
+class AppRegistryDeleteArgs:
     id: int = Field(description="ID of the container registry to delete.")
 
 
-class AppRegistryDeleteResult(BaseModel):
+@model
+class AppRegistryDeleteResult:
     result: None = Field(description="Returns `null` when the container registry is successfully deleted.")

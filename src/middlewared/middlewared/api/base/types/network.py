@@ -5,9 +5,7 @@ import ipaddress
 import re
 from typing import Annotated, Literal
 
-import pydantic
-from pydantic import AfterValidator, Field
-
+from ..fields import Limits
 from ..validators import match_validator
 
 __all__ = [
@@ -40,7 +38,7 @@ def _validate_ipv6_address(address: str) -> str:
 
 def _validate_ipaddr(address: str) -> str:
     """Return the original string instead of an ipaddress object."""
-    pydantic.IPvAnyAddress(address)  # type: ignore[operator]
+    ipaddress.ip_address(address)
     return address
 
 
@@ -63,7 +61,7 @@ def _validate_ipv6_network(network: str) -> str:
     return network
 
 
-def _validate_nameserver(address: pydantic.IPvAnyAddress) -> str:
+def _validate_nameserver(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> str:
     str_form = address.compressed
 
     for address_type in ('multicast', 'loopback', 'link_local', 'reserved'):
@@ -73,28 +71,28 @@ def _validate_nameserver(address: pydantic.IPvAnyAddress) -> str:
     return str_form
 
 
-TcpPort = Annotated[int, Field(ge=1, le=65535)]
-Hostname = Annotated[str, AfterValidator(match_validator(
+TcpPort = Annotated[int, Limits(ge=1, le=65535)]
+Hostname = Annotated[str, match_validator(
     re.compile(r"^[a-z.\-0-9]*[a-z0-9]$", re.IGNORECASE),
     "Hostname can only contain letters, numbers, periods, and dashes and must end with a letter or number"
-))]
-Domain = Annotated[str, AfterValidator(match_validator(
+)]
+Domain = Annotated[str, match_validator(
     re.compile(r"^[a-z.\-0-9]*$", re.IGNORECASE),
     "Domain can only contain letters, numbers, periods, and dashes"
-))]
+)]
 # Normalized to lowercase: MAC addresses are case-insensitive and libvirt stores them lowercased, so
 # an uppercase spelling would otherwise be a distinct string to every comparison we make against one
 # (notably the per-instance duplicate check in middlewared.utils.libvirt.utils.device_uniqueness_check)
 # while still being the same address on the wire.
-MACAddress = Annotated[str, AfterValidator(match_validator(
+MACAddress = Annotated[str, match_validator(
     re.compile(r"^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\Z"),
     'MAC address must be a colon-separated hexadecimal value (e.g. 00:a0:99:7e:bb:8a).'
-)), AfterValidator(str.lower)]
-IPv4Address = Annotated[str, AfterValidator(_validate_ipv4_address)]
-IPv6Address = Annotated[str, AfterValidator(_validate_ipv6_address)]
-IPvAnyAddress = Literal[''] | Annotated[str, AfterValidator(_validate_ipaddr)]
-IPv4Nameserver = Annotated[str, AfterValidator(ipaddress.IPv4Address), AfterValidator(_validate_nameserver)]
-IPv6Nameserver = Annotated[str, AfterValidator(ipaddress.IPv6Address), AfterValidator(_validate_nameserver)]
-IPNetwork = Annotated[str, AfterValidator(_validate_ip_network)]
-IPv4Network = Annotated[str, AfterValidator(_validate_ipv4_network)]
-IPv6Network = Annotated[str, AfterValidator(_validate_ipv6_network)]
+), str.lower]
+IPv4Address = Annotated[str, _validate_ipv4_address]
+IPv6Address = Annotated[str, _validate_ipv6_address]
+IPvAnyAddress = Literal[''] | Annotated[str, _validate_ipaddr]
+IPv4Nameserver = Annotated[str, ipaddress.IPv4Address, _validate_nameserver]
+IPv6Nameserver = Annotated[str, ipaddress.IPv6Address, _validate_nameserver]
+IPNetwork = Annotated[str, _validate_ip_network]
+IPv4Network = Annotated[str, _validate_ipv4_network]
+IPv6Network = Annotated[str, _validate_ipv6_network]

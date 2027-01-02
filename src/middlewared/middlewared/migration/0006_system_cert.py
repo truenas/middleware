@@ -5,7 +5,7 @@ async def migrate(middleware):
     # inaccessible in this regard because of that
     system_cert_id = (
         await middleware.call2(middleware.services.system.general.config)
-    ).ui_certificate.get_secret_value()
+    ).ui_certificate
     if not system_cert_id or await middleware.call2(
         middleware.services.certificate.cert_services_validation, system_cert_id, 'certificate', False
     ):

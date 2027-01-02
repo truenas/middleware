@@ -6,6 +6,7 @@ import pathlib
 import shutil
 import typing
 
+from middlewared.api.base import dump
 from middlewared.api.current import UpdateFileOptions, UpdateManualOptions, UpdateRunAttrs
 from middlewared.plugins.update_.utils import UPLOAD_LOCATION
 from middlewared.service import CallError, ServiceContext
@@ -44,7 +45,7 @@ async def run(context: ServiceContext, app: App, job: Job, attrs: UpdateRunAttrs
 
 
 def manual(context: ServiceContext, job: Job, path: str, options: UpdateManualOptions) -> None:
-    options_dict = options.model_dump()
+    options_dict = dump(options)
     if options_dict.pop('resume'):
         options_dict['raise_warnings'] = False
 

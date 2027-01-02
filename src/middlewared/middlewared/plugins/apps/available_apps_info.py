@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, overload
 
+from middlewared.api.base import dump
 from middlewared.api.current import (
     AppAvailableItem,
     AppLatestItem,
@@ -35,7 +36,7 @@ async def latest(
 
     def _run() -> list[AppLatestItem] | AppLatestItem | int:
         return to_entries(
-            filter_list(_available_raw(context), filters, options.model_dump()), AppLatestItem,
+            filter_list(_available_raw(context), filters, dump(options)), AppLatestItem,
         )
 
     return await context.to_thread(_run)
@@ -63,7 +64,7 @@ def available(
     context: ServiceContext, filters: list[Any], options: QueryOptions
 ) -> list[AppAvailableItem] | AppAvailableItem | int:
     return to_entries(
-        filter_list(_available_raw(context), filters, options.model_dump()), AppAvailableItem,
+        filter_list(_available_raw(context), filters, dump(options)), AppAvailableItem,
     )
 
 
@@ -79,17 +80,17 @@ def _available_raw(context: ServiceContext) -> list[dict[str, Any]]:
     ]
 
     catalog = context.call_sync2(context.s.catalog.config)
-    for train, train_data in context.call_sync2(context.s.catalog.apps, CatalogApps()).root.items():
+    for train, train_data in context.call_sync2(context.s.catalog.apps, CatalogApps()).items():
         if train not in catalog.preferred_trains:
             continue
 
-        for app_data in train_data.root.values():
+        for app_data in train_data.values():
             results.append({
                 'catalog': catalog.label,
                 'installed': (app_data.name, train) in installed_apps,
                 'train': train,
                 'popularity_rank': sync_state.popularity_info.get(train, {}).get(app_data.name),
-                **app_data.model_dump(),
+                **dump(app_data),
             })
 
     return results

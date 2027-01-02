@@ -1,11 +1,10 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, NonEmptyString
+from middlewared.api.base import Field, NonEmptyString, model
 
 __all__ = ["DockerNetworkEntry"]
 
 
-class DockerNetworkEntry(BaseModel):
+@model
+class DockerNetworkEntry:
     ipam: dict | None = Field(description="IP Address Management configuration for the network or `null`.")
     labels: dict | None = Field(description="Metadata labels attached to the network or `null`.")
     created: NonEmptyString | None = Field(description="Timestamp when the network was created or `null`.")

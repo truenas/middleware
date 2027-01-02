@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from middlewared.api.base.validation import unchecked_object
 from middlewared.api.current import ContainerDeviceNicAttachChoices, ContainerEntry
 from middlewared.plugins.container import migrate as migrate_module
 from middlewared.plugins.container.migrate import connected_usb_devices, resolve_usb_device, usb_id
@@ -291,7 +292,7 @@ def make_context():
 
 
 def container(id_, name):
-    return ContainerEntry.model_construct(id=id_, name=name)
+    return unchecked_object(ContainerEntry, dict(id=id_, name=name))
 
 
 def inserted_devices(context):

@@ -1,28 +1,25 @@
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Annotated
+from typing import Annotated
+from urllib.parse import urlsplit
 import uuid
 
-from pydantic import (
-    AfterValidator,
-    Field,
-)
-from pydantic import (
-    HttpUrl as _HttpUrl,
-)
+import email_validator as email_address
 from zettarepl.snapshot.name import validate_snapshot_naming_schema
 
-from middlewared.api.base.types.json_schema import JsonSchemaExtra
 from middlewared.api.base.validators import email_validator, time_validator
 from middlewared.utils.netbios import validate_netbios_domain, validate_netbios_name
 from middlewared.utils.smb import validate_smb_share_name
 
+from ..fields import JsonSchemaExtra, Limits
+
 __all__ = [
-    "HttpUrl", "LongString", "NonEmptyString", "LongNonEmptyString", "SECRET_VALUE", "TimeString", "NetbiosDomain",
-    "NetbiosName", "SnapshotNameSchema", "EmailString", "SmbShareName", "LibvirtUUID",
+    "HttpUrl", "LongString", "NonEmptyString", "LongNonEmptyString", "PositiveInt", "NonNegativeInt", "EmailStr",
+    "TimeString", "NetbiosDomain", "NetbiosName", "SnapshotNameSchema", "EmailString", "SmbShareName", "LibvirtUUID",
 ]
 
+DEFAULT_PORTS = {'http': 80, 'https': 443}
 _UUID_HEX = re.compile(r'[0-9a-fA-F]{32}')
 
 
@@ -45,22 +42,41 @@ def normalize_libvirt_uuid(value: str) -> str:
     return str(uuid.UUID(hexed))
 
 
-if TYPE_CHECKING:
-    HttpUrl = str
-else:
-    HttpUrl = Annotated[_HttpUrl, AfterValidator(str)]
+def validate_http_url(value: str) -> str:
+    """Two spellings of the same address become the same string, like `https://NAS:443` and `https://nas/`."""
+    url = urlsplit(value.strip())
+    if url.scheme not in DEFAULT_PORTS:
+        raise ValueError("URL scheme should be 'http' or 'https'")
+    if not url.hostname:
+        raise ValueError('URL has no host')
+
+    user, at, _ = url.netloc.rpartition('@')
+    host = f'[{url.hostname}]' if ':' in url.hostname else url.hostname
+    port = '' if url.port in (None, DEFAULT_PORTS[url.scheme]) else f':{url.port}'
+    return url._replace(netloc=f'{user}{at}{host}{port}', path=url.path or '/').geturl()
+
+
+def validate_email_address(value: str) -> str:
+    return email_address.validate_email(value, check_deliverability=False).normalized
+
+
+HttpUrl = Annotated[
+    str, Limits(min_length=1, max_length=2083), validate_http_url, JsonSchemaExtra(format='uri')
+]
+EmailStr = Annotated[str, validate_email_address, JsonSchemaExtra(format='email')]
+PositiveInt = Annotated[int, Limits(gt=0)]
+NonNegativeInt = Annotated[int, Limits(ge=0)]
 
 # By default, our strings are no more than 1024 characters long. This string is 2**31-1 characters long (SQLite limit).
-LongString = Annotated[str, Field(max_length=2 ** 31 - 1)]
-NonEmptyString = Annotated[str, Field(min_length=1)]
-LongNonEmptyString = Annotated[LongString, Field(min_length=1)]
+LongString = Annotated[str, Limits(max_length=2 ** 31 - 1)]
+NonEmptyString = Annotated[str, Limits(min_length=1)]
+LongNonEmptyString = Annotated[LongString, Limits(min_length=1)]
 TimeString = Annotated[
-    str, AfterValidator(time_validator), JsonSchemaExtra(examples=["00:00", "06:30", "18:00", "23:00"])
+    str, time_validator, JsonSchemaExtra(examples=["00:00", "06:30", "18:00", "23:00"])
 ]
-EmailString = Annotated[str, AfterValidator(email_validator)]
-NetbiosDomain = Annotated[str, AfterValidator(validate_netbios_domain)]
-NetbiosName = Annotated[str, AfterValidator(validate_netbios_name)]
-SmbShareName = Annotated[str, AfterValidator(validate_smb_share_name)]
-SnapshotNameSchema = Annotated[str, AfterValidator(lambda val: validate_snapshot_naming_schema(val) or val)]
-SECRET_VALUE = "********"
-LibvirtUUID = Annotated[str, AfterValidator(normalize_libvirt_uuid)]
+EmailString = Annotated[str, email_validator]
+NetbiosDomain = Annotated[str, validate_netbios_domain]
+NetbiosName = Annotated[str, validate_netbios_name]
+SmbShareName = Annotated[str, validate_smb_share_name]
+SnapshotNameSchema = Annotated[str, lambda val: validate_snapshot_naming_schema(val) or val]
+LibvirtUUID = Annotated[str, normalize_libvirt_uuid]

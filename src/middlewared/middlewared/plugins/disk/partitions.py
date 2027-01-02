@@ -12,7 +12,7 @@ import pyudev
 from truenas_pydisk.block import open_disk, read_geometry
 from truenas_pydisk.gpt import read_gpt
 
-from middlewared.api.base import BaseModel
+from middlewared.api.base import model
 from middlewared.api.current import DiskPartitionEntry, QueryOptions
 from middlewared.service_exception import CallError
 from middlewared.utils.disks_.disk_class import DiskEntry, iterate_disks
@@ -30,32 +30,39 @@ if TYPE_CHECKING:
 BYTES_512 = 512
 
 
-class DiskListAllPartitionsQueryResult(BaseModel):
+@model
+class DiskListAllPartitionsQueryResult:
     result: list[DiskPartitionEntry] | DiskPartitionEntry | int
 
 
-class DiskListPartitionsArgs(BaseModel):
+@model
+class DiskListPartitionsArgs:
     disk: str
 
 
-class DiskListPartitionsResult(BaseModel):
+@model
+class DiskListPartitionsResult:
     result: list[DiskPartitionEntry]
 
 
-class DiskGetPartitionArgs(BaseModel):
+@model
+class DiskGetPartitionArgs:
     disk: str
 
 
-class DiskGetPartitionResult(BaseModel):
+@model
+class DiskGetPartitionResult:
     result: DiskPartitionEntry | None
 
 
-class DiskGetPartitionWithUuidsArgs(BaseModel):
+@model
+class DiskGetPartitionWithUuidsArgs:
     disk: str
     uuids: list[str]
 
 
-class DiskGetPartitionWithUuidsResult(BaseModel):
+@model
+class DiskGetPartitionWithUuidsResult:
     result: DiskPartitionEntry | None
 
 

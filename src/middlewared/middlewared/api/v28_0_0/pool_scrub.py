@@ -1,15 +1,13 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import Field, PositiveInt
-
 from middlewared.api.base import (
     MAX_SCRUB_THRESHOLD,
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
+    Limits,
     Multiline,
-    excluded_field,
+    PositiveInt,
+    model,
 )
 
 from .common import CronModel
@@ -31,15 +29,17 @@ __all__ = [
 ]
 
 
+@model
 class PoolScrubCron(CronModel):
     minute: str = Field(default="00", description="Minute when the scrub should run (cron format).")
     hour: str = Field(default="00", description="Hour when the scrub should run (cron format).")
     dow: str = Field(default="7", description="Day of week when the scrub should run (cron format, 7=Sunday).")
 
 
-class PoolScrubEntry(BaseModel):
+@model
+class PoolScrubEntry:
     pool: PositiveInt = Field(description="ID of the pool to scrub.")
-    threshold: Annotated[int, Field(ge=0, le=MAX_SCRUB_THRESHOLD)] = Field(
+    threshold: Annotated[int, Limits(ge=0, le=MAX_SCRUB_THRESHOLD)] = Field(
         default=35,
         description="Days before a scrub is due when a scrub should automatically start.",
     )
@@ -53,41 +53,49 @@ class PoolScrubEntry(BaseModel):
     pool_name: str = Field(description="Name of the pool being scrubbed.")
 
 
+@model(omit=("id", "pool_name"))
 class PoolScrubCreate(PoolScrubEntry):
-    id: Excluded = excluded_field()
-    pool_name: Excluded = excluded_field()
-
-
-class PoolScrubUpdate(PoolScrubCreate, metaclass=ForUpdateMetaclass):
     pass
 
 
-class PoolScrubCreateArgs(BaseModel):
+@model(update=True)
+class PoolScrubUpdate(PoolScrubCreate):
+    pass
+
+
+@model
+class PoolScrubCreateArgs:
     data: PoolScrubCreate = Field(description="Configuration for the new scrub schedule.")
 
 
-class PoolScrubCreateResult(BaseModel):
+@model
+class PoolScrubCreateResult:
     result: PoolScrubEntry = Field(description="The newly created scrub schedule configuration.")
 
 
-class PoolScrubUpdateArgs(BaseModel):
+@model
+class PoolScrubUpdateArgs:
     id_: int = Field(description="ID of the scrub schedule to update.")
     data: PoolScrubUpdate = Field(description="Updated configuration for the scrub schedule.")
 
 
-class PoolScrubUpdateResult(BaseModel):
+@model
+class PoolScrubUpdateResult:
     result: PoolScrubEntry = Field(description="The updated scrub schedule configuration.")
 
 
-class PoolScrubDeleteArgs(BaseModel):
+@model
+class PoolScrubDeleteArgs:
     id_: int = Field(description="ID of the scrub schedule to delete.")
 
 
-class PoolScrubDeleteResult(BaseModel):
+@model
+class PoolScrubDeleteResult:
     result: Literal[True] = Field(description="Indicates successful deletion of the scrub schedule.")
 
 
-class PoolScrubScrubArgs(BaseModel):
+@model
+class PoolScrubScrubArgs:
     name: str = Field(description="Name of the pool to perform scrub action on.")
     action: Literal["START", "STOP", "PAUSE"] = Field(
         default="START",
@@ -95,11 +103,13 @@ class PoolScrubScrubArgs(BaseModel):
     )
 
 
-class PoolScrubScrubResult(BaseModel):
+@model
+class PoolScrubScrubResult:
     result: None = Field(description="Returns `null` on successful scrub action.")
 
 
-class PoolScrubRunArgs(BaseModel):
+@model
+class PoolScrubRunArgs:
     name: str = Field(description="Name of the pool to run scrub on.")
     threshold: int = Field(
         default=35,
@@ -108,11 +118,13 @@ class PoolScrubRunArgs(BaseModel):
     )
 
 
-class PoolScrubRunResult(BaseModel):
+@model
+class PoolScrubRunResult:
     result: None = Field(description="Returns `null` on successful scrub start.")
 
 
-class PoolScan(BaseModel):
+@model
+class PoolScan:
     function: Literal["RESILVER", "SCRUB"] = Field(description="Type of ZFS pool scan.")
     state: Literal["SCANNING", "FINISHED", "CANCELED"] = Field(description="Current lifecycle state of the scan.")
     start_time: datetime = Field(description="Scan start time.")
@@ -126,10 +138,12 @@ class PoolScan(BaseModel):
     total_secs_left: int | None = Field(description="Number of seconds left (`null` if the scan is not running).")
 
 
-class PoolScanChangedEvent(BaseModel):
+@model
+class PoolScanChangedEvent:
     fields: "PoolScanChangedEventFields" = Field(description="Event fields.")
 
 
-class PoolScanChangedEventFields(BaseModel):
+@model
+class PoolScanChangedEventFields:
     name: str = Field(description="Pool name.")
     scan: PoolScan = Field(description="Scan information.")

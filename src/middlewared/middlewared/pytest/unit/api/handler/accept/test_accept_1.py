@@ -1,17 +1,18 @@
-from pydantic import Field, PositiveInt
 import pytest
 
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, PositiveInt, model
 from middlewared.api.base.handler.accept import accept_params
 from middlewared.service_exception import ValidationErrors
 
 
-class MethodArgs(BaseModel):
+@model
+class MethodArgs:
     param: "Param"
     force: bool = False
 
 
-class Param(BaseModel):
+@model
+class Param:
     name: str
     count: PositiveInt = 1
 
@@ -35,8 +36,9 @@ def test__accept_params(params, result_or_error):
         assert {e.attribute: e.errmsg for e in ve.value.errors} == result_or_error
 
 
-class AliasMethodArgs(BaseModel):
-    query_filters: int = Field(alias="query-filters", default=1)
+@model
+class AliasMethodArgs:
+    query_filters: int = Field(api_name="query-filters", default=1)
 
 
 def test__accept_alias():
@@ -48,7 +50,7 @@ def test__accept_alias_default():
 
 
 def test__accept_params_no_dump():
-    """When dump_models=False, accept_params returns Pydantic instances."""
+    """When dump_models=False, accept_params returns objects."""
     result = accept_params(MethodArgs, [{"name": "test"}, True], dump_models=False)
     assert isinstance(result[0], Param)
     assert result[0].name == "test"

@@ -1,14 +1,11 @@
 from typing import Annotated, Literal
 
-from pydantic import Field
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
+    Limits,
     Multiline,
     NonEmptyString,
-    excluded_field,
+    model,
     query_result,
     single_argument_args,
 )
@@ -48,19 +45,20 @@ __all__ = [
 TierRewriteJobStatus = Literal["COMPLETE", "RUNNING", "QUEUED", "CANCELLED", "STOPPED", "ERROR"]
 
 
-class ZfsTierEntry(BaseModel):
+@model
+class ZfsTierEntry:
     id: int = Field(description="Placeholder identifier. Not used; there is only one configuration instance.")
     enabled: bool = Field(description="Whether the ZFS tier service is enabled.")
-    max_concurrent_jobs: Annotated[int, Field(ge=1, le=10)] = Field(
+    max_concurrent_jobs: Annotated[int, Limits(ge=1, le=10)] = Field(
         description=(
             "Maximum number of rewrite jobs that execute simultaneously. Jobs submitted beyond this limit are held in a"
             " QUEUED state until a slot becomes available (1-10)."
         ),
     )
-    max_used_percentage: Annotated[int, Field(ge=70, le=95)] = Field(
+    max_used_percentage: Annotated[int, Limits(ge=70, le=95)] = Field(
         description="Abort rewrites when filesystem usage reaches this percentage threshold (70-95).",
     )
-    special_class_metadata_reserve_pct: Annotated[int, Field(ge=10, le=30)] = Field(
+    special_class_metadata_reserve_pct: Annotated[int, Limits(ge=10, le=30)] = Field(
         description=(
             "Percentage of PERFORMANCE tier space reserved for metadata. Metadata is always written to the PERFORMANCE "
             "tier, but data is only placed there while allocated space stays below `100 - "
@@ -72,15 +70,18 @@ class ZfsTierEntry(BaseModel):
 
 
 @single_argument_args("zfs_tier_update")
-class ZfsTierUpdateArgs(ZfsTierEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
+@model(update=True, omit=("id",))
+class ZfsTierUpdateArgs(ZfsTierEntry):
+    pass
 
 
-class ZfsTierUpdateResult(BaseModel):
+@model
+class ZfsTierUpdateResult:
     result: ZfsTierEntry = Field(description="The updated ZFS tier daemon configuration.")
 
 
-class ZfsTierRewriteJobStats(BaseModel):
+@model
+class ZfsTierRewriteJobStats:
     start_time: int = Field(
         description=(
             "Unix timestamp (seconds) when the current run started. Reset each time the job is resumed or recovered."
@@ -105,7 +106,8 @@ class ZfsTierRewriteJobStats(BaseModel):
     name: str = Field(description="Name of the file currently being processed.")
 
 
-class ZfsTierRewriteJobEntry(BaseModel):
+@model
+class ZfsTierRewriteJobEntry:
     tier_job_id: NonEmptyString = Field(description="Rewrite job identifier in `dataset_name@job_uuid` format.")
     dataset_name: NonEmptyString = Field(description="ZFS dataset this job is operating on.")
     job_uuid: NonEmptyString = Field(description="Unique identifier for this rewrite job.")
@@ -124,7 +126,8 @@ class ZfsTierRewriteJobEntry(BaseModel):
     )
 
 
-class TierInfo(BaseModel):
+@model
+class TierInfo:
     tier_type: StorageTier = Field(description="Storage performance tier for this share.")
     tier_job: ZfsTierRewriteJobEntry | None = Field(
         default=None,
@@ -132,6 +135,7 @@ class TierInfo(BaseModel):
     )
 
 
+@model
 class ZfsTierRewriteJobStatusEntry(ZfsTierRewriteJobEntry):
     stats: ZfsTierRewriteJobStats | None = Field(
         description="Progress statistics, or `null` if no statistics have been recorded yet.",
@@ -141,16 +145,19 @@ class ZfsTierRewriteJobStatusEntry(ZfsTierRewriteJobEntry):
     )
 
 
-class ZfsTierRewriteJobQueryEventSourceArgs(BaseModel):
+@model
+class ZfsTierRewriteJobQueryEventSourceArgs:
     """No arguments — subscribes to all rewrite job lifecycle events."""
 
 
-class ZfsTierRewriteJobQueryEventSourceEvent(BaseModel):
+@model
+class ZfsTierRewriteJobQueryEventSourceEvent:
     id: NonEmptyString = Field(description="Rewrite job identifier in `dataset_name@job_uuid` format.")
     result: ZfsTierRewriteJobEntry = Field(description="Current job entry reflecting the latest lifecycle state.")
 
 
-class ZfsTierRewriteJobStatusEventSourceArgs(BaseModel):
+@model
+class ZfsTierRewriteJobStatusEventSourceArgs:
     tier_job_id: NonEmptyString = Field(
         description=(
             "Rewrite job to subscribe to, in `dataset_name@job_uuid` format. Receives updates whenever the job status "
@@ -159,14 +166,16 @@ class ZfsTierRewriteJobStatusEventSourceArgs(BaseModel):
     )
 
 
-class ZfsTierRewriteJobStatusEventSourceEvent(BaseModel):
+@model
+class ZfsTierRewriteJobStatusEventSourceEvent:
     result: ZfsTierRewriteJobStatusEntry = Field(
         description="Current status and statistics for the requested rewrite job.",
     )
 
 
 @single_argument_args("zfs_tier_rewrite_job_create")
-class ZfsTierRewriteJobCreateArgs(BaseModel):
+@model
+class ZfsTierRewriteJobCreateArgs:
     dataset_name: NonEmptyString = Field(
         description=(
             "ZFS dataset to rewrite (e.g. `tank/data`). Only one job may exist per dataset at a time; creating a second"
@@ -175,32 +184,36 @@ class ZfsTierRewriteJobCreateArgs(BaseModel):
     )
 
 
-class ZfsTierRewriteJobCreateResult(BaseModel):
+@model
+class ZfsTierRewriteJobCreateResult:
     result: ZfsTierRewriteJobEntry = Field(description="The newly created rewrite job, initially in `QUEUED` state.")
 
 
 @single_argument_args("zfs_tier_rewrite_job_cancel")
-class ZfsTierRewriteJobCancelArgs(BaseModel):
+@model
+class ZfsTierRewriteJobCancelArgs:
     tier_job_id: NonEmptyString = Field(description="Rewrite job to cancel, in `dataset_name@job_uuid` format.")
 
 
-class ZfsTierRewriteJobCancelResult(BaseModel):
+@model
+class ZfsTierRewriteJobCancelResult:
     result: None = Field(description="Returns `null` when the job has been successfully cancelled.")
 
 
 @single_argument_args("zfs_tier_rewrite_job_query")
-class ZfsTierRewriteJobQueryArgs(BaseModel):
+@model
+class ZfsTierRewriteJobQueryArgs:
     status: list[TierRewriteJobStatus] | None = Field(
         default=None,
         description="Limit results to jobs in the specified states. Pass `null` or omit to return all jobs.",
     )
     query_filters: QueryFilters = Field(
-        alias="query-filters",
+        api_name="query-filters",
         default=[],
         description="Additional filters to apply to the results.",
     )
     query_options: QueryOptions = Field(
-        alias="query-options",
+        api_name="query-options",
         default=QueryOptions(),
         description="Options controlling sort order, pagination, and result format.",
     )
@@ -210,13 +223,15 @@ ZfsTierRewriteJobQueryResult = query_result(ZfsTierRewriteJobEntry, name="ZfsTie
 
 
 @single_argument_args("zfs_tier_rewrite_job_recover")
-class ZfsTierRewriteJobRecoverArgs(BaseModel):
+@model
+class ZfsTierRewriteJobRecoverArgs:
     tier_job_id: NonEmptyString = Field(
         description="Rewrite job to recover, in `dataset_name@job_uuid` format. The job must be in `ERROR` state.",
     )
 
 
-class ZfsTierRewriteJobRecoverResult(BaseModel):
+@model
+class ZfsTierRewriteJobRecoverResult:
     result: ZfsTierRewriteJobEntry = Field(
         description=(
             "The job after recovery is initiated. Status will be `RUNNING` if failed files remain to be retried, or "
@@ -226,22 +241,26 @@ class ZfsTierRewriteJobRecoverResult(BaseModel):
 
 
 @single_argument_args("zfs_tier_rewrite_job_status")
-class ZfsTierRewriteJobStatusArgs(BaseModel):
+@model
+class ZfsTierRewriteJobStatusArgs:
     tier_job_id: NonEmptyString = Field(description="Rewrite job to query, in `dataset_name@job_uuid` format.")
 
 
-class ZfsTierRewriteJobStatusResult(BaseModel):
+@model
+class ZfsTierRewriteJobStatusResult:
     result: ZfsTierRewriteJobStatusEntry = Field(
         description="Current status and statistics for the requested rewrite job.",
     )
 
 
-class ZfsTierRewriteJobFailureError(BaseModel):
+@model
+class ZfsTierRewriteJobFailureError:
     errno: int = Field(description="Error number from the failed storage tier migration.")
     strerror: Multiline[str] = Field(description="Human-readable description of the error.")
 
 
-class ZfsTierRewriteJobFailureEntry(BaseModel):
+@model
+class ZfsTierRewriteJobFailureEntry:
     filename: str = Field(description="Name of the file that failed to migrate storage tier.")
     error: ZfsTierRewriteJobFailureError = Field(description="Error details for the failed storage tier migration.")
     path: str | None = Field(
@@ -253,15 +272,16 @@ class ZfsTierRewriteJobFailureEntry(BaseModel):
 
 
 @single_argument_args("zfs_tier_rewrite_job_failures")
-class ZfsTierRewriteJobFailuresArgs(BaseModel):
+@model
+class ZfsTierRewriteJobFailuresArgs:
     tier_job_id: NonEmptyString = Field(description="Rewrite job to query, in `dataset_name@job_uuid` format.")
     query_filters: QueryFilters = Field(
-        alias="query-filters",
+        api_name="query-filters",
         default=[],
         description="Additional filters to apply to the results.",
     )
     query_options: QueryOptions = Field(
-        alias="query-options",
+        api_name="query-options",
         default=QueryOptions(),
         description="Options controlling sort order, pagination, and result format.",
     )
@@ -274,7 +294,8 @@ ZfsTierRewriteJobFailuresResult = query_result(
 
 
 @single_argument_args("zfs_tier_dataset_set_tier")
-class ZfsTierDatasetSetTierArgs(BaseModel):
+@model
+class ZfsTierDatasetSetTierArgs:
     dataset_name: NonEmptyString = Field(description="ZFS dataset to configure (e.g. `tank/data`).")
     tier_type: StorageTier = Field(description="Storage performance tier for this dataset.")
     move_existing_data: bool = Field(
@@ -285,7 +306,8 @@ class ZfsTierDatasetSetTierArgs(BaseModel):
     )
 
 
-class ZfsTierDatasetSetTierResult(BaseModel):
+@model
+class ZfsTierDatasetSetTierResult:
     result: TierInfo = Field(
         description=(
             "Updated tier info for the dataset. If `move_existing_data` was `true`, `tier_job` will contain the newly "

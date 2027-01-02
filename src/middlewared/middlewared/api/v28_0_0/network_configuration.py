@@ -1,16 +1,12 @@
 from typing import Literal
 
-from pydantic import Field
-
 from middlewared.api.base import (
-    BaseModel,
     Domain,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     Hostname,
     IPvAnyAddress,
     NotRequired,
-    excluded_field,
+    model,
 )
 
 __all__ = [
@@ -24,7 +20,8 @@ __all__ = [
 ]
 
 
-class ServiceAnnouncement(BaseModel):
+@model
+class ServiceAnnouncement:
     netbios: bool = Field(
         default=NotRequired,
         description=(
@@ -39,12 +36,14 @@ class ServiceAnnouncement(BaseModel):
     wsd: bool = Field(default=NotRequired, description="Enable Web Service Discovery support.")
 
 
-class NetworkConfigurationActivity(BaseModel):
+@model
+class NetworkConfigurationActivity:
     type: Literal["ALLOW", "DENY"] = Field(description="Whether to allow or deny the specified network activities.")
     activities: list[str] = Field(default=[], description="Array of network activity types to allow or deny.")
 
 
-class NetWorkConfigurationState(BaseModel):
+@model
+class NetWorkConfigurationState:
     ipv4gateway: IPvAnyAddress = Field(description="Current IPv4 default gateway address.")
     ipv6gateway: IPvAnyAddress = Field(description="Current IPv6 default gateway address.")
     nameserver1: IPvAnyAddress = Field(description="Current primary DNS server address.")
@@ -53,7 +52,8 @@ class NetWorkConfigurationState(BaseModel):
     hosts: list[str] = Field(description="Current hosts file entries.")
 
 
-class NetworkConfigurationEntry(BaseModel):
+@model
+class NetworkConfigurationEntry:
     id: int = Field(description="Unique identifier for the network configuration.")
     hostname: Hostname = Field(description="System hostname.")
     domain: Domain = Field(description="System domain name.")
@@ -81,23 +81,26 @@ class NetworkConfigurationEntry(BaseModel):
     state: NetWorkConfigurationState = Field(description="Current network configuration state.")
 
 
-class NetworkConfigurationUpdate(NetworkConfigurationEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
-    hostname_local: Excluded = excluded_field()
-    state: Excluded = excluded_field()
-
-
-class NetworkConfigurationActivityChoicesArgs(BaseModel):
+@model(update=True, omit=("id", "hostname_local", "state"))
+class NetworkConfigurationUpdate(NetworkConfigurationEntry):
     pass
 
 
-class NetworkConfigurationActivityChoicesResult(BaseModel):
+@model
+class NetworkConfigurationActivityChoicesArgs:
+    pass
+
+
+@model
+class NetworkConfigurationActivityChoicesResult:
     result: list[list[str]] = Field(description="Array of available network activity choices for filtering.")
 
 
-class NetworkConfigurationUpdateArgs(BaseModel):
+@model
+class NetworkConfigurationUpdateArgs:
     data: NetworkConfigurationUpdate = Field(description="Network configuration data to update.")
 
 
-class NetworkConfigurationUpdateResult(BaseModel):
+@model
+class NetworkConfigurationUpdateResult:
     result: NetworkConfigurationEntry = Field(description="The updated network configuration.")

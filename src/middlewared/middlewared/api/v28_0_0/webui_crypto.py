@@ -1,6 +1,4 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 __all__ = (
     "WebUICryptoGetCertificateDomainNamesArgs",
@@ -8,9 +6,11 @@ __all__ = (
 )
 
 
-class WebUICryptoGetCertificateDomainNamesArgs(BaseModel):
+@model
+class WebUICryptoGetCertificateDomainNamesArgs:
     cert_id: int = Field(description="ID of the certificate to extract domain names from.")
 
 
-class WebUICryptoGetCertificateDomainNamesResult(BaseModel):
+@model
+class WebUICryptoGetCertificateDomainNamesResult:
     result: list = Field(description="Array of domain names found in the certificate (CN and SAN entries).")

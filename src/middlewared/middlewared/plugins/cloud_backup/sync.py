@@ -5,6 +5,7 @@ import subprocess
 import time
 from typing import IO, TYPE_CHECKING, Literal
 
+from middlewared.api.base import dump
 from middlewared.api.current import (
     CloudBackupEntry,
     CloudBackupSyncOptions,
@@ -117,11 +118,11 @@ def restic_backup(
             "id": entry.id,
             "description": entry.description,
             "snapshot": entry.snapshot,
-            "password": entry.password.get_secret_value(),
+            "password": entry.password,
             "keep_last": entry.keep_last,
             "transfer_setting": entry.transfer_setting,
-            **credentials.provider.model_dump(expose_secrets=True),
-            **entry.attributes.model_dump(),
+            **dump(credentials.provider, secrets=True),
+            **dump(entry.attributes),
             "path": local_path
         })
         run_script(job, "Pre-script", entry.pre_script, env)

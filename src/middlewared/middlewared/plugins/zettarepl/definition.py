@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from zettarepl.definition.definition import Definition
 
+from middlewared.api.base import dump
 from middlewared.api.current import PeriodicSnapshotTaskEntry
 from middlewared.service_exception import CallError
 from middlewared.utils.string import make_sentence
@@ -80,7 +81,7 @@ def periodic_snapshot_task_definition(periodic_snapshot_task: PeriodicSnapshotTa
         "exclude": periodic_snapshot_task.exclude,
         "lifetime": lifetime_iso8601(periodic_snapshot_task.lifetime_value, periodic_snapshot_task.lifetime_unit),
         "naming-schema": periodic_snapshot_task.naming_schema,
-        "schedule": zettarepl_schedule(periodic_snapshot_task.schedule.model_dump()),
+        "schedule": zettarepl_schedule(dump(periodic_snapshot_task.schedule)),
         "allow-empty": periodic_snapshot_task.allow_empty,
     }
 
@@ -125,7 +126,7 @@ async def build_definition(
         # `replication_task_definition` builds a zettarepl-library task definition and is shared with one-time
         # tasks (`onetime_replication_tasks`), which are plain dicts of a different shape. Dump the model to a
         # dict here so both paths feed it the same representation.
-        replication_task = entry.model_dump(expose_secrets=True)
+        replication_task = dump(entry, secrets=True)
         try:
             replication_tasks[f"task_{replication_task['id']}"] = await replication_task_definition(
                 context, pools, replication_task

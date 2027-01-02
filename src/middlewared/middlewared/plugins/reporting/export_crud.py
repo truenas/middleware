@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from middlewared.api.base import dump, updated, validate
 from middlewared.api.base.jsonschema import get_json_schema
 from middlewared.api.current import (
     GraphiteExporter,
@@ -39,7 +40,7 @@ class ReportingExportsServicePart(CRUDServicePart[ReportingExportsEntry]):
         if not attributes:
             # They cannot be decrypted. `query` then leaves out the row, as the one of `metrics.exporters` does.
             return data
-        return ReportingExportsEntry(
+        return dump(ReportingExportsEntry(
             id=data["id"],
             name=data["name"],
             enabled=data["enabled"],
@@ -50,7 +51,7 @@ class ReportingExportsServicePart(CRUDServicePart[ReportingExportsEntry]):
                 prefix=attributes["prefix"],
                 namespace=attributes["namespace"],
             ),
-        ).model_dump()
+        ))
 
     async def do_create(self, data: ReportingExportsCreate) -> ReportingExportsEntry:
         await self.validate("reporting_exporter_create", data)
@@ -65,7 +66,7 @@ class ReportingExportsServicePart(CRUDServicePart[ReportingExportsEntry]):
         return await self.get_instance(exporter.id)
 
     async def do_update(self, id_: int, data: ReportingExporterUpdate) -> ReportingExportsEntry:
-        new = (await self.get_instance(id_)).updated(data)
+        new = updated(await self.get_instance(id_), data)
         await self.validate("reporting_exporter_update", new, id_)
         await self.call2(
             self.s.metrics.exporters.update,
@@ -84,7 +85,7 @@ class ReportingExportsServicePart(CRUDServicePart[ReportingExportsEntry]):
 
     def exporter_schemas(self) -> list[ReportingExporterSchema]:
         return [
-            ReportingExporterSchema.model_validate({"schema": get_json_schema(GraphiteExporter), "key": "GRAPHITE"})
+            validate(ReportingExporterSchema, {"schema": get_json_schema(GraphiteExporter), "key": "GRAPHITE"})
         ]
 
     async def validate(self, schema: str, data: ReportingExportsEntry, id_: int | None = None) -> None:

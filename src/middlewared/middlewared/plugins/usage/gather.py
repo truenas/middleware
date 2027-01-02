@@ -123,7 +123,7 @@ def gather_backup_data(service: Service, context: GatherContext) -> dict[str, An
     for namespace in ("cloudsync", "rsynctask"):
         opposite_namespace = "rsynctask" if namespace == "cloudsync" else "cloudsync"
         for task in service.middleware.call_sync(f"{namespace}.query", filters):
-            # FIXME: rsynctask is typesafe and returns Pydantic models while cloudsync still
+            # FIXME: rsynctask is typesafe and returns API objects while cloudsync still
             # returns dicts. Once cloudsync is converted, drop this branch and call both via
             # call_sync2 with attribute access.
             path = task["path"] if isinstance(task, dict) else task.path

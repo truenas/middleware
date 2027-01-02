@@ -12,7 +12,6 @@ import functools
 import inspect
 import itertools
 import os
-import pathlib
 import re
 import shutil
 import signal
@@ -24,6 +23,7 @@ import time
 import traceback
 import types
 import typing
+from typing import Any
 import uuid
 
 from aiohttp import web
@@ -32,16 +32,16 @@ from aiohttp.web_exceptions import HTTPPermanentRedirect
 from aiohttp.web_middlewares import normalize_path_middleware
 from truenas_api_client import json
 
+from middlewared.api.base.server.encoder import encode
 import middlewared.service
 
+from .api import CURRENT_VERSION
 from .api.aliases import aliases as api_versions_aliases
-from .api.base.handler.dump_params import dump_params
-from .api.base.handler.model_provider import LazyModuleModelProvider, ModuleModelProvider, ProxyModelProvider
+from .api.base.handler.frozen import frozen_versions, thaw
+from .api.base.handler.redact import dump_params
 from .api.base.handler.result import serialize_result
-from .api.base.handler.version import APIVersion, APIVersionsAdapter
-from .api.base.model import BaseModel
 from .api.base.server.api import API
-from .api.base.server.doc import APIDumper
+from .api.base.server.doc import APIDump, APIDumper, freeze
 from .api.base.server.event import Event, event_source_models
 from .api.base.server.legacy_api_method import LegacyAPIMethod
 from .api.base.server.method import Method
@@ -69,7 +69,7 @@ from .utils.audit import audit_username_from_session
 from .utils.debug import get_threads_stacks
 from .utils.lang import undefined
 from .utils.limits import MsgSizeError, MsgSizeLimit, parse_message
-from .utils.mock import coerce_mock_result, get_mock_return_model, mock_args_match
+from .utils.mock import coerce_mock_result, get_mock_return_type, mock_args_match
 from .utils.nss.nss_common import NssModule
 from .utils.nss.pwd import getpwnam
 from .utils.plugins import LoadPluginsMixin
@@ -415,8 +415,7 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
         self.loop: asyncio.AbstractEventLoop
         self.runner: web.AppRunner
         self.site_manager = SiteManager()
-        self.api_versions: list[APIVersion]
-        self.api_versions_adapter: APIVersionsAdapter
+        self.api_versions: list[str]
 
         super().__init__()
         self.logger = Logger('middlewared', debug_level, log_format).getLogger()
@@ -485,52 +484,19 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
         self.loop.call_soon_threadsafe(lambda: self.create_task(coro, name=name))
 
     def _load_apis(self) -> dict[str, API]:
-        api_versions = self._load_api_versions()
-        api_versions_adapter = APIVersionsAdapter(api_versions)
-        self.api_versions = api_versions
-        self.api_versions_adapter = api_versions_adapter  # FIXME: Only necessary as a class member for legacy WS API
-        self._check_removed_in(api_versions)
-        apis = self._create_apis(api_versions, api_versions_adapter)
-        for service in self.get_services().values():
-            for current_api_model, model_factory, arg_model_name in getattr(service, '_register_models', []):
-                for api_version in self.api_versions:
-                    api_version.register_model(current_api_model, model_factory, arg_model_name)
-        return apis
+        self.api_versions = [*frozen_versions(), *api_versions_aliases, CURRENT_VERSION]
+        self.api_versions.sort(key=lambda version: [int(part) for part in version[1:].split('.')])
+        self._check_removed_in()
 
-    def _load_api_versions(self) -> list[APIVersion]:
-        versions = []
-
-        api_dir = os.path.join(os.path.dirname(__file__), 'api')
-        api_versions_with_module = {
-            version_dir.name.replace('_', '.'): f'middlewared.api.{version_dir.name}'
-            for version_dir in sorted(pathlib.Path(api_dir).iterdir())
-            if version_dir.name.startswith('v') and version_dir.is_dir() and (version_dir / '__init__.py').exists()
+        current_api = self._create_api(CURRENT_VERSION, Method)
+        apis = {
+            version: self._create_api(version, functools.partial(LegacyAPIMethod, api_version=version))
+            for version in self.api_versions[:-1]
         }
-        model_providers = {}
-        for i, (version, module_name) in enumerate(api_versions_with_module.items()):
-            if i == len(api_versions_with_module) - 1:
-                model_provider = ModuleModelProvider(module_name)
-            else:
-                model_provider = LazyModuleModelProvider(io_thread_pool_executor, module_name)
+        return {'current': current_api, CURRENT_VERSION: current_api, **apis}
 
-            model_providers[version] = model_provider
-
-        for api_version, alias in api_versions_aliases.items():
-            if api_version in model_providers:
-                raise RuntimeError(f"Both API module and API alias exist for API version {api_version!r}")
-
-            if (model_provider := model_providers.get(alias)) is None:
-                raise RuntimeError(f"API version {alias!r} (API version {api_version!r} is its alias) does not exist")
-
-            model_providers[api_version] = ProxyModelProvider(model_provider)
-
-        for api_version in sorted(set(api_versions_with_module.keys()) | set(api_versions_aliases.keys())):
-            versions.append(APIVersion(api_version, model_providers[api_version]))
-
-        return versions
-
-    def _check_removed_in(self, api_versions: list[APIVersion]):
-        min_version = min([version.version for version in api_versions])
+    def _check_removed_in(self):
+        min_version = self.api_versions[0]
         marks = itertools.chain(
             ((f"Method {name}", getattr(method, "_removed_in", None)) for name, method in self._get_methods()),
             ((f"Service {name}", service._config.removed_in) for name, service in self.get_services().items()),
@@ -542,28 +508,6 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
                     f"{name} was scheduled to be removed in API version {removed_in}. "
                     "This API version is no longer present. Please, either remove it, or make it private."
                 )
-
-    def _create_apis(
-        self,
-        api_versions: list[APIVersion],
-        api_versions_adapter: APIVersionsAdapter
-    ) -> dict[str, API]:
-        current_api = self._create_api(api_versions[-1].version, Method)
-
-        apis = {
-            "current": current_api,
-            api_versions[-1].version: current_api,
-        }
-
-        for version in api_versions[:-1]:
-            apis[version.version] = self._create_api(version.version, lambda middleware, method_name: LegacyAPIMethod(
-                middleware,
-                method_name,
-                version.version,
-                api_versions_adapter,
-            ))
-
-        return apis
 
     def _create_api(self, version: str, method_factory: typing.Callable[[Middleware, str], Method]) -> API:
         methods = []
@@ -1173,7 +1117,7 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
             method = crud_method
 
         if hasattr(method, 'new_style_accepts'):
-            return dump_params(method.new_style_accepts, args, False)
+            return dump_params(method.new_style_accepts, args)
 
         return args
 
@@ -1184,7 +1128,7 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
         app: App | None,
         result: typing.Any,
         *,
-        new_style_returns_model: type[BaseModel] | None = None,
+        new_style_returns_model: type[Any] | None = None,
         expose_secrets: bool = True,
     ):
         """
@@ -1205,8 +1149,8 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
             the raw_result option is set to False (which is how we call it when generating debugs).
 
         Raises:
-            pydantic.ValidationError: The result contains values that are not permitted according
-            to the pydantic model. This means the return value or the model is wrong.
+            ValidationErrors: The result contains values that are not permitted according to the model. This means the
+            return value or the model is wrong.
         """
         if not app_can_see_secrets(app, serviceobj._config.role_prefix):
             expose_secrets = False
@@ -1421,13 +1365,13 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
                 "sess": app.session_id,
                 "time": utc_now().strftime('%Y-%m-%d %H:%M:%S.%f'),
                 "svc": "MIDDLEWARE",
-                "svc_data": json.dumps(svc_data_dict),
+                "svc_data": encode(svc_data_dict),
                 "event": event,
-                "event_data": json.dumps(event_data),
+                "event_data": encode(event_data),
                 "success": success,
             }
         }
-        return f"@cee:{json.dumps(audit_dict)}"
+        return f"@cee:{encode(audit_dict)}"
 
     def log_audit_message_sync(
         self,
@@ -1667,7 +1611,7 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
         description: str,
         *,
         private: bool = False,
-        models: dict[EventType, type[BaseModel]] | None = None,
+        models: dict[EventType, type[Any]] | None = None,
         no_auth_required: bool = False,
         no_authz_required: bool = False,
         roles: typing.Iterable[str] | None = None,
@@ -1752,16 +1696,16 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
                 raise ValueError(f'{name!r} is already mocked with {args!r}')
 
         serviceobj, methodobj = self.get_method(name)
-        mock_return_model = get_mock_return_model(serviceobj, methodobj)
+        mock_return_type = get_mock_return_type(serviceobj, methodobj)
 
         if inspect.iscoroutinefunction(mock):
             async def f(*args, **kwargs):
                 result = await mock(serviceobj, *args, **kwargs)
-                return coerce_mock_result(result, mock_return_model)
+                return coerce_mock_result(result, mock_return_type)
         else:
             def f(*args, **kwargs):
                 result = mock(serviceobj, *args, **kwargs)
-                return coerce_mock_result(result, mock_return_model)
+                return coerce_mock_result(result, mock_return_type)
 
         if hasattr(methodobj, '_job'):
             f._job = methodobj._job
@@ -1885,7 +1829,7 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
 
     async def api_versions_handler(self, request):
         return web.Response(
-            body=json.dumps([version.version for version in self.api_versions]),
+            body=json.dumps(self.api_versions),
             content_type="application/json",
         )
 
@@ -1941,24 +1885,21 @@ class Middleware(LoadPluginsMixin, ServiceCallMixin, CallMixin):
 
             last = current
 
-    async def dump_api(self, stream: typing.TextIO, keep_refs: bool = False):
+    async def _dump_current_api(self, keep_refs: bool) -> APIDump:
         self.__plugins_load()
+        api = self._load_apis()['current']
+        dumper = APIDumper(api.version, f'{api.version} (current)', api, self.role_manager, keep_refs=keep_refs)
+        return await dumper.dump()
 
-        apis = self._load_apis()
-        current_api = apis.pop("current")
+    async def dump_api(self, stream: typing.TextIO, keep_refs: bool = False):
+        """Write the schemas of every API version."""
+        current = await self._dump_current_api(keep_refs)
+        versions = [asdict(current), *(thaw(version, keep_refs) for version in self.api_versions[:-1])]
+        json.dump({'versions': versions}, stream)
 
-        result = {"versions": []}
-        for version, api in apis.items():
-            version_title = version
-            if api.version == current_api.version:
-                version_title += " (current)"
-
-            dumper = APIDumper(version, version_title, api, self.role_manager, keep_refs=keep_refs)
-            dumped_api = await dumper.dump()
-            result["versions"].append(dumped_api.model_dump())
-
-        # Use async-safe json.dump to prevent blocking on file I/O
-        await asyncio.to_thread(json.dump, result, stream)
+    async def freeze_api(self, stream: typing.TextIO):
+        """Write the `api/versions` file of the current API version."""
+        stream.write(freeze(await self._dump_current_api(True)))
 
     async def dump_methods(self, stream: typing.TextIO):
         self.__plugins_load()
@@ -2192,11 +2133,13 @@ def main():
     # This generates a complete JSON representation of all API versions, methods, and models
     # that is consumed by the middlewared_docs package builder to generate API documentation.
     parser.add_argument('--dump-api', action='store_true', help=argparse.SUPPRESS)
-    # Hidden modifier for --dump-api: emit each method/event schema as pydantic's native output,
+    # Hidden modifier for --dump-api: emit each method/event schema as a standalone document,
     # retaining the `$defs` table with named model definitions and resolvable discriminator mappings
     # instead of inlining every definition at its use site. Consumed by client code generators that
     # need model identities; the documentation builder uses the default (inlined) output.
     parser.add_argument('--keep-refs', action='store_true', help=argparse.SUPPRESS)
+    # Hidden argument for writing the `api/versions` file of the current API version when it is released
+    parser.add_argument('--freeze-api', action='store_true', help=argparse.SUPPRESS)
     # Hidden argument for dumping all methods metadata to JSON
     # This generates the complete output of CoreService.get_methods() without any filtering.
     parser.add_argument('--dump-methods', action='store_true', help=argparse.SUPPRESS)
@@ -2241,11 +2184,15 @@ def main():
         debug_level=args.debug_level,
         log_handler=args.log_handler,
         # Otherwise will crash since `/data/manifest.json` does not exist at that build stage
-        print_version=not (args.dump_api or args.dump_methods),
+        print_version=not (args.dump_api or args.freeze_api or args.dump_methods),
     )
 
     if args.dump_api:
         asyncio.get_event_loop().run_until_complete(middleware.dump_api(sys.stdout, keep_refs=args.keep_refs))
+        return
+
+    if args.freeze_api:
+        asyncio.get_event_loop().run_until_complete(middleware.freeze_api(sys.stdout))
         return
 
     if args.dump_methods:

@@ -1,9 +1,7 @@
 import enum
 from typing import Annotated, Literal
 
-from pydantic import Field, Secret
-
-from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, excluded_field
+from middlewared.api.base import Field, Limits, Secret, model
 
 __all__ = [
     "TRUECOMMAND_CONNECTING_STATUS_REASON",
@@ -48,7 +46,8 @@ class TruecommandStatusReason(enum.Enum):
     FAILED = "Truecommand API Key Disabled by iX Portal."
 
 
-class TruecommandEntry(BaseModel):
+@model
+class TruecommandEntry:
     id: int = Field(description="Unique identifier for the TrueCommand configuration.")
     api_key: Secret[str | None] = Field(
         description="API key for authenticating with TrueCommand services. `null` if not configured.",
@@ -67,9 +66,10 @@ class TruecommandEntry(BaseModel):
     enabled: bool = Field(description="Whether TrueCommand integration is enabled.")
 
 
-class TruecommandUpdate(BaseModel, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class TruecommandUpdate:
     enabled: bool = Field(description="Whether to enable TrueCommand integration.")
-    api_key: Secret[Annotated[str, Field(min_length=16, max_length=16)] | None] = Field(
+    api_key: Secret[Annotated[str, Limits(min_length=16, max_length=16)] | None] = Field(
         description=(
             "16-character API key for TrueCommand authentication, obtained from iX Portal. "
             "`null` to disable integration."
@@ -77,19 +77,23 @@ class TruecommandUpdate(BaseModel, metaclass=ForUpdateMetaclass):
     )
 
 
-class TruecommandUpdateArgs(BaseModel):
+@model
+class TruecommandUpdateArgs:
     truecommand_update: TruecommandUpdate = Field(description="TrueCommand configuration changes to apply.")
 
 
-class TruecommandUpdateResult(BaseModel):
+@model
+class TruecommandUpdateResult:
     result: TruecommandEntry = Field(
         description="The updated TrueCommand configuration with current connection status.",
     )
 
 
-class TruecommandConfigChangedEvent(BaseModel):
+@model
+class TruecommandConfigChangedEvent:
     fields: "TruecommandConfigChangedEventFields" = Field(description="Event fields.")
 
 
+@model(omit=("api_key",))
 class TruecommandConfigChangedEventFields(TruecommandEntry):
-    api_key: Excluded = excluded_field()
+    pass

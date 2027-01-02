@@ -2,6 +2,8 @@
     import random
     import shlex
 
+    from middlewared.api.base import dump
+
     system_advanced = middleware.call_sync2(middleware.services.system.advanced.config)
     resilver = middleware.call_sync2(middleware.services.pool.resilver.config)
     boot_pool = middleware.call_sync2(middleware.services.boot.pool_name)
@@ -29,7 +31,7 @@ ${' '.join(middleware.call_sync2(middleware.services.cronjob.construct_cron_comm
     else:
         middleware.call_sync2(middleware.services.rsynctask.remove_locked_alert, rsync_task.id)
 %>\
-${' '.join(middleware.call_sync2(middleware.services.cronjob.construct_cron_command, rsync_task.schedule.model_dump(), "root", f"midclt call rsynctask.run {rsync_task.id}"))}
+${' '.join(middleware.call_sync2(middleware.services.cronjob.construct_cron_command, dump(rsync_task.schedule), "root", f"midclt call rsynctask.run {rsync_task.id}"))}
     % endfor
 
     % for cloud_sync_task in middleware.call_sync2(middleware.services.cloudsync.query, [["enabled", "=", True]]):
@@ -40,7 +42,7 @@ ${' '.join(middleware.call_sync2(middleware.services.cronjob.construct_cron_comm
     else:
         middleware.call_sync2(middleware.services.cloudsync.remove_locked_alert, cloud_sync_task.id)
 %>\
-${' '.join(middleware.call_sync2(middleware.services.cronjob.construct_cron_command, cloud_sync_task.schedule.model_dump(), "root", f"midclt call cloudsync.sync {cloud_sync_task.id}"))}
+${' '.join(middleware.call_sync2(middleware.services.cronjob.construct_cron_command, dump(cloud_sync_task.schedule), "root", f"midclt call cloudsync.sync {cloud_sync_task.id}"))}
     % endfor
 
     % for cloud_backup_task in middleware.call_sync2(middleware.services.cloud_backup.query, [["enabled", "=", True]]):
@@ -51,7 +53,7 @@ ${' '.join(middleware.call_sync2(middleware.services.cronjob.construct_cron_comm
     else:
         middleware.call_sync2(middleware.services.cloud_backup.remove_locked_alert, cloud_backup_task.id)
 %>\
-${' '.join(middleware.call_sync2(middleware.services.cronjob.construct_cron_command, cloud_backup_task.schedule.model_dump(), "root", f"midclt call cloud_backup.sync {cloud_backup_task.id}"))}
+${' '.join(middleware.call_sync2(middleware.services.cronjob.construct_cron_command, dump(cloud_backup_task.schedule), "root", f"midclt call cloud_backup.sync {cloud_backup_task.id}"))}
     % endfor
 
     % for job in middleware.call_sync("pool.scrub.query", [["enabled", "=", True]]):

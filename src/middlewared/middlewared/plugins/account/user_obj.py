@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import wbclient
 
+from middlewared.api.base import validate
 from middlewared.api.current import QueryOptions, UserGetUserObj, UserGetUserObjData
 from middlewared.plugins.idmap_ import idmap_sss, idmap_winbind
 from middlewared.service import ValidationErrors
@@ -40,7 +41,7 @@ def get_user_obj(context: ServiceContext, data: UserGetUserObj) -> UserGetUserOb
 
     # Return the container root if requested
     if data.username == SYNTHETIC_CONTAINER_ROOT["pw_name"] or data.uid == SYNTHETIC_CONTAINER_ROOT["pw_uid"]:
-        return UserGetUserObjData(**SYNTHETIC_CONTAINER_ROOT)
+        return validate(UserGetUserObjData, SYNTHETIC_CONTAINER_ROOT)
 
     # NOTE: per request from UI team we are overriding default library
     # KeyError message with a clearer one

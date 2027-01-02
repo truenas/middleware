@@ -11,6 +11,7 @@ import typing
 import requests
 import requests.exceptions
 
+from middlewared.api.base import validate
 from middlewared.api.current import UpdateDownloadProgress
 from middlewared.service import CallError, ServiceContext
 from middlewared.utils.size import format_size
@@ -58,7 +59,7 @@ def download_update(
 
             train = update_status.status.new_version.manifest["train"]
             version = update_status.status.new_version.version
-            manifest = Release.model_validate(update_status.status.new_version.manifest)
+            manifest = validate(Release, update_status.status.new_version.manifest)
 
             if not context.run_coroutine(can_update_to(context, version)):
                 return False

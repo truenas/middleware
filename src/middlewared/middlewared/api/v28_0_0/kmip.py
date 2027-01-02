@@ -1,13 +1,9 @@
 from typing import Literal
 
-from pydantic import Field
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     NonEmptyString,
-    excluded_field,
+    model,
 )
 
 __all__ = [
@@ -24,7 +20,8 @@ __all__ = [
 ]
 
 
-class KMIPEntry(BaseModel):
+@model
+class KMIPEntry:
     id: int = Field(description="Unique identifier for the KMIP configuration.")
     enabled: bool = Field(description="Whether KMIP (Key Management Interoperability Protocol) is enabled.")
     manage_sed_disks: bool = Field(
@@ -55,8 +52,8 @@ class KMIPEntry(BaseModel):
     )
 
 
-class KMIPUpdate(KMIPEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
+@model(update=True, omit=("id",))
+class KMIPUpdate(KMIPEntry):
     enabled: bool = Field(
         description="Whether to enable KMIP functionality. Cannot be set to disabled while there are keys pending "
         "sync, unless `force_clear` is also set."
@@ -71,39 +68,47 @@ class KMIPUpdate(KMIPEntry, metaclass=ForUpdateMetaclass):
         "all keys from the old server the operation fails, which can be bypassed with `force_clear`."
     )
     validate_: bool = Field(
-        alias="validate",
+        api_name="validate",
         description="When enabled (the default), the system tests the connection to `server` to make sure it is "
         "reachable before saving.",
     )
 
 
-class KMIPUpdateArgs(BaseModel):
+@model
+class KMIPUpdateArgs:
     kmip_update: KMIPUpdate = Field(description="KMIP configuration update arguments.")
 
 
-class KMIPUpdateResult(BaseModel):
+@model
+class KMIPUpdateResult:
     result: KMIPEntry = Field(description="The updated KMIP configuration.")
 
 
-class KMIPKmipSyncPendingArgs(BaseModel):
+@model
+class KMIPKmipSyncPendingArgs:
     pass
 
 
-class KMIPKmipSyncPendingResult(BaseModel):
+@model
+class KMIPKmipSyncPendingResult:
     result: bool = Field(description="Returns `true` if there are keys pending synchronization with the KMIP server.")
 
 
-class KMIPSyncKeysArgs(BaseModel):
+@model
+class KMIPSyncKeysArgs:
     pass
 
 
-class KMIPSyncKeysResult(BaseModel):
+@model
+class KMIPSyncKeysResult:
     result: None = Field(description="Returns `null` when key synchronization with the KMIP server completes.")
 
 
-class KMIPClearSyncPendingKeysArgs(BaseModel):
+@model
+class KMIPClearSyncPendingKeysArgs:
     pass
 
 
-class KMIPClearSyncPendingKeysResult(BaseModel):
+@model
+class KMIPClearSyncPendingKeysResult:
     result: None = Field(description="Returns `null` when pending sync keys are successfully cleared.")

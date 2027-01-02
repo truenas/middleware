@@ -2,6 +2,7 @@ import unittest.mock
 
 import pytest
 
+from middlewared.api.base import query_result_item, validate
 from middlewared.api.current import AppEntry
 from middlewared.plugins.apps.crud import to_app_entry
 from middlewared.plugins.apps.ix_apps.query import error_app_data, list_apps, normalize_portal_uris
@@ -375,4 +376,4 @@ def test_error_entry_is_accepted_by_the_api_model(retrieve_config, expected_conf
 
     assert entry["config"] == expected_config
     # Constructing this is what `app.query` does with every row it returns
-    AppEntry.__query_result_item__(**entry)
+    validate(query_result_item(AppEntry), entry)

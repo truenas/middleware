@@ -1,8 +1,6 @@
 from typing import Literal
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 from .zfs_resource_crud import ZFSPropertiesEntry
 from .zfs_tier import TierInfo
@@ -24,24 +22,28 @@ __all__ = (
 )
 
 
-class WebUIDatasetSMBShare(BaseModel):
+@model
+class WebUIDatasetSMBShare:
     enabled: bool = Field(description="Whether the SMB share is enabled.")
     path: str = Field(description="Path of the SMB share.")
     share_name: str = Field(description="Name of the SMB share.")
 
 
-class WebUIDatasetNFSShare(BaseModel):
+@model
+class WebUIDatasetNFSShare:
     enabled: bool = Field(description="Whether the NFS share is enabled.")
     path: str = Field(description="Path of the NFS share.")
 
 
-class WebUIDatasetWebshareShare(BaseModel):
+@model
+class WebUIDatasetWebshareShare:
     enabled: bool = Field(description="Whether the WebShare is enabled.")
     path: str = Field(description="Path of the WebShare.")
     share_name: str = Field(description="Name of the WebShare.")
 
 
-class WebUIDatasetISCSIExtent(BaseModel):
+@model
+class WebUIDatasetISCSIExtent:
     enabled: bool = Field(description="Whether the iSCSI extent is enabled.")
     type: Literal["DISK", "FILE"] = Field(
         description="Whether the extent is the zvol itself or a file stored on the dataset."
@@ -49,7 +51,8 @@ class WebUIDatasetISCSIExtent(BaseModel):
     path: str = Field(description="Device path of a zvol extent or file path of a file extent.")
 
 
-class WebUIDatasetNVMetNamespace(BaseModel):
+@model
+class WebUIDatasetNVMetNamespace:
     enabled: bool = Field(description="Whether the NVMe-oF namespace is enabled.")
     type: Literal["ZVOL", "FILE"] = Field(
         description="Whether the namespace is the zvol itself or a file stored on the dataset."
@@ -57,22 +60,26 @@ class WebUIDatasetNVMetNamespace(BaseModel):
     path: str = Field(description="Device path of a zvol namespace or file path of a file namespace.")
 
 
-class WebUIDatasetVM(BaseModel):
+@model
+class WebUIDatasetVM:
     name: str = Field(description="Name of the virtual machine.")
     path: str = Field(description="Path of the virtual machine disk that uses the dataset.")
 
 
-class WebUIDatasetContainer(BaseModel):
+@model
+class WebUIDatasetContainer:
     name: str = Field(description="Name of the container.")
     path: str = Field(description="Host path mounted into the container.")
 
 
-class WebUIDatasetApp(BaseModel):
+@model
+class WebUIDatasetApp:
     name: str = Field(description="Name of the app.")
     path: str = Field(description="Host path the app mounts.")
 
 
-class WebUIDatasetConsumers(BaseModel):
+@model
+class WebUIDatasetConsumers:
     smb: list[WebUIDatasetSMBShare] | None = Field(
         description="SMB shares of the dataset, or `null` unless the caller may call `sharing.smb.query`."
     )
@@ -108,7 +115,8 @@ class WebUIDatasetConsumers(BaseModel):
     )
 
 
-class WebUIDatasetTasks(BaseModel):
+@model
+class WebUIDatasetTasks:
     snapshot: int | None = Field(
         description=(
             "Number of periodic snapshot tasks of the dataset, or `null` unless the caller may call "
@@ -135,7 +143,8 @@ class WebUIDatasetTasks(BaseModel):
     )
 
 
-class WebUIDatasetDetailsEntry(BaseModel):
+@model
+class WebUIDatasetDetailsEntry:
     id: str = Field(description="Dataset name, used as its identifier.")
     name: str = Field(description="Name of the dataset.")
     pool: str = Field(description="Name of the pool that holds the dataset.")
@@ -168,11 +177,13 @@ class WebUIDatasetDetailsEntry(BaseModel):
     tasks: WebUIDatasetTasks = Field(description="Data protection tasks that cover the dataset.")
 
 
-class WebUIDatasetDetailsArgs(BaseModel):
+@model
+class WebUIDatasetDetailsArgs:
     pass
 
 
-class WebUIDatasetDetailsResult(BaseModel):
+@model
+class WebUIDatasetDetailsResult:
     result: list[WebUIDatasetDetailsEntry] = Field(
         description=(
             "Every dataset outside the system's internal datasets, each placed after its parent with siblings "

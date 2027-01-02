@@ -3,6 +3,7 @@ import typing
 import pytest
 from truenas_pylicensed.features import FEATURE_TIERS, LicenseFeature, SupportTier
 
+from middlewared.api.base.fields import specs
 from middlewared.api.v28_0_0.truenas import EntitlementEntry
 from middlewared.pytest.unit.entitlements import facts_for_column, make_facts, make_license
 from middlewared.utils.entitlements import (
@@ -128,7 +129,7 @@ def test_api_reason_literal_matches_engine_reason():
     # The import contract keeps modules under middlewared.api.v* away from the engine, so the
     # public reason vocabulary has to be spelled out again there. This is what keeps the copy
     # honest.
-    literal = EntitlementEntry.model_fields["reason"].annotation
+    literal = next(spec.type for spec in specs(EntitlementEntry) if spec.name == "reason")
     assert set(typing.get_args(literal)) == {r.value for r in Reason}
 
 

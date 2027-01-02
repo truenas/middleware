@@ -12,6 +12,7 @@ import uuid
 import truenas_os
 from truenas_pylibzfs import ZFSError, ZFSException
 
+from middlewared.api.base import dump, validate
 from middlewared.api.current import (
     ZFSResourceEncryptionLockArgsData,
     ZFSResourceEncryptionUnlockArgsData,
@@ -36,7 +37,7 @@ from .encryption_info import (
 from .encryption_keys import retrieve_keys_from_file, store_key, stored_keys
 from .resource_ops import unload_key
 from .resource_processes_utils import processes_using_dataset_tree
-from .utils import ancestor_chain, secret_value
+from .utils import ancestor_chain
 
 if TYPE_CHECKING:
     from middlewared.common.attachment import UnlockedDataset
@@ -113,7 +114,7 @@ def lock(context: ServiceContext, tls: Any, data: ZFSResourceEncryptionLockArgsD
 def unlock(
     context: ServiceContext, job: Job, tls: Any, data: ZFSResourceEncryptionUnlockArgsData
 ) -> ZFSResourceEncryptionUnlockEntry:
-    keys: list[dict[str, Any]] = data.model_dump(expose_secrets=True)["keys"]
+    keys: list[dict[str, Any]] = dump(data, secrets=True)["keys"]
     path = data.path
     verrors = ValidationErrors()
     dataset = encryption_state(context, tls, path)
@@ -366,8 +367,8 @@ def unlock_summary(
             keys_supplied[k] = {"key": v, "force": False}
 
     for i, entry in enumerate(data.keys):
-        key = secret_value(entry.key)
-        passphrase = secret_value(entry.passphrase)
+        key = entry.key
+        passphrase = entry.passphrase
         if key and passphrase:
             verrors.add(f"keys.{i}.key", f"Must not be specified when passphrase for {entry.path} is supplied")
         keys_supplied[entry.path] = {"key": key or passphrase, "force": entry.force}
@@ -432,5 +433,5 @@ def unlock_summary(
 
     entries: list[ZFSResourceEncryptionUnlockSummaryEntry] = []
     for ds in results:
-        entries.append(ZFSResourceEncryptionUnlockSummaryEntry(**ds))
+        entries.append(validate(ZFSResourceEncryptionUnlockSummaryEntry, ds))
     return entries

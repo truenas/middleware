@@ -1,35 +1,25 @@
-import pytest
-
 from middlewared.test.integration.utils import call, client, mock, ssh
+import pytest
 
 
 def test_private_params_do_not_leak_to_logs():
     with mock("test.test1", """
-        from typing import Annotated
-        from pydantic import create_model, Field, Secret
         from middlewared.api import api_method
-        from middlewared.api.base import BaseModel
+        from middlewared.api.base import Secret, model
 
-        @api_method(
-            create_model(
-                "MockArgs",
-                __base__=(BaseModel,),
-                args=Annotated[
-                    create_model(
-                        "MockArgsDict",
-                        __base__=(BaseModel,),
-                        password=Annotated[Secret[str], Field()],
-                    ),
-                    Field(),
-                ],
-            ),
-            create_model(
-                "MockResult",
-                __base__=(BaseModel,),
-                result=Annotated[int, Field()],
-            ),
-            private=True,
-        )
+        @model
+        class MockArgsDict:
+            password: Secret[str]
+
+        @model
+        class MockArgs:
+            args: MockArgsDict
+
+        @model
+        class MockResult:
+            result: int
+
+        @api_method(MockArgs, MockResult, private=True)
         async def mock(self, args):
             raise Exception()
     """):
@@ -45,32 +35,23 @@ def test_private_params_do_not_leak_to_logs():
 
 def test_private_params_do_not_leak_to_core_get_jobs():
     with mock("test.test1", """
-        from typing import Annotated
-        from pydantic import create_model, Field, Secret
         from middlewared.api import api_method
-        from middlewared.api.base import BaseModel
+        from middlewared.api.base import Secret, model
         from middlewared.service import job
 
-        @api_method(
-            create_model(
-                "MockArgs",
-                __base__=(BaseModel,),
-                args=Annotated[
-                    create_model(
-                        "MockArgsDict",
-                        __base__=(BaseModel,),
-                        password=Annotated[Secret[str], Field()],
-                    ),
-                    Field(),
-                ],
-            ),
-            create_model(
-                "MockResult",
-                __base__=(BaseModel,),
-                result=Annotated[int, Field()],
-            ),
-            private=True,
-        )
+        @model
+        class MockArgsDict:
+            password: Secret[str]
+
+        @model
+        class MockArgs:
+            args: MockArgsDict
+
+        @model
+        class MockResult:
+            result: int
+
+        @api_method(MockArgs, MockResult, private=True)
         @job()
         async def mock(self, job, args):
             return 42

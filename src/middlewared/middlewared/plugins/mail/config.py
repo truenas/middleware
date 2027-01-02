@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from middlewared.api.base import updated
 from middlewared.api.current import MailEntry, MailUpdate
 from middlewared.service import ConfigServicePart, ValidationError
 import middlewared.sqlalchemy as sa
@@ -24,7 +25,7 @@ class MailModel(sa.Model):
 
 
 def sender_configured(data: MailEntry) -> bool:
-    oauth = data.oauth.get_secret_value()
+    oauth = data.oauth
     if oauth and oauth.provider != "outlook":
         return True
 
@@ -38,7 +39,7 @@ def validate_config(data: MailEntry) -> None:
     if not sender_configured(data):
         raise ValidationError("fromemail", "This field is required")
 
-    password = data.pass_.get_secret_value()
+    password = data.pass_
     if password:
         # FIXME: smtplib does not support non-ascii password yet
         # https://github.com/python/cpython/pull/8938
@@ -65,7 +66,7 @@ class MailConfigServicePart(ConfigServicePart[MailEntry]):
 
     async def do_update(self, data: MailUpdate) -> MailEntry:
         old = await self.config()
-        new = old.updated(data)
+        new = updated(old, data)
 
         validate_config(new)
 

@@ -1,9 +1,15 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import Field, Secret
-
-from middlewared.api.base import BaseModel, LongNonEmptyString, LongString, Multiline, NonEmptyString
+from middlewared.api.base import (
+    Field,
+    LongNonEmptyString,
+    LongString,
+    Multiline,
+    NonEmptyString,
+    Secret,
+    model,
+)
 
 from .support import SupportNewTicket
 
@@ -47,65 +53,80 @@ __all__ = [
 ]
 
 
-class TrueNASManagedByTruecommandArgs(BaseModel):
+@model
+class TrueNASManagedByTruecommandArgs:
     pass
 
 
-class TrueNASManagedByTruecommandResult(BaseModel):
+@model
+class TrueNASManagedByTruecommandResult:
     result: bool = Field(description="Whether this TrueNAS system is currently managed by TrueCommand.")
 
 
-class TrueNASGetChassisHardwareArgs(BaseModel):
+@model
+class TrueNASGetChassisHardwareArgs:
     pass
 
 
-class TrueNASGetChassisHardwareResult(BaseModel):
+@model
+class TrueNASGetChassisHardwareResult:
     result: str = Field(description="Hardware chassis model identifier for this TrueNAS system.")
 
 
-class TrueNASIsIxHardwareArgs(BaseModel):
+@model
+class TrueNASIsIxHardwareArgs:
     pass
 
 
-class TrueNASIsIxHardwareResult(BaseModel):
+@model
+class TrueNASIsIxHardwareResult:
     result: bool = Field(description="Whether this system is running on iXsystems hardware.")
 
 
-class TrueNASGetEulaArgs(BaseModel):
+@model
+class TrueNASGetEulaArgs:
     pass
 
 
-class TrueNASGetEulaResult(BaseModel):
+@model
+class TrueNASGetEulaResult:
     result: Multiline[LongString] | None = Field(
         description="Full text of the End User License Agreement. `null` if no EULA is required.",
     )
 
 
-class TrueNASIsEulaAcceptedArgs(BaseModel):
+@model
+class TrueNASIsEulaAcceptedArgs:
     pass
 
 
-class TrueNASIsEulaAcceptedResult(BaseModel):
+@model
+class TrueNASIsEulaAcceptedResult:
     result: bool = Field(description="Whether the End User License Agreement has been formally accepted.")
 
 
-class TrueNASAcceptEulaArgs(BaseModel):
+@model
+class TrueNASAcceptEulaArgs:
     pass
 
 
-class TrueNASAcceptEulaResult(BaseModel):
+@model
+class TrueNASAcceptEulaResult:
     result: None = Field(description="Returns `null` on successful EULA acceptance.")
 
 
-class TrueNASIsProductionArgs(BaseModel):
+@model
+class TrueNASIsProductionArgs:
     pass
 
 
-class TrueNASIsProductionResult(BaseModel):
+@model
+class TrueNASIsProductionResult:
     result: bool = Field(description="Whether this TrueNAS system is configured for production use.")
 
 
-class TrueNASSetProductionArgs(BaseModel):
+@model
+class TrueNASSetProductionArgs:
     production: bool = Field(description="Whether to configure the system for production use.")
     attach_debug: bool = Field(
         default=False,
@@ -113,26 +134,31 @@ class TrueNASSetProductionArgs(BaseModel):
     )
 
 
-class TrueNASSetProductionResult(BaseModel):
+@model
+class TrueNASSetProductionResult:
     result: SupportNewTicket | None = Field(
         description="Support ticket details if system was newly marked as production. `null` otherwise.",
     )
 
 
-class TrueNASLicenseUploadOptions(BaseModel):
+@model
+class TrueNASLicenseUploadOptions:
     ha_propagate: bool = Field(default=True, description="Propagate to another HA system.")
 
 
-class TrueNASLicenseUploadArgs(BaseModel):
+@model
+class TrueNASLicenseUploadArgs:
     license: Secret[Multiline[LongNonEmptyString]] = Field(description="PEM-wrapped license to apply to the system.")
     options: TrueNASLicenseUploadOptions = Field(default=TrueNASLicenseUploadOptions(), description="Options.")
 
 
-class TrueNASLicenseUploadResult(BaseModel):
+@model
+class TrueNASLicenseUploadResult:
     result: None = Field(description="Returns `null` on successful license upload.")
 
 
-class LicenseFeatureEntry(BaseModel):
+@model
+class LicenseFeatureEntry:
     """A single feature an installed license grants."""
 
     name: str = Field(description="Feature identifier, for example `SUPPORT` or `VMS`.")
@@ -145,7 +171,8 @@ class LicenseFeatureEntry(BaseModel):
     )
 
 
-class LicenseInfoEntry(BaseModel):
+@model
+class LicenseInfoEntry:
     """An installed license, normalized identically whichever format produced it."""
 
     id: str = Field(description="Identifier of the installed license.")
@@ -170,21 +197,25 @@ class LicenseInfoEntry(BaseModel):
     )
 
 
-class TrueNASLicenseInfoArgs(BaseModel):
+@model
+class TrueNASLicenseInfoArgs:
     pass
 
 
-class TrueNASLicenseInfoResult(BaseModel):
+@model
+class TrueNASLicenseInfoResult:
     result: LicenseInfoEntry | None = Field(
         description="Parsed license, or `null` if no license is installed.",
     )
 
 
-class TrueNASLicenseFingerprintArgs(BaseModel):
+@model
+class TrueNASLicenseFingerprintArgs:
     pass
 
 
-class TrueNASLicenseFingerprintResult(BaseModel):
+@model
+class TrueNASLicenseFingerprintResult:
     result: LongString = Field(description="Base64-encoded JSON of the system hardware fingerprint.")
 
 
@@ -199,7 +230,8 @@ EntitlementReason = Literal[
 ]
 
 
-class EntitlementEntry(BaseModel):
+@model
+class EntitlementEntry:
     """Decision for a single license-gated feature."""
 
     entitled: bool = Field(description="Whether this system is entitled to use the feature.")
@@ -221,7 +253,8 @@ class EntitlementEntry(BaseModel):
     message: Multiline[str] = Field(description="Human-readable explanation of the decision. Empty when entitled.")
 
 
-class EntitlementsInfo(BaseModel):
+@model
+class EntitlementsInfo:
     features: dict[NonEmptyString, EntitlementEntry] = Field(
         description=(
             "Entitlement decision for every license-gated feature known to this system, keyed by feature "
@@ -231,15 +264,18 @@ class EntitlementsInfo(BaseModel):
     )
 
 
-class TrueNASEntitlementsInfoArgs(BaseModel):
+@model
+class TrueNASEntitlementsInfoArgs:
     pass
 
 
-class TrueNASEntitlementsInfoResult(BaseModel):
+@model
+class TrueNASEntitlementsInfoResult:
     result: EntitlementsInfo = Field(description="Entitlement decisions for all license-gated features on this system.")
 
 
-class TrueNASEntitlementsCheckArgs(BaseModel):
+@model
+class TrueNASEntitlementsCheckArgs:
     feature: NonEmptyString = Field(
         description=(
             "Feature identifier to evaluate. A feature this system does not gate is reported as "
@@ -248,14 +284,16 @@ class TrueNASEntitlementsCheckArgs(BaseModel):
     )
 
 
-class TrueNASEntitlementsCheckResult(BaseModel):
+@model
+class TrueNASEntitlementsCheckResult:
     result: EntitlementEntry = Field(description="Entitlement decision for the requested feature.")
 
 
 HardwareType = Literal["TRUENAS", "COMMUNITY"]
 
 
-class EntitlementFactsEntry(BaseModel):
+@model
+class EntitlementFactsEntry:
     hardware_type: HardwareType = Field(
         description="Hardware this system runs on. `TRUENAS` for TrueNAS appliance hardware, `COMMUNITY` otherwise.",
     )
@@ -267,9 +305,11 @@ class EntitlementFactsEntry(BaseModel):
     )
 
 
-class TrueNASEntitlementsFactsArgs(BaseModel):
+@model
+class TrueNASEntitlementsFactsArgs:
     pass
 
 
-class TrueNASEntitlementsFactsResult(BaseModel):
+@model
+class TrueNASEntitlementsFactsResult:
     result: EntitlementFactsEntry = Field(description="Hardware and license facts for this system.")

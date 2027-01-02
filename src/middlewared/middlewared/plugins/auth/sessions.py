@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from truenas_pypam import PAMCode
 
+from middlewared.api.base import validate
 from middlewared.api.base.server.ws_handler.rpc import RpcWebSocketAppEvent
 from middlewared.api.current import AuthSessionsEntry, QueryOptions
 from middlewared.auth import TruenasNodeSessionManagerCredentials, dump_credentials
@@ -147,11 +148,14 @@ def sessions_impl(
 ) -> list[AuthSessionsEntry] | AuthSessionsEntry | int:
     return filter_list(
         [
-            AuthSessionsEntry(
-                id=session_id,
-                current=app.session_id == session_id,
-                internal=is_internal_session(session),
-                **session.dump(),
+            validate(
+                AuthSessionsEntry,
+                {
+                    "id": session_id,
+                    "current": app.session_id == session_id,
+                    "internal": is_internal_session(session),
+                    **session.dump(),
+                },
             )
             for session_id, session in sorted(session_manager.sessions.items(), key=lambda t: t[1].created_at)
         ],

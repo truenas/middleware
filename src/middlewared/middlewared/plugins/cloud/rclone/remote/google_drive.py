@@ -22,7 +22,7 @@ class GoogleDriveRcloneRemote(BaseRcloneRemote[GoogleDriveCredentialsModel]):
     task_attributes = ["acknowledge_abuse"]
 
     def get_credentials_extra(self, credentials: GoogleDriveCredentialsModel) -> dict[str, Any]:
-        if credentials.team_drive.get_secret_value():
+        if credentials.team_drive:
             return dict()
 
         return dict(root_folder_id="root")

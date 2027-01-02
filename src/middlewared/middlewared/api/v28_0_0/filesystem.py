@@ -1,12 +1,11 @@
-from typing import Any, Literal, Self, TypeAlias
-
-from pydantic import Field, model_validator
+from typing import Any, Literal, TypeAlias
 
 from middlewared.api.base import (
-    BaseModel,
+    Field,
     Multiline,
     NonEmptyString,
     UnixPerm,
+    model,
     query_result_from_item,
     query_result_item,
     single_argument_args,
@@ -57,15 +56,18 @@ __all__ = [
 UNSET_ENTRY = frozenset([ACL_UNDEFINED_ID, None])
 
 
-class FilesystemRecursionOptions(BaseModel):
+@model
+class FilesystemRecursionOptions:
     recursive: bool = Field(default=False, description="Whether to apply the operation recursively to subdirectories.")
     traverse: bool = Field(default=False, description="If set do not limit to single dataset / filesystem.")
 
 
+@model
 class FilesystemChownOptions(FilesystemRecursionOptions):
     pass
 
 
+@model
 class FilesystemSetpermOptions(FilesystemRecursionOptions):
     stripacl: bool = Field(
         default=False,
@@ -77,7 +79,8 @@ class FilesystemSetpermOptions(FilesystemRecursionOptions):
     )
 
 
-class FilesystemPermChownBase(BaseModel):
+@model
+class FilesystemPermChownBase:
     path: NonEmptyString = Field(description="Filesystem path to modify.")
     uid: AceWhoId | None = Field(
         default=None,
@@ -98,25 +101,25 @@ class FilesystemPermChownBase(BaseModel):
 
 
 @single_argument_args("filesystem_chown")
+@model
 class FilesystemChownArgs(FilesystemPermChownBase):
     options: FilesystemChownOptions = Field(
         default=FilesystemChownOptions(),
         description="Additional options for the ownership change operation.",
     )
 
-    @model_validator(mode="after")
-    def user_group_present(self) -> Self:
+    def verify(self) -> None:
         if all(field in UNSET_ENTRY for field in (self.uid, self.user, self.gid, self.group)):
             raise ValueError("At least one of uid, gid, user, and group must be set in chown payload")
 
-        return self
 
-
-class FilesystemChownResult(BaseModel):
+@model
+class FilesystemChownResult:
     result: None = Field(description="Returns `null` when the ownership change is successfully completed.")
 
 
 @single_argument_args("filesystem_setperm")
+@model
 class FilesystemSetpermArgs(FilesystemPermChownBase):
     mode: UnixPerm | None = Field(
         default=None,
@@ -127,16 +130,14 @@ class FilesystemSetpermArgs(FilesystemPermChownBase):
         description="Additional options for the permission change operation.",
     )
 
-    @model_validator(mode="after")
-    def payload_is_actionable(self) -> Self:
+    def verify(self) -> None:
         """User should be changing something. Either stripping ACL or setting mode"""
         if self.mode is None and self.options.stripacl is False:
             raise ValueError("Payload must either explicitly specify permissions or contain the stripacl option.")
 
-        return self
 
-
-class FilesystemSetpermResult(BaseModel):
+@model
+class FilesystemSetpermResult:
     result: None = Field(description="Returns `null` when the permission change is successfully completed.")
 
 
@@ -182,7 +183,8 @@ FileType = Literal[
 ]
 
 
-class FilesystemDirEntry(BaseModel):
+@model
+class FilesystemDirEntry:
     name: Multiline[NonEmptyString] = Field(description="Entry's base name.")
     path: Multiline[NonEmptyString] = Field(description="Entry's full path.")
     realpath: Multiline[NonEmptyString] | None = Field(
@@ -239,7 +241,8 @@ class FilesystemDirEntry(BaseModel):
     )
 
 
-class FilesystemListdirArgs(BaseModel):
+@model
+class FilesystemListdirArgs:
     path: NonEmptyString = Field(description="Directory path to list contents of.")
     query_filters: QueryFilters = Field(default=[], description="Query filters to apply to the directory listing.")
     query_options: QueryOptions = Field(default=QueryOptions(), description="Query options for sorting and pagination.")
@@ -249,7 +252,8 @@ FilesystemListdirResultItem: TypeAlias = query_result_item(FilesystemDirEntry)
 FilesystemListdirResult = query_result_from_item(FilesystemListdirResultItem, "FilesystemListdirResult")
 
 
-class FilesystemMkdirOptions(BaseModel):
+@model
+class FilesystemMkdirOptions:
     mode: UnixPerm = Field(default="755", description="Unix permissions for the new directory.")
     raise_chmod_error: bool = Field(
         default=True,
@@ -260,7 +264,8 @@ class FilesystemMkdirOptions(BaseModel):
     )
 
 
-class FilesystemMkdirData(BaseModel):
+@model
+class FilesystemMkdirData:
     path: NonEmptyString = Field(description="Path where the new directory should be created.")
     options: FilesystemMkdirOptions = Field(
         default=FilesystemMkdirOptions(),
@@ -268,15 +273,18 @@ class FilesystemMkdirData(BaseModel):
     )
 
 
-class FilesystemMkdirArgs(BaseModel):
+@model
+class FilesystemMkdirArgs:
     data: FilesystemMkdirData = Field(description="Directory creation options.")
 
 
-class FilesystemMkdirResult(BaseModel):
+@model
+class FilesystemMkdirResult:
     result: FilesystemDirEntry = Field(description="Information about the created directory.")
 
 
-class FilesystemStatData(BaseModel):
+@model
+class FilesystemStatData:
     realpath: Multiline[NonEmptyString] = Field(
         description="Canonical path of the entry, eliminating any symbolic links.",
     )
@@ -345,11 +353,13 @@ class FilesystemStatData(BaseModel):
     )
 
 
-class FilesystemStatArgs(BaseModel):
+@model
+class FilesystemStatArgs:
     path: NonEmptyString = Field(description="Absolute filesystem path to get statistics for.")
 
 
-class FilesystemStatResult(BaseModel):
+@model
+class FilesystemStatResult:
     result: FilesystemStatData = Field(description="File or directory statistics information.")
 
 
@@ -373,7 +383,8 @@ StatfsFlags = Literal[
 StatfsFstype = Literal["zfs", "tmpfs"]
 
 
-class FilesystemStatfsData(BaseModel):
+@model
+class FilesystemStatfsData:
     flags: list[StatfsFlags | Any] = Field(
         description="Combined per-mount options and per-superblock options for mounted filesystem.",
     )  # ANY is here because we can't predict what random FS will have
@@ -405,15 +416,18 @@ class FilesystemStatfsData(BaseModel):
     )
 
 
-class FilesystemStatfsArgs(BaseModel):
+@model
+class FilesystemStatfsArgs:
     path: NonEmptyString = Field(description="Path on the filesystem to get statistics for.")
 
 
-class FilesystemStatfsResult(BaseModel):
+@model
+class FilesystemStatfsResult:
     result: FilesystemStatfsData = Field(description="Filesystem statistics and mount information.")
 
 
-class ZFSFileAttrsData(BaseModel):
+@model
+class ZFSFileAttrsData:
     readonly: bool | None = Field(
         default=None,
         description=(
@@ -464,7 +478,8 @@ class ZFSFileAttrsData(BaseModel):
 FilesystemZFSAttrRecursiveTarget = Literal["FILES", "DIRECTORIES"]
 
 
-class FilesystemSetZfsAttributesOptions(BaseModel):
+@model
+class FilesystemSetZfsAttributesOptions:
     recursive: list[FilesystemZFSAttrRecursiveTarget] | None = Field(
         default=None,
         description=(
@@ -476,7 +491,8 @@ class FilesystemSetZfsAttributesOptions(BaseModel):
     )
 
 
-class FilesystemSetZfsAttributesData(BaseModel):
+@model
+class FilesystemSetZfsAttributesData:
     path: NonEmptyString = Field(description="Path to the file or directory to set ZFS attributes on.")
     zfs_file_attributes: ZFSFileAttrsData = Field(description="ZFS file attributes to set.")
     options: FilesystemSetZfsAttributesOptions = Field(
@@ -485,36 +501,44 @@ class FilesystemSetZfsAttributesData(BaseModel):
     )
 
 
-class FilesystemSetZfsAttributesArgs(BaseModel):
+@model
+class FilesystemSetZfsAttributesArgs:
     data: FilesystemSetZfsAttributesData = Field(description="ZFS attribute set parameters.")
 
 
-class FilesystemSetZfsAttributesResult(BaseModel):
+@model
+class FilesystemSetZfsAttributesResult:
     result: ZFSFileAttrsData = Field(description="The updated ZFS file attributes for the root `path`.")
 
 
-class FilesystemGetZfsAttributesArgs(BaseModel):
+@model
+class FilesystemGetZfsAttributesArgs:
     path: NonEmptyString = Field(description="Path to the file to get ZFS attributes for.")
 
 
-class FilesystemGetZfsAttributesResult(BaseModel):
+@model
+class FilesystemGetZfsAttributesResult:
     result: ZFSFileAttrsData = Field(description="The current ZFS file attributes.")
 
 
-class FilesystemGetArgs(BaseModel):
+@model
+class FilesystemGetArgs:
     path: NonEmptyString = Field(description="Path of the file to read.")
 
 
-class FilesystemGetResult(BaseModel):
+@model
+class FilesystemGetResult:
     result: None = Field(description="Returns `null` when the file is successfully read.")
 
 
-class FilesystemPutOptions(BaseModel):
+@model
+class FilesystemPutOptions:
     append: bool = Field(default=False, description="Whether to append to the file instead of overwriting.")
     mode: int | None = Field(default=None, description="Unix permissions to set on the file or `null` to use default.")
 
 
-class FilesystemPutArgs(BaseModel):
+@model
+class FilesystemPutArgs:
     path: NonEmptyString = Field(description="Path where the file should be written.")
     options: FilesystemPutOptions = Field(
         default=FilesystemPutOptions(),
@@ -522,11 +546,13 @@ class FilesystemPutArgs(BaseModel):
     )
 
 
-class FilesystemPutResult(BaseModel):
+@model
+class FilesystemPutResult:
     result: Literal[True] = Field(description="Returns `true` when the file is successfully written.")
 
 
-class FileFollowTailEventSourceArgs(BaseModel):
+@model
+class FileFollowTailEventSourceArgs:
     path: str = Field(description="Path to the file to follow/tail.")
     tail_lines: int = Field(
         default=3,
@@ -537,5 +563,6 @@ class FileFollowTailEventSourceArgs(BaseModel):
 
 
 @single_argument_result
-class FileFollowTailEventSourceEvent(BaseModel):
+@model
+class FileFollowTailEventSourceEvent:
     data: Multiline[str] = Field(description="New data appended to the file being followed.")

@@ -1,6 +1,9 @@
-from pydantic import Field
-
-from middlewared.api.base import SID, BaseModel, Excluded, ForUpdateMetaclass, NonEmptyString, excluded_field
+from middlewared.api.base import (
+    SID,
+    Field,
+    NonEmptyString,
+    model,
+)
 from middlewared.utils.security import STIGType
 
 from .group import GroupEntry
@@ -23,7 +26,8 @@ __all__ = [
 ]
 
 
-class UnmappedGroupEntry(BaseModel):
+@model
+class UnmappedGroupEntry:
     gid: int | None = Field(
         description="Group ID if this is a local group that couldn't be mapped. `null` for directory service groups.",
     )
@@ -35,7 +39,8 @@ class UnmappedGroupEntry(BaseModel):
     group: None = Field(description="Always `null` for unmapped groups.")
 
 
-class PrivilegeEntry(BaseModel):
+@model
+class PrivilegeEntry:
     id: int = Field(description="Unique identifier for the privilege.")
     builtin_name: str | None = Field(
         description="Name of the built-in privilege if this is a system privilege. `null` for custom privileges.",
@@ -51,9 +56,8 @@ class PrivilegeEntry(BaseModel):
     web_shell: bool = Field(description="Whether this privilege grants access to the web shell.")
 
 
+@model(omit=("id", "builtin_name"))
 class PrivilegeCreate(PrivilegeEntry):
-    id: Excluded = excluded_field()
-    builtin_name: Excluded = excluded_field()
     local_groups: list[int] = Field(default=[], description="Array of local group IDs to assign to this privilege.")
     ds_groups: list[int | SID] = Field(
         default=[],
@@ -61,36 +65,44 @@ class PrivilegeCreate(PrivilegeEntry):
     )
 
 
-class PrivilegeCreateArgs(BaseModel):
+@model
+class PrivilegeCreateArgs:
     privilege_create: PrivilegeCreate = Field(description="Configuration for creating a new privilege.")
 
 
-class PrivilegeCreateResult(BaseModel):
+@model
+class PrivilegeCreateResult:
     result: PrivilegeEntry = Field(description="The newly created privilege configuration.")
 
 
-class PrivilegeUpdate(PrivilegeCreate, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class PrivilegeUpdate(PrivilegeCreate):
     pass
 
 
-class PrivilegeUpdateArgs(BaseModel):
+@model
+class PrivilegeUpdateArgs:
     id: int = Field(description="ID of the privilege to update.")
     privilege_update: PrivilegeUpdate = Field(description="Updated configuration for the privilege.")
 
 
-class PrivilegeUpdateResult(BaseModel):
+@model
+class PrivilegeUpdateResult:
     result: PrivilegeEntry = Field(description="The updated privilege configuration.")
 
 
-class PrivilegeDeleteArgs(BaseModel):
+@model
+class PrivilegeDeleteArgs:
     id: int = Field(description="ID of the privilege to delete.")
 
 
-class PrivilegeDeleteResult(BaseModel):
+@model
+class PrivilegeDeleteResult:
     result: bool = Field(description="Whether the privilege was successfully deleted.")
 
 
-class PrivilegeRolesEntry(BaseModel):
+@model
+class PrivilegeRolesEntry:
     name: NonEmptyString = Field(description="Internal name of the role.")
     title: NonEmptyString = Field(description="Human-readable title of the role.")
     includes: list[NonEmptyString] = Field(
@@ -103,16 +115,19 @@ class PrivilegeRolesEntry(BaseModel):
     stig: STIGType | None = Field(description="STIG compliance type for this role. `null` if not STIG-related.")
 
 
-class UserWebUiLoginDisabledAddedEvent(BaseModel):
+@model
+class UserWebUiLoginDisabledAddedEvent:
     id: None = Field(description="Always `null`.")
     fields: "UserWebUiLoginDisabledAddedEventFields" = Field(description="Event data.")
 
 
-class UserWebUiLoginDisabledAddedEventFields(BaseModel):
+@model
+class UserWebUiLoginDisabledAddedEventFields:
     usernames: list[str] = Field(description="Local administrator accounts that can be used instead.")
 
 
-class PrivilegeBecomeReadonlyArgs(BaseModel):
+@model
+class PrivilegeBecomeReadonlyArgs:
     """ Reduce the privileges of the current user credentials to `READONLY_ADMINS`. \
     This action prevents the session from making configuration changes. It also redacts \
     sensitive data in API output. """
@@ -120,5 +135,6 @@ class PrivilegeBecomeReadonlyArgs(BaseModel):
     pass
 
 
-class PrivilegeBecomeReadonlyResult(BaseModel):
+@model
+class PrivilegeBecomeReadonlyResult:
     result: None

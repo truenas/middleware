@@ -15,6 +15,7 @@ from kmip.pie.exceptions import ClientConnectionFailure, ClientConnectionNotOpen
 from kmip.pie.objects import SecretData
 
 from middlewared.alert.source.kmip import KMIPConnectionFailedAlert
+from middlewared.api.base import dump
 from middlewared.service import CallError
 from middlewared.utils.crypto import ssl_uuid4
 
@@ -54,7 +55,7 @@ def test_connection_impl(context: ServiceContext, data: dict[str, Any] | None = 
 
 
 def connection_config(context: ServiceContext, data: dict[str, Any] | None = None) -> dict[str, Any]:
-    config = context.call_sync2(context.s.kmip.config).model_dump()
+    config = dump(context.call_sync2(context.s.kmip.config))
     config.update(data or {})
     cert = context.call_sync2(
         context.s.certificate.query, [['id', '=', config['certificate']]],

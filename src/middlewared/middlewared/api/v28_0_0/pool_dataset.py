@@ -1,15 +1,15 @@
 from typing import Annotated, Any, Literal, Union
 
-from pydantic import BeforeValidator, ConfigDict, Discriminator, Field, Secret, model_validator
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Before,
+    Field,
+    Limits,
     Multiline,
     NonEmptyString,
     NotRequired,
-    excluded_field,
+    OneOf,
+    Secret,
+    model,
     single_argument_args,
     single_argument_result,
 )
@@ -87,11 +87,12 @@ def _validate_dataset_name(v: str) -> str:
 ZFS_MAX_DATASET_NAME_LEN = 200  # It's really 256, but we should leave some space for snapshot names
 DATASET_NAME = Annotated[
     NonEmptyString,
-    BeforeValidator(_validate_dataset_name),
+    Before(_validate_dataset_name),
 ]
 
 
-class PoolDatasetEntryProperty(BaseModel, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class PoolDatasetEntryProperty:
     parsed: Any = Field(
         description="The ZFS property value parsed into the appropriate type (string, boolean, integer, etc.).",
     )
@@ -110,9 +111,8 @@ class PoolDatasetEntryProperty(BaseModel, metaclass=ForUpdateMetaclass):
     )
 
 
-class PoolDatasetEntryUserProperties(BaseModel, metaclass=ForUpdateMetaclass):
-    model_config = ConfigDict(extra="allow")
-
+@model(update=True, unknown="keep")
+class PoolDatasetEntryUserProperties:
     comments: PoolDatasetEntryProperty = Field(
         description="ZFS comments property for storing descriptive text about the dataset.",
     )
@@ -129,8 +129,8 @@ class PoolDatasetEntryUserProperties(BaseModel, metaclass=ForUpdateMetaclass):
     managedby: PoolDatasetEntryProperty = Field(description="Identifies which service or system manages this dataset.")
 
 
-class PoolDatasetEntry(BaseModel, metaclass=ForUpdateMetaclass):
-    model_config = ConfigDict(extra="allow", strict=False)
+@model(update=True, unknown="keep")
+class PoolDatasetEntry:
     id: str = Field(examples=["tank/dataset/child"], description="The full dataset path including pool name.")
     type: str = Field(examples=["FILESYSTEM", "VOLUME"], description="The dataset type.")
     name: str = Field(description="The dataset name without the pool prefix.")
@@ -243,7 +243,8 @@ class PoolDatasetEntry(BaseModel, metaclass=ForUpdateMetaclass):
     )
 
 
-class PoolDatasetChangeKeyOptions(BaseModel):
+@model
+class PoolDatasetChangeKeyOptions:
     generate_key: bool = Field(
         default=False,
         description="Generate a new random encryption key instead of using a provided key or passphrase.",
@@ -264,20 +265,24 @@ class PoolDatasetChangeKeyOptions(BaseModel):
         default=None,
         description="Passphrase to use for encryption key derivation.",
     )
-    key: Secret[Annotated[str, Field(min_length=64, max_length=64)] | None] = Field(
+    key: Secret[Annotated[str, Limits(min_length=64, max_length=64)] | None] = Field(
         default=None,
         description="Raw hex-encoded encryption key.",
     )
 
 
-class PoolDatasetCreateUserProperty(BaseModel):
-    key: Annotated[str, Field(examples=["custom:backup_policy", "org:created_by"], pattern=".*:.*")] = Field(
+@model
+class PoolDatasetCreateUserProperty:
+    key: str = Field(
+        examples=["custom:backup_policy", "org:created_by"],
+        pattern=".*:.*",
         description="User property key in namespace:property format.",
     )
     value: Multiline[str] = Field(description="The value to assign to the user property.")
 
 
-class PoolDatasetCreate(BaseModel):
+@model
+class PoolDatasetCreate:
     name: DATASET_NAME = Field(description="The name of the dataset to create.")
     comments: Multiline[str] = Field(default="INHERIT", description="Comments or description for the dataset.")
     sync: Literal["STANDARD", "ALWAYS", "DISABLED", "INHERIT"] = Field(
@@ -362,19 +367,19 @@ class PoolDatasetCreate(BaseModel):
         default="INHERIT",
         description="Identifies which service or system manages this dataset.",
     )
-    quota_warning: Annotated[int, Field(ge=0, le=100)] | Literal["INHERIT"] = Field(
+    quota_warning: Annotated[int, Limits(ge=0, le=100)] | Literal["INHERIT"] = Field(
         default="INHERIT",
         description="Percentage of dataset quota at which to issue a warning. 0-100 or 'INHERIT'.",
     )
-    quota_critical: Annotated[int, Field(ge=0, le=100)] | Literal["INHERIT"] = Field(
+    quota_critical: Annotated[int, Limits(ge=0, le=100)] | Literal["INHERIT"] = Field(
         default="INHERIT",
         description="Percentage of dataset quota at which to issue a critical alert. 0-100 or 'INHERIT'.",
     )
-    refquota_warning: Annotated[int, Field(ge=0, le=100)] | Literal["INHERIT"] = Field(
+    refquota_warning: Annotated[int, Limits(ge=0, le=100)] | Literal["INHERIT"] = Field(
         default="INHERIT",
         description="Percentage of reference quota at which to issue a warning. 0-100 or 'INHERIT'.",
     )
-    refquota_critical: Annotated[int, Field(ge=0, le=100)] | Literal["INHERIT"] = Field(
+    refquota_critical: Annotated[int, Limits(ge=0, le=100)] | Literal["INHERIT"] = Field(
         default="INHERIT",
         description="Percentage of reference quota at which to issue a critical alert. 0-100 or 'INHERIT'.",
     )
@@ -450,6 +455,7 @@ class PoolDatasetCreate(BaseModel):
     create_ancestors: bool = Field(default=False, description="Whether to create any missing parent datasets.")
 
 
+@model
 class PoolDatasetCreateFilesystem(PoolDatasetCreate):
     type: Literal["FILESYSTEM"] = Field(default="FILESYSTEM", description="Type of dataset to create - filesystem.")
     aclmode: Literal["PASSTHROUGH", "RESTRICTED", "DISCARD", "INHERIT"] = Field(
@@ -468,11 +474,11 @@ class PoolDatasetCreateFilesystem(PoolDatasetCreate):
         default=NotRequired,
         description="File name case sensitivity setting.",
     )
-    quota: Annotated[int, Field(ge=1024**3)] | Literal[0, None] = Field(
+    quota: Annotated[int, Limits(ge=1024**3)] | Literal[0, None] = Field(
         default=NotRequired,
         description="Maximum disk space this dataset and its children can consume in bytes.",
     )
-    refquota: Annotated[int, Field(ge=1024**3)] | Literal[0, None] = Field(
+    refquota: Annotated[int, Limits(ge=1024**3)] | Literal[0, None] = Field(
         default=NotRequired,
         description="Maximum disk space this dataset itself can consume in bytes.",
     )
@@ -482,6 +488,7 @@ class PoolDatasetCreateFilesystem(PoolDatasetCreate):
     )
 
 
+@model
 class PoolDatasetCreateVolume(PoolDatasetCreate):
     type: Literal["VOLUME"] = Field(default="VOLUME", description="Type of dataset to create - volume (zvol).")
     force_size: bool = Field(default=NotRequired, description="Force creation even if the size is not optimal.")
@@ -493,7 +500,8 @@ class PoolDatasetCreateVolume(PoolDatasetCreate):
     )
 
 
-class PoolDatasetDeleteOptions(BaseModel):
+@model
+class PoolDatasetDeleteOptions:
     recursive: bool = Field(
         default=False,
         description=(
@@ -504,13 +512,14 @@ class PoolDatasetDeleteOptions(BaseModel):
     force: bool = Field(default=False, description="Delete datasets even if they are busy.")
 
 
-class PoolDatasetEncryptionSummaryOptionsDataset(BaseModel):
+@model
+class PoolDatasetEncryptionSummaryOptionsDataset:
     force: bool = Field(
         default=False,
         description="Force unlock even if the mount path already exists and is not empty.",
     )
     name: NonEmptyString = Field(description="The dataset name to unlock.")
-    key: Secret[Annotated[str, Field(min_length=64, max_length=64)]] = Field(
+    key: Secret[Annotated[str, Limits(min_length=64, max_length=64)]] = Field(
         default=NotRequired,
         description="Raw hex-encoded encryption key for this dataset.",
     )
@@ -520,7 +529,8 @@ class PoolDatasetEncryptionSummaryOptionsDataset(BaseModel):
     )
 
 
-class PoolDatasetEncryptionSummaryOptions(BaseModel):
+@model
+class PoolDatasetEncryptionSummaryOptions:
     key_file: bool = Field(default=False, description="Whether keys are provided via key files rather than directly.")
     force: bool = Field(default=False, description="Force unlock operations even if mount paths already exist.")
     datasets: list[PoolDatasetEncryptionSummaryOptionsDataset] = Field(
@@ -529,7 +539,8 @@ class PoolDatasetEncryptionSummaryOptions(BaseModel):
     )
 
 
-class PoolDatasetEncryptionSummary(BaseModel):
+@model
+class PoolDatasetEncryptionSummary:
     """
     There are 2 keys which show if a recursive unlock operation is done for `id`, which dataset will be unlocked and \
     if not why it won't be unlocked. The keys namely are `unlock_successful` and `unlock_error`. The former is a \
@@ -562,11 +573,13 @@ class PoolDatasetEncryptionSummary(BaseModel):
     unlock_successful: bool = Field(description="Whether an unlock operation would be successful.")
 
 
-class PoolDatasetLockOptions(BaseModel):
+@model
+class PoolDatasetLockOptions:
     force_umount: bool = Field(default=False, description="Force unmounting of the dataset before locking.")
 
 
-class _PoolDatasetQuota(BaseModel, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class _PoolDatasetQuota:
     used_bytes: int = Field(
         description=(
             "The number of bytes the user has written to the dataset. A value of zero means unlimited. May not "
@@ -576,6 +589,7 @@ class _PoolDatasetQuota(BaseModel, metaclass=ForUpdateMetaclass):
     quota: int = Field(description="The quota size in bytes. Absent if no quota is set.")
 
 
+@model(update=True)
 class PoolDatasetUserGroupQuota(_PoolDatasetQuota):
     quota_type: Literal["USER", "GROUP"] = Field(description="Type identifier for user or group quotas.")
     id: int = Field(description="The UID or GID to which the quota applies.")
@@ -594,6 +608,7 @@ class PoolDatasetUserGroupQuota(_PoolDatasetQuota):
     )
 
 
+@model(update=True)
 class PoolDatasetDatasetQuota(_PoolDatasetQuota):
     quota_type: Literal["DATASET"] = Field(description="Type identifier for dataset quotas.")
     id: str = Field(description="Name of the dataset.")
@@ -601,6 +616,7 @@ class PoolDatasetDatasetQuota(_PoolDatasetQuota):
     refquota: int = Field(description="The dataset's reference quota in bytes.")
 
 
+@model(update=True)
 class PoolDatasetProjectQuota(_PoolDatasetQuota):
     quota_type: Literal["PROJECT"] = Field(description="Type identifier for project quotas.")
     id: int = Field(description="The project ID.")
@@ -614,11 +630,12 @@ class PoolDatasetProjectQuota(_PoolDatasetQuota):
 
 
 PoolDatasetQuota = Annotated[
-    PoolDatasetUserGroupQuota | PoolDatasetDatasetQuota | PoolDatasetProjectQuota, Discriminator("quota_type")
+    PoolDatasetUserGroupQuota | PoolDatasetDatasetQuota | PoolDatasetProjectQuota, OneOf("quota_type")
 ]
 
 
-class PoolDatasetSetQuota(BaseModel):
+@model
+class PoolDatasetSetQuota:
     quota_type: Literal["DATASET", "USER", "USEROBJ", "GROUP", "GROUPOBJ"] = Field(
         description=(
             "The type of quota to apply to the dataset. There are three over-arching types of quotas for ZFS datasets:"
@@ -644,11 +661,13 @@ class PoolDatasetSetQuota(BaseModel):
     )
 
 
+@model
 class PoolDatasetUnlockOptionsDataset(PoolDatasetEncryptionSummaryOptionsDataset):
     recursive: bool = Field(default=False, description="Apply the key or passphrase to all encrypted children.")
 
 
-class PoolDatasetUnlockOptions(BaseModel):
+@model
+class PoolDatasetUnlockOptions:
     force: bool = Field(
         default=False,
         description=(
@@ -680,13 +699,15 @@ class PoolDatasetUnlockOptions(BaseModel):
     )
 
 
-class PoolDatasetUnlock(BaseModel):
+@model
+class PoolDatasetUnlock:
     unlocked: list[str] = Field(description="Array of dataset names that were successfully unlocked.")
     failed: dict = Field(
         description="Object containing datasets that failed to unlock and their respective error messages.",
     )
 
 
+@model
 class PoolDatasetUpdateUserProperty(PoolDatasetCreateUserProperty):
     value: Multiline[str] = Field(
         default=NotRequired,
@@ -695,16 +716,21 @@ class PoolDatasetUpdateUserProperty(PoolDatasetCreateUserProperty):
     remove: bool = Field(default=NotRequired, description="Whether to remove this user property from the dataset.")
 
 
-class PoolDatasetUpdate(PoolDatasetCreateFilesystem, PoolDatasetCreateVolume, metaclass=ForUpdateMetaclass):
-    name: Excluded = excluded_field()
-    type: Excluded = excluded_field()
-    casesensitivity: Excluded = excluded_field()
-    share_type: Excluded = excluded_field()
-    sparse: Excluded = excluded_field()
-    volblocksize: Excluded = excluded_field()
-    encryption: Excluded = excluded_field()
-    encryption_options: Excluded = excluded_field()
-    inherit_encryption: Excluded = excluded_field()
+@model(
+    update=True,
+    omit=(
+        "name",
+        "type",
+        "casesensitivity",
+        "share_type",
+        "sparse",
+        "volblocksize",
+        "encryption",
+        "encryption_options",
+        "inherit_encryption",
+    ),
+)
+class PoolDatasetUpdate(PoolDatasetCreateFilesystem, PoolDatasetCreateVolume):
     user_properties_update: list[PoolDatasetUpdateUserProperty] = Field(
         description="Array of user property updates to apply to the dataset.",
     )
@@ -713,15 +739,18 @@ class PoolDatasetUpdate(PoolDatasetCreateFilesystem, PoolDatasetCreateVolume, me
 # --------------------   Args and Results   ------------------------ #
 
 
-class PoolDatasetAttachmentsArgs(BaseModel):
+@model
+class PoolDatasetAttachmentsArgs:
     id: str = Field(description="The dataset ID (full path) to retrieve attachments for.")
 
 
-class PoolDatasetAttachmentsResult(BaseModel):
+@model
+class PoolDatasetAttachmentsResult:
     result: list[PoolAttachment] = Field(description="Array of services and resources attached to the dataset.")
 
 
-class PoolDatasetChangeKeyArgs(BaseModel):
+@model
+class PoolDatasetChangeKeyArgs:
     id: str = Field(description="The dataset ID (full path) to change the encryption key for.")
     options: PoolDatasetChangeKeyOptions = Field(
         default_factory=PoolDatasetChangeKeyOptions,
@@ -729,16 +758,19 @@ class PoolDatasetChangeKeyArgs(BaseModel):
     )
 
 
-class PoolDatasetChangeKeyResult(BaseModel):
+@model
+class PoolDatasetChangeKeyResult:
     result: None = Field(description="Returns `null` on successful key change.")
 
 
-class PoolDatasetChecksumChoicesArgs(BaseModel):
+@model
+class PoolDatasetChecksumChoicesArgs:
     pass
 
 
 @single_argument_result
-class PoolDatasetChecksumChoicesResult(BaseModel):
+@model
+class PoolDatasetChecksumChoicesResult:
     ON: Literal["ON"]
     OFF: Literal["OFF"]
     FLETCHER2: Literal["FLETCHER2"]
@@ -750,35 +782,39 @@ class PoolDatasetChecksumChoicesResult(BaseModel):
     BLAKE3: Literal["BLAKE3"]
 
 
-class PoolDatasetCompressionChoicesArgs(BaseModel):
+@model
+class PoolDatasetCompressionChoicesArgs:
     pass
 
 
-class PoolDatasetCompressionChoicesResult(BaseModel):
+@model
+class PoolDatasetCompressionChoicesResult:
     result: dict[str, str] = Field(description="Object mapping compression algorithm names to their descriptions.")
 
 
-class PoolDatasetCreateArgs(BaseModel):
+@model
+class PoolDatasetCreateArgs:
     data: PoolDatasetCreateFilesystem | PoolDatasetCreateVolume = Field(
         discriminator="type",
         description="Configuration data for creating a new ZFS dataset.",
     )
 
-    @model_validator(mode="before")
     @classmethod
-    def set_default_type(cls, data: Any) -> Any:
+    def prepare(cls, data: dict[str, Any]) -> dict[str, Any]:
         """Default to FILESYSTEM type if not specified (backward compatibility)"""
-        if isinstance(data, dict) and "data" in data:
+        if "data" in data:
             if isinstance(data["data"], dict) and "type" not in data["data"]:
                 data["data"]["type"] = "FILESYSTEM"
         return data
 
 
-class PoolDatasetCreateResult(BaseModel):
+@model
+class PoolDatasetCreateResult:
     result: PoolDatasetEntry = Field(description="The newly created dataset information.")
 
 
-class PoolDatasetDeleteArgs(BaseModel):
+@model
+class PoolDatasetDeleteArgs:
     id: str = Field(description="The dataset ID (full path) to delete.")
     options: PoolDatasetDeleteOptions = Field(
         default_factory=PoolDatasetDeleteOptions,
@@ -786,7 +822,8 @@ class PoolDatasetDeleteArgs(BaseModel):
     )
 
 
-class PoolDatasetDeleteResult(BaseModel):
+@model
+class PoolDatasetDeleteResult:
     result: Literal[None, True] = Field(
         description=(
             'Return true on successful deletion or null if the `zfs destroy` command fails with "dataset does not '
@@ -795,17 +832,20 @@ class PoolDatasetDeleteResult(BaseModel):
     )
 
 
-class PoolDatasetDetailsArgs(BaseModel):
+@model
+class PoolDatasetDetailsArgs:
     """Get detailed information about all datasets."""
 
     pass
 
 
-class PoolDatasetDetailsResult(BaseModel):
+@model
+class PoolDatasetDetailsResult:
     result: list[dict] = Field(description="Array of detailed dataset information objects.")
 
 
-class PoolDatasetEncryptionSummaryArgs(BaseModel):
+@model
+class PoolDatasetEncryptionSummaryArgs:
     id: str = Field(description="The dataset ID (full path) to generate an encryption summary for.")
     options: PoolDatasetEncryptionSummaryOptions = Field(
         default_factory=PoolDatasetEncryptionSummaryOptions,
@@ -813,7 +853,8 @@ class PoolDatasetEncryptionSummaryArgs(BaseModel):
     )
 
 
-class PoolDatasetEncryptionSummaryResult(BaseModel):
+@model
+class PoolDatasetEncryptionSummaryResult:
     result: list[PoolDatasetEncryptionSummary] = Field(
         description=(
             "Array of encryption status information for datasets that would be affected by an unlock operation."
@@ -821,56 +862,67 @@ class PoolDatasetEncryptionSummaryResult(BaseModel):
     )
 
 
-class PoolDatasetExportKeyArgs(BaseModel):
+@model
+class PoolDatasetExportKeyArgs:
     id: str = Field(description="The dataset ID (full path) to export the encryption key from.")
     download: bool = Field(default=False, description="Whether to prepare the key for download as a file.")
 
 
-class PoolDatasetExportKeyResult(BaseModel):
+@model
+class PoolDatasetExportKeyResult:
     result: Secret[str | None] = Field(
         description="The exported encryption key as a hex string, or `null` if no key is available.",
     )
 
 
-class PoolDatasetExportKeysArgs(BaseModel):
+@model
+class PoolDatasetExportKeysArgs:
     id: str = Field(description="The dataset ID (full path) to export keys from recursively.")
 
 
-class PoolDatasetExportKeysResult(BaseModel):
+@model
+class PoolDatasetExportKeysResult:
     result: None = Field(description="Returns `null` on successful key export.")
 
 
-class PoolDatasetExportKeysForReplicationArgs(BaseModel):
+@model
+class PoolDatasetExportKeysForReplicationArgs:
     id: int = Field(description="The pool ID to export dataset keys for replication purposes.")
 
 
-class PoolDatasetExportKeysForReplicationResult(BaseModel):
+@model
+class PoolDatasetExportKeysForReplicationResult:
     result: None
 
 
-class PoolDatasetGetQuotaArgs(BaseModel):
+@model
+class PoolDatasetGetQuotaArgs:
     dataset: str = Field(description="The dataset path to retrieve quotas for.")
     quota_type: Literal["USER", "GROUP", "DATASET", "PROJECT"] = Field(description="The type of quotas to retrieve.")
     filters: QueryFilters = Field(default=[], description="Query filters to limit the results returned.")
     options: QueryOptions = Field(default=QueryOptions(), description="Query options such as sorting and pagination.")
 
 
-class PoolDatasetGetQuotaResult(BaseModel):
+@model
+class PoolDatasetGetQuotaResult:
     result: list[PoolDatasetQuota] | PoolDatasetQuota | int = Field(
         description="Array of quota information for the specified quota type.",
     )
 
 
-class PoolDatasetInheritParentEncryptionPropertiesArgs(BaseModel):
+@model
+class PoolDatasetInheritParentEncryptionPropertiesArgs:
     id: str = Field(description="The dataset ID (full path) to inherit encryption properties from its parent.")
 
 
-class PoolDatasetInheritParentEncryptionPropertiesResult(BaseModel):
+@model
+class PoolDatasetInheritParentEncryptionPropertiesResult:
     result: None = Field(description="Returns `null` on successful inheritance of parent encryption properties.")
 
 
 @single_argument_args("data")
-class PoolDatasetInsertOrUpdateEncryptedRecordArgs(BaseModel):
+@model
+class PoolDatasetInsertOrUpdateEncryptedRecordArgs:
     encryption_key: Any = Field(default=None, description="The encryption key data to insert or update.")
     id: int | None = Field(default=None, description="The record ID for updates, or null for new records.")
     name: NonEmptyString = Field(description="The dataset name for the encryption record.")
@@ -880,11 +932,13 @@ class PoolDatasetInsertOrUpdateEncryptedRecordArgs(BaseModel):
     )
 
 
-class PoolDatasetInsertOrUpdateEncryptedRecordResult(BaseModel):
+@model
+class PoolDatasetInsertOrUpdateEncryptedRecordResult:
     result: int | None = Field(description="Returns inserted or updated record ID, or `null` otherwise.")
 
 
-class PoolDatasetLockArgs(BaseModel):
+@model
+class PoolDatasetLockArgs:
     id: str = Field(description="The dataset ID (full path) to lock.")
     options: PoolDatasetLockOptions = Field(
         default_factory=PoolDatasetLockOptions,
@@ -892,46 +946,56 @@ class PoolDatasetLockArgs(BaseModel):
     )
 
 
-class PoolDatasetLockResult(BaseModel):
+@model
+class PoolDatasetLockResult:
     result: Literal[True] = Field(description="Dataset is locked.")
 
 
-class PoolDatasetProcessesArgs(BaseModel):
+@model
+class PoolDatasetProcessesArgs:
     id: str = Field(description="The dataset ID (full path) to list processes for.")
 
 
-class PoolDatasetProcessesResult(BaseModel):
+@model
+class PoolDatasetProcessesResult:
     result: list[PoolProcess] = Field(description="Array of processes currently using the dataset.")
 
 
-class PoolDatasetPromoteArgs(BaseModel):
+@model
+class PoolDatasetPromoteArgs:
     id: str = Field(description="The clone dataset ID (full path) to promote to become the parent.")
 
 
-class PoolDatasetPromoteResult(BaseModel):
+@model
+class PoolDatasetPromoteResult:
     result: None = Field(description="Returns `null` on successful clone promotion.")
 
 
-class PoolDatasetRecommendedZvolBlocksizeArgs(BaseModel):
+@model
+class PoolDatasetRecommendedZvolBlocksizeArgs:
     pool: str = Field(description="The pool name to get the recommended volume block size for.")
 
 
-class PoolDatasetRecommendedZvolBlocksizeResult(BaseModel):
+@model
+class PoolDatasetRecommendedZvolBlocksizeResult:
     result: str = Field(description="The recommended block size for volumes on this pool.")
 
 
-class PoolDatasetRecordsizeChoicesArgs(BaseModel):
+@model
+class PoolDatasetRecordsizeChoicesArgs:
     pool_name: str | None = Field(
         default=None,
         description="Optional pool name to get record size choices for. If not provided, returns general choices.",
     )
 
 
-class PoolDatasetRecordsizeChoicesResult(BaseModel):
+@model
+class PoolDatasetRecordsizeChoicesResult:
     result: list[str] = Field(description="Array of available record size options for filesystem datasets.")
 
 
-class PoolDatasetSetQuotaArgs(BaseModel):
+@model
+class PoolDatasetSetQuotaArgs:
     dataset: str = Field(description="The name of the target ZFS dataset.")
     quotas: list[PoolDatasetSetQuota] = Field(
         max_length=100,
@@ -942,11 +1006,13 @@ class PoolDatasetSetQuotaArgs(BaseModel):
     )
 
 
-class PoolDatasetSetQuotaResult(BaseModel):
+@model
+class PoolDatasetSetQuotaResult:
     result: None = Field(description="Returns `null` on successful quota update.")
 
 
-class PoolDatasetUnlockArgs(BaseModel):
+@model
+class PoolDatasetUnlockArgs:
     id: str = Field(description="The dataset ID (full path) to unlock.")
     options: PoolDatasetUnlockOptions = Field(
         default_factory=PoolDatasetUnlockOptions,
@@ -954,20 +1020,23 @@ class PoolDatasetUnlockArgs(BaseModel):
     )
 
 
-class PoolDatasetUnlockResult(BaseModel):
+@model
+class PoolDatasetUnlockResult:
     result: PoolDatasetUnlock = Field(
         description="Results of the unlock operation including successful and failed datasets.",
     )
 
 
-class PoolDatasetDestroySnapshotsArgs(BaseModel):
+@model
+class PoolDatasetDestroySnapshotsArgs:
     name: str = Field(description="The dataset name to destroy snapshots for.")
     snapshots: "PoolDatasetDestroySnapshotsArgsSnapshots" = Field(
         description="Specification of which snapshots to destroy (all, specific ones, or ranges).",
     )
 
 
-class PoolDatasetDestroySnapshotsArgsSnapshots(BaseModel):
+@model
+class PoolDatasetDestroySnapshotsArgsSnapshots:
     all: bool = Field(default=False, description="Whether to destroy all snapshots for the dataset.")
     recursive: bool = Field(default=False, description="Whether to recursively destroy snapshots of child datasets.")
     snapshots: list[Union["PoolDatasetDestroySnapshotsArgsSnapshotSpec", str]] = Field(
@@ -976,7 +1045,8 @@ class PoolDatasetDestroySnapshotsArgsSnapshots(BaseModel):
     )
 
 
-class PoolDatasetDestroySnapshotsArgsSnapshotSpec(BaseModel):
+@model
+class PoolDatasetDestroySnapshotsArgsSnapshotSpec:
     start: str | None = Field(
         default=None,
         description="Starting snapshot name for the range. Null to start from the beginning.",
@@ -987,20 +1057,24 @@ class PoolDatasetDestroySnapshotsArgsSnapshotSpec(BaseModel):
     )
 
 
-class PoolDatasetDestroySnapshotsResult(BaseModel):
+@model
+class PoolDatasetDestroySnapshotsResult:
     result: list[str] = Field(description="Array of snapshot names that were successfully destroyed.")
 
 
-class PoolDatasetUpdateArgs(BaseModel):
+@model
+class PoolDatasetUpdateArgs:
     id: str = Field(description="The dataset ID (full path) to update.")
     data: PoolDatasetUpdate = Field(description="The dataset properties to update.")
 
 
-class PoolDatasetUpdateResult(BaseModel):
+@model
+class PoolDatasetUpdateResult:
     result: PoolDatasetEntry = Field(description="The updated dataset information.")
 
 
-class PoolDatasetRenameOptions(BaseModel):
+@model
+class PoolDatasetRenameOptions:
     new_name: DATASET_NAME = Field(description="The new name for the dataset.")
     recursive: bool = Field(default=False, description="Whether to recursively rename snapshots.")
     force: bool = Field(
@@ -1014,12 +1088,14 @@ class PoolDatasetRenameOptions(BaseModel):
     )
 
 
-class PoolDatasetRenameArgs(BaseModel):
+@model
+class PoolDatasetRenameArgs:
     id: NonEmptyString = Field(description="The current dataset ID (full path) to rename.")
     data: PoolDatasetRenameOptions = Field(
         description="The rename operation options including the new name and safety flags.",
     )
 
 
-class PoolDatasetRenameResult(BaseModel):
+@model
+class PoolDatasetRenameResult:
     result: None = Field(description="Returns `null` on successful dataset rename.")

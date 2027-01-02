@@ -1,8 +1,6 @@
 from typing import Literal
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 __all__ = [
     "RdmaLinkConfig",
@@ -13,16 +11,19 @@ __all__ = [
 ]
 
 
-class RdmaLinkConfig(BaseModel):
+@model
+class RdmaLinkConfig:
     rdma: str = Field(description="Name of the RDMA device.")
     netdev: str = Field(description="Name of the corresponding network device.")
 
 
-class RDMAGetCardChoicesArgs(BaseModel):
+@model
+class RDMAGetCardChoicesArgs:
     pass
 
 
-class RdmaCardConfig(BaseModel):
+@model
+class RdmaCardConfig:
     name: str = Field(description="Name of the RDMA card.")
     serial: str = Field(description="Serial number of the RDMA card.")
     product: str = Field(description="Product name of the RDMA card.")
@@ -30,15 +31,18 @@ class RdmaCardConfig(BaseModel):
     links: list[RdmaLinkConfig] = Field(description="Array of RDMA link configurations available on this card.")
 
 
-class RDMAGetCardChoicesResult(BaseModel):
+@model
+class RDMAGetCardChoicesResult:
     result: list[RdmaCardConfig] = Field(description="Array of RDMA cards available on the system.")
 
 
-class RDMACapableProtocolsArgs(BaseModel):
+@model
+class RDMACapableProtocolsArgs:
     pass
 
 
-class RDMACapableProtocolsResult(BaseModel):
+@model
+class RDMACapableProtocolsResult:
     result: list[Literal["ISER", "NFS", "NVMET"]] = Field(
         description="Array of protocols that support RDMA acceleration.",
     )

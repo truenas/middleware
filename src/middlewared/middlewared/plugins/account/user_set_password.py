@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from truenas_pypam import PAMCode
 
+from middlewared.api.base import dump
 from middlewared.api.current import QueryOptions, UserSetPassword
 from middlewared.service import CallError, ValidationErrors
 from middlewared.utils.account.authenticator import AccountFlag, UserPamAuthenticator
@@ -43,7 +44,7 @@ async def set_password(context: ServiceContext, app: App, data: UserSetPassword)
                 password_aging_override = True
 
     username = data.username
-    password = data.new_password.get_secret_value()
+    password = data.new_password
 
     if not is_full_admin and authenticated_user != username:
         raise CallError(
@@ -81,7 +82,7 @@ async def set_password(context: ServiceContext, app: App, data: UserSetPassword)
     # Require submitting password twice if this is not a full admin session
     # and does not have a one-time password.
     if not is_full_admin and not is_otp_login:
-        old_password = data.old_password.get_secret_value()
+        old_password = data.old_password
         if old_password is None:
             verrors.add(
                 "user.set_password.old_password",
@@ -95,7 +96,7 @@ async def set_password(context: ServiceContext, app: App, data: UserSetPassword)
             if pam_resp.code != PAMCode.PAM_SUCCESS:
                 verrors.add("user.set_password.old_password", f"{username}: failed to validate password.")
 
-    history = (entry.password_history.get_secret_value() or []) + [entry.unixhash.get_secret_value()]
+    history = (entry.password_history or []) + [entry.unixhash]
     await password_security_validate(context, "user.set_password", verrors, password, history, "new_password")
     min_password_age = (await context.call2(context.s.system.security.config)).min_password_age
 
@@ -112,7 +113,7 @@ async def set_password(context: ServiceContext, app: App, data: UserSetPassword)
 
     verrors.check()
 
-    row = entry.model_dump(expose_secrets=True) | {"password": password}
+    row = dump(entry, secrets=True) | {"password": password}
     set_password_hashes(row)
     row["last_password_change"] = utc_now(naive=False)
 

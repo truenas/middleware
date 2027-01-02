@@ -5,6 +5,7 @@ import os
 import shutil
 import uuid
 
+from middlewared.api.base import dump
 from middlewared.api.current import (
     ZFSResourceCreateArgsData,
     ZFSResourceQuery,
@@ -89,7 +90,7 @@ def create_update_docker_datasets(context: ServiceContext, docker_ds: str) -> No
     """
     expected_docker_datasets = docker_datasets(docker_ds)
     update_props = DatasetDefaults.update_only()
-    expected_values = update_props.model_dump(exclude_none=True)
+    expected_values = dump(update_props, exclude_none=True)
     actual_docker_datasets = {
         i['name']: i['properties'] for i in context.call_sync2(
             context.s.zfs.resource.list_impl,

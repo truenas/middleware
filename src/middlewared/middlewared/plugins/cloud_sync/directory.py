@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from middlewared.api.base import dump
 from middlewared.api.current import CloudSyncProvider, CloudSyncProviderTaskSchemaItem
 from middlewared.plugins.cloud.crud import task_attributes
 from middlewared.plugins.cloud.path import get_remote_path
@@ -33,7 +34,7 @@ def list_directory(part: CloudSyncServicePart, cloud_sync: CloudSyncListDirector
 
     remote = REMOTES[credentials.provider.type]
 
-    path = get_remote_path(remote, cloud_sync.attributes.model_dump())
+    path = get_remote_path(remote, dump(cloud_sync.attributes))
 
     return ls(part.middleware, credentials.provider, cloud_sync, path)
 

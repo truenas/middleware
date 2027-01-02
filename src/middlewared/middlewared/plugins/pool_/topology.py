@@ -1,5 +1,6 @@
 from collections import deque
 
+from middlewared.api.base import dump
 from middlewared.service import Service, private
 
 from .utils import RE_DRAID_DATA_DISKS, RE_DRAID_NAME, RE_DRAID_SPARE_DISKS
@@ -102,7 +103,7 @@ class PoolService(Service):
                     unavail_disk = None
                     if x.get('status') != 'ONLINE':
                         if unavail_disk := self.call_sync2(self.s.disk.disk_by_zfs_guid, guid):
-                            unavail_disk = unavail_disk.model_dump()
+                            unavail_disk = dump(unavail_disk)
                     x['unavail_disk'] = unavail_disk
 
             for key in x:

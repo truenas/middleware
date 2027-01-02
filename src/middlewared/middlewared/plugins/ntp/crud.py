@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import NTPServerCreate, NTPServerEntry, NTPServerUpdate
 from middlewared.service import CallError, CRUDServicePart, ValidationErrors
 import middlewared.sqlalchemy as sa
@@ -36,17 +37,17 @@ class NTPServerServicePart(CRUDServicePart[NTPServerEntry]):
 
     async def do_create(self, data: NTPServerCreate) -> NTPServerEntry:
         await self.validate(data, 'ntpserver_create', force=data.force)
-        entry = await self._create(data.model_dump(exclude={'force'}))
+        entry = await self._create(dump(data, exclude={'force'}))
         await (await self.call2(self.s.service.control, 'RESTART', 'ntpd')).wait(raise_error=True)
         return entry
 
     async def do_update(self, audit_callback: AuditCallback, id_: int, data: NTPServerUpdate) -> NTPServerEntry:
         old = await self.get_instance(id_)
         audit_callback(old.address)
-        force = data.model_dump(exclude_unset=True).get('force', False)
-        new = old.updated(data)
+        force = data.force is True
+        new = updated(old, data)
         await self.validate(new, 'ntpserver_update', force=force)
-        entry = await self._update(id_, new.model_dump())
+        entry = await self._update(id_, dump(new))
         await (await self.call2(self.s.service.control, 'RESTART', 'ntpd')).wait(raise_error=True)
         return entry
 

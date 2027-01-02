@@ -1,16 +1,17 @@
 import re
 from typing import Annotated, Literal, Union
 
-from pydantic import AfterValidator, Discriminator, Field, Secret
-
 from middlewared.api.base import (
-    BaseModel,
+    Field,
     HttpsOnlyURL,
     HttpUrl,
     LongNonEmptyString,
     Multiline,
     NonEmptyString,
+    OneOf,
+    Secret,
     match_validator,
+    model,
 )
 
 __all__ = [
@@ -37,16 +38,15 @@ __all__ = [
 ]
 
 
-class AzureBlobCredentialsModel(BaseModel):
+@model
+class AzureBlobCredentialsModel:
     type: Literal["AZUREBLOB"] = Field(description="Cloud provider type identifier for Microsoft Azure Blob storage.")
     account: Secret[
         Annotated[
             NonEmptyString,
-            AfterValidator(
-                match_validator(
-                    re.compile(r"^[a-z0-9\-.]+$", re.IGNORECASE),
-                    "Account Name field can only contain alphanumeric characters, - and .",
-                )
+            match_validator(
+                re.compile(r"^[a-z0-9\-.]+$", re.IGNORECASE),
+                "Account Name field can only contain alphanumeric characters, - and .",
             ),
         ]
     ] = Field(description="Azure Blob Storage account name for authentication.")
@@ -57,20 +57,23 @@ class AzureBlobCredentialsModel(BaseModel):
     )
 
 
-class B2CredentialsModel(BaseModel):
+@model
+class B2CredentialsModel:
     type: Literal["B2"] = Field(description="Cloud provider type identifier for Backblaze B2 storage.")
     account: Secret[NonEmptyString] = Field(description="Backblaze B2 account ID for authentication.")
     key: Secret[NonEmptyString] = Field(description="Backblaze B2 application key for authentication.")
 
 
-class BoxCredentialsModel(BaseModel):
+@model
+class BoxCredentialsModel:
     type: Literal["BOX"] = Field(description="Cloud provider type identifier for Box cloud storage.")
     client_id: Secret[str] = Field(default="", description="Box OAuth application client ID.")
     client_secret: Secret[str] = Field(default="", description="Box OAuth application client secret.")
     token: Secret[Multiline[LongNonEmptyString]] = Field(description="Box OAuth access token for API authentication.")
 
 
-class DropboxCredentialsModel(BaseModel):
+@model
+class DropboxCredentialsModel:
     type: Literal["DROPBOX"] = Field(description="Cloud provider type identifier for Dropbox storage.")
     client_id: Secret[str] = Field(default="", description="Dropbox OAuth application client ID.")
     client_secret: Secret[str] = Field(default="", description="Dropbox OAuth application client secret.")
@@ -79,15 +82,17 @@ class DropboxCredentialsModel(BaseModel):
     )
 
 
-class FTPCredentialsModel(BaseModel):
+@model
+class FTPCredentialsModel:
     type: Literal["FTP"] = Field(description="Cloud provider type identifier for FTP.")
     host: Secret[NonEmptyString] = Field(description="FTP server hostname or IP address.")
     port: Secret[int] = Field(default=21, description="FTP server port number.")
     user: Secret[NonEmptyString] = Field(description="FTP username for authentication.")
-    pass_: Secret[str] = Field(alias="pass", description="FTP password for authentication.")
+    pass_: Secret[str] = Field(api_name="pass", description="FTP password for authentication.")
 
 
-class GoogleCloudStorageCredentialsModel(BaseModel):
+@model
+class GoogleCloudStorageCredentialsModel:
     type: Literal["GOOGLE_CLOUD_STORAGE"] = Field(
         description="Cloud provider type identifier for Google Cloud Storage.",
     )
@@ -96,7 +101,8 @@ class GoogleCloudStorageCredentialsModel(BaseModel):
     )
 
 
-class GoogleDriveCredentialsModel(BaseModel):
+@model
+class GoogleDriveCredentialsModel:
     type: Literal["GOOGLE_DRIVE"] = Field(description="Cloud provider type identifier for Google Drive.")
     client_id: Secret[str] = Field(default="", description="OAuth client ID for Google Drive API access.")
     client_secret: Secret[str] = Field(default="", description="OAuth client secret for Google Drive API access.")
@@ -109,7 +115,8 @@ class GoogleDriveCredentialsModel(BaseModel):
     )
 
 
-class GooglePhotosCredentialsModel(BaseModel):
+@model
+class GooglePhotosCredentialsModel:
     type: Literal["GOOGLE_PHOTOS"] = Field(description="Cloud provider type identifier for Google Photos.")
     client_id: Secret[str] = Field(default="", description="OAuth client ID for Google Photos API access.")
     client_secret: Secret[str] = Field(default="", description="OAuth client secret for Google Photos API access.")
@@ -118,23 +125,27 @@ class GooglePhotosCredentialsModel(BaseModel):
     )
 
 
-class HTTPCredentialsModel(BaseModel):
+@model
+class HTTPCredentialsModel:
     type: Literal["HTTP"] = Field(description="Cloud provider type identifier for HTTP.")
     url: Secret[HttpUrl] = Field(description="HTTP URL for file access.")
 
 
-class HubicCredentialsModel(BaseModel):
+@model
+class HubicCredentialsModel:
     type: Literal["HUBIC"] = Field(description="Cloud provider type identifier for Hubic.")
     token: Secret[Multiline[LongNonEmptyString]] = Field(description="OAuth access token for Hubic authentication.")
 
 
-class MegaCredentialsModel(BaseModel):
+@model
+class MegaCredentialsModel:
     type: Literal["MEGA"] = Field(description="Cloud provider type identifier for MEGA.")
     user: Secret[NonEmptyString] = Field(description="MEGA username for authentication.")
-    pass_: Secret[NonEmptyString] = Field(alias="pass", description="MEGA password for authentication.")
+    pass_: Secret[NonEmptyString] = Field(api_name="pass", description="MEGA password for authentication.")
 
 
-class OneDriveCredentialsModel(BaseModel):
+@model
+class OneDriveCredentialsModel:
     type: Literal["ONEDRIVE"] = Field(description="Cloud provider type identifier for OneDrive.")
     client_id: Secret[str] = Field(default="", description="OAuth client ID for OneDrive API access.")
     client_secret: Secret[str] = Field(default="", description="OAuth client secret for OneDrive API access.")
@@ -145,7 +156,8 @@ class OneDriveCredentialsModel(BaseModel):
     drive_id: Secret[str] = Field(description="OneDrive drive identifier.")
 
 
-class PCloudCredentialsModel(BaseModel):
+@model
+class PCloudCredentialsModel:
     type: Literal["PCLOUD"] = Field(description="Cloud provider type identifier for pCloud.")
     client_id: Secret[str] = Field(default="", description="OAuth client ID for pCloud API access.")
     client_secret: Secret[str] = Field(default="", description="OAuth client secret for pCloud API access.")
@@ -153,7 +165,8 @@ class PCloudCredentialsModel(BaseModel):
     hostname: Secret[str] = Field(default="", description="pCloud hostname or empty string for default.")
 
 
-class S3CredentialsModel(BaseModel):
+@model
+class S3CredentialsModel:
     type: Literal["S3"] = Field(description="Cloud provider type identifier for S3-compatible storage.")
     access_key_id: Secret[NonEmptyString] = Field(description="S3 access key ID for authentication.")
     secret_access_key: Secret[NonEmptyString] = Field(description="S3 secret access key for authentication.")
@@ -182,13 +195,14 @@ class S3CredentialsModel(BaseModel):
     )
 
 
-class SFTPCredentialsModel(BaseModel):
+@model
+class SFTPCredentialsModel:
     type: Literal["SFTP"] = Field(description="Cloud provider type identifier for SFTP.")
     host: Secret[NonEmptyString] = Field(description="SFTP server hostname or IP address.")
     port: Secret[int] = Field(default=22, description="SFTP server port number.")
     user: Secret[NonEmptyString] = Field(description="SFTP username for authentication.")
     pass_: Secret[str | None] = Field(
-        alias="pass",
+        api_name="pass",
         default=None,
         description="SFTP password for authentication or `null` for key-based auth.",
     )
@@ -198,7 +212,8 @@ class SFTPCredentialsModel(BaseModel):
     )
 
 
-class StorjIxCredentialsModel(BaseModel):
+@model
+class StorjIxCredentialsModel:
     type: Literal["STORJ_IX"] = Field(description="Cloud provider type identifier for Storj decentralized storage.")
     access_key_id: Secret[NonEmptyString] = Field(description="Storj S3-compatible access key ID for authentication.")
     secret_access_key: Secret[NonEmptyString] = Field(
@@ -210,7 +225,8 @@ class StorjIxCredentialsModel(BaseModel):
     )
 
 
-class SwiftCredentialsModel(BaseModel):
+@model
+class SwiftCredentialsModel:
     type: Literal["OPENSTACK_SWIFT"] = Field(description="Cloud provider type identifier for OpenStack Swift storage.")
     user: Secret[NonEmptyString] = Field(description="Swift username for authentication.")
     key: Secret[NonEmptyString] = Field(description="Swift password or API key for authentication.")
@@ -258,7 +274,8 @@ class SwiftCredentialsModel(BaseModel):
     )
 
 
-class WebDavCredentialsModel(BaseModel):
+@model
+class WebDavCredentialsModel:
     type: Literal["WEBDAV"] = Field(description="Cloud provider type identifier for WebDAV servers.")
     url: Secret[HttpUrl] = Field(description="WebDAV server URL endpoint.")
     vendor: Secret[Literal["NEXTCLOUD", "OWNCLOUD", "SHAREPOINT", "OTHER"]] = Field(
@@ -272,10 +289,11 @@ class WebDavCredentialsModel(BaseModel):
         ),
     )
     user: Secret[str] = Field(description="WebDAV username for authentication.")
-    pass_: Secret[str] = Field(alias="pass", description="WebDAV password for authentication.")
+    pass_: Secret[str] = Field(api_name="pass", description="WebDAV password for authentication.")
 
 
-class YandexCredentialsModel(BaseModel):
+@model
+class YandexCredentialsModel:
     type: Literal["YANDEX"] = Field(description="Cloud provider type identifier for Yandex Disk storage.")
     client_id: Secret[str] = Field(default="", description="Yandex OAuth application client ID.")
     client_secret: Secret[str] = Field(default="", description="Yandex OAuth application client secret.")
@@ -306,5 +324,5 @@ CloudCredentialProvider = Annotated[
         WebDavCredentialsModel,
         YandexCredentialsModel,
     ],
-    Discriminator("type"),
+    OneOf("type"),
 ]

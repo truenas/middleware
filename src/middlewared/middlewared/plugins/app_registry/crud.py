@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import AppRegistryCreate, AppRegistryEntry, AppRegistryUpdate
 from middlewared.service import CRUDServicePart, ValidationErrors
 import middlewared.sqlalchemy as sa
@@ -28,16 +29,16 @@ class AppRegistryServicePart(CRUDServicePart[AppRegistryEntry]):
     async def do_create(self, data: AppRegistryCreate) -> AppRegistryEntry:
         await self.call2(self.s.docker.validate_state)
         data = await self.validate(data, 'app_registry_create')
-        entry = await self._create(data.model_dump(expose_secrets=True))
+        entry = await self._create(dump(data, secrets=True))
         await self.middleware.call('etc.generate', 'app_registry')
         return entry
 
     async def do_update(self, id_: int, data: AppRegistryUpdate) -> AppRegistryEntry:
         await self.call2(self.s.docker.validate_state)
         old = await self.get_instance(id_)
-        new = old.updated(data)
+        new = updated(old, data)
         new = await self.validate(new, 'app_registry_update', old=old)
-        entry = await self._update(id_, new.model_dump(expose_secrets=True))
+        entry = await self._update(id_, dump(new, secrets=True))
         await self.middleware.call('etc.generate', 'app_registry')
         return entry
 
@@ -67,7 +68,7 @@ class AppRegistryServicePart(CRUDServicePart[AppRegistryEntry]):
         uri = data.uri
         if uri.startswith('http') and not uri.endswith('/'):
             uri = uri + '/'
-            data = data.model_copy(update={'uri': uri})
+            data = updated(data, uri=uri)
 
         if await self.query([['uri', '=', uri]] + filters):
             verrors.add(f'{schema}.uri', 'URI must be unique')
@@ -75,8 +76,8 @@ class AppRegistryServicePart(CRUDServicePart[AppRegistryEntry]):
         if not verrors and not await self.to_thread(
             validate_registry_credentials,
             uri,
-            data.username.get_secret_value(),
-            data.password.get_secret_value(),
+            data.username,
+            data.password,
         ):
             verrors.add(f'{schema}.uri', 'Invalid credentials for registry')
 

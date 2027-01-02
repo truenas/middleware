@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from middlewared.api.base.handler.accept import validate_model
+from middlewared.api.base import dump, validate
 from middlewared.service_exception import ValidationErrors
 
 if TYPE_CHECKING:
@@ -23,8 +23,8 @@ class DeviceAdapter:
     ) -> None:
         verrors = ValidationErrors()
 
-        dump = validate_model(self.delegate.schema_model, self.data['attributes'])
-        self.data['attributes'] = dump
+        attributes: Any = validate(self.delegate.schema_model, self.data['attributes'])
+        self.data['attributes'] = dump(attributes, secrets=True)
 
         device_errors = self.pylibvirt_device.validate()
         for field, error in device_errors:

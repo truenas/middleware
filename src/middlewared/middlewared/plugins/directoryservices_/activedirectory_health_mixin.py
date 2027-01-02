@@ -4,6 +4,7 @@ import subprocess
 
 import wbclient
 
+from middlewared.api.base import validate
 from middlewared.api.current import ServiceOptions
 from middlewared.plugins.idmap_.idmap_winbind import WBClient
 from middlewared.service_exception import CallError, MatchNotFound
@@ -228,7 +229,7 @@ class ADHealthMixin:
                 raise error from None
 
         self.call_sync2(
-            self.s.service.control, 'RESTART', 'idmap', ServiceOptions(**DEF_SVC_OPTS)
+            self.s.service.control, 'RESTART', 'idmap', validate(ServiceOptions, DEF_SVC_OPTS)
         ).wait_sync(raise_error=True)
 
     def _health_check_ad(self):
@@ -302,7 +303,7 @@ class ADHealthMixin:
         if not self.call_sync2(self.s.service.started, 'idmap'):
             try:
                 self.call_sync2(
-                    self.s.service.control, 'START', 'idmap', ServiceOptions(**DEF_SVC_OPTS)
+                    self.s.service.control, 'START', 'idmap', validate(ServiceOptions, DEF_SVC_OPTS)
                 ).wait_sync(raise_error=True)
             except CallError as e:
                 faulted_reason = str(e.errmsg)

@@ -1,16 +1,12 @@
 from typing import Literal
 
-from pydantic import Field
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     FullAdmin,
     LongString,
     Multiline,
     NonEmptyString,
-    excluded_field,
+    model,
 )
 
 __all__ = [
@@ -25,7 +21,8 @@ __all__ = [
 ]
 
 
-class UPSEntry(BaseModel):
+@model
+class UPSEntry:
     powerdown: bool = Field(description="Whether the UPS should power down after completing the shutdown sequence.")
     rmonitor: bool = Field(description="Whether to enable remote monitoring of the UPS status over the network.")
     id: int = Field(description="Unique identifier for the UPS configuration.")
@@ -74,33 +71,38 @@ class UPSEntry(BaseModel):
     complete_identifier: str = Field(description="Complete UPS identifier including hostname for network monitoring.")
 
 
-class UPSUpdate(UPSEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
-    complete_identifier: Excluded = excluded_field()
+@model(update=True, omit=("id", "complete_identifier"))
+class UPSUpdate(UPSEntry):
     monpwd: NonEmptyString = Field(
         description="Password for UPS monitoring authentication (required for updates).",
     )
 
 
-class UPSUpdateArgs(BaseModel):
+@model
+class UPSUpdateArgs:
     data: UPSUpdate = Field(description="Data to update the UPS configuration.")
 
 
-class UPSUpdateResult(BaseModel):
+@model
+class UPSUpdateResult:
     result: UPSEntry = Field(description="The updated UPS configuration.")
 
 
-class UPSPortChoicesArgs(BaseModel):
+@model
+class UPSPortChoicesArgs:
     pass
 
 
-class UPSPortChoicesResult(BaseModel):
+@model
+class UPSPortChoicesResult:
     result: list[str] = Field(description="Array of available serial ports and device paths for UPS communication.")
 
 
-class UPSDriverChoicesArgs(BaseModel):
+@model
+class UPSDriverChoicesArgs:
     pass
 
 
-class UPSDriverChoicesResult(BaseModel):
+@model
+class UPSDriverChoicesResult:
     result: dict[str, str] = Field(description="Object of available UPS driver names and their descriptions.")

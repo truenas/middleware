@@ -1,13 +1,12 @@
+from dataclasses import asdict, dataclass
 import inspect
+import json
 import re
 from typing import Any
 
-from pydantic import BaseModel
-
 from middlewared.role import RoleManager
-from middlewared.utils.pydantic_ import model_json_schema
 
-from ..jsonschema import replace_refs
+from ..jsonschema import json_schema, replace_refs
 from .api import API
 from .event import Event
 from .method import Method
@@ -71,14 +70,16 @@ def reflow_docstring(doc: str) -> str:
     return "\n".join(out).strip()
 
 
-class APIDump(BaseModel):
+@dataclass
+class APIDump:
     version: str
     version_title: str
     methods: list["APIDumpMethod"]
     events: list["APIDumpEvent"]
 
 
-class APIDumpMethod(BaseModel):
+@dataclass
+class APIDumpMethod:
     name: str
     roles: list[str]
     doc: str | None
@@ -90,7 +91,8 @@ class APIDumpMethod(BaseModel):
     check_pipes: bool = True
 
 
-class APIDumpEvent(BaseModel):
+@dataclass
+class APIDumpEvent:
     name: str
     roles: list[str]
     doc: str | None
@@ -98,19 +100,63 @@ class APIDumpEvent(BaseModel):
     removed_in: str | None
 
 
+def inline_method_refs(schemas: dict[str, Any]) -> dict[str, Any]:
+    accepts = replace_refs(schemas["accepts"])
+    returns = replace_refs(schemas["returns"])
+    return {
+        "type": "object",
+        "properties": {
+            "Call parameters": {
+                "type": "array",
+                "prefixItems": [{**prop, "title": name} for name, prop in accepts.get("properties", {}).items()],
+                "items": False,
+            },
+            "Return value": returns["properties"]["result"],
+        },
+    }
+
+
+def inline_event_refs(schemas: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "object", "properties": {name: replace_refs(schema) for name, schema in schemas.items()}}
+
+
+def freeze(dump: APIDump) -> str:
+    """Contents of an `api/versions` file: `dump`, with the types that methods share moved to one list.
+
+    There is one method, event or type on each line, so that a diff shows what changed.
+    """
+    data = asdict(dump)
+    types: dict[tuple[str, str], Any] = {}
+    for item in data["methods"] + data["events"]:
+        for key, schema in item["schemas"].items():
+            side = key if key in ("accepts", "returns") else "events"
+            for name, type_ in schema.pop("$defs", {}).items():
+                if types.setdefault((side, name), type_) != type_:
+                    raise ValueError(f"{item['name']}: there are two different types called {name}")
+
+    sections = {
+        "methods": data["methods"],
+        "events": data["events"],
+        "types": [[*key, type_] for key, type_ in types.items()],
+    }
+    lines = (f'"{name}": [\n' + ",\n".join(map(json.dumps, items)) + "\n]" for name, items in sections.items())
+    return "{\n" + ",\n".join(lines) + "\n}\n"
+
+
 class APIDumper:
     """Dumps an API version's methods and events as JSON schemas.
 
     By default, schemas are post-processed for the documentation builder: every `$ref` is
     replaced with an inline copy of its definition and the `$defs` tables are dropped. With
-    `keep_refs=True`, each method/event schema is instead emitted as pydantic's native
-    output — a standalone JSON Schema document that retains the `$defs` table, named model
+    `keep_refs=True`, each method/event schema is instead emitted as a
+    standalone JSON Schema document that retains the `$defs` table, named model
     definitions, and resolvable discriminator mappings — for consumers that need model
     identities (e.g. client code generators).
     """
 
-    def __init__(self, version: str, version_title: str, api: API, role_manager: RoleManager, *,
-                 keep_refs: bool = False):
+    def __init__(
+        self, version: str, version_title: str, api: API, role_manager: RoleManager, *, keep_refs: bool = False
+    ):
         self.version = version
         self.version_title = version_title
         self.api = api
@@ -184,7 +230,7 @@ class APIDumper:
             job=bool(job),
             input_pipes=input_pipes,
             output_pipes=output_pipes,
-            check_pipes=check_pipes
+            check_pipes=check_pipes,
         )
 
     async def _dump_method_schemas(self, method: Method) -> dict[str, Any] | None:
@@ -193,37 +239,11 @@ class APIDumper:
         if accepts_model is None or returns_model is None:
             return None
 
-        accepts_json_schema = model_json_schema(accepts_model)
-        returns_json_schema = model_json_schema(returns_model, mode="serialization")
+        accepts_json_schema = json_schema(accepts_model)
+        returns_json_schema = json_schema(returns_model, output=True)
 
-        if self.keep_refs:
-            return {
-                "accepts": accepts_json_schema,
-                "returns": returns_json_schema,
-            }
-
-        accepts_json_schema = replace_refs(accepts_json_schema)
-        returns_json_schema = replace_refs(returns_json_schema)
-
-        return {
-            "type": "object",
-            "properties": {
-                "Call parameters": {
-                    "type": "array",
-                    "prefixItems": [
-                        {
-                            **accepts_json_schema["properties"][field],
-                            "title": field,
-                        }
-                        for field in accepts_model.schema_model_fields()
-                    ],
-                    "items": False,
-                },
-                "Return value": {
-                    **returns_json_schema["properties"]["result"],
-                },
-            },
-        }
+        schemas = {"accepts": accepts_json_schema, "returns": returns_json_schema}
+        return schemas if self.keep_refs else inline_method_refs(schemas)
 
     def _dump_events(self) -> list[APIDumpEvent]:
         result = []
@@ -248,16 +268,5 @@ class APIDumper:
         )
 
     def _dump_event_schemas(self, event: Event) -> dict[str, Any]:
-        if self.keep_refs:
-            return {name: model_json_schema(model) for name, model in event.event["models"].items()}
-
-        properties = {}
-        for name, model in event.event["models"].items():
-            schema = model_json_schema(model)
-            schema = replace_refs(schema)
-            properties[name] = schema
-
-        return {
-            "type": "object",
-            "properties": properties,
-        }
+        schemas = {name: json_schema(model) for name, model in event.event["models"].items()}
+        return schemas if self.keep_refs else inline_event_refs(schemas)

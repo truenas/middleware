@@ -1,6 +1,4 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 __all__ = [
     "PoolDatasetSnapshotCountArgs",
@@ -8,9 +6,11 @@ __all__ = [
 ]
 
 
-class PoolDatasetSnapshotCountArgs(BaseModel):
+@model
+class PoolDatasetSnapshotCountArgs:
     dataset: str = Field(description="The dataset path to count snapshots for.")
 
 
-class PoolDatasetSnapshotCountResult(BaseModel):
+@model
+class PoolDatasetSnapshotCountResult:
     result: int = Field(description="The number of snapshots for the specified dataset.")

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from middlewared.api.base.handler.accept import validate_model
+from middlewared.api.base import dump, validate
 from middlewared.api.current import (
     ContainerDeviceCreate,
     ContainerDeviceDeleteOptions,
@@ -44,7 +44,7 @@ class ContainerDeviceServicePart(CRUDServicePart[ContainerDeviceEntry]):
     async def do_create(
         self, data: ContainerDeviceCreate, options: ContainerDeviceOptions = ContainerDeviceOptions()
     ) -> ContainerDeviceEntry:
-        data_dict = data.model_dump()
+        data_dict = dump(data)
         await self._validate_device(data_dict, options)
         id_ = await self.middleware.call('datastore.insert', self._datastore, data_dict)
         return await self.get_instance(id_)
@@ -54,15 +54,15 @@ class ContainerDeviceServicePart(CRUDServicePart[ContainerDeviceEntry]):
         audit_callback: AuditCallback,
     ) -> ContainerDeviceEntry:
         device = await self.get_instance(id_)
-        device_dict = device.model_dump()
-        data_dict = data.model_dump(exclude_unset=True)
+        device_dict = dump(device)
+        data_dict = dump(data)
         new_attrs = data_dict.pop('attributes', {})
         device_dict.update(data_dict)
         device_dict['attributes'].update(new_attrs)
         audit_callback(device_dict['attributes']['dtype'])
 
-        validate_model(self._entry, device_dict)
-        await self._validate_device(device_dict, options, device.model_dump())
+        dump(validate(self._entry, device_dict), secrets=True)
+        await self._validate_device(device_dict, options, dump(device))
         await self.middleware.call('datastore.update', self._datastore, id_, device_dict)
         return await self.get_instance(id_)
 
@@ -85,9 +85,9 @@ class ContainerDeviceServicePart(CRUDServicePart[ContainerDeviceEntry]):
     async def _validate_device(
         self, device: dict[str, Any], options: ContainerDeviceOptions, old: dict[str, Any] | None = None,
     ) -> None:
-        svc_instance = (await self.call2(
+        svc_instance = dump(await self.call2(
             self.s.container.get_instance, device['container']
-        )).model_dump()
+        ))
         verrors = ValidationErrors()
         if old and old['attributes']['dtype'] != device['attributes']['dtype']:
             verrors.add('attributes.dtype', 'Device type cannot be changed')

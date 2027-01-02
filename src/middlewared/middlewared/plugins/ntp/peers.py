@@ -10,7 +10,7 @@ import struct
 from typing import Literal, TypedDict
 import uuid
 
-from middlewared.api.base import BaseModel
+from middlewared.api.base import model
 from middlewared.service import ServiceContext
 from middlewared.service_exception import CallError
 
@@ -50,7 +50,8 @@ class NTPPeerData(TypedDict):
     active: bool
 
 
-class NTPPeerEntry(BaseModel):
+@model
+class NTPPeerEntry:
     mode: Literal["SERVER", "PEER", "LOCAL"]
     state: Literal["BEST", "SELECTED", "SELECTABLE", "FALSE_TICKER", "TOO_VARIABLE", "NOT_SELECTABLE"]
     remote: str

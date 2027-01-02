@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from middlewared.api.base import updated
 from middlewared.api.current import MetricsEntry, MetricsUpdate
 from middlewared.service import ConfigServicePart
 import middlewared.sqlalchemy as sa
@@ -22,7 +23,7 @@ class MetricsConfigServicePart(ConfigServicePart[MetricsEntry]):
 
     async def do_update(self, data: MetricsUpdate) -> MetricsEntry:
         old = await self.config()
-        new = old.updated(data)
+        new = updated(old, data)
         if new != old:
             await self._update(new)
             await restart_daemon(self)

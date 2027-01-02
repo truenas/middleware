@@ -15,7 +15,7 @@ class TelegramAlertService(ThreadedAlertService[TelegramServiceModel]):
     title = "Telegram"
 
     def send_sync(self, alerts: list[Alert[Any]], gone_alerts: list[Alert[Any]], new_alerts: list[Alert[Any]]) -> None:
-        token = self.attributes.bot_token.get_secret_value()
+        token = self.attributes.bot_token
         for chat_id in self.attributes.chat_ids:
             r = requests.post(
                 f"https://api.telegram.org/bot{token}/sendMessage",

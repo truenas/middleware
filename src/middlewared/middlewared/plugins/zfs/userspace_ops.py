@@ -3,6 +3,7 @@ from __future__ import annotations
 import errno
 from typing import TYPE_CHECKING
 
+from middlewared.api.base import updated, validate
 from middlewared.api.current import ZFSResourceQuery, ZFSResourceUserspaceEntry
 from middlewared.service_exception import ValidationError
 
@@ -60,8 +61,8 @@ def list_userspace(context: ServiceContext, data: ZFSResourceUserspaceQuery) -> 
         reject_snapshot_path(SCHEMA_LIST, path)
     if not (paths := _vet_paths(context, SCHEMA_LIST, data.paths, True)):
         return []
-    rows = context.call_sync2(context.s.zfs.resource.userspace.list_impl, data.model_copy(update={"paths": paths}))
-    return [ZFSResourceUserspaceEntry(**row) for row in rows]
+    rows = context.call_sync2(context.s.zfs.resource.userspace.list_impl, updated(data, paths=paths))
+    return [validate(ZFSResourceUserspaceEntry, row) for row in rows]
 
 
 def set_userspace(context: ServiceContext, data: ZFSResourceUserspaceSetArgsData) -> None:

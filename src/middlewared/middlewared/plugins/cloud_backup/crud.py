@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from middlewared.alert.base import AlertCategory, AlertClassConfig, AlertLevel, OneShotAlertClass
+from middlewared.api.base import dump
 from middlewared.api.current import CloudBackupCreate, CloudBackupEntry, CloudBackupUpdate, CloudSyncOptions
 from middlewared.async_validators import check_path_resides_within_volume
 from middlewared.plugins.cloud.crud import CloudTaskServiceMixin
@@ -130,13 +131,13 @@ class CloudBackupServicePart(CloudTaskServiceMixin[CloudBackupEntry, CloudBackup
         if not verrors:
             credentials = resolve_credentials(self, entry.credentials)
             remote = REMOTES[credentials.provider.type]
-            remote_path = get_remote_path(remote, entry.attributes.model_dump())
+            remote_path = get_remote_path(remote, dump(entry.attributes))
             task_id = None if isinstance(entry, CloudBackupCreate) else entry.id
             for cloud_backup in self.call_sync2(self.s.cloud_backup.query, [
                 ["id", "!=", task_id],
                 ["credentials.id", "=", credentials.id],
             ]):
-                if get_remote_path(remote, cloud_backup.attributes.model_dump()) == remote_path:
+                if get_remote_path(remote, dump(cloud_backup.attributes)) == remote_path:
                     verrors.add(
                         f"{name}.attributes.folder",
                         f"The cloud backup task {cloud_backup.description!r} already uses this folder",

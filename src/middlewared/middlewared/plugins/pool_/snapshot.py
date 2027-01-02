@@ -3,7 +3,7 @@ from types import MappingProxyType
 from typing import Any
 
 from middlewared.api import api_method
-from middlewared.api.base.handler.accept import validate_model
+from middlewared.api.base import dump, validate
 from middlewared.api.current import (
     PoolSnapshotCloneArgs,
     PoolSnapshotCloneResult,
@@ -72,12 +72,12 @@ class PoolSnapshotService(CRUDService):
         source = 'zfs.resource.snapshot.clone'
         properties = data['dataset_properties']
         try:
-            args = validate_model(ZFSResourceSnapshotCloneArgsData, {
+            args = validate(ZFSResourceSnapshotCloneArgsData, {
                 'snapshot': data['snapshot'],
                 'dataset': data['dataset_dst'],
                 'properties': {k: v for k, v in properties.items() if ':' not in k},
                 'user_properties': {k: str(v) for k, v in properties.items() if ':' in k},
-            }, dump_models=False, allow_private=False)
+            }, private=False)
         except ValidationErrors as e:
             raise rekey_validation_errors(e, source, 'pool.snapshot.clone', CLONE_FIELDS)
         try:
@@ -107,10 +107,10 @@ class PoolSnapshotService(CRUDService):
             error*, errno ``EBUSY``); release a hold with :method:`pool.snapshot.release` first.
         """
         try:
-            self.call_sync2(self.s.zfs.resource.snapshot.rollback, ZFSResourceSnapshotRollbackArgsData(
-                path=id_,
-                **options,
-            ))
+            self.call_sync2(
+                self.s.zfs.resource.snapshot.rollback,
+                validate(ZFSResourceSnapshotRollbackArgsData, {"path": id_, **options}),
+            )
         except ValidationError as e:
             raise rekey_validation_error(e, 'zfs.resource.snapshot.rollback', 'pool.snapshot.rollback')
 
@@ -316,7 +316,9 @@ class PoolSnapshotService(CRUDService):
 
         snapshots = []
         try:
-            for i in self.call_sync2(self.s.zfs.resource.snapshot.list_impl, ZFSResourceSnapshotQuery(**query_args)):
+            for i in self.call_sync2(
+                self.s.zfs.resource.snapshot.list_impl, validate(ZFSResourceSnapshotQuery, query_args)
+            ):
                 # Transform to PoolSnapshotEntry format
                 # Pass requested_props so fast-path properties can be added when needed
                 snapshots.append(self._transform_snapshot_entry(
@@ -409,7 +411,7 @@ class PoolSnapshotService(CRUDService):
             if vmware_context:
                 self.middleware.call_sync('vmware.snapshot_end', vmware_context)
 
-        entry = self._transform_snapshot_entry(result.model_dump(), include_holds=False)
+        entry = self._transform_snapshot_entry(dump(result), include_holds=False)
         if result.guid:
             self.middleware.send_event(
                 f'{self._config.namespace}.query', 'ADDED', id=entry['id'], fields=entry

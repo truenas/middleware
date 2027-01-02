@@ -1,8 +1,6 @@
 from typing import Literal
 
-from pydantic import ConfigDict, Field
-
-from middlewared.api.base import BaseModel, Multiline
+from middlewared.api.base import Field, Multiline, model
 
 __all__ = [
     "DeviceDisk",
@@ -16,7 +14,8 @@ __all__ = [
 ]
 
 
-class SerialInfo(BaseModel):
+@model
+class SerialInfo:
     name: str = Field(description="Device name for the serial port.")
     location: str = Field(description="Physical location or path of the serial device.")
     drivername: str = Field(description="Name of the kernel driver handling this serial device.")
@@ -24,20 +23,23 @@ class SerialInfo(BaseModel):
     description: Multiline[str] = Field(description="Human-readable description of the serial device.")
 
 
-class GPUInfoAddr(BaseModel):
+@model
+class GPUInfoAddr:
     pci_slot: str = Field(description="PCI slot identifier for the GPU.")
     domain: str = Field(description="PCI domain number.")
     bus: str = Field(description="PCI bus number.")
     slot: str = Field(description="PCI slot number.")
 
 
-class GPUInfoDevice(BaseModel):
+@model
+class GPUInfoDevice:
     pci_id: str = Field(description="PCI device identifier.")
     pci_slot: str = Field(description="PCI slot location.")
     vm_pci_slot: str = Field(description="Virtual machine PCI slot mapping.")
 
 
-class GPUInfo(BaseModel):
+@model(unknown="keep")
+class GPUInfo:
     addr: GPUInfoAddr = Field(description="PCI address information for the GPU.")
     description: Multiline[str] = Field(description="Human-readable description of the GPU.")
     devices: list[GPUInfoDevice] = Field(description="Array of PCI devices associated with this GPU.")
@@ -50,10 +52,9 @@ class GPUInfo(BaseModel):
         description="Reason why GPU is considered critical or `null` if not critical.",
     )
 
-    model_config = ConfigDict(extra="allow")
 
-
-class DeviceDiskPartition(BaseModel):
+@model
+class DeviceDiskPartition:
     name: str = Field(description="Partition device name.")
     id: str = Field(description="Partition identifier. It is the same as `name`.")
     path: str = Field(description="Device path of the parent disk.")
@@ -72,7 +73,8 @@ class DeviceDiskPartition(BaseModel):
     )
 
 
-class DeviceDisk(BaseModel):
+@model
+class DeviceDisk:
     name: str = Field(description="Disk device name.")
     sectorsize: int | None = Field(description="Logical sector size in bytes or `null` if unknown.")
     number: int = Field(description="Device number of the disk.")
@@ -99,7 +101,8 @@ class DeviceDisk(BaseModel):
     dif: bool = Field(description="Whether the disk uses Data Integrity Field (DIF) formatting.")
 
 
-class DeviceGetInfoDisk(BaseModel):
+@model
+class DeviceGetInfoDisk:
     type: Literal["DISK"] = Field(description="Get disk info.")
     get_partitions: bool = Field(
         default=False,
@@ -114,17 +117,20 @@ class DeviceGetInfoDisk(BaseModel):
     )
 
 
-class DeviceGetInfoOther(BaseModel):
+@model
+class DeviceGetInfoOther:
     type: Literal["SERIAL", "GPU"] = Field(description="Get info for either serial devices or GPUs.")
 
 
-class DeviceGetInfoArgs(BaseModel):
+@model
+class DeviceGetInfoArgs:
     data: DeviceGetInfoDisk | DeviceGetInfoOther = Field(
         description="Device information query parameters specifying type and options.",
     )
 
 
-class DeviceGetInfoResult(BaseModel):
+@model
+class DeviceGetInfoResult:
     result: dict[str, str] | dict[str, DeviceDisk] | list[SerialInfo] | list[GPUInfo] = Field(
         description='Return an object if `type="DISK"` or an array otherwise.',
     )

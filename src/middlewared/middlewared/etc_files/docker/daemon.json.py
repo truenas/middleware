@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 
 from truenas_pylibvirt.utils.gpu import get_nvidia_gpus
 
+from middlewared.api.base import dump
 from middlewared.plugins.docker.state_utils import IX_APPS_MOUNT_PATH
 from middlewared.plugins.etc import FileShouldNotExist
 
@@ -33,7 +34,7 @@ def render(service: 'EtcService', middleware: 'Middleware') -> str:
         'default-network-opts': {'bridge': {'com.docker.network.enable_ipv6': 'true'}},
         'storage-driver': 'overlay2',
         'fixed-cidr-v6': config.cidr_v6,
-        'default-address-pools': [pool.model_dump(mode='json') for pool in config.address_pools],
+        'default-address-pools': dump(config.address_pools),
         'registry-mirrors': [registry.url for registry in config.registry_mirrors],
         'insecure-registries': [
             urlparse(registry.url).netloc for registry in config.registry_mirrors if registry.insecure

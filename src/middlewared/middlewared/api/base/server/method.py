@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, Any
 from middlewared.job import Job
 
 if TYPE_CHECKING:
-    from middlewared.api.base.model import BaseModel
     from middlewared.api.base.server.ws_handler.rpc import RpcWebSocketApp
     from middlewared.main import Middleware
 
@@ -26,13 +25,13 @@ class Method:
         self.serviceobj, self.methodobj = self.middleware.get_method(self.name)
         self._private: bool | None = None
 
-    async def accepts_model(self) -> type[BaseModel] | None:
+    async def accepts_model(self) -> type[Any] | None:
         """
         :return: model that validates method input params.
         """
         return self.methodobj.new_style_accepts  # type: ignore[attr-defined,no-any-return]
 
-    async def returns_model(self) -> type[BaseModel] | None:
+    async def returns_model(self) -> type[Any] | None:
         """
         :return: model that validates method return value.
         """

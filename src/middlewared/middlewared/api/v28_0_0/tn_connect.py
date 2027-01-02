@@ -1,15 +1,13 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import Field
-
 from middlewared.api.base import (
-    BaseModel,
-    ForUpdateMetaclass,
+    Field,
     HttpsOnlyURL,
     LongNonEmptyString,
     Multiline,
     NonEmptyString,
+    model,
 )
 
 __all__ = [
@@ -42,7 +40,8 @@ __all__ = [
 ]
 
 
-class TrueNASConnectEntry(BaseModel):
+@model
+class TrueNASConnectEntry:
     id: int = Field(description="Unique identifier for the TrueNAS Connect configuration.")
     enabled: bool = Field(description="Whether TrueNAS Connect service is enabled.")
     registration_details: dict[str, Any] = Field(
@@ -97,7 +96,8 @@ class TrueNASConnectEntry(BaseModel):
     )
 
 
-class TrueNASConnectUpdate(BaseModel, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class TrueNASConnectUpdate:
     enabled: bool = Field(
         description=(
             "Whether to enable the TrueNAS Connect service. Disabling it also revokes all remote access client keys "
@@ -109,70 +109,85 @@ class TrueNASConnectUpdate(BaseModel, metaclass=ForUpdateMetaclass):
     )
 
 
-class TrueNASConnectUpdateArgs(BaseModel):
+@model
+class TrueNASConnectUpdateArgs:
     tn_connect_update: TrueNASConnectUpdate = Field(description="Updated TrueNAS Connect configuration.")
 
 
-class TrueNASConnectUpdateResult(BaseModel):
+@model
+class TrueNASConnectUpdateResult:
     result: TrueNASConnectEntry = Field(description="The updated TrueNAS Connect configuration.")
 
 
-class TrueNASConnectGetRegistrationUriArgs(BaseModel):
+@model
+class TrueNASConnectGetRegistrationUriArgs:
     pass
 
 
-class TrueNASConnectGetRegistrationUriResult(BaseModel):
+@model
+class TrueNASConnectGetRegistrationUriResult:
     result: LongNonEmptyString = Field(
         description="Registration URI for connecting this TrueNAS system to TrueNAS Connect.",
     )
 
 
-class TrueNASConnectGenerateClaimTokenArgs(BaseModel):
+@model
+class TrueNASConnectGenerateClaimTokenArgs:
     pass
 
 
-class TrueNASConnectGenerateClaimTokenResult(BaseModel):
+@model
+class TrueNASConnectGenerateClaimTokenResult:
     result: NonEmptyString = Field(
         description="Generated claim token for authenticating with TrueNAS Connect services.",
     )
 
 
-class TrueNASConnectConfigChangedEvent(BaseModel):
+@model
+class TrueNASConnectConfigChangedEvent:
     fields: TrueNASConnectEntry = Field(description="Event data.")
 
 
-class TrueNASConnectIpsWithHostnamesArgs(BaseModel):
+@model
+class TrueNASConnectIpsWithHostnamesArgs:
     pass
 
 
-class TrueNASConnectIpsWithHostnamesResult(BaseModel):
+@model
+class TrueNASConnectIpsWithHostnamesResult:
     result: dict[str, str]
 
 
-class TrueNASConnectSign(BaseModel):
+@model
+class TrueNASConnectSign:
     payload: LongNonEmptyString = Field(
         description="A `hello` or `link.answer` payload of the truenas-connectd protocol, in base64.",
     )
 
 
-class TrueNASConnectSignArgs(BaseModel):
+@model
+class TrueNASConnectSignArgs:
     tn_connect_sign: TrueNASConnectSign = Field(description="What to sign.")
 
 
-class TrueNASConnectSignature(BaseModel):
+@model
+class TrueNASConnectSignature:
     alg: Literal["ecdsa-p384-sha384"] = Field(description="Signature algorithm.")
     sig: NonEmptyString = Field(description="The signature's `r` and `s`, 48 bytes each, in base64.")
 
 
-class TrueNASConnectSignResponse(BaseModel):
+@model
+class TrueNASConnectSignResponse:
     sigs: list[TrueNASConnectSignature] = Field(description="One signature for each algorithm of the system key.")
 
 
-class TrueNASConnectSignResult(BaseModel):
+@model
+class TrueNASConnectSignResult:
     result: TrueNASConnectSignResponse = Field(description="Signatures over the payload.")
 
 
-class TrueNASConnectEnrolledKey(BaseModel):
+@model
+class TrueNASConnectEnrolledKey:
     key_id: NonEmptyString = Field(description="Identifier of the key, derived from the public key.")
     public_key: NonEmptyString = Field(description="The client's public key: an uncompressed P-384 point in base64.")
     name: NonEmptyString = Field(description="Name of the client.")
@@ -186,23 +201,28 @@ class TrueNASConnectEnrolledKey(BaseModel):
     )
 
 
-class TrueNASConnectEnrolledKeysArgs(BaseModel):
+@model
+class TrueNASConnectEnrolledKeysArgs:
     pass
 
 
-class TrueNASConnectEnrolledKeysResult(BaseModel):
+@model
+class TrueNASConnectEnrolledKeysResult:
     result: list[TrueNASConnectEnrolledKey] = Field(description="Enrolled client keys.")
 
 
-class TrueNASConnectEnrolledKeysChanged(BaseModel):
+@model
+class TrueNASConnectEnrolledKeysChanged:
     keys: list[TrueNASConnectEnrolledKey] = Field(description="All enrolled client keys, after the change.")
 
 
-class TrueNASConnectEnrolledKeysChangedEvent(BaseModel):
+@model
+class TrueNASConnectEnrolledKeysChangedEvent:
     fields: TrueNASConnectEnrolledKeysChanged = Field(description="Event data.")
 
 
-class TrueNASConnectEnrollKey(BaseModel):
+@model
+class TrueNASConnectEnrollKey:
     name: NonEmptyString = Field(max_length=200, description="Name of the client, to recognize it in the list.")
     public_key: NonEmptyString = Field(description="The client's public key: an uncompressed P-384 point in base64.")
     account: NonEmptyString | None = Field(
@@ -214,11 +234,13 @@ class TrueNASConnectEnrollKey(BaseModel):
     )
 
 
-class TrueNASConnectEnrollKeyArgs(BaseModel):
+@model
+class TrueNASConnectEnrollKeyArgs:
     tn_connect_enroll_key: TrueNASConnectEnrollKey = Field(description="The client key to enroll.")
 
 
-class TrueNASConnectEnrollKeyResponse(BaseModel):
+@model
+class TrueNASConnectEnrollKeyResponse:
     key_id: NonEmptyString = Field(description="Identifier of the enrolled key.")
     system_public_key: NonEmptyString = Field(
         description=(
@@ -228,13 +250,16 @@ class TrueNASConnectEnrollKeyResponse(BaseModel):
     )
 
 
-class TrueNASConnectEnrollKeyResult(BaseModel):
+@model
+class TrueNASConnectEnrollKeyResult:
     result: TrueNASConnectEnrollKeyResponse = Field(description="What the client needs to open sessions.")
 
 
-class TrueNASConnectRevokeKeyArgs(BaseModel):
+@model
+class TrueNASConnectRevokeKeyArgs:
     key_id: NonEmptyString = Field(description="Identifier of the key to revoke.")
 
 
-class TrueNASConnectRevokeKeyResult(BaseModel):
+@model
+class TrueNASConnectRevokeKeyResult:
     result: None = Field(description="Returns `null` when the key is revoked.")

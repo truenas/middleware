@@ -1,9 +1,11 @@
 from typing import Annotated, Literal
 
-from pydantic import Field
-from pydantic.types import StringConstraints
-
-from middlewared.api.base import BaseModel, Excluded, ForUpdateMetaclass, NonEmptyString, excluded_field
+from middlewared.api.base import (
+    Field,
+    Limits,
+    NonEmptyString,
+    model,
+)
 
 __all__ = [
     "NTPServerEntry",
@@ -18,7 +20,8 @@ __all__ = [
 ]
 
 
-class NTPServerEntry(BaseModel):
+@model
+class NTPServerEntry:
     id: int = Field(description="Unique identifier for the NTP server configuration.")
     address: str = Field(description="Hostname or IP address of the NTP server.")
     burst: bool = Field(default=False, description="Send a burst of packets when the server is reachable.")
@@ -40,9 +43,9 @@ class NTPServerEntry(BaseModel):
     )
 
 
+@model(omit=("id",))
 class NTPServerCreate(NTPServerEntry):
-    id: Excluded = excluded_field()
-    address: Annotated[NonEmptyString, StringConstraints(pattern=r"^\S+$")] = Field(
+    address: Annotated[NonEmptyString, Limits(pattern=r"^\S+$")] = Field(
         description="Hostname or IP address of the NTP server."
     )
     force: bool = Field(
@@ -54,30 +57,37 @@ class NTPServerCreate(NTPServerEntry):
     )
 
 
-class NTPServerUpdate(NTPServerCreate, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class NTPServerUpdate(NTPServerCreate):
     pass
 
 
-class NTPServerCreateArgs(BaseModel):
+@model
+class NTPServerCreateArgs:
     ntp_server_create: NTPServerCreate = Field(description="Configuration for creating a new NTP server.")
 
 
-class NTPServerUpdateArgs(BaseModel):
+@model
+class NTPServerUpdateArgs:
     id: int = Field(description="ID of the NTP server to update.")
     ntp_server_update: NTPServerUpdate = Field(description="Updated configuration for the NTP server.")
 
 
-class NTPServerCreateResult(BaseModel):
+@model
+class NTPServerCreateResult:
     result: NTPServerEntry = Field(description="The newly created NTP server configuration.")
 
 
-class NTPServerUpdateResult(BaseModel):
+@model
+class NTPServerUpdateResult:
     result: NTPServerEntry = Field(description="The updated NTP server configuration.")
 
 
-class NTPServerDeleteArgs(BaseModel):
+@model
+class NTPServerDeleteArgs:
     id: int = Field(description="ID of the NTP server to delete.")
 
 
-class NTPServerDeleteResult(BaseModel):
+@model
+class NTPServerDeleteResult:
     result: Literal[True] = Field(description="Always returns true on successful NTP server deletion.")

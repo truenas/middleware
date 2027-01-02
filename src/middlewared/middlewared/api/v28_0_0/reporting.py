@@ -1,13 +1,10 @@
 import typing
 
-from pydantic import Field
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
+    Limits,
     NonEmptyString,
-    excluded_field,
+    model,
     single_argument_result,
 )
 
@@ -36,7 +33,8 @@ __all__ = [
 ]
 
 
-class ReportingEntry(BaseModel):
+@model
+class ReportingEntry:
     id: int = Field(description="Unique identifier for the reporting configuration.")
     tier0_days: int = Field(
         ge=1,
@@ -58,22 +56,26 @@ class ReportingEntry(BaseModel):
     )
 
 
-class ReportingUpdate(ReportingEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
+@model(update=True, omit=("id",))
+class ReportingUpdate(ReportingEntry):
+    pass
 
 
-class ReportingUpdateArgs(BaseModel):
+@model
+class ReportingUpdateArgs:
     reporting_update: ReportingUpdate = Field(description="Updated reporting configuration.")
 
 
-class ReportingUpdateResult(BaseModel):
+@model
+class ReportingUpdateResult:
     result: ReportingEntry = Field(description="The updated reporting configuration.")
 
 
-timestamp: typing.TypeAlias = typing.Annotated[int, Field(gt=0)]
+timestamp: typing.TypeAlias = typing.Annotated[int, Limits(gt=0)]
 
 
-class ReportingQuery(BaseModel):
+@model
+class ReportingQuery:
     unit: typing.Literal["HOUR", "DAY", "WEEK", "MONTH", "YEAR"] | None = Field(
         default=None,
         description="Time unit for data aggregation. `null` for default aggregation.",
@@ -90,7 +92,8 @@ class ReportingQuery(BaseModel):
     )
 
 
-class GraphIdentifier(BaseModel):
+@model
+class GraphIdentifier:
     name: typing.Literal[
         "cpu",
         "cputemp",
@@ -141,7 +144,8 @@ class GraphIdentifier(BaseModel):
     )
 
 
-class ReportingNetdataGetDataArgs(BaseModel):
+@model
+class ReportingNetdataGetDataArgs:
     graphs: list[GraphIdentifier] = Field(
         min_length=1,
         description="Array of graph identifiers specifying which metrics to retrieve.",
@@ -152,13 +156,15 @@ class ReportingNetdataGetDataArgs(BaseModel):
     )
 
 
-class Aggregations(BaseModel):
+@model
+class Aggregations:
     min: dict[str, float] = Field(description="Minimum value for each data series over the time period.")
     mean: dict[str, float] = Field(description="Average value for each data series over the time period.")
     max: dict[str, float] = Field(description="Maximum value for each data series over the time period.")
 
 
-class ReportingGetDataResponse(BaseModel):
+@model
+class ReportingGetDataResponse:
     name: NonEmptyString = Field(description="Name of the performance metric.")
     identifier: str | None = Field(
         description="Specific instance identifier for the metric. `null` for system-wide metrics.",
@@ -170,13 +176,15 @@ class ReportingGetDataResponse(BaseModel):
     legend: list[str] = Field(description="Array of labels describing each data series in the results.")
 
 
-class ReportingNetdataGraphResult(BaseModel):
+@model
+class ReportingNetdataGraphResult:
     result: list[ReportingGetDataResponse] = Field(
         description="Array of performance data responses for each requested graph.",
     )
 
 
-class ReportingGraphsItem(BaseModel):
+@model
+class ReportingGraphsItem:
     name: NonEmptyString = Field(description="Unique name identifier for the graph type.")
     title: NonEmptyString = Field(description="Human-readable title for display purposes.")
     vertical_label: NonEmptyString = Field(description="Label for the vertical (Y) axis of the graph.")
@@ -185,7 +193,8 @@ class ReportingGraphsItem(BaseModel):
     )
 
 
-class ReportingNetdataGraphsItem(BaseModel):
+@model
+class ReportingNetdataGraphsItem:
     name: NonEmptyString = Field(description="Unique name identifier for the netdata graph type.")
     title: NonEmptyString = Field(description="Human-readable title for display purposes.")
     vertical_label: NonEmptyString = Field(description="Label for the vertical (Y) axis of the graph.")
@@ -194,7 +203,8 @@ class ReportingNetdataGraphsItem(BaseModel):
     )
 
 
-class ReportingNetdataGraphArgs(BaseModel):
+@model
+class ReportingNetdataGraphArgs:
     str: NonEmptyString = Field(description="String identifier for the specific graph to retrieve.")
     query: ReportingQuery = Field(
         default_factory=lambda: ReportingQuery(),
@@ -202,19 +212,23 @@ class ReportingNetdataGraphArgs(BaseModel):
     )
 
 
-class ReportingGeneratePasswordArgs(BaseModel):
+@model
+class ReportingGeneratePasswordArgs:
     pass
 
 
-class ReportingGeneratePasswordResult(BaseModel):
+@model
+class ReportingGeneratePasswordResult:
     result: NonEmptyString = Field(description="The generated password for reporting access.")
 
 
-class ReportingRealtimeEventSourceArgs(BaseModel):
+@model
+class ReportingRealtimeEventSourceArgs:
     interval: int = Field(default=2, ge=2, description="Interval in seconds between real-time data updates.")
 
 
-class ReportingRealtimeEventSourceEventCPUCore(BaseModel):
+@model
+class ReportingRealtimeEventSourceEventCPUCore:
     usage: float = Field(description="CPU usage percentage for this core (or the `cpu` aggregate).")
     temp: float | None = Field(
         default=None,
@@ -222,7 +236,8 @@ class ReportingRealtimeEventSourceEventCPUCore(BaseModel):
     )
 
 
-class ReportingRealtimeEventSourceEventInterface(BaseModel):
+@model
+class ReportingRealtimeEventSourceEventInterface:
     link_state: typing.Literal["LINK_STATE_UP", "LINK_STATE_DOWN"] = Field(
         description="Link state of the network interface.",
     )
@@ -240,7 +255,8 @@ class ReportingRealtimeEventSourceEventInterface(BaseModel):
 
 
 @single_argument_result
-class ReportingRealtimeEventSourceEvent(BaseModel):
+@model
+class ReportingRealtimeEventSourceEvent:
     cpu: dict[str, ReportingRealtimeEventSourceEventCPUCore] = Field(
         description="Per-core CPU performance metrics keyed by `cpu` (aggregate), `cpu0`, `cpu1`, ...",
     )
@@ -259,7 +275,8 @@ class ReportingRealtimeEventSourceEvent(BaseModel):
     )
 
 
-class ReportingRealtimeEventSourceEventDisks(BaseModel):
+@model
+class ReportingRealtimeEventSourceEventDisks:
     busy: float = Field(description="Percentage of time the disk was busy servicing requests.")
     read_bytes: float = Field(description="Bytes read from disk per second.")
     write_bytes: float = Field(description="Bytes written to disk per second.")
@@ -267,7 +284,8 @@ class ReportingRealtimeEventSourceEventDisks(BaseModel):
     write_ops: float = Field(description="Write operations per second.")
 
 
-class ReportingRealtimeEventSourceEventMemory(BaseModel):
+@model
+class ReportingRealtimeEventSourceEventMemory:
     arc_size: int = Field(description="Current size of the ZFS ARC cache in bytes.")
     arc_free_memory: int = Field(description="Amount of free memory in the ZFS ARC cache in bytes.")
     arc_available_memory: int = Field(description="Amount of memory available to the ZFS ARC cache in bytes.")
@@ -275,7 +293,8 @@ class ReportingRealtimeEventSourceEventMemory(BaseModel):
     physical_memory_available: int = Field(description="Available physical memory in the system in bytes.")
 
 
-class ReportingRealtimeEventSourceEventZFS(BaseModel):
+@model
+class ReportingRealtimeEventSourceEventZFS:
     demand_accesses_per_second: int = Field(description="Total ZFS ARC demand accesses per second.")
     demand_data_accesses_per_second: int = Field(description="ZFS ARC data demand accesses per second.")
     demand_metadata_accesses_per_second: int = Field(description="ZFS ARC metadata demand accesses per second.")
@@ -308,21 +327,26 @@ class ReportingRealtimeEventSourceEventZFS(BaseModel):
     bytes_written_per_second_to_the_l2arc: int = Field(description="Bytes written per second to the ZFS L2ARC cache.")
 
 
+@model
 class ReportingGetDataArgs(ReportingNetdataGetDataArgs):
     pass
 
 
+@model
 class ReportingGetDataResult(ReportingNetdataGraphResult):
     pass
 
 
+@model
 class ReportingGraphArgs(ReportingNetdataGraphArgs):
     pass
 
 
+@model
 class ReportingGraphResult(ReportingNetdataGraphResult):
     pass
 
 
+@model
 class ReportingNetdataGetDataResult(ReportingNetdataGraphResult):
     pass

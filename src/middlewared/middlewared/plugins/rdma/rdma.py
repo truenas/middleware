@@ -6,7 +6,7 @@ from truenas_pynetif.netlink import NetlinkError
 from truenas_pynetif.rdma import get_rdma_links, netlink_rdma
 
 from middlewared.api import api_method
-from middlewared.api.base import BaseModel
+from middlewared.api.base import model
 from middlewared.api.current import (
     RDMACapableProtocolsArgs,
     RDMACapableProtocolsResult,
@@ -25,11 +25,13 @@ SERIAL_NUMBER_PREFIX = '[SN] Serial number: '
 PART_NUMBER_PREFIX = '[PN] Part number: '
 
 
-class RdmaLinkConfigArgs(BaseModel):
+@model
+class RdmaLinkConfigArgs:
     include_all: bool = False
 
 
-class RdmaLinkConfigResult(BaseModel):
+@model
+class RdmaLinkConfigResult:
     result: list[RdmaLinkConfig]
 
 

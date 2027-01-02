@@ -5,6 +5,8 @@ import errno
 import re
 from typing import TYPE_CHECKING, Any
 
+from middlewared.api.base import dump, updated, validate
+from middlewared.api.base.fields import specs
 from middlewared.api.current import (
     PeriodicSnapshotTaskEntry,
     ReplicationCreate,
@@ -187,7 +189,7 @@ class ReplicationServicePart(CRUDServicePart[ReplicationEntry]):
         verrors.add_child("replication_create", await self.validate(app, data))
         verrors.check()
 
-        ds = data.model_dump()
+        ds = dump(data)
         periodic_snapshot_tasks = ds["periodic_snapshot_tasks"]
         self.compress(ds)
 
@@ -216,27 +218,31 @@ class ReplicationServicePart(CRUDServicePart[ReplicationEntry]):
 
         # Reduce the current entry to a `ReplicationCreate` shape (`ssh_credentials` and
         # `periodic_snapshot_tasks` as ids), then apply the requested changes on top of it.
-        current = ReplicationCreate(
-            **old.model_dump(
-                exclude={
-                    "id",
-                    "state",
-                    "job",
-                    "has_encrypted_dataset_keys",
-                    "ssh_credentials",
-                    "periodic_snapshot_tasks",
-                },
-            ),
-            ssh_credentials=old.ssh_credentials.id if old.ssh_credentials else None,
-            periodic_snapshot_tasks=[task.id for task in old.periodic_snapshot_tasks],
+        current = validate(
+            ReplicationCreate,
+            {
+                **dump(
+                    old,
+                    exclude={
+                        "id",
+                        "state",
+                        "job",
+                        "has_encrypted_dataset_keys",
+                        "ssh_credentials",
+                        "periodic_snapshot_tasks",
+                    },
+                ),
+                "ssh_credentials": old.ssh_credentials.id if old.ssh_credentials else None,
+                "periodic_snapshot_tasks": [task.id for task in old.periodic_snapshot_tasks],
+            },
         )
-        new = current.updated(data)
+        new = updated(current, data)
 
         verrors = ValidationErrors()
         verrors.add_child("replication_update", await self.validate(app, new, id_))
         verrors.check()
 
-        ds = new.model_dump()
+        ds = dump(new)
         periodic_snapshot_tasks = ds["periodic_snapshot_tasks"]
         self.compress(ds)
 
@@ -288,7 +294,7 @@ class ReplicationServicePart(CRUDServicePart[ReplicationEntry]):
             )
 
     async def run_onetime(self, job: Job, data: ReplicationRunOnetimeArgsData) -> None:
-        payload = data.model_dump()
+        payload = dump(data)
         payload["name"] = f"Temporary replication task for job {job.id}"
         payload["schedule"] = None
         payload["only_matching_schedule"] = False
@@ -297,8 +303,9 @@ class ReplicationServicePart(CRUDServicePart[ReplicationEntry]):
 
         # `payload` carries every `ReplicationCreate` field (plus one-time-only extras like `mount`); pick out
         # exactly the `ReplicationCreate` fields so it can be validated as a model.
-        replication_create = ReplicationCreate(
-            **{k: payload[k] for k in ReplicationCreate.model_fields if k in payload}
+        replication_create = validate(
+            ReplicationCreate,
+            {spec.name: payload[spec.name] for spec in specs(ReplicationCreate) if spec.name in payload},
         )
         verrors = ValidationErrors()
         verrors.add_child("replication_run_onetime", await self.validate(fake_app(), replication_create))
@@ -310,7 +317,7 @@ class ReplicationServicePart(CRUDServicePart[ReplicationEntry]):
                 payload["ssh_credentials"],
                 "SSH_CREDENTIALS",
             )
-            payload["ssh_credentials"] = ssh_credentials.model_dump(expose_secrets=True)
+            payload["ssh_credentials"] = dump(ssh_credentials, secrets=True)
 
         await self.call2(self.s.zettarepl.run_onetime_replication_task, job, payload)
 

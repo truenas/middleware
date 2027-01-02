@@ -1,39 +1,44 @@
 import asyncio
 from typing import Annotated, Literal, Union
 
-from pydantic import Discriminator, Field, Secret
 import pytest
 
-from middlewared.api.base import BaseModel, ForUpdateMetaclass, FullAdmin, LongString
-from middlewared.api.base.full_admin import RESTRICTION
+from middlewared.api.base import Field, FullAdmin, LongString, OneOf, Secret, model
+from middlewared.api.base.fields import FULL_ADMIN_RULE
 from middlewared.api.base.handler.full_admin import full_admin_fields, full_admin_payload_fields
+from middlewared.api.base.jsonschema import json_schema
 from middlewared.api.current import ComposedPrivilege
 from middlewared.service.full_admin import check_full_admin_payload
 from middlewared.service_exception import ValidationErrors
 from middlewared.utils.privilege import check_full_admin_fields
 
 
-class Nested(BaseModel):
+@model
+class Nested:
     aux: FullAdmin[str] = Field(default="")
     ordinary: str = Field(default="")
 
 
-class Task(BaseModel):
+@model
+class Task:
     name: str
     extra: FullAdmin[list[str]] = Field(default_factory=list)
     nested: Nested = Field(default_factory=Nested)
     secret: FullAdmin[Secret[LongString]] = Field(default="")
 
 
-class TaskCreateArgs(BaseModel):
+@model
+class TaskCreateArgs:
     task_create: Task
 
 
-class TaskUpdate(Task, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class TaskUpdate(Task):
     pass
 
 
-class TaskUpdateArgs(BaseModel):
+@model
+class TaskUpdateArgs:
     id: int
     task_update: TaskUpdate
 
@@ -42,7 +47,7 @@ def check(fields, new, old=None):
     verrors = ValidationErrors()
     check_full_admin_fields("task_create", fields, new, old, verrors)
     # Every rejection carries the one shared wording, which names the role the caller is missing.
-    assert all(error.errmsg == RESTRICTION for error in verrors.errors), verrors.errors
+    assert all(error.errmsg == FULL_ADMIN_RULE for error in verrors.errors), verrors.errors
     return [error.attribute for error in verrors.errors]
 
 
@@ -66,33 +71,40 @@ class TestFieldCollection:
         }
 
     def test_finds_fields_behind_a_discriminated_union(self):
-        class Left(BaseModel):
+        @model
+        class Left:
             kind: Literal["left"]
             aux: FullAdmin[str] = Field(default="")
 
-        class Right(BaseModel):
+        @model
+        class Right:
             kind: Literal["right"]
 
-        class Share(BaseModel):
-            options: Annotated[Union[Left, Right], Discriminator("kind")] | None = None
+        @model
+        class Share:
+            options: Annotated[Union[Left, Right], OneOf("kind")] | None = None
 
         assert {field.path for field in full_admin_fields(Share)} == {("options", "aux")}
 
     def test_rejects_a_marked_field_inside_a_collection(self):
-        class Item(BaseModel):
+        @model
+        class Item:
             aux: FullAdmin[str] = Field(default="")
 
-        class Container(BaseModel):
+        @model
+        class Container:
             items: list[Item] = Field(default_factory=list)
 
         with pytest.raises(TypeError, match="collection whose items declare `FullAdmin`"):
             full_admin_fields(Container)
 
     def test_no_marked_fields(self):
-        class Plain(BaseModel):
+        @model
+        class Plain:
             name: str
 
-        class PlainArgs(BaseModel):
+        @model
+        class PlainArgs:
             data: Plain
 
         assert full_admin_fields(Plain) == ()
@@ -153,7 +165,8 @@ class TestUpdate:
 
 class TestPayloadShapes:
     def test_none_is_a_value_like_any_other(self):
-        class Optional_(BaseModel):
+        @model
+        class Optional_:
             aux: FullAdmin[str | None] = Field(default=None)
 
         fields = full_admin_fields(Optional_)
@@ -168,7 +181,8 @@ class TestPayloadShapes:
         assert check(fields, Task(name="t", extra=["-e", "sh"])) == ["task_create.extra"]
 
     def test_a_null_nested_model_is_not_a_value(self):
-        class Share(BaseModel):
+        @model
+        class Share:
             options: Nested | None = None
 
         assert check(full_admin_fields(Share), {"options": None}) == []
@@ -177,8 +191,9 @@ class TestPayloadShapes:
 def test_an_aliased_marked_field_is_refused():
     """`populate_by_name` would let a caller supply it under the field name, which the check never looks at."""
 
-    class Aliased(BaseModel):
-        options_: FullAdmin[str] = Field(default="", alias="options")
+    @model
+    class Aliased:
+        options_: FullAdmin[str] = Field(default="", api_name="options")
 
     with pytest.raises(TypeError, match="reached through aliased field"):
         full_admin_fields(Aliased)
@@ -187,11 +202,13 @@ def test_an_aliased_marked_field_is_refused():
 def test_an_aliased_field_on_the_path_is_refused():
     """An aliased *ancestor* defeats the check just as thoroughly as an aliased marked field."""
 
-    class Nested_(BaseModel):
+    @model
+    class Nested_:
         aux: FullAdmin[str] = Field(default="")
 
-    class Outer(BaseModel):
-        options_: Nested_ = Field(default=None, alias="options")
+    @model
+    class Outer:
+        options_: Nested_ = Field(default=None, api_name="options")
 
     with pytest.raises(TypeError, match="reached through aliased field"):
         full_admin_fields(Outer)
@@ -200,10 +217,12 @@ def test_an_aliased_field_on_the_path_is_refused():
 def test_finds_a_field_wrapped_in_secret():
     """`Secret[SomeModel]` is a shape the API really uses, e.g. keychain credential attributes."""
 
-    class Inner(BaseModel):
+    @model
+    class Inner:
         aux: FullAdmin[str] = Field(default="")
 
-    class Outer(BaseModel):
+    @model
+    class Outer:
         blob: Secret[Inner] = Field(default=None)
 
     assert {field.path for field in full_admin_fields(Outer)} == {("blob", "aux")}
@@ -243,10 +262,8 @@ class TestCheckFullAdminPayload:
     """The wrapper the CRUD and config services call, including how it normalises the stored entry."""
 
     def test_reads_a_stored_entry_model(self):
-        """A `generic` service returns the entry model rather than a dict, and dumping it must not raise.
-
-        Regression test: passing `expose_secrets` in `context` raises `ValueError` out of
-        `DumpableModel.model_dump`, which broke every non-FULL_ADMIN update.
+        """A `generic` service returns the entry model rather than a dict, and dumping it must not raise,
+        because that would break every non-FULL_ADMIN update.
         """
         stored = Task(name="t", extra=["--stats"])
 
@@ -332,6 +349,6 @@ def test_the_error_names_the_role_and_matches_the_documented_wording():
     verrors = ValidationErrors()
     check_full_admin_fields("task_create", full_admin_fields(Task), {"extra": ["-e", "sh"]}, None, verrors)
 
-    assert [error.errmsg for error in verrors.errors] == [RESTRICTION]
-    assert "FULL_ADMIN" in RESTRICTION
-    assert Task.model_fields["extra"].description.endswith(RESTRICTION)
+    assert [error.errmsg for error in verrors.errors] == [FULL_ADMIN_RULE]
+    assert "FULL_ADMIN" in FULL_ADMIN_RULE
+    assert json_schema(Task)["properties"]["extra"]["description"].endswith(FULL_ADMIN_RULE)

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 from catalog_reader.custom_app import get_version_details
 
+from middlewared.api.base import dump
 from middlewared.api.current import AppDelete, AppEntry, AppOptions
 from middlewared.service import CallError, ServiceContext
 
@@ -99,7 +100,7 @@ def create_custom_app(
         if app_being_converted is False:
             # We only want to send this when a new custom app is being installed, not when an
             # existing app is being converted to a custom app
-            context.middleware.send_event('app.query', 'ADDED', id=app_name, fields=app_info.model_dump())
+            context.middleware.send_event('app.query', 'ADDED', id=app_name, fields=dump(app_info))
         job.set_progress(
             100, f'{app_name!r} {"converted to custom app" if app_being_converted else "installed"} successfully'
         )

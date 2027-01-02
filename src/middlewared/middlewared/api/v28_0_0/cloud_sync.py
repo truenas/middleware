@@ -1,25 +1,24 @@
 from typing import Any, Literal
 
-from pydantic import Field, PositiveInt, Secret
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     FullAdmin,
     LongNonEmptyString,
     Multiline,
     NonEmptyString,
+    PositiveInt,
+    Secret,
     TimeString,
-    excluded_field,
+    model,
     single_argument_args,
 )
 
-from .cloud import BaseCloudEntry, CloudTaskAttributes
+from .cloud import BaseCloudEntry, CloudTaskAttributes, CloudTaskAttributesBase
 from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
 
 __all__ = [
     "CloudTaskAttributes",
+    "CloudTaskAttributesBase",
     "CloudSyncEntry",
     "CloudSyncCreate",
     "CloudSyncUpdate",
@@ -59,11 +58,13 @@ __all__ = [
 ]
 
 
-class CloudSyncBwlimit(BaseModel):
+@model
+class CloudSyncBwlimit:
     time: TimeString = Field(description="Time at which the bandwidth limit takes effect in 24-hour format.")
     bandwidth: PositiveInt | None = Field(description="Bandwidth limit in bytes per second (upload and download).")
 
 
+@model
 class CloudSyncEntry(BaseCloudEntry):
     bwlimit: list[CloudSyncBwlimit] = Field(default_factory=list, description="Schedule of bandwidth limits.")
     transfers: PositiveInt | None = Field(
@@ -113,16 +114,13 @@ class CloudSyncEntry(BaseCloudEntry):
     )
 
 
+@model(omit=("id", "dataset", "relative_path", "job", "locked"))
 class CloudSyncCreate(CloudSyncEntry):
-    id: Excluded = excluded_field()
-    dataset: Excluded = excluded_field()
-    relative_path: Excluded = excluded_field()
     credentials: int = Field(description="ID of the cloud credential.")
-    job: Excluded = excluded_field()
-    locked: Excluded = excluded_field()
 
 
-class CloudSyncOptions(BaseModel):
+@model
+class CloudSyncOptions:
     force_path_conflicts: bool = Field(
         default=True,  # FIXME: Set to False when UI part is ready
         description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
@@ -130,91 +128,98 @@ class CloudSyncOptions(BaseModel):
     )
 
 
-class CloudSyncPathCompatibilityChecksArgs(BaseModel):
+@model
+class CloudSyncPathCompatibilityChecksArgs:
     paths: list[NonEmptyString] = Field(description="The host paths a cloud sync task wants to use.")
 
 
-class CloudSyncPathCompatibilityChecksResult(BaseModel):
+@model
+class CloudSyncPathCompatibilityChecksResult:
     result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
         description="Every path with the consumers that conflict with a cloud sync task on it. "
         "The list is empty when none does.",
     )
 
 
-class CloudSyncCreateArgs(BaseModel):
+@model
+class CloudSyncCreateArgs:
     cloud_sync_create: CloudSyncCreate = Field(description="Cloud sync task configuration data.")
     options: CloudSyncOptions = Field(default=CloudSyncOptions(), description="Options for the path the task uses.")
 
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
 
-
-class CloudSyncCreateResult(BaseModel):
+@model
+class CloudSyncCreateResult:
     result: CloudSyncEntry = Field(description="The created cloud sync task configuration.")
 
 
-class RestoreOpts(BaseModel):
+@model
+class RestoreOpts:
     description: Multiline[str] = Field(default="", description="Description for the restore operation.")
     transfer_mode: Literal["SYNC", "COPY"] = Field(description="Transfer mode for the restore operation.")
     path: NonEmptyString = Field(description="Local path where files will be restored.")
 
 
-class CloudSyncRestoreArgs(BaseModel):
+@model
+class CloudSyncRestoreArgs:
     id: int = Field(description="ID of the cloud sync task to restore from.")
     opts: RestoreOpts = Field(description="Restore operation configuration options.")
 
 
-class CloudSyncRestoreResult(BaseModel):
+@model
+class CloudSyncRestoreResult:
     result: CloudSyncEntry = Field(description="The created restore task configuration.")
 
 
-class CloudSyncUpdate(CloudSyncCreate, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class CloudSyncUpdate(CloudSyncCreate):
     pass
 
 
-class CloudSyncUpdateArgs(BaseModel):
+@model
+class CloudSyncUpdateArgs:
     id: int = Field(description="ID of the cloud sync task to update.")
     cloud_sync_update: CloudSyncUpdate = Field(description="Updated cloud sync task configuration data.")
     options: CloudSyncOptions = Field(default=CloudSyncOptions(), description="Options for the path the task uses.")
 
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
 
-
-class CloudSyncUpdateResult(BaseModel):
+@model
+class CloudSyncUpdateResult:
     result: CloudSyncEntry = Field(description="The updated cloud sync task configuration.")
 
 
-class CloudSyncDeleteArgs(BaseModel):
+@model
+class CloudSyncDeleteArgs:
     id: int = Field(description="ID of the cloud sync task to delete.")
 
 
-class CloudSyncDeleteResult(BaseModel):
+@model
+class CloudSyncDeleteResult:
     result: Literal[True] = Field(description="Returns `true` when the cloud sync task is successfully deleted.")
 
 
-class CloudSyncCreateBucketArgs(BaseModel):
+@model
+class CloudSyncCreateBucketArgs:
     credentials_id: int = Field(description="ID of the cloud credential to use for bucket creation.")
     name: str = Field(description="Name for the new bucket.")
 
 
-class CloudSyncCreateBucketResult(BaseModel):
+@model
+class CloudSyncCreateBucketResult:
     result: None = Field(description="Returns `null` when the bucket is successfully created.")
 
 
-class CloudSyncListBucketsArgs(BaseModel):
+@model
+class CloudSyncListBucketsArgs:
     credentials_id: int = Field(description="ID of the cloud credential to use for listing buckets.")
 
 
-class CloudSyncListBucketsResult(BaseModel):
+@model
+class CloudSyncListBucketsResult:
     result: list[dict[str, Any]] = Field(description="Array of bucket information objects.")
 
 
-class CloudSyncListDirectory(BaseModel):
+@model
+class CloudSyncListDirectory:
     credentials: int = Field(description="ID of the cloud credential to use for directory listing.")
     encryption: bool = Field(default=False, description="Whether files are encrypted in cloud storage.")
     filename_encryption: bool = Field(default=False, description="Whether filenames are encrypted in cloud storage.")
@@ -227,19 +232,23 @@ class CloudSyncListDirectory(BaseModel):
     )
 
 
-class CloudSyncListDirectoryArgs(BaseModel):
+@model
+class CloudSyncListDirectoryArgs:
     cloud_sync_ls: CloudSyncListDirectory = Field(description="Parameters describing the remote directory to list.")
 
 
-class CloudSyncListDirectoryResult(BaseModel):
+@model
+class CloudSyncListDirectoryResult:
     result: list[dict[str, Any]] = Field(description="Array of file and directory information objects.")
 
 
-class CloudSyncSyncOptions(BaseModel):
+@model
+class CloudSyncSyncOptions:
     dry_run: bool = Field(default=False, description="Whether to perform a dry run without making actual changes.")
 
 
-class CloudSyncSyncArgs(BaseModel):
+@model
+class CloudSyncSyncArgs:
     id: int = Field(description="ID of the cloud sync task to run.")
     cloud_sync_sync_options: CloudSyncSyncOptions = Field(
         default_factory=CloudSyncSyncOptions,
@@ -247,11 +256,13 @@ class CloudSyncSyncArgs(BaseModel):
     )
 
 
-class CloudSyncSyncResult(BaseModel):
+@model
+class CloudSyncSyncResult:
     result: None = Field(description="Returns `null` when the sync operation is successfully started.")
 
 
-class CloudSyncSyncOnetimeArgs(BaseModel):
+@model
+class CloudSyncSyncOnetimeArgs:
     cloud_sync_sync_onetime: CloudSyncCreate = Field(
         description="Cloud sync task configuration for one-time execution.",
     )
@@ -261,29 +272,35 @@ class CloudSyncSyncOnetimeArgs(BaseModel):
     )
 
 
-class CloudSyncSyncOnetimeResult(BaseModel):
+@model
+class CloudSyncSyncOnetimeResult:
     result: None = Field(description="Returns `null` when the one-time sync operation is successfully started.")
 
 
-class CloudSyncAbortArgs(BaseModel):
+@model
+class CloudSyncAbortArgs:
     id: int = Field(description="ID of the cloud sync task to abort.")
 
 
-class CloudSyncAbortResult(BaseModel):
+@model
+class CloudSyncAbortResult:
     result: bool = Field(description="Returns `true` if the sync operation was successfully aborted.")
 
 
-class CloudSyncProvidersArgs(BaseModel):
+@model
+class CloudSyncProvidersArgs:
     pass
 
 
-class CloudSyncProvidersResult(BaseModel):
+@model
+class CloudSyncProvidersResult:
     result: list["CloudSyncProvider"] = Field(
         description="Array of available cloud sync providers and their configurations.",
     )
 
 
-class CloudSyncProvider(BaseModel):
+@model
+class CloudSyncProvider:
     name: str = Field(description="Internal name identifier for the cloud provider.")
     title: str = Field(description="Human-readable title for the cloud provider.")
     credentials_oauth: str | None = Field(description="OAuth setup URL for the provider or `null` if not OAuth-based.")
@@ -294,22 +311,26 @@ class CloudSyncProvider(BaseModel):
     task_schema: list["CloudSyncProviderTaskSchemaItem"] = Field(description="JSON schema for task attributes.")
 
 
-class CloudSyncProviderTaskSchemaItem(BaseModel):
+@model
+class CloudSyncProviderTaskSchemaItem:
     property: str = Field(description="Name of the schema property for task configuration.")
 
 
 @single_argument_args("onedrive_list_drives")
-class CloudSyncOneDriveListDrivesArgs(BaseModel):
+@model
+class CloudSyncOneDriveListDrivesArgs:
     client_id: Secret[str] = Field(default="", description="OAuth client ID for OneDrive API access.")
     client_secret: Secret[str] = Field(default="", description="OAuth client secret for OneDrive API access.")
     token: Secret[Multiline[LongNonEmptyString]] = Field(description="OAuth access token for OneDrive authentication.")
 
 
-class CloudSyncOneDriveListDrivesResult(BaseModel):
+@model
+class CloudSyncOneDriveListDrivesResult:
     result: list["CloudSyncOneDriveListDrivesDrive"] = Field(description="Array of available OneDrive drives.")
 
 
-class CloudSyncOneDriveListDrivesDrive(BaseModel):
+@model
+class CloudSyncOneDriveListDrivesDrive:
     drive_id: str = Field(description="OneDrive drive identifier.")
     drive_type: Literal["PERSONAL", "BUSINESS", "DOCUMENT_LIBRARY"] = Field(description="Type of OneDrive.")
     name: str = Field(description="Display name of the OneDrive.")

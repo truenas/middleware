@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from truenas_api_client import json as ejson
 
+from middlewared.api.base.server.encoder import encode
 from middlewared.plugins.datastore.write import NoRowsWereUpdatedException
 from middlewared.service.part import ServicePart
 
@@ -239,7 +240,7 @@ class ZettareplStatePart(ServicePart):
                     "datastore.update",
                     task_state_datastore.datastore,
                     id_,
-                    {task_state_datastore.column: ejson.dumps(state)}
+                    {task_state_datastore.column: encode(state)}
                 )
             except NoRowsWereUpdatedException:
                 # A delete can arrive while zettarepl runs the task. zettarepl then reports the final state after the

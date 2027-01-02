@@ -1,16 +1,13 @@
 from typing import Annotated, Literal, TypeAlias
 
-from pydantic import AfterValidator, Field
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
+    Limits,
     Multiline,
     NonEmptyString,
     TcpPort,
     exclude_tcp_ports,
-    excluded_field,
+    model,
 )
 
 from .filesystem_compatibility import FilesystemCompatibilityPathConsumer
@@ -44,23 +41,26 @@ __all__ = [
 NFS_protocols = Literal["NFSV3", "NFSV4"]
 NFS_RDMA_DEFAULT_PORT = 20049
 EXCLUDED_PORTS = [NFS_RDMA_DEFAULT_PORT]
-NfsTcpPort: TypeAlias = Annotated[TcpPort | None, AfterValidator(exclude_tcp_ports(EXCLUDED_PORTS))]
+NfsTcpPort: TypeAlias = Annotated[TcpPort | None, exclude_tcp_ports(EXCLUDED_PORTS)]
 
 
-class NFSGetNfs3ClientsEntry(BaseModel):
+@model
+class NFSGetNfs3ClientsEntry:
     ip: str = Field(description="IP address of the NFSv3 client.")
     export: str = Field(description="NFS export path being accessed by the client.")
 
 
-class NFSGetNfs4ClientsEntry(BaseModel):
+@model
+class NFSGetNfs4ClientsEntry:
     id: str = Field(description="Unique identifier for the NFSv4 client.")
     info: dict = Field(description="Client information including connection details and capabilities.")
     states: list[dict] = Field(description="Array of client state information including open files and locks.")
 
 
-class NFSEntry(BaseModel):
+@model
+class NFSEntry:
     id: int = Field(description="Placeholder identifier.  Not used as there is only one.")
-    servers: Annotated[int | None, Field(ge=1, le=256)] = Field(
+    servers: Annotated[int | None, Limits(ge=1, le=256)] = Field(
         description=(
             "Specify the number of nfsd. Set `1..256`, or `null`/unset to have the server determine the count "
             "automatically. When automatic, the count equals the number of CPU cores, clamped to no less than 1 and "
@@ -113,40 +113,45 @@ class NFSEntry(BaseModel):
     )
 
 
-class NFSUpdate(NFSEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
-    managed_nfsd: Excluded = excluded_field()
-    v4_krb_enabled: Excluded = excluded_field()
-    keytab_has_nfs_spn: Excluded = excluded_field()
-
-
-class NFSUpdateArgs(BaseModel):
-    nfs_update: NFSUpdate = Field(description="Data to update the NFS service configuration.")
-
-
-class NFSUpdateResult(BaseModel):
-    result: NFSEntry = Field(description="The updated NFS service configuration.")
-
-
-class NFSBindipChoicesArgs(BaseModel):
+@model(update=True, omit=("id", "managed_nfsd", "v4_krb_enabled", "keytab_has_nfs_spn"))
+class NFSUpdate(NFSEntry):
     pass
 
 
-class NFSBindipChoicesResult(BaseModel):
+@model
+class NFSUpdateArgs:
+    nfs_update: NFSUpdate = Field(description="Data to update the NFS service configuration.")
+
+
+@model
+class NFSUpdateResult:
+    result: NFSEntry = Field(description="The updated NFS service configuration.")
+
+
+@model
+class NFSBindipChoicesArgs:
+    pass
+
+
+@model
+class NFSBindipChoicesResult:
     """Return a dictionary of IP addresses."""
 
     result: dict[str, str] = Field(description="Available IP addresses that the NFS service can bind to.")
 
 
-class NFSClientCountArgs(BaseModel):
+@model
+class NFSClientCountArgs:
     pass
 
 
-class NFSClientCountResult(BaseModel):
+@model
+class NFSClientCountResult:
     result: int = Field(description="Current number of connected NFS clients.")
 
 
-class SharingNFSEntry(BaseModel):
+@model
+class SharingNFSEntry:
     id: int = Field(description="Unique identifier for the NFS share.")
     path: NonEmptyString = Field(description="Local path to be exported.")
     dataset: str | None = Field(
@@ -211,15 +216,13 @@ class SharingNFSEntry(BaseModel):
     )
 
 
+@model(omit=("id", "dataset", "relative_path", "locked", "tier"))
 class NfsShareCreate(SharingNFSEntry):
-    id: Excluded = excluded_field()
-    dataset: Excluded = excluded_field()
-    relative_path: Excluded = excluded_field()
-    locked: Excluded = excluded_field()
-    tier: Excluded = excluded_field()
+    pass
 
 
-class SharingNFSOptions(BaseModel):
+@model
+class SharingNFSOptions:
     force_path_conflicts: bool = Field(
         default=True,  # FIXME: Set to False when UI part is ready
         description="Proceed even if the path is also used by another conflicting consumer. Without it, such a path is "
@@ -227,53 +230,52 @@ class SharingNFSOptions(BaseModel):
     )
 
 
-class SharingNFSPathCompatibilityChecksArgs(BaseModel):
+@model
+class SharingNFSPathCompatibilityChecksArgs:
     paths: list[NonEmptyString] = Field(description="The host paths an NFS share wants to use.")
 
 
-class SharingNFSPathCompatibilityChecksResult(BaseModel):
+@model
+class SharingNFSPathCompatibilityChecksResult:
     result: dict[str, list[FilesystemCompatibilityPathConsumer]] = Field(
         description="Every path with the consumers that conflict with an NFS share on it. "
         "The list is empty when none does.",
     )
 
 
-class SharingNFSCreateArgs(BaseModel):
+@model
+class SharingNFSCreateArgs:
     data: NfsShareCreate = Field(description="NFS share configuration data for the new share.")
     options: SharingNFSOptions = Field(default=SharingNFSOptions(), description="Options for the path the share uses.")
 
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
 
-
-class SharingNFSCreateResult(BaseModel):
+@model
+class SharingNFSCreateResult:
     result: SharingNFSEntry = Field(description="The created NFS share configuration.")
 
 
-class NfsShareUpdate(NfsShareCreate, metaclass=ForUpdateMetaclass):
+@model(update=True)
+class NfsShareUpdate(NfsShareCreate):
     pass
 
 
-class SharingNFSUpdateArgs(BaseModel):
+@model
+class SharingNFSUpdateArgs:
     id: int = Field(description="ID of the NFS share to update.")
     data: NfsShareUpdate = Field(description="Updated NFS share configuration data.")
     options: SharingNFSOptions = Field(default=SharingNFSOptions(), description="Options for the path the share uses.")
 
-    @classmethod
-    def from_previous(cls, value):
-        value["options"] = {"force_path_conflicts": True}
-        return value
 
-
-class SharingNFSUpdateResult(BaseModel):
+@model
+class SharingNFSUpdateResult:
     result: SharingNFSEntry = Field(description="The updated NFS share configuration.")
 
 
-class SharingNFSDeleteArgs(BaseModel):
+@model
+class SharingNFSDeleteArgs:
     id: int = Field(description="ID of the NFS share to delete.")
 
 
-class SharingNFSDeleteResult(BaseModel):
+@model
+class SharingNFSDeleteResult:
     result: Literal[True] = Field(description="Returns `true` when the NFS share is successfully deleted.")

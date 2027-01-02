@@ -1,16 +1,17 @@
-from pydantic import Field
 
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 from middlewared.api.base.handler.result import serialize_result
 
 
 def test_dump_by_alias():
-    class AliasModel(BaseModel):
-        field1_: int = Field(alias='field1')
+    @model
+    class AliasModel:
+        field1_: int = Field(api_name='field1')
         field2: str
-        field3_: bool = Field(alias='field3', default=False)
+        field3_: bool = Field(api_name='field3', default=False)
 
-    class AliasModelResult(BaseModel):
+    @model
+    class AliasModelResult:
         result: AliasModel
 
     result = serialize_result(AliasModelResult, {'field1': 1, 'field2': 'two'}, True, False)

@@ -1,5 +1,6 @@
 from typing import Any
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import InterfaceIPInUseOptions, NFSEntry, NFSUpdate
 from middlewared.async_validators import validate_port
 from middlewared.plugins.rdma.constants import RDMAprotocols
@@ -72,9 +73,9 @@ class NFSServicePart(SystemServicePart[NFSEntry]):
     async def do_update(self, data: NFSUpdate) -> NFSEntry:
         old = await self.config()
         if old.managed_nfsd:
-            old = old.model_copy(update={"servers": None})
+            old = updated(old, servers=None)
 
-        new = old.updated(data)
+        new = updated(old, data)
 
         if not new.protocols:
             raise ValidationError(
@@ -83,7 +84,7 @@ class NFSServicePart(SystemServicePart[NFSEntry]):
 
         new = await self._validate(new)
 
-        update = new.model_dump()
+        update = dump(new)
         for field in ("id", "managed_nfsd", "v4_krb_enabled", "keytab_has_nfs_spn"):
             update.pop(field)
         update["16"] = update.pop("userd_manage_gids")
@@ -129,7 +130,7 @@ class NFSServicePart(SystemServicePart[NFSEntry]):
             # We can get this from the configured `kerberos_realm`.
             ds_config = await self.middleware.call("directoryservices.config")
             if ds_config["enable"] and ds_config["kerberos_realm"]:
-                new = new.model_copy(update={"v4_domain": ds_config["kerberos_realm"]})
+                new = updated(new, v4_domain=ds_config["kerberos_realm"])
 
         if NFSProtocol.NFSv4 not in new.protocols and new.v4_domain:
             verrors.add("nfs_update.v4_domain", "This option does not apply to NFSv3")

@@ -6,7 +6,7 @@ both initial validation (with dict inputs) and re-validation (with model instanc
 
 The issue being tested:
 - When list items go through validation multiple times (common in app updates)
-- The validator might receive BaseModel instances instead of dicts on subsequent calls
+- The validator might receive model instances instead of dicts on subsequent calls
 - This causes "argument after ** must be a mapping" errors
 
 The fix ensures the validator:
@@ -14,13 +14,12 @@ The fix ensures the validator:
 2. Converts them to dicts before validation
 3. Always returns dicts (not model instances)
 """
-
-from pydantic import Field, ValidationError
 import pytest
 
+from middlewared.api.base import Field, is_model, model
+from middlewared.api.base.validation import Invalid
 from middlewared.plugins.apps.schema_construction_utils import (
     NOT_PROVIDED,
-    BaseModel,
     _make_index_validator,
     construct_schema,
 )
@@ -32,11 +31,13 @@ class TestIndexValidatorRevalidation:
     def test_validator_with_dict_input(self):
         """Test that validator works correctly with dict inputs (initial validation)"""
         # Create test models
-        class PortModel(BaseModel):
+        @model
+        class PortModel:
             port: int = Field(ge=1, le=65535)
             protocol: str = Field(default="TCP")
 
-        class StorageModel(BaseModel):
+        @model
+        class StorageModel:
             path: str
             size: int = Field(ge=0)
 
@@ -63,7 +64,8 @@ class TestIndexValidatorRevalidation:
     def test_validator_with_model_instance_input(self):
         """Test that validator handles model instances correctly (re-validation scenario)"""
         # Create test model
-        class PortModel(BaseModel):
+        @model
+        class PortModel:
             port: int = Field(ge=1, le=65535)
             protocol: str = Field(default="TCP")
 
@@ -92,7 +94,8 @@ class TestIndexValidatorRevalidation:
 
     def test_validator_idempotency(self):
         """Test that validator is idempotent (calling multiple times produces same result)"""
-        class ItemModel(BaseModel):
+        @model
+        class ItemModel:
             value: str
             count: int = Field(default=1)
 
@@ -119,7 +122,8 @@ class TestIndexValidatorRevalidation:
 
     def test_validator_with_validation_errors(self):
         """Test that validation errors are properly raised and formatted"""
-        class StrictModel(BaseModel):
+        @model
+        class StrictModel:
             required_field: str
             port: int = Field(ge=1000, le=9999)
 
@@ -132,20 +136,20 @@ class TestIndexValidatorRevalidation:
             {"required_field": "test", "port": 10000}  # Port out of range
         ]
 
-        with pytest.raises(ValidationError) as exc_info:
+        with pytest.raises(Invalid) as exc_info:
             validator(invalid_data)
 
-        errors = exc_info.value.errors()
+        errors = exc_info.value.errors
         # Should have at least one error for the first item (missing required_field and invalid port)
         assert len(errors) >= 1
 
         # Check error locations include the list index for first item
-        error_locs = [tuple(err['loc']) for err in errors]
-        assert any(loc[0] == 0 for loc in error_locs)  # First item errors
+        assert any(path[0] == 0 for path, _ in errors)  # First item errors
 
     def test_validator_with_too_many_items(self):
         """Test that validator raises error when there are more items than models"""
-        class SimpleModel(BaseModel):
+        @model
+        class SimpleModel:
             value: str
 
         item_models = [SimpleModel, SimpleModel]  # Only 2 models
@@ -320,7 +324,8 @@ class TestIndexValidatorRevalidation:
 
     def test_validator_returns_dict_not_model(self):
         """Explicitly test that validator always returns dicts, never model instances"""
-        class TestModel(BaseModel):
+        @model
+        class TestModel:
             field1: str
             field2: int = Field(default=42)
 
@@ -335,7 +340,7 @@ class TestIndexValidatorRevalidation:
         assert isinstance(result, list)
         assert len(result) == 1
         assert isinstance(result[0], dict)
-        assert not isinstance(result[0], BaseModel)
+        assert not is_model(result[0])
 
         # Verify we can use the result as input again
         # (This would fail if result[0] was a model instance in the old code)

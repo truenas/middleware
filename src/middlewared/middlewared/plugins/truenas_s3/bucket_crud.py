@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 from truenas_pylicensed.features import LicenseFeature
 
 from middlewared.api import api_method
+from middlewared.api.base import dump, updated, validate
 from middlewared.api.current import (
     FilesystemCompatibilityPathConsumer,
     S3AuditAction,
@@ -186,7 +187,7 @@ def bucket_dataset_properties() -> ZFSResourceCreateProperties:
 
 
 BUCKET_DATASET_PROPERTIES: Mapping[str, str] = MappingProxyType(
-    bucket_dataset_properties().model_dump(exclude_unset=True)
+    dump(bucket_dataset_properties(), exclude_none=True)
 )
 
 
@@ -516,7 +517,7 @@ class SharingS3Service(SharingService[SharingS3Entry]):
         model, ownership = data.permissions_model, data.object_ownership
         if model == "MULTIPROTOCOL":
             ownership = "OBJECT_WRITER"
-        return data.model_copy(update={"permissions_model": model, "object_ownership": ownership})
+        return updated(data, permissions_model=model, object_ownership=ownership)
 
     @private
     async def resolve_owner(self, schema: str, username: str, verrors: ValidationErrors) -> int | None:
@@ -534,8 +535,8 @@ class SharingS3Service(SharingService[SharingS3Entry]):
 
     @private
     def compress(self, data: SharingS3Entry, owner_uid: int) -> dict[str, Any]:
-        row = data.model_dump(exclude={"id", "locked", "owner", "tier"})
-        row["grants"] = [g.model_dump(exclude={"name"}) for g in data.grants]
+        row = dump(data, exclude={"id", "locked", "owner", "tier"})
+        row["grants"] = [dump(g, exclude={"name"}) for g in data.grants]
         row["owner_uid"] = owner_uid
         if isinstance(row["audit"], list):
             row["audit"] = list(dict.fromkeys(row["audit"]))
@@ -653,7 +654,7 @@ class SharingS3Service(SharingService[SharingS3Entry]):
             verrors.add(f"{schema}.dataset", e.message, errno.ENOENT)
         except ValidationError as e:
             verrors.add(f"{schema}.dataset", e.errmsg, e.errno)
-        except ValueError as e:
+        except (ValidationErrors, ValueError) as e:
             verrors.add(f"{schema}.dataset", str(e), errno.EINVAL)
         verrors.check()
         if await self.mountpoint(name) is None:
@@ -744,8 +745,6 @@ class SharingS3Service(SharingService[SharingS3Entry]):
         async with BUCKET_LOCK:
             verrors = ValidationErrors()
             dataset_layout = data.layout == "DATASET"
-            if dataset_layout and "permissions_model" not in data.model_fields_set:
-                data = data.model_copy(update={"permissions_model": "MULTIPROTOCOL"})
             data = self.normalize_ownership(data)
             await self.validate(data, "sharing_s3_create", verrors)
             owner_uid = await self.resolve_owner("sharing_s3_create", data.owner, verrors)
@@ -829,8 +828,8 @@ class SharingS3Service(SharingService[SharingS3Entry]):
             old = await self.get_instance(id_)
             audit_callback(old.name)
 
-            new = old.updated(data)
-            given = data.model_dump(exclude_unset=True)
+            new = updated(old, data)
+            given = dump(data)
             verrors = ValidationErrors()
             new = self.normalize_ownership(new)
             # leaving MULTIPROTOCOL must state the ownership: the stored value is the OBJECT_WRITER fold
@@ -927,7 +926,7 @@ class SharingS3Service(SharingService[SharingS3Entry]):
 
             changed = bucket.versioning != "OFF" or bool(bucket.snapshot_versions)
             if changed:
-                new = bucket.model_copy(update={"versioning": "OFF", "snapshot_versions": []})
+                new = updated(bucket, versioning="OFF", snapshot_versions=[])
                 await self.middleware.call(
                     "datastore.update", self._config.datastore, id_, self.compress(new, bucket.owner_uid)
                 )
@@ -936,7 +935,7 @@ class SharingS3Service(SharingService[SharingS3Entry]):
             entry = await self.get_instance(id_)
             if changed:
                 # emit CHANGED like the CRUD wrapper does
-                self.middleware.send_event("sharing.s3.query", "CHANGED", id=id_, fields=entry.model_dump())
+                self.middleware.send_event("sharing.s3.query", "CHANGED", id=id_, fields=dump(entry))
             return entry
 
     @api_method(
@@ -1009,7 +1008,7 @@ class SharingS3Service(SharingService[SharingS3Entry]):
                 if id_ is not None:
                     entry = await self.get_instance(id_)
                     # emit ADDED like the CRUD wrapper does
-                    self.middleware.send_event("sharing.s3.query", "ADDED", id=id_, fields=entry.model_dump())
+                    self.middleware.send_event("sharing.s3.query", "ADDED", id=id_, fields=dump(entry))
                 recovered.append(SharingS3RecoveredBucket(dataset=wanted.dataset, bucket=entry, error=failure))
             return recovered
 
@@ -1116,8 +1115,8 @@ class SharingS3Service(SharingService[SharingS3Entry]):
         if wanted.name_override is not None:
             row["name"] = wanted.name_override
         try:
-            return SharingS3Create(**row, dataset=dataset, owner=owner)
-        except ValueError as e:
+            return validate(SharingS3Create, {**row, "dataset": dataset, "owner": owner})
+        except ValidationErrors as e:
             verrors.add(
                 f"{schema}.dataset",
                 f"The bucket config backup on {dataset!r} is not a row this version can read: {e}",
@@ -1198,7 +1197,7 @@ class SharingS3Service(SharingService[SharingS3Entry]):
         for row in found:
             try:
                 names = await self.bucket_extend_context([row], {})
-                buckets.append(SharingS3RecoverableBucket(**await self.bucket_extend(row, names)))
+                buckets.append(validate(SharingS3RecoverableBucket, await self.bucket_extend(row, names)))
             except Exception:
                 self.logger.warning(
                     "%s: the bucket config backup is not a row this version can read", row["dataset"], exc_info=True

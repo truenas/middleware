@@ -1,7 +1,8 @@
-import pytest
-import truenas_pyscram
 from base64 import b64decode
+
+import pytest
 from truenas_api_client import Client
+import truenas_pyscram
 
 
 @pytest.fixture(scope='module')
@@ -114,7 +115,7 @@ def test__convert_raw_key_invalid_format():
         with pytest.raises(Exception, match='Not a valid raw API key'):
             c.call('api_key.convert_raw_key', 'abc-validkeydata' + 'x' * 51)
 
-        # Empty string (caught by pydantic NonEmptyString validation)
+        # Empty string (caught by the NonEmptyString validation)
         with pytest.raises(Exception, match='String should have at least 1 character'):
             c.call('api_key.convert_raw_key', '')
 

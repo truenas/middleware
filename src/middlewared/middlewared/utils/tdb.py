@@ -13,6 +13,7 @@ from typing import Any, Literal, overload
 import tdb
 from truenas_api_client import ejson as json
 
+from middlewared.api.base.server.encoder import encode
 from middlewared.plugins.system_dataset.utils import SYSDATASET_PATH
 from middlewared.service_exception import MatchNotFound
 
@@ -234,7 +235,7 @@ class TDBHandle:
                 if not isinstance(value, dict):
                     raise TypeError(f'{type(value).__name__}: JSON values must be a dict')
 
-                return json.dumps(value).encode()
+                return encode(value).encode()
             case TDBDataType.STRING:
                 if not isinstance(value, str):
                     raise TypeError(f'{type(value).__name__}: STRING values must be a str')

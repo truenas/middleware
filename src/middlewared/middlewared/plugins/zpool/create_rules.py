@@ -16,6 +16,7 @@ import errno
 from types import MappingProxyType
 import typing
 
+from middlewared.api.base import updated
 from middlewared.plugins.pool_.utils import ZPOOL_CACHE_FILE
 from middlewared.plugins.zfs.rules_common import reject_bad_acl_combination, reject_unentitled_dedup
 from middlewared.service_exception import ValidationError, ValidationErrors
@@ -109,7 +110,7 @@ def resolve_create_request(data: ZpoolCreate) -> tuple[ZpoolCreateProperties, Zp
     every default the product relies on filled in where the caller left the
     field null. The rules judge the request afterwards so nothing here raises.
     """
-    properties = data.properties.model_copy()
+    properties = updated(data.properties)
     if properties.ashift is None:
         # https://ixsystems.atlassian.net/browse/NAS-112093
         properties.ashift = 12
@@ -126,7 +127,7 @@ def resolve_create_request(data: ZpoolCreate) -> tuple[ZpoolCreateProperties, Zp
         # default, matching pool.create
         properties.dedup_table_quota = "auto"
 
-    fs = data.filesystem_properties.model_copy()
+    fs = updated(data.filesystem_properties)
     # a new root has no limit, and ZFS refuses a zero quota or refquota
     if fs.quota == 0:
         fs.quota = None

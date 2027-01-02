@@ -4,6 +4,7 @@ import functools
 from typing import TYPE_CHECKING, Any
 
 from middlewared.api import api_method
+from middlewared.api.base import dump
 from middlewared.api.current import (
     ContainerCreate,
     ContainerCreateArgs,
@@ -260,7 +261,7 @@ async def pool_post_import(middleware: Middleware, pool: dict[str, Any] | None =
 
                 source = device.attributes.source
                 if source == f'/mnt/{old_pool}' or source.startswith(f'/mnt/{old_pool}/'):
-                    attributes = device.attributes.model_dump()
+                    attributes = dump(device.attributes)
                     attributes['source'] = f'/mnt/{pool["name"]}' + source[len(f'/mnt/{old_pool}'):]
                     await middleware.call(
                         'datastore.update', 'container.device', device.id, {'attributes': attributes}
@@ -317,7 +318,7 @@ def domain_event_callback(middleware: Middleware, event: DomainEvent) -> None:
     containers = middleware.call_sync2(middleware.services.container.query, [['uuid', '=', event.uuid]])
     if containers:
         container = containers[0]
-        middleware.send_event('container.query', 'CHANGED', id=container.id, fields=container.model_dump())
+        middleware.send_event('container.query', 'CHANGED', id=container.id, fields=dump(container))
 
 
 async def setup(middleware: Middleware) -> None:

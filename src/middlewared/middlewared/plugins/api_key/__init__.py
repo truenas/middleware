@@ -2,9 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import Secret
-
 from middlewared.api import api_method, private_method
+from middlewared.api.base import Secret
 from middlewared.api.current import (
     ApiKeyConvertRawKeyArgs,
     ApiKeyConvertRawKeyResult,
@@ -144,7 +143,7 @@ class ApiKeyService(GenericCRUDService[ApiKeyEntry]):
             This is a convenience method for API consumers. It does not impact the API key stored
             server-side.
         """
-        return await self._svc_part.convert_raw_key(raw_key.get_secret_value())
+        return await self._svc_part.convert_raw_key(raw_key)
 
     @private_method(pass_app=True, pass_app_require=True, check_annotations=True)
     async def authenticate(

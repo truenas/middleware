@@ -1,8 +1,6 @@
 from typing import Literal
 
-from pydantic import Field, Secret
-
-from middlewared.api.base import BaseModel, LongString, Multiline, NonEmptyString
+from middlewared.api.base import Field, LongString, Multiline, NonEmptyString, Secret, model
 
 __all__ = [
     "AppImageEntry",
@@ -20,7 +18,8 @@ __all__ = [
 ]
 
 
-class AppImageParsedRepoTags(BaseModel):
+@model
+class AppImageParsedRepoTags:
     reference: str = Field(description="Full reference to the container image (registry/repository:tag).")
     image: str = Field(description="Container image name without registry or tag.")
     tag: str = Field(description="Image tag (version) or digest identifier.")
@@ -29,7 +28,8 @@ class AppImageParsedRepoTags(BaseModel):
     reference_is_digest: bool = Field(description="Whether the reference uses a digest hash instead of a tag name.")
 
 
-class AppImageEntry(BaseModel):
+@model
+class AppImageEntry:
     id: NonEmptyString = Field(description="Unique identifier for the container image (usually SHA256 hash).")
     repo_tags: list[str] = Field(description="Array of repository tags associated with this image.")
     repo_digests: list[str] = Field(
@@ -51,7 +51,8 @@ class AppImageEntry(BaseModel):
     )
 
 
-class AppImageAuthConfig(BaseModel):
+@model
+class AppImageAuthConfig:
     username: Secret[str] = Field(
         description="Username for container registry authentication (masked for security).",
     )
@@ -64,7 +65,8 @@ class AppImageAuthConfig(BaseModel):
     )
 
 
-class AppImagePull(BaseModel):
+@model
+class AppImagePull:
     auth_config: AppImageAuthConfig | None = Field(
         default=None,
         description="Authentication configuration for private registries or `null` for public images.",
@@ -72,22 +74,26 @@ class AppImagePull(BaseModel):
     image: NonEmptyString = Field(description="Container image reference to pull (registry/repository:tag).")
 
 
-class AppImagePullArgs(BaseModel):
+@model
+class AppImagePullArgs:
     image_pull: AppImagePull = Field(description="Container image pull parameters.")
 
 
-class AppImagePullResult(BaseModel):
+@model
+class AppImagePullResult:
     result: None = Field(description="Returns `null` when the image is successfully pulled.")
 
 
-class AppImageDeleteOptions(BaseModel):
+@model
+class AppImageDeleteOptions:
     force: bool = Field(
         default=False,
         description="Whether to force deletion even if the image is in use by containers.",
     )
 
 
-class AppImageDeleteArgs(BaseModel):
+@model
+class AppImageDeleteArgs:
     image_id: str = Field(description="Container image ID or reference to delete.")
     options: AppImageDeleteOptions = Field(
         default=AppImageDeleteOptions(),
@@ -95,11 +101,13 @@ class AppImageDeleteArgs(BaseModel):
     )
 
 
-class AppImageDeleteResult(BaseModel):
+@model
+class AppImageDeleteResult:
     result: Literal[True] = Field(description="Returns `true` when the container image is successfully deleted.")
 
 
-class AppImageDockerhubRateLimitInfo(BaseModel):
+@model
+class AppImageDockerhubRateLimitInfo:
     total_pull_limit: int | None = Field(default=None, description="Total pull limit for Docker Hub registry.")
     total_time_limit_in_secs: int | None = Field(
         default=None,
@@ -116,11 +124,13 @@ class AppImageDockerhubRateLimitInfo(BaseModel):
     )
 
 
-class AppImageDockerhubRateLimitArgs(BaseModel):
+@model
+class AppImageDockerhubRateLimitArgs:
     pass
 
 
-class AppImageDockerhubRateLimitResult(BaseModel):
+@model
+class AppImageDockerhubRateLimitResult:
     result: AppImageDockerhubRateLimitInfo = Field(
         description="Docker Hub rate-limit information for the configured credentials.",
     )

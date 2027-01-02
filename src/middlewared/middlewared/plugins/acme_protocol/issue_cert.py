@@ -9,6 +9,7 @@ from truenas_acme_utils.exceptions import CallError as AcmeUtilsCallError
 from truenas_acme_utils.issue_cert import issue_certificate as _issue_cert
 from truenas_crypto_utils.generate_utils import normalize_san
 
+from middlewared.api.base import dump
 from middlewared.service import ServiceContext, ValidationErrors
 from middlewared.service_exception import CallError
 
@@ -90,12 +91,12 @@ def issue_certificate_impl(
     }
     for domain, authenticator_id in dns_mapping_copy.items():
         auth_details = authenticators[authenticator_id]
-        attrs = auth_details.attributes.get_secret_value()
+        attrs = auth_details.attributes
         authenticator_cls = context.call_sync2(
             dns_auth.get_authenticator_internal, attrs.authenticator,
         )
         dns_mapping_copy[domain] = authenticator_cls(
-            context.middleware, attrs.model_dump(expose_secrets=True),
+            context.middleware, dump(attrs, secrets=True),
         )
 
     def progress_callback(progress_int: int, description: str) -> None:

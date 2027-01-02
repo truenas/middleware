@@ -4,6 +4,8 @@ import errno
 import typing
 from typing import TYPE_CHECKING, Literal
 
+from middlewared.api.base import dump
+
 if TYPE_CHECKING:
     from middlewared.main import Middleware
 
@@ -329,7 +331,7 @@ class ZfsTierConfigPart(ConfigServicePart[ZfsTierEntry]):
 
     async def do_update(self, data: dict[str, typing.Any]) -> ZfsTierEntry:
         old = await self.config()
-        new_data = {**old.model_dump(), **data}
+        new_data = {**dump(old), **data}
         await self.middleware.call("datastore.update", self._datastore, new_data["id"], new_data)
         return await self.config()
 
@@ -756,7 +758,7 @@ class ZfsTierService(GenericConfigService[ZfsTierEntry]):
         Returns {dataset_name: TierInfo|None} for multiple datasets. Missing
         datasets and pools without a SPECIAL vdev both map to None — the sentinel
         is not part of the public contract because it is neither JSON-serializable
-        nor a valid TierInfo for Pydantic validation.
+        nor a valid TierInfo.
         """
         config = self.call_sync2(self.s.zfs.tier.config)
         if not config.enabled:

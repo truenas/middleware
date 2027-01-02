@@ -1,16 +1,13 @@
 import re
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, Field, StringConstraints
-
 from middlewared.api.base import (
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     IscsiAuthType,
+    Limits,
     NonEmptyString,
-    excluded_field,
     match_validator,
+    model,
 )
 
 RE_TARGET_NAME = re.compile(r"^[-a-z0-9\.:]+$")
@@ -28,7 +25,8 @@ __all__ = [
 ]
 
 
-class IscsiGroup(BaseModel):
+@model
+class IscsiGroup:
     portal: int = Field(description="ID of the iSCSI portal to use for this target group.")
     initiator: int | None = Field(
         default=None,
@@ -41,7 +39,8 @@ class IscsiGroup(BaseModel):
     )
 
 
-class IscsiTargetParameters(BaseModel):
+@model
+class IscsiTargetParameters:
     QueuedCommands: Literal[32, 128] | None = Field(
         default=None,
         description=(
@@ -53,17 +52,16 @@ class IscsiTargetParameters(BaseModel):
     )
 
 
-class iSCSITargetEntry(BaseModel):
+@model
+class iSCSITargetEntry:
     id: int = Field(description="Unique identifier for the iSCSI target.")
     name: Annotated[
         NonEmptyString,
-        AfterValidator(
-            match_validator(
-                RE_TARGET_NAME,
-                "Name can only contain lowercase alphanumeric charactersplus dot (.), dash (-), and colon (:)",
-            )
+        match_validator(
+            RE_TARGET_NAME,
+            "Name can only contain lowercase alphanumeric charactersplus dot (.), dash (-), and colon (:)",
         ),
-        StringConstraints(max_length=120),
+        Limits(max_length=120),
     ] = Field(
         description="Name of the iSCSI target (maximum 120 characters).",
     )
@@ -99,7 +97,8 @@ class iSCSITargetEntry(BaseModel):
     )
 
 
-class iSCSITargetValidateNameArgs(BaseModel):
+@model
+class iSCSITargetValidateNameArgs:
     name: str = Field(description="Target name to validate.")
     existing_id: int | None = Field(
         default=None,
@@ -107,41 +106,49 @@ class iSCSITargetValidateNameArgs(BaseModel):
     )
 
 
-class iSCSITargetValidateNameResult(BaseModel):
+@model
+class iSCSITargetValidateNameResult:
     result: str | None = Field(description="Error message if name is invalid or `null` if name is valid.")
 
 
+@model(omit=("id", "rel_tgt_id"))
 class IscsiTargetCreate(iSCSITargetEntry):
-    id: Excluded = excluded_field()
-    rel_tgt_id: Excluded = excluded_field()
-
-
-class iSCSITargetCreateArgs(BaseModel):
-    iscsi_target_create: IscsiTargetCreate = Field(description="iSCSI target configuration data for creation.")
-
-
-class iSCSITargetCreateResult(BaseModel):
-    result: iSCSITargetEntry = Field(description="The created iSCSI target configuration.")
-
-
-class IscsiTargetUpdate(IscsiTargetCreate, metaclass=ForUpdateMetaclass):
     pass
 
 
-class iSCSITargetUpdateArgs(BaseModel):
+@model
+class iSCSITargetCreateArgs:
+    iscsi_target_create: IscsiTargetCreate = Field(description="iSCSI target configuration data for creation.")
+
+
+@model
+class iSCSITargetCreateResult:
+    result: iSCSITargetEntry = Field(description="The created iSCSI target configuration.")
+
+
+@model(update=True)
+class IscsiTargetUpdate(IscsiTargetCreate):
+    pass
+
+
+@model
+class iSCSITargetUpdateArgs:
     id: int = Field(description="ID of the iSCSI target to update.")
     iscsi_target_update: IscsiTargetUpdate = Field(description="Updated iSCSI target configuration data.")
 
 
-class iSCSITargetUpdateResult(BaseModel):
+@model
+class iSCSITargetUpdateResult:
     result: iSCSITargetEntry = Field(description="The updated iSCSI target configuration.")
 
 
-class iSCSITargetDeleteArgs(BaseModel):
+@model
+class iSCSITargetDeleteArgs:
     id: int = Field(description="ID of the iSCSI target to delete.")
     force: bool = Field(default=False, description="Whether to force deletion even if the target is in use.")
     delete_extents: bool = Field(default=False, description="Whether to also delete associated extents.")
 
 
-class iSCSITargetDeleteResult(BaseModel):
+@model
+class iSCSITargetDeleteResult:
     result: Literal[True] = Field(description="Returns `true` when the iSCSI target is successfully deleted.")

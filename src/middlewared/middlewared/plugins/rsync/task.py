@@ -100,7 +100,7 @@ def build_commandline(context: ServiceContext, id_: int) -> Iterator[str]:
                     context.s.keychaincredential.get_of_type,
                     rsync.ssh_credentials.id,
                     "SSH_CREDENTIALS",
-                ).attributes.get_secret_value()
+                ).attributes
                 key_pair = context.call_sync2(
                     context.s.keychaincredential.get_of_type,
                     credentials.private_key,
@@ -111,7 +111,7 @@ def build_commandline(context: ServiceContext, id_: int) -> Iterator[str]:
                 remote_host = credentials.host
                 port: int | None = credentials.port
 
-                private_key = key_pair.attributes.get_secret_value().private_key
+                private_key = key_pair.attributes.private_key
                 if private_key is None:
                     raise CallError(f"SSH key pair {credentials.private_key} has no private key")
 

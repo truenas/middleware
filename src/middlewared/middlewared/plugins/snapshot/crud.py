@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import time
 from typing import Any
 
+from middlewared.api.base import dump, updated, validate
 from middlewared.api.current import (
     PeriodicSnapshotTaskEntry,
     PoolSnapshotTaskCreate,
@@ -86,7 +87,7 @@ class PeriodicSnapshotTaskServicePart(CRUDServicePart[PeriodicSnapshotTaskEntry]
         verrors.add_child('periodic_snapshot_create', await self._validate(data))
         verrors.check()
 
-        entry = await self._create(data.model_dump())
+        entry = await self._create(dump(data))
         await self.call2(self.s.zettarepl.update_tasks)
         return entry
 
@@ -98,7 +99,7 @@ class PeriodicSnapshotTaskServicePart(CRUDServicePart[PeriodicSnapshotTaskEntry]
     ) -> PeriodicSnapshotTaskEntry:
         old = await self.get_instance(id_)
         audit_callback(old.dataset)
-        new = old.updated(data)
+        new = updated(old, data)
 
         verrors = ValidationErrors()
         verrors.add_child('periodic_snapshot_update', await self._validate(new, old.dataset))
@@ -117,15 +118,14 @@ class PeriodicSnapshotTaskServicePart(CRUDServicePart[PeriodicSnapshotTaskEntry]
         verrors.check()
 
         will_change_retention_for = None
-        if data.fixate_removal_date != undefined:  # type: ignore[comparison-overlap]
-            dump = data.model_dump()
-            dump.pop('fixate_removal_date')
+        if data.fixate_removal_date != undefined:
+            changes = dump(data, exclude={'fixate_removal_date'})
             will_change_retention_for = await self.call2(
                 self.s.pool.snapshottask.update_will_change_retention_for, id_,
-                PoolSnapshotTaskUpdateWillChangeRetentionFor(**dump),
+                validate(PoolSnapshotTaskUpdateWillChangeRetentionFor, changes),
             )
 
-        entry = await self._update(id_, new.model_dump())
+        entry = await self._update(id_, dump(new))
 
         if will_change_retention_for:
             await self.call2(self.s.pool.snapshottask.fixate_removal_date, will_change_retention_for, old)

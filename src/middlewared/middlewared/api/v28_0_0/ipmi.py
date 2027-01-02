@@ -1,6 +1,4 @@
-from pydantic import Field
-
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Field, model
 
 __all__ = [
     "IPMIIsLoadedArgs",
@@ -8,9 +6,11 @@ __all__ = [
 ]
 
 
-class IPMIIsLoadedArgs(BaseModel):
+@model
+class IPMIIsLoadedArgs:
     pass
 
 
-class IPMIIsLoadedResult(BaseModel):
+@model
+class IPMIIsLoadedResult:
     result: bool = Field(description="Returns `true` if IPMI modules are loaded and available, `false` otherwise.")

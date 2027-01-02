@@ -7,7 +7,8 @@ Note: Immutability in lists is no longer supported and related tests have been d
 """
 from unittest.mock import patch
 
-from middlewared.plugins.apps.schema_construction_utils import NOT_PROVIDED, construct_schema, generate_pydantic_model
+from middlewared.plugins.apps.schema_construction_utils import NOT_PROVIDED, construct_schema
+from middlewared.pytest.unit.plugins.apps.questions import generate_model
 
 
 # Helper functions for schemas
@@ -96,14 +97,14 @@ def _get_minio_schema_with_enum():
 
 
 # MinIO Enterprise Tests
-@patch('middlewared.plugins.apps.pydantic_utils.os.path.isfile', return_value=True)
-@patch('middlewared.plugins.apps.pydantic_utils.os.path.isdir', return_value=True)
+@patch('middlewared.plugins.apps.schema_types.os.path.isfile', return_value=True)
+@patch('middlewared.plugins.apps.schema_types.os.path.isdir', return_value=True)
 def test_minio_with_defaults(mock_isdir, mock_isfile):
     """Test MinIO schema using default values."""
     schema = _get_minio_schema()
 
     # Using defaults (type='ix_volume' in default)
-    model = generate_pydantic_model(schema, 'TestMinioDefaults', NOT_PROVIDED, NOT_PROVIDED)
+    model = generate_model(schema, 'TestMinioDefaults', NOT_PROVIDED, NOT_PROVIDED)
     instance = model()
 
     # Verify defaults are applied correctly
@@ -113,8 +114,8 @@ def test_minio_with_defaults(mock_isdir, mock_isfile):
            instance.storage.data_dirs[0].get('host_path_config') is None
 
 
-@patch('middlewared.plugins.apps.pydantic_utils.os.path.isfile', return_value=True)
-@patch('middlewared.plugins.apps.pydantic_utils.os.path.isdir', return_value=True)
+@patch('middlewared.plugins.apps.schema_types.os.path.isfile', return_value=True)
+@patch('middlewared.plugins.apps.schema_types.os.path.isdir', return_value=True)
 def test_minio_explicit_ix_volume(mock_isdir, mock_isfile):
     """Test MinIO schema with explicit ix_volume type."""
     schema = _get_minio_schema()
@@ -132,15 +133,15 @@ def test_minio_explicit_ix_volume(mock_isdir, mock_isfile):
         }
     }
 
-    model = generate_pydantic_model(schema, 'TestMinioIxVolume', values, NOT_PROVIDED)
+    model = generate_model(schema, 'TestMinioIxVolume', values, NOT_PROVIDED)
     instance = model(**values)
 
     assert instance.storage.data_dirs[0]['type'] == 'ix_volume'
     assert instance.storage.data_dirs[0]['ix_volume_config']['dataset_name'] == 'data1'
 
 
-@patch('middlewared.plugins.apps.pydantic_utils.os.path.isfile', return_value=True)
-@patch('middlewared.plugins.apps.pydantic_utils.os.path.isdir', return_value=True)
+@patch('middlewared.plugins.apps.schema_types.os.path.isfile', return_value=True)
+@patch('middlewared.plugins.apps.schema_types.os.path.isdir', return_value=True)
 def test_minio_explicit_host_path(mock_isdir, mock_isfile):
     """Test MinIO schema with explicit host_path type."""
     schema = _get_minio_schema()
@@ -158,15 +159,15 @@ def test_minio_explicit_host_path(mock_isdir, mock_isfile):
         }
     }
 
-    model = generate_pydantic_model(schema, 'TestMinioHostPath', values, NOT_PROVIDED)
+    model = generate_model(schema, 'TestMinioHostPath', values, NOT_PROVIDED)
     instance = model(**values)
 
     assert instance.storage.data_dirs[0]['type'] == 'host_path'
     assert instance.storage.data_dirs[0]['host_path_config']['path'] == '/mnt/data'
 
 
-@patch('middlewared.plugins.apps.pydantic_utils.os.path.isfile', return_value=True)
-@patch('middlewared.plugins.apps.pydantic_utils.os.path.isdir', return_value=True)
+@patch('middlewared.plugins.apps.schema_types.os.path.isfile', return_value=True)
+@patch('middlewared.plugins.apps.schema_types.os.path.isdir', return_value=True)
 def test_minio_mixed_storage_types(mock_isdir, mock_isfile):
     """Test MinIO with mixed storage types in the same list."""
     schema = _get_minio_schema_with_enum()
@@ -192,7 +193,7 @@ def test_minio_mixed_storage_types(mock_isdir, mock_isfile):
         }
     }
 
-    model = generate_pydantic_model(schema, 'TestMinioMixed', values, NOT_PROVIDED)
+    model = generate_model(schema, 'TestMinioMixed', values, NOT_PROVIDED)
     instance = model(**values)
 
     assert instance.storage.data_dirs[0]['type'] == 'host_path'
@@ -292,7 +293,7 @@ def test_nested_show_if_basic():
         ]
     }
 
-    model = generate_pydantic_model(schema, 'TestNested', values, NOT_PROVIDED)
+    model = generate_model(schema, 'TestNested', values, NOT_PROVIDED)
     instance = model(**values)
 
     assert instance.rules[0]['filter_config']['pattern'] == '*.txt'
@@ -447,7 +448,7 @@ def test_defaults_vs_explicit():
     }]
 
     # Test 1: Use defaults
-    model_defaults = generate_pydantic_model(schema, 'TestDefaults', {}, NOT_PROVIDED)
+    model_defaults = generate_model(schema, 'TestDefaults', {}, NOT_PROVIDED)
     m1 = model_defaults()
     assert m1.config.items[0]['mode'] == 'auto'
     assert m1.config.items[0]['auto_config']['interval'] == 60
@@ -460,7 +461,7 @@ def test_defaults_vs_explicit():
             ]
         }
     }
-    model_explicit = generate_pydantic_model(schema, 'TestExplicit', explicit_values, NOT_PROVIDED)
+    model_explicit = generate_model(schema, 'TestExplicit', explicit_values, NOT_PROVIDED)
     m2 = model_explicit(**explicit_values)
     assert m2.config.items[0]['mode'] == 'manual'
     assert m2.config.items[0]['manual_config']['value'] == 'test'
@@ -505,7 +506,7 @@ def test_empty_list_handling():
     }]
 
     # Empty list should be valid
-    model = generate_pydantic_model(schema, 'TestEmpty', {'items': []}, NOT_PROVIDED)
+    model = generate_model(schema, 'TestEmpty', {'items': []}, NOT_PROVIDED)
     instance = model(items=[])
     assert instance.items == []
 
@@ -703,7 +704,7 @@ def test_multiple_discriminator_fields():
         ]
     }
 
-    model = generate_pydantic_model(schema, 'TestMultiple', values, NOT_PROVIDED)
+    model = generate_model(schema, 'TestMultiple', values, NOT_PROVIDED)
     instance = model(**values)
 
     assert instance.items[0]['type'] == 'special'
@@ -793,8 +794,8 @@ def test_min_max_constraints_with_show_if():
 # COMPREHENSIVE TESTS FOR SONARR-LIKE STORAGE BUG
 # ============================================================================
 
-@patch('middlewared.plugins.apps.pydantic_utils.os.path.isfile', return_value=True)
-@patch('middlewared.plugins.apps.pydantic_utils.os.path.isdir', return_value=True)
+@patch('middlewared.plugins.apps.schema_types.os.path.isfile', return_value=True)
+@patch('middlewared.plugins.apps.schema_types.os.path.isdir', return_value=True)
 def test_sonarr_storage_host_path_with_acl_enabled(mock_isdir, mock_isfile):
     """Test the exact Sonarr storage scenario with host_path and ACL enabled.
 
@@ -1018,7 +1019,7 @@ def test_discriminator_with_nested_show_if_different_values():
         ]
     }
 
-    model = generate_pydantic_model(schema, 'TestDiscriminator', values, NOT_PROVIDED)
+    model = generate_model(schema, 'TestDiscriminator', values, NOT_PROVIDED)
     instance = model(**values)
 
     assert instance.items[0]['config']['enable'] is False
@@ -1109,7 +1110,7 @@ def test_update_scenario_with_discriminator_list():
         ]
     }
 
-    model = generate_pydantic_model(schema, 'TestUpdate', new_values, old_values)
+    model = generate_model(schema, 'TestUpdate', new_values, old_values)
     instance = model(**new_values)
 
     assert instance.storage_list[0]['config_a']['field_a'] == 'new_value'
@@ -1308,7 +1309,7 @@ def test_list_items_with_multiple_discriminator_values():
         ]
     }
 
-    model = generate_pydantic_model(schema, 'TestMultipleDiscriminator', values, NOT_PROVIDED)
+    model = generate_model(schema, 'TestMultipleDiscriminator', values, NOT_PROVIDED)
     instance = model(**values)
 
     assert len(instance.items) == 4

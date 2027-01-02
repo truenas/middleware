@@ -14,7 +14,7 @@ from .encryption import EncryptionProperties, change_encryption_root
 from .encryption import change_key as zfs_change_key
 from .encryption_info import encryption_state
 from .encryption_keys import read_hex_key_from_pipe, resolve_key_options, store_key
-from .utils import ancestor_chain, secret_value
+from .utils import ancestor_chain
 
 if TYPE_CHECKING:
     from middlewared.job import Job
@@ -43,8 +43,8 @@ def has_key_encrypted_child_roots(context: ServiceContext, tls: Any, path: str) 
 
 def change_key(context: ServiceContext, job: Job, tls: Any, data: ZFSResourceEncryptionChangeKeyArgsData) -> None:
     path = data.path
-    key = secret_value(data.key)
-    passphrase = secret_value(data.passphrase)
+    key = data.key
+    passphrase = data.passphrase
     ds = encryption_state(context, tls, path)
     verrors = ValidationErrors()
     if not ds["encrypted"]:

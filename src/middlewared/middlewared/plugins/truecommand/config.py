@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+from middlewared.api.base import dump
 from middlewared.api.current import (
     TRUECOMMAND_CONNECTING_STATUS_REASON,
     TRUECOMMAND_DISABLED_ON_STANDBY_STATUS_REASON,
@@ -109,7 +110,7 @@ class TruecommandConfigServicePart(ConfigServicePart[TruecommandEntry]):
         async with TRUECOMMAND_UPDATE_LOCK:
             old = await self.middleware.call('datastore.config', self._datastore)
             new = old.copy()
-            new.update(data.model_dump(exclude_unset=True, expose_secrets=True))
+            new.update(dump(data, secrets=True))
 
             verrors = ValidationErrors()
             if new['enabled'] and not new['api_key']:

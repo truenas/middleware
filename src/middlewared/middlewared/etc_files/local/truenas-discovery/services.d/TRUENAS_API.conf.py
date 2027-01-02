@@ -27,7 +27,7 @@ def render(service, middleware, render_ctx):
             interfaces=interfaces,
             txt={
                 "txtvers": "1",
-                "api": f"min={middleware.api_versions[0].version},max={middleware.api_versions[-1].version}",
+                "api": f"min={middleware.api_versions[0]},max={middleware.api_versions[-1]}",
                 "mech": ",".join(m.removesuffix("_PLAIN") for m in render_ctx["auth.mechanism_choices"]),
             },
         )

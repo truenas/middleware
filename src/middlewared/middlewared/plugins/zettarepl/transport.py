@@ -104,7 +104,7 @@ async def define_transport(
 
 
 async def define_ssh_transport(context: ServiceContext, credentials: SSHCredentialsEntry) -> dict[str, Any]:
-    attributes = credentials.attributes.get_secret_value()
+    attributes = credentials.attributes
     try:
         key_pair = await context.call2(context.s.keychaincredential.get_of_type, attributes.private_key, "SSH_KEY_PAIR")
     except CallError as e:
@@ -114,7 +114,7 @@ async def define_ssh_transport(context: ServiceContext, credentials: SSHCredenti
         "hostname": attributes.host,
         "port": attributes.port,
         "username": attributes.username,
-        "private-key": key_pair.attributes.get_secret_value().private_key,
+        "private-key": key_pair.attributes.private_key,
         "host-key": attributes.remote_host_key,
         "connect-timeout": attributes.connect_timeout,
     }

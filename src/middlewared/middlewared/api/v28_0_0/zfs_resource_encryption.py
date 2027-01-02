@@ -1,8 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import Field, Secret
-
-from middlewared.api.base import BaseModel, Multiline, NonEmptyString
+from middlewared.api.base import Field, Limits, Multiline, NonEmptyString, Secret, model
 
 __all__ = (
     "ZFSResourceEncryptionChangeKeyArgs",
@@ -38,11 +36,12 @@ __all__ = (
 )
 
 ZFSResourceEncryptionKeyFormat = Literal["hex", "raw", "passphrase"]
-HEX_KEY = Annotated[str, Field(min_length=64, max_length=64)]
-CHANGE_KEY_HEX_KEY = Annotated[str, Field(pattern=r"^[0-9a-fA-F]{64}$")]
+HEX_KEY = Annotated[str, Limits(min_length=64, max_length=64)]
+CHANGE_KEY_HEX_KEY = Annotated[str, Limits(pattern=r"^[0-9a-fA-F]{64}$")]
 
 
-class ZFSResourceEncryptionLockArgsData(BaseModel):
+@model
+class ZFSResourceEncryptionLockArgsData:
     path: NonEmptyString = Field(
         description="Path of the encryption root to lock. Only roots encrypted with a passphrase can be locked.",
     )
@@ -52,15 +51,18 @@ class ZFSResourceEncryptionLockArgsData(BaseModel):
     )
 
 
-class ZFSResourceEncryptionLockArgs(BaseModel):
+@model
+class ZFSResourceEncryptionLockArgs:
     data: ZFSResourceEncryptionLockArgsData = Field(description="Lock parameters.")
 
 
-class ZFSResourceEncryptionLockResult(BaseModel):
+@model
+class ZFSResourceEncryptionLockResult:
     result: None = Field(description="Returns `null` once the resource is locked.")
 
 
-class ZFSResourceEncryptionUnlockSummaryKey(BaseModel):
+@model
+class ZFSResourceEncryptionUnlockSummaryKey:
     path: NonEmptyString = Field(description="Path of the encryption root the key or passphrase belongs to.")
     key: Secret[HEX_KEY | None] = Field(
         default=None,
@@ -79,6 +81,7 @@ class ZFSResourceEncryptionUnlockSummaryKey(BaseModel):
     )
 
 
+@model
 class ZFSResourceEncryptionUnlockKey(ZFSResourceEncryptionUnlockSummaryKey):
     recursive: bool = Field(
         default=False,
@@ -86,7 +89,8 @@ class ZFSResourceEncryptionUnlockKey(ZFSResourceEncryptionUnlockSummaryKey):
     )
 
 
-class ZFSResourceEncryptionUnlockArgsData(BaseModel):
+@model
+class ZFSResourceEncryptionUnlockArgsData:
     path: NonEmptyString = Field(
         description=(
             "Path of the encryption root to unlock. A pool root that is not itself encrypted is accepted when "
@@ -122,27 +126,32 @@ class ZFSResourceEncryptionUnlockArgsData(BaseModel):
     )
 
 
-class ZFSResourceEncryptionUnlockArgs(BaseModel):
+@model
+class ZFSResourceEncryptionUnlockArgs:
     data: ZFSResourceEncryptionUnlockArgsData = Field(description="Unlock parameters.")
 
 
-class ZFSResourceEncryptionUnlockFailure(BaseModel):
+@model
+class ZFSResourceEncryptionUnlockFailure:
     error: Multiline[str] | None = Field(description="Why the resource could not be unlocked.")
     skipped: list[str] = Field(description="Paths below the failed resource that were not attempted because of it.")
 
 
-class ZFSResourceEncryptionUnlockEntry(BaseModel):
+@model
+class ZFSResourceEncryptionUnlockEntry:
     unlocked: list[str] = Field(description="Paths of the resources that were unlocked and mounted.")
     failed: dict[str, ZFSResourceEncryptionUnlockFailure] = Field(
         description="Resources that could not be unlocked, keyed by path.",
     )
 
 
-class ZFSResourceEncryptionUnlockResult(BaseModel):
+@model
+class ZFSResourceEncryptionUnlockResult:
     result: ZFSResourceEncryptionUnlockEntry = Field(description="Outcome of the unlock.")
 
 
-class ZFSResourceEncryptionUnlockSummaryArgsData(BaseModel):
+@model
+class ZFSResourceEncryptionUnlockSummaryArgsData:
     path: NonEmptyString = Field(description="Path whose encryption roots, including itself, are summarized.")
     force: bool = Field(
         default=False,
@@ -161,11 +170,13 @@ class ZFSResourceEncryptionUnlockSummaryArgsData(BaseModel):
     )
 
 
-class ZFSResourceEncryptionUnlockSummaryArgs(BaseModel):
+@model
+class ZFSResourceEncryptionUnlockSummaryArgs:
     data: ZFSResourceEncryptionUnlockSummaryArgsData = Field(description="Unlock summary parameters.")
 
 
-class ZFSResourceEncryptionUnlockSummaryEntry(BaseModel):
+@model
+class ZFSResourceEncryptionUnlockSummaryEntry:
     path: str = Field(description="Path of the encryption root.")
     key_format: ZFSResourceEncryptionKeyFormat = Field(description="Format of the encryption root's key.")
     key_present_in_database: bool = Field(description="Whether the system has a stored key for the encryption root.")
@@ -175,13 +186,15 @@ class ZFSResourceEncryptionUnlockSummaryEntry(BaseModel):
     unlock_successful: bool = Field(description="Whether an unlock with the same parameters would succeed.")
 
 
-class ZFSResourceEncryptionUnlockSummaryResult(BaseModel):
+@model
+class ZFSResourceEncryptionUnlockSummaryResult:
     result: list[ZFSResourceEncryptionUnlockSummaryEntry] = Field(
         description="One entry per encryption root, parents before their descendants.",
     )
 
 
-class ZFSResourceEncryptionExportKeyArgsData(BaseModel):
+@model
+class ZFSResourceEncryptionExportKeyArgsData:
     path: NonEmptyString = Field(description="Path of the encryption root whose stored key is exported.")
     download: bool = Field(
         default=False,
@@ -192,41 +205,50 @@ class ZFSResourceEncryptionExportKeyArgsData(BaseModel):
     )
 
 
-class ZFSResourceEncryptionExportKeyArgs(BaseModel):
+@model
+class ZFSResourceEncryptionExportKeyArgs:
     data: ZFSResourceEncryptionExportKeyArgsData = Field(description="Export key parameters.")
 
 
-class ZFSResourceEncryptionExportKeyResult(BaseModel):
+@model
+class ZFSResourceEncryptionExportKeyResult:
     result: Secret[str | None] = Field(description="The stored key, or `null` when `download` is set.")
 
 
-class ZFSResourceEncryptionExportKeysArgsData(BaseModel):
+@model
+class ZFSResourceEncryptionExportKeysArgsData:
     path: NonEmptyString = Field(description="Path whose stored keys, and those of its descendants, are exported.")
 
 
-class ZFSResourceEncryptionExportKeysArgs(BaseModel):
+@model
+class ZFSResourceEncryptionExportKeysArgs:
     data: ZFSResourceEncryptionExportKeysArgsData = Field(description="Export keys parameters.")
 
 
-class ZFSResourceEncryptionExportKeysResult(BaseModel):
+@model
+class ZFSResourceEncryptionExportKeysResult:
     result: None = Field(description="Returns `null` once the keys are written to the output pipe.")
 
 
-class ZFSResourceEncryptionExportReplicationKeysArgsData(BaseModel):
+@model
+class ZFSResourceEncryptionExportReplicationKeysArgsData:
     id: int = Field(description="ID of the push replication task whose source keys are exported.")
 
 
-class ZFSResourceEncryptionExportReplicationKeysArgs(BaseModel):
+@model
+class ZFSResourceEncryptionExportReplicationKeysArgs:
     data: ZFSResourceEncryptionExportReplicationKeysArgsData = Field(
         description="Export replication keys parameters.",
     )
 
 
-class ZFSResourceEncryptionExportReplicationKeysResult(BaseModel):
+@model
+class ZFSResourceEncryptionExportReplicationKeysResult:
     result: None = Field(description="Returns `null` once the keys are written to the output pipe.")
 
 
-class ZFSResourceEncryptionChangeKeyArgsData(BaseModel):
+@model
+class ZFSResourceEncryptionChangeKeyArgsData:
     """Exactly one of `key`, `passphrase`, `generate_key` or `key_file` must be provided."""
 
     path: NonEmptyString = Field(description="Path of the unlocked encryption root whose key is changed.")
@@ -243,7 +265,7 @@ class ZFSResourceEncryptionChangeKeyArgsData(BaseModel):
             "`passphrase`. Higher values improve resistance to brute force attacks but increase unlock time."
         ),
     )
-    passphrase: Secret[Annotated[str, Field(min_length=8, max_length=512)] | None] = Field(
+    passphrase: Secret[Annotated[str, Limits(min_length=8, max_length=512)] | None] = Field(
         default=None,
         description="A new passphrase of 8 to 512 characters. Passphrases are never stored by the system.",
     )
@@ -252,23 +274,28 @@ class ZFSResourceEncryptionChangeKeyArgsData(BaseModel):
     )
 
 
-class ZFSResourceEncryptionChangeKeyArgs(BaseModel):
+@model
+class ZFSResourceEncryptionChangeKeyArgs:
     data: ZFSResourceEncryptionChangeKeyArgsData = Field(description="Change key parameters.")
 
 
-class ZFSResourceEncryptionChangeKeyResult(BaseModel):
+@model
+class ZFSResourceEncryptionChangeKeyResult:
     result: None = Field(description="Returns `null` once the key is changed.")
 
 
-class ZFSResourceEncryptionInheritArgsData(BaseModel):
+@model
+class ZFSResourceEncryptionInheritArgsData:
     path: NonEmptyString = Field(
         description="Path of the unlocked encryption root that gives up its own key and joins its parent's.",
     )
 
 
-class ZFSResourceEncryptionInheritArgs(BaseModel):
+@model
+class ZFSResourceEncryptionInheritArgs:
     data: ZFSResourceEncryptionInheritArgsData = Field(description="Inherit parameters.")
 
 
-class ZFSResourceEncryptionInheritResult(BaseModel):
+@model
+class ZFSResourceEncryptionInheritResult:
     result: None = Field(description="Returns `null` once the encryption root is inherited.")

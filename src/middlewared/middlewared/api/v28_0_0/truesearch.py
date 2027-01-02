@@ -1,9 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import Field
-
-from middlewared.api.base import BaseModel, Multiline, NonEmptyString
+from middlewared.api.base import Field, Multiline, NonEmptyString, model
 
 from .common import QueryFilters
 from .filesystem import FileType
@@ -28,7 +26,8 @@ __all__ = [
 ]
 
 
-class TruesearchQueryOptions(BaseModel):
+@model
+class TruesearchQueryOptions:
     """
     Options for the results of the query.
 
@@ -40,7 +39,8 @@ class TruesearchQueryOptions(BaseModel):
     limit: int = Field(default=100, ge=1, le=1000, description="The maximum number of entries to return.")
 
 
-class TruesearchQuery(BaseModel):
+@model
+class TruesearchQuery:
     path: NonEmptyString = Field(
         description="The directory to search. Use an absolute path in a dataset that TrueSearch indexes. TrueSearch "
         "indexes each dataset that contains an SMB share with Spotlight search enabled, or a WebShare "
@@ -61,25 +61,27 @@ class TruesearchQuery(BaseModel):
         "merged results.",
     )
     query_filters: QueryFilters = Field(
-        alias="query-filters",
+        api_name="query-filters",
         default=[],
         description="Filters can also use `macos_kind`, `tags`, and `comment`. These fields are not in the results.",
     )
     query_options: TruesearchQueryOptions = Field(
-        alias="query-options",
+        api_name="query-options",
         default=TruesearchQueryOptions(),
         description="Options for the results of the query.",
     )
 
 
-class TruesearchQueryArgs(BaseModel):
+@model
+class TruesearchQueryArgs:
     data: TruesearchQuery = Field(description="The directory to search, the filters, the options, and the user.")
 
 
 TruesearchEntryType = FileType
 
 
-class TruesearchEntry(BaseModel):
+@model
+class TruesearchEntry:
     path: str = Field(description="The absolute path of the file or directory.")
     name: str = Field(description="The name of the file or directory.")
     type: TruesearchEntryType = Field(
@@ -99,7 +101,8 @@ class TruesearchEntry(BaseModel):
     )
 
 
-class TruesearchQueryResult(BaseModel):
+@model
+class TruesearchQueryResult:
     result: list[TruesearchEntry] = Field(description="The entries that match, with the newest entries first.")
 
 
@@ -115,7 +118,8 @@ _PASS_TYPE_DESCRIPTION = (
 )
 
 
-class TruesearchIndexPassProgress(BaseModel):
+@model
+class TruesearchIndexPassProgress:
     type: TruesearchIndexPassType = Field(description=_PASS_TYPE_DESCRIPTION)
     started: datetime = Field(description="When the pass began.")
     entries: int = Field(description="Entries read so far. A `DIRECTORY` pass counts only directories.")
@@ -123,7 +127,8 @@ class TruesearchIndexPassProgress(BaseModel):
     percent: int | None = Field(description="Estimated percent done, or `null` if unknown.")
 
 
-class TruesearchIndexPassResult(BaseModel):
+@model
+class TruesearchIndexPassResult:
     type: TruesearchIndexPassType = Field(description=_PASS_TYPE_DESCRIPTION)
     started: datetime = Field(description="When the pass began.")
     ended: datetime = Field(description="When the pass ended.")
@@ -133,7 +138,8 @@ class TruesearchIndexPassResult(BaseModel):
     error: Multiline[str] | None = Field(description="Why the pass failed, or `null`.")
 
 
-class TruesearchDatasetStatus(BaseModel):
+@model
+class TruesearchDatasetStatus:
     dataset: str = Field(description="The name of the ZFS dataset.")
     path: str = Field(
         description="The directory that TrueSearch indexes in the dataset. It is the deepest directory that contains "
@@ -159,7 +165,8 @@ class TruesearchDatasetStatus(BaseModel):
     )
 
 
-class TruesearchStatusData(BaseModel):
+@model
+class TruesearchStatusData:
     running: bool = Field(description="Whether the indexer responds.")
     index_bytes: int | None = Field(
         description="The size of all indexes, in bytes. The indexes are in the index dataset. It is the dataset "
@@ -175,17 +182,21 @@ class TruesearchStatusData(BaseModel):
     )
 
 
-class TruesearchStatusArgs(BaseModel):
+@model
+class TruesearchStatusArgs:
     pass
 
 
-class TruesearchStatusResult(BaseModel):
+@model
+class TruesearchStatusResult:
     result: TruesearchStatusData = Field(description="The indexing status of TrueSearch.")
 
 
-class TruesearchStatusEventSourceArgs(BaseModel):
+@model
+class TruesearchStatusEventSourceArgs:
     pass
 
 
-class TruesearchStatusEventSourceEvent(BaseModel):
+@model
+class TruesearchStatusEventSourceEvent:
     result: TruesearchStatusData = Field(description="The indexing status of TrueSearch.")

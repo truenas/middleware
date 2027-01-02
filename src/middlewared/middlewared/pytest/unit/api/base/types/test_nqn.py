@@ -1,11 +1,12 @@
 import pytest
 
-from middlewared.api.base import NQN, BaseModel
+from middlewared.api.base import NQN, model
 from middlewared.api.base.handler.accept import accept_params
 from middlewared.service_exception import ValidationErrors
 
 
-class NQNModel(BaseModel):
+@model
+class NQNModel:
     nqn: NQN
 
 

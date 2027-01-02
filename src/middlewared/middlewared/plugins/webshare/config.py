@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import (
     GroupGetGroupObj,
     GroupGetGroupObjData,
@@ -32,7 +33,7 @@ class WebshareConfigPart(ConfigServicePart[WebshareEntry]):
 
     async def do_update(self, data: WebshareUpdate) -> WebshareEntry:
         old = await self.config()
-        new = old.updated(data)
+        new = updated(old, data)
         verrors = ValidationErrors()
 
         await self._validate_bindip(new, verrors)
@@ -45,7 +46,7 @@ class WebshareConfigPart(ConfigServicePart[WebshareEntry]):
         new.mcp_allowed_groups = [g.gr_name for g in mcp_groups]
 
         await self.middleware.call(
-            'datastore.update', self._datastore, new.id, new.model_dump()
+            'datastore.update', self._datastore, new.id, dump(new)
         )
         return new
 

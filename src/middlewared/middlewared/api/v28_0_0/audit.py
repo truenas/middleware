@@ -1,15 +1,11 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import ConfigDict, Field
-
 from middlewared.api.base import (
     UUID,
-    BaseModel,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     Multiline,
-    excluded_field,
+    model,
     query_result,
     single_argument_args,
 )
@@ -31,7 +27,8 @@ __all__ = [
 AuditService = Literal["MIDDLEWARE", "S3", "SMB", "SUDO", "SYSTEM"]
 
 
-class AuditEntrySpace(BaseModel):
+@model
+class AuditEntrySpace:
     used: int = Field(description="Total space used by the audit dataset in bytes.")
     used_by_dataset: int = Field(
         description="Space used by the dataset itself (not including snapshots or reservations) in bytes.",
@@ -41,14 +38,16 @@ class AuditEntrySpace(BaseModel):
     available: int = Field(description="Available space remaining for the audit dataset in bytes.")
 
 
-class AuditEntryEnabledServices(BaseModel):
+@model
+class AuditEntryEnabledServices:
     MIDDLEWARE: list = Field(description="Array of middleware audit event types that are enabled.")
     S3: list = Field(description="Array of S3 bucket names for which auditing is enabled.")
     SMB: list = Field(description="Array of SMB share names or audit event types that are enabled.")
     SUDO: list[str] = Field(description="Array of sudo commands or users that are being audited.")
 
 
-class AuditEntry(BaseModel):
+@model
+class AuditEntry:
     id: int = Field(description="Unique identifier for the audit configuration.")
     retention: int = Field(ge=1, le=30, description="Number of days to retain local audit messages.")
     reservation: int = Field(
@@ -99,18 +98,19 @@ class AuditEntry(BaseModel):
     )
 
 
-class AuditQuery(BaseModel):
+@model
+class AuditQuery:
     services: list[AuditService] = Field(
         default=["MIDDLEWARE"],
         description="Array of services to include in the audit query.",
     )
     query_filters: QueryFilters = Field(
-        alias="query-filters",
+        api_name="query-filters",
         default=[],
         description="Array of filters to apply to the audit query results.",
     )
     query_options: QueryOptions = Field(
-        alias="query-options",
+        api_name="query-options",
         default=QueryOptions(),
         description=(
             "If the query-option `force_sql_filters` is true, then the query will be converted into a more efficient "
@@ -127,23 +127,22 @@ class AuditQuery(BaseModel):
     )
 
 
+@model(omit=("extra", "count", "get"))
 class AuditExportQueryOptions(QueryOptions):
-    extra: Excluded = excluded_field()
-    count: Excluded = excluded_field()
-    get: Excluded = excluded_field()
+    pass
 
 
+@model
 class AuditExport(AuditQuery):
-    query_options: AuditExportQueryOptions = Field(alias="query-options", default=AuditExportQueryOptions())
+    query_options: AuditExportQueryOptions = Field(api_name="query-options", default=AuditExportQueryOptions())
     export_format: Literal["CSV", "JSON", "YAML"] = Field(
         default="JSON",
         description="Format for exporting audit data.",
     )
 
 
-class AuditQueryResultItem(BaseModel):
-    model_config = ConfigDict(extra="allow")
-
+@model(unknown="keep")
+class AuditQueryResultItem:
     audit_id: UUID | None = Field(description="GUID uniquely identifying this specific audit event.")
     message_timestamp: int = Field(
         description="Unix timestamp for when the audit event was written to the auditing database.",
@@ -179,34 +178,37 @@ class AuditQueryResultItem(BaseModel):
     success: bool = Field(description="The action generating the event message succeeded.")
 
 
-class AuditUpdate(AuditEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
-    remote_logging_enabled: Excluded = excluded_field()
-    space: Excluded = excluded_field()
-    enabled_services: Excluded = excluded_field()
+@model(update=True, omit=("id", "remote_logging_enabled", "space", "enabled_services"))
+class AuditUpdate(AuditEntry):
+    pass
 
 
 @single_argument_args("data")
-class AuditDownloadReportArgs(BaseModel):
+@model
+class AuditDownloadReportArgs:
     report_name: str = Field(description="Name of the audit report to download.")
 
 
-class AuditDownloadReportResult(BaseModel):
+@model
+class AuditDownloadReportResult:
     result: None = Field(description="Returns `null` when the audit report download is initiated.")
 
 
-class AuditExportArgs(BaseModel):
+@model
+class AuditExportArgs:
     data: AuditExport = Field(
         default=AuditExport(),
         description="Audit export configuration specifying services, filters, and format.",
     )
 
 
-class AuditExportResult(BaseModel):
+@model
+class AuditExportResult:
     result: str = Field(description="Path to the exported audit data file.")
 
 
-class AuditQueryArgs(BaseModel):
+@model
+class AuditQueryArgs:
     data: AuditQuery = Field(
         default=AuditQuery(),
         description="Audit query configuration specifying services, filters, and options.",
@@ -216,9 +218,11 @@ class AuditQueryArgs(BaseModel):
 AuditQueryResult = query_result(AuditQueryResultItem, name="AuditQueryResult")
 
 
-class AuditUpdateArgs(BaseModel):
+@model
+class AuditUpdateArgs:
     data: AuditUpdate = Field(description="Updated audit configuration settings.")
 
 
-class AuditUpdateResult(BaseModel):
+@model
+class AuditUpdateResult:
     result: AuditEntry = Field(description="The updated audit configuration.")

@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import TYPE_CHECKING
 
+from middlewared.api.base import validate
 from middlewared.api.current import NetworkGeneralSummary, NetworkGeneralSummaryIP, QueryOptions
 
 if TYPE_CHECKING:
@@ -34,7 +35,7 @@ async def summary(context: ServiceContext) -> NetworkGeneralSummary:
         nameservers[ns["nameserver"]] = None
 
     return NetworkGeneralSummary(
-        ips={name: NetworkGeneralSummaryIP(**addresses) for name, addresses in ips.items()},
+        ips={name: validate(NetworkGeneralSummaryIP, addresses) for name, addresses in ips.items()},
         default_routes=list(default_routes),
         nameservers=list(nameservers),
     )

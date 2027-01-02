@@ -10,6 +10,9 @@ import typing
 
 from truenas_pylibzfs import ZFSProperty
 
+from middlewared.api.base import dump, updated
+from middlewared.api.base.fields import specs
+from middlewared.api.base.jsonschema import json_schema
 from middlewared.api.current import ZFSResourceQuery, ZFSResourceSetProperties
 from middlewared.service_exception import CallError, ValidationError
 
@@ -72,13 +75,13 @@ __all__ = (
 
 SCHEMA = "zfs.resource.set"
 
-SETTABLE_PROPERTIES: frozenset[str] = frozenset(ZFSResourceSetProperties.model_json_schema()["properties"])
+SETTABLE_PROPERTIES: frozenset[str] = frozenset(json_schema(ZFSResourceSetProperties)["properties"])
 """The native property names an API caller may set. Derived from the published schema so the `Private` and
 creation-only fields drop out without a second list to maintain."""
 
 NON_INHERITABLE_PROPERTIES = frozenset({"quota", "refquota", "reservation", "refreservation", "volsize"})
 INHERITABLE_PROPERTIES = SETTABLE_PROPERTIES - NON_INHERITABLE_PROPERTIES
-MODEL_NATIVES = frozenset(name for name, field in ZFSResourceSetProperties.model_fields.items() if not field.exclude)
+MODEL_NATIVES = frozenset(spec.name for spec in specs(ZFSResourceSetProperties))
 """Every native the set model carries, the `Private` ones included."""
 INDEX_PROPERTIES = frozenset(
     {
@@ -194,7 +197,7 @@ class SetContext:
 
 
 def check_has_work(data: ZFSResourceSetArgsData) -> None:
-    if not (data.properties.model_dump(exclude_none=True) or data.user_properties or data.inherit):
+    if not (dump(data.properties, exclude_none=True) or data.user_properties or data.inherit):
         raise ValidationError(
             SCHEMA,
             "Nothing to update. Supply at least one of 'properties', 'user_properties' or 'inherit'.",
@@ -203,7 +206,7 @@ def check_has_work(data: ZFSResourceSetArgsData) -> None:
 
 
 def check_set_inherit_conflict(data: ZFSResourceSetArgsData) -> None:
-    setting = set(data.properties.model_dump(exclude_none=True)) | set(data.user_properties)
+    setting = set(dump(data.properties, exclude_none=True)) | set(data.user_properties)
     for name in data.inherit:
         if name in setting:
             raise ValidationError(
@@ -242,7 +245,7 @@ def apply_acl_coupling(state: SetContext) -> SetContext:
     """On a filesystem, add the acl companions a set or inherited acltype brings along, recorded in `derived`."""
     if state.type != "FILESYSTEM":
         return state
-    properties = state.properties.model_copy()
+    properties = updated(state.properties)
     apply_acl_defaults(properties, leave=state.inherit)
     inherit = set(state.inherit)
     if "acltype" in inherit:
@@ -260,7 +263,7 @@ def apply_thick_follow(state: SetContext) -> SetContext:
         return state
     return dataclasses.replace(
         state,
-        properties=state.properties.model_copy(update={"refreservation": "auto"}),
+        properties=updated(state.properties, refreservation="auto"),
         derived=state.derived | {"refreservation"},
     )
 

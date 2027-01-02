@@ -1,24 +1,26 @@
-from pydantic import Secret
-
 from middlewared.api import api_method
-from middlewared.api.base import BaseModel
+from middlewared.api.base import Secret, model
 from middlewared.service import Service, job
 
 
-class TestSecretArgs(BaseModel):
+@model
+class TestSecretArgs:
     pass
 
 
-class TestSecretResult(BaseModel):
+@model
+class TestSecretResult:
     result: Secret[str]
 
 
-class TestSecretDict(BaseModel):
+@model
+class TestSecretDict:
     username: str
     password: Secret[str]
 
 
-class TestSecretDictResult(BaseModel):
+@model
+class TestSecretDictResult:
     result: TestSecretDict
 
 

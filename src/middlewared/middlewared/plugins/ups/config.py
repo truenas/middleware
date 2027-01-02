@@ -4,6 +4,7 @@ import os
 import re
 import typing
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import UPSEntry, UPSUpdate
 from middlewared.plugins.metrics.collectors import ups_server
 from middlewared.plugins.metrics.daemon import restart_daemon
@@ -45,7 +46,7 @@ class UPSServicePart(SystemServicePart[UPSEntry]):
 
     async def do_update(self, data: UPSUpdate) -> UPSEntry:
         old = await self.config()
-        new = old.updated(data)
+        new = updated(old, data)
 
         await self._validate(new)
 
@@ -53,7 +54,7 @@ class UPSServicePart(SystemServicePart[UPSEntry]):
             if new.identifier != old.identifier:
                 await self.call2(self.s.ups.dismiss_alerts)
 
-            update = data.model_dump()
+            update = dump(data)
             if 'mode' in update:
                 update['mode'] = update['mode'].lower()
             if 'shutdown' in update:

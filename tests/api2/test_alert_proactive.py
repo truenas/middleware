@@ -1,7 +1,6 @@
 import contextlib
 import json
 
-import pytest
 from auto_config import pool_name
 from middlewared.test.integration.utils import call, ha_test, mock, ssh
 from middlewared.test.integration.utils.alert import (
@@ -11,6 +10,7 @@ from middlewared.test.integration.utils.alert import (
     run_alerts,
     wait_for_alerts_by_class,
 )
+import pytest
 
 # Proactive Support is only available on Enterprise HA systems.
 pytestmark = ha_test
@@ -40,8 +40,9 @@ TICKETS_FILE = "/tmp/coverage_proactive_support_tickets"
 RECORD_SUPPORT_TICKET = f"""\
     async def mock(self, job, data):
         import json
+        from middlewared.api.base import dump
         with open("{TICKETS_FILE}", "a") as f:
-            f.write(json.dumps(data.model_dump(mode="json")) + "\\n")
+            f.write(json.dumps(dump(data)) + "\\n")
 
         return {{"ticket": 1, "url": None, "has_debug": False, "debug_attach_error": None}}
 """

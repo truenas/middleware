@@ -4,6 +4,7 @@ from collections import defaultdict
 import errno
 from typing import TYPE_CHECKING
 
+from middlewared.api.base import updated
 from middlewared.api.current import (
     PeriodicSnapshotTaskEntry,
     PoolSnapshotTaskUpdateWillChangeRetentionFor,
@@ -31,7 +32,7 @@ async def update_will_change_retention_for(
     data: PoolSnapshotTaskUpdateWillChangeRetentionFor,
 ) -> dict[str, list[str]]:
     old = await ctx.call2(ctx.s.pool.snapshottask.get_instance, id_)
-    new = old.updated(data)
+    new = updated(old, data)
 
     result: dict[str, list[str]] = defaultdict(list)
     if old != new:

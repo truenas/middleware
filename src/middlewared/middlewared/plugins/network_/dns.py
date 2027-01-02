@@ -4,12 +4,18 @@ import subprocess
 import tempfile
 from typing import Literal
 
-from pydantic import Field
 from truenas_os_pyutils.io import atomic_write
 from truenas_pynetif.address.netlink import get_links, netlink_route
 
 from middlewared.api import api_method
-from middlewared.api.base import BaseModel, IPv4Nameserver, IPv6Nameserver, UniqueList, single_argument_args
+from middlewared.api.base import (
+    Field,
+    IPv4Nameserver,
+    IPv6Nameserver,
+    UniqueList,
+    model,
+    single_argument_args,
+)
 from middlewared.api.current import DNSQueryItem
 from middlewared.plugins.interface.dhcp import dhcp_leases
 from middlewared.service import Service, filterable_api_method, private
@@ -19,7 +25,8 @@ from middlewared.utils.filter_list import filter_list
 from middlewared.utils.nsupdate import build_nsupdate_payload
 
 
-class DNSNsUpdateOpA(BaseModel):
+@model
+class DNSNsUpdateOpA:
     command: Literal['ADD', 'DELETE']
     name: str
     type: Literal['A'] = 'A'
@@ -28,13 +35,15 @@ class DNSNsUpdateOpA(BaseModel):
     do_ptr: bool = True
 
 
+@model
 class DNSNsUpdateOpAAAA(DNSNsUpdateOpA):
     type: Literal['AAAA']
     address: IPv6Nameserver
 
 
 @single_argument_args('data')
-class DNSNsUpdateArgs(BaseModel):
+@model
+class DNSNsUpdateArgs:
     """ Override the nameserver used for nsupdate command. This may be required in
     more complex environments where the nameservers are also KDCs. """
     use_kerberos: bool = True
@@ -42,7 +51,8 @@ class DNSNsUpdateArgs(BaseModel):
     timeout: int = 30
 
 
-class DNSNsUpdateResult(BaseModel):
+@model
+class DNSNsUpdateResult:
     result: None
 
 

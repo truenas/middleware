@@ -7,8 +7,7 @@ from traceback import format_exception
 from types import AsyncGeneratorType, GeneratorType
 from typing import TYPE_CHECKING, Any, Callable
 
-from truenas_api_client import json
-
+from middlewared.api.base.server.encoder import encode
 from middlewared.api.base.server.legacy_api_method import LegacyAPIMethod
 from middlewared.api.base.server.ws_handler.rpc import (
     RpcWebSocketApp,
@@ -61,7 +60,7 @@ class WebSocketApplication(RpcWebSocketApp):
         self.__subscribed: dict[str, str] = {}
 
     def _send(self, data: dict[str, Any]):
-        run_coro_threadsafe(self.response.send_str(json.dumps(data)), loop=self.loop)
+        run_coro_threadsafe(self.response.send_str(encode(data)), loop=self.loop)
 
     def _tb_error(self, exc_info: OptExcInfo) -> dict:
         klass = exc_info[0]
@@ -124,15 +123,9 @@ class WebSocketApplication(RpcWebSocketApp):
             # For any legacy websocket API method call not defined in the oldest supported API version's models we
             # assume its made using the most recent API.
             # If the method is defined there, we perform conversion to the recent API.
-            lam = LegacyAPIMethod(
-                self.middleware,
-                message["method"],
-                self.middleware.api_versions[0].version,
-                self.middleware.api_versions_adapter,
-                passthrough_nonexistent_methods=True,
-            )
-            if lam.current_accepts_model:
-                params = await lam._adapt_params(params)
+            lam = LegacyAPIMethod(self.middleware, message["method"], self.middleware.api_versions[0])
+            if lam.exists:
+                params = lam.upgrade_params(params)
 
             async with self._softhardsemaphore:
                 result = await self.middleware.call_with_audit(
@@ -146,7 +139,7 @@ class WebSocketApplication(RpcWebSocketApp):
             elif isinstance(result, AsyncGeneratorType):
                 result = [i async for i in result]
             else:
-                if await lam.returns_model():
+                if lam.exists:
                     result = await lam._dump_result(self, methodobj, result)
                 else:
                     result = self.middleware.dump_result(

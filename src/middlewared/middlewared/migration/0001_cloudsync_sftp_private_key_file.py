@@ -19,7 +19,7 @@ def migrate(middleware):
                 for keypair in middleware.call_sync2(
                     middleware.services.keychaincredential.query, [["type", "=", "SSH_KEY_PAIR"]]
                 ):
-                    if keypair.attributes.get_secret_value().private_key.strip() == private_key.strip():
+                    if keypair.attributes.private_key.strip() == private_key.strip():
                         keypair_id = keypair.id
                         break
                 else:

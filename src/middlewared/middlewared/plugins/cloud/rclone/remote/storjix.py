@@ -37,8 +37,8 @@ class StorjIxRcloneRemote(BaseRcloneRemote[StorjIxCredentialsModel]):
             "s3",
             user_agent="ix-storj-1",
             endpoint_url=str(credentials.endpoint),
-            aws_access_key_id=credentials.access_key_id.get_secret_value(),
-            aws_secret_access_key=credentials.secret_access_key.get_secret_value(),
+            aws_access_key_id=credentials.access_key_id,
+            aws_secret_access_key=credentials.secret_access_key,
         )
         # s3 bucket naming rules: https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucketnamingrules.html
         try:
@@ -62,8 +62,8 @@ class StorjIxRcloneRemote(BaseRcloneRemote[StorjIxCredentialsModel]):
         r = AWSClient(
             "s3",
             endpoint_url=str(credentials.endpoint),
-            aws_access_key_id=credentials.access_key_id.get_secret_value(),
-            aws_secret_access_key=credentials.secret_access_key.get_secret_value(),
+            aws_access_key_id=credentials.access_key_id,
+            aws_secret_access_key=credentials.secret_access_key,
         ).request("GET", "/?attribution")
 
         return [
@@ -92,7 +92,7 @@ class StorjIxRcloneRemote(BaseRcloneRemote[StorjIxCredentialsModel]):
         credentials: StorjIxCredentialsModel,
     ) -> tuple[str, dict[str, str]]:
         env = {
-            "AWS_ACCESS_KEY_ID": credentials.access_key_id.get_secret_value(),
-            "AWS_SECRET_ACCESS_KEY": credentials.secret_access_key.get_secret_value(),
+            "AWS_ACCESS_KEY_ID": credentials.access_key_id,
+            "AWS_SECRET_ACCESS_KEY": credentials.secret_access_key,
         }
         return urlparse(str(credentials.endpoint)).hostname or "", env

@@ -3,13 +3,12 @@ import os
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
 import truenas_os
 from truenas_os_pyutils.io import safe_open_raw
 from truenas_os_pyutils.mount import iter_mountinfo, statmount
 
 from middlewared.api import api_method
-from middlewared.api.base import BaseModel, NonEmptyString, single_argument_args
+from middlewared.api.base import Field, NonEmptyString, model, single_argument_args
 from middlewared.api.current import (
     NFS4ACE,
     POSIXACE,
@@ -56,7 +55,8 @@ from .utils import (
 )
 
 
-class SimplifiedAclEntry(BaseModel):
+@model
+class SimplifiedAclEntry:
     id_type: Literal[NFS4ACE_Tag.USER, NFS4ACE_Tag.GROUP]
     id: int
     access: Literal[
@@ -66,32 +66,38 @@ class SimplifiedAclEntry(BaseModel):
     ]
 
 
-class FilesystemAddToAclOptions(BaseModel):
+@model
+class FilesystemAddToAclOptions:
     force: bool = False
 
 
 @single_argument_args('add_to_acl')
-class FilesystemAddToAclArgs(BaseModel):
+@model
+class FilesystemAddToAclArgs:
     path: NonEmptyString
     entries: list[SimplifiedAclEntry]
     options: FilesystemAddToAclOptions = Field(default=FilesystemAddToAclOptions())
 
 
-class FilesystemAddToAclResult(BaseModel):
+@model
+class FilesystemAddToAclResult:
     result: bool
 
 
-class FSGetInheritedAclOptions(BaseModel):
+@model
+class FSGetInheritedAclOptions:
     directory: bool = True
 
 
 @single_argument_args('calculate_inherited_acl')
-class FilesystemGetInheritedAclArgs(BaseModel):
+@model
+class FilesystemGetInheritedAclArgs:
     path: NonEmptyString
     options: FSGetInheritedAclOptions = Field(default=FSGetInheritedAclOptions())
 
 
-class FilesystemGetInheritedAclResult(BaseModel):
+@model
+class FilesystemGetInheritedAclResult:
     result: list[NFS4ACE] | list[POSIXACE]
 
 

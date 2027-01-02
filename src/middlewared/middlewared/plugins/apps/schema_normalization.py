@@ -4,6 +4,7 @@ import functools
 import os
 from typing import Any
 
+from middlewared.api.base import dump
 from middlewared.api.current import AppEntry, AppOptions
 from middlewared.service import ServiceContext
 
@@ -120,7 +121,7 @@ async def normalize_certificate(
         return value
 
     cert = await context.call2(context.s.certificate.get_instance, value)
-    complete_config['ix_certificates'][value] = cert.model_dump(expose_secrets=True)
+    complete_config['ix_certificates'][value] = dump(cert, secrets=True)
 
     return value
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from middlewared.api.base import dump, updated
 from middlewared.api.current import (
     KeychainCredentialCreate,
     KeychainCredentialDeleteOptions,
@@ -34,7 +35,7 @@ class KeychainCredentialServicePart(CRUDServicePart[KeychainCredentialEntry]):
             {
                 "name": data.name,
                 "type": data.type,
-                "attributes": data.attributes.get_secret_value().model_dump(),
+                "attributes": dump(data.attributes),
             }
         )
 
@@ -47,7 +48,7 @@ class KeychainCredentialServicePart(CRUDServicePart[KeychainCredentialEntry]):
         old = await self.get_instance(id_)
         audit_callback(old.name)
 
-        new = old.updated(data)
+        new = updated(old, data)
 
         await self.validate("keychain_credentials_update", new, id_)
 
@@ -56,7 +57,7 @@ class KeychainCredentialServicePart(CRUDServicePart[KeychainCredentialEntry]):
             {
                 "name": new.name,
                 "type": new.type,
-                "attributes": new.attributes.get_secret_value().model_dump(),
+                "attributes": dump(new.attributes),
             },
         )
 
@@ -96,6 +97,6 @@ class KeychainCredentialServicePart(CRUDServicePart[KeychainCredentialEntry]):
         verrors.check()
 
         type_ = TYPES[credential.type]
-        attributes = credential.attributes.get_secret_value()
+        attributes = credential.attributes
         await type_.validate_and_pre_save(self.middleware, verrors, f"{schema_name}.attributes", attributes)
         verrors.check()

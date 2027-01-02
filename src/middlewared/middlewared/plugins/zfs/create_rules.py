@@ -8,6 +8,7 @@ import typing
 
 from truenas_pylibzfs import ZFSProperty
 
+from middlewared.api.base import dump, updated
 from middlewared.service_exception import ValidationError
 from middlewared.utils.crypto import generate_token
 
@@ -22,7 +23,7 @@ from .rules_common import (
     reject_unentitled_dedup,
 )
 from .share_presets import SHARE_PRESETS
-from .utils import ancestor_chain, get_encryption_info, pool_is_draid, secret_value
+from .utils import ancestor_chain, get_encryption_info, pool_is_draid
 
 if typing.TYPE_CHECKING:
     from middlewared.api.current import EntitlementEntry, ZFSResourceCreateArgsData, ZFSResourceCreateProperties
@@ -120,7 +121,7 @@ def resolve_create_request(
     sent at all since a new resource has no limit by default and ZFS
     refuses a zero for either.
     """
-    properties = data.properties.model_copy()
+    properties = updated(data.properties)
     if properties.quota == 0:
         properties.quota = None
     if properties.refquota == 0:
@@ -143,8 +144,8 @@ def resolve_create_request(
 
     encrypt = None
     if data.encryption:
-        passphrase = secret_value(data.encryption.passphrase)
-        key = secret_value(data.encryption.key)
+        passphrase = data.encryption.passphrase
+        key = data.encryption.key
         if passphrase is not None:
             encrypt = {
                 "keyformat": "passphrase",
@@ -354,8 +355,8 @@ def check_encryption(data: ZFSResourceCreateArgsData, ctx: CreateContext) -> Non
     provided = [
         name
         for name, value in (
-            ("key", secret_value(data.encryption.key)),
-            ("passphrase", secret_value(data.encryption.passphrase)),
+            ("key", data.encryption.key),
+            ("passphrase", data.encryption.passphrase),
         )
         if value is not None
     ]
@@ -423,7 +424,7 @@ def check_parent_unlocked(data: ZFSResourceCreateArgsData, ctx: CreateContext) -
 
 def check_names_valid_for_type(data: ZFSResourceCreateArgsData) -> None:
     valid = PROPERTY_TEMPLATES.vol if data.type == "VOLUME" else PROPERTY_TEMPLATES.fs
-    for name, value in data.properties:
+    for name, value in dump(data.properties).items():
         if value is not None and ZFSProperty[name.upper()] not in valid:
             raise ValidationError(
                 f"{SCHEMA}.properties.{name}", f"{name!r} is not valid for a {data.type}.", errno.EINVAL

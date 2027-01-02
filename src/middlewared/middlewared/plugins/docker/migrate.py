@@ -4,6 +4,7 @@ from datetime import datetime
 import os
 import typing
 
+from middlewared.api.base import dump
 from middlewared.api.current import (
     DockerEntry,
     ZFSResourceCreateArgsData,
@@ -60,7 +61,7 @@ async def migrate_ix_apps_dataset(
 
         await replicate_apps_dataset(context, new_pool, old_config.pool)
 
-        db_data = new_config.model_dump(mode='json', exclude={'id', 'dataset', 'nvidia'})
+        db_data = dump(new_config, exclude={'id', 'dataset', 'nvidia'})
         await context.middleware.call('datastore.update', 'services.docker', old_config.id, db_data)
 
         # Mount the new pool's ix-apps so backup can be restored

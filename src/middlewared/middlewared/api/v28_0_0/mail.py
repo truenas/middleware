@@ -1,16 +1,13 @@
 from typing import Literal
 
-from pydantic import Field, Secret
-
 from middlewared.api.base import (
-    BaseModel,
     EmailString,
-    Excluded,
-    ForUpdateMetaclass,
+    Field,
     LongString,
     Multiline,
     NotRequired,
-    excluded_field,
+    Secret,
+    model,
 )
 
 __all__ = [
@@ -26,7 +23,8 @@ __all__ = [
 ]
 
 
-class MailEntryOAuth(BaseModel):
+@model
+class MailEntryOAuth:
     provider: str = Field(description='An email provider, e.g. "gmail", "outlook".')
     client_id: str = Field(description="OAuth client ID provided by the email provider.")
     client_secret: str = Field(description="OAuth client secret provided by the email provider.")
@@ -35,7 +33,8 @@ class MailEntryOAuth(BaseModel):
     )
 
 
-class MailEntry(BaseModel):
+@model
+class MailEntry:
     fromemail: EmailString = Field(description="The sending address that the mail server will use for sending emails.")
     fromname: str = Field(description="Display name that will appear as the sender name in outgoing emails.")
     outgoingserver: str = Field(description="Hostname or IP address of the SMTP server used for sending emails.")
@@ -44,18 +43,20 @@ class MailEntry(BaseModel):
     validate_certificate: bool = Field(description="Validate the SMTP server certificate.")
     smtp: bool = Field(description="Whether SMTP authentication is enabled and `user`, `pass` are required.")
     user: str | None = Field(description="SMTP username.")
-    pass_: Secret[str | None] = Field(alias="pass", description="SMTP password.")
+    pass_: Secret[str | None] = Field(api_name="pass", description="SMTP password.")
     oauth: Secret[MailEntryOAuth | None] = Field(
         description="OAuth configuration for email providers that support it or `null` for basic authentication.",
     )
     id: int = Field(description="Unique identifier for this mail configuration.")
 
 
-class MailUpdate(MailEntry, metaclass=ForUpdateMetaclass):
-    id: Excluded = excluded_field()
+@model(update=True, omit=("id",))
+class MailUpdate(MailEntry):
+    pass
 
 
-class MailSendMessage(BaseModel):
+@model
+class MailSendMessage:
     subject: str = Field(description="Subject line for the email message.")
     text: Multiline[LongString] = Field(
         default=NotRequired,
@@ -108,15 +109,18 @@ class MailSendMessage(BaseModel):
     )
 
 
-class MailUpdateArgs(BaseModel):
+@model
+class MailUpdateArgs:
     data: MailUpdate = Field(description="Mail configuration fields to update.")
 
 
-class MailUpdateResult(BaseModel):
+@model
+class MailUpdateResult:
     result: MailEntry = Field(description="The resulting mail configuration.")
 
 
-class MailSendArgs(BaseModel):
+@model
+class MailSendArgs:
     message: MailSendMessage = Field(description="Email message content and configuration.")
     config: MailUpdate = Field(
         default_factory=MailUpdate,
@@ -124,13 +128,16 @@ class MailSendArgs(BaseModel):
     )
 
 
-class MailSendResult(BaseModel):
+@model
+class MailSendResult:
     result: None = Field(description="The message was sent successfully.")
 
 
-class MailLocalAdministratorEmailArgs(BaseModel):
+@model
+class MailLocalAdministratorEmailArgs:
     pass
 
 
-class MailLocalAdministratorEmailResult(BaseModel):
+@model
+class MailLocalAdministratorEmailResult:
     result: str | None = Field(description="Email address of the local administrator or `null` if not configured.")

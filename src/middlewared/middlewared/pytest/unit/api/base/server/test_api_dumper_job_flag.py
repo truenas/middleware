@@ -1,15 +1,17 @@
 import pytest
 
-from middlewared.api.base import BaseModel
+from middlewared.api.base import model
 from middlewared.api.base.server.doc import APIDumper
 from middlewared.service import job
 
 
-class JobFlagTestArgs(BaseModel):
+@model
+class JobFlagTestArgs:
     name: str
 
 
-class JobFlagTestResult(BaseModel):
+@model
+class JobFlagTestResult:
     result: bool
 
 

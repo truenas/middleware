@@ -1,7 +1,8 @@
-from pydantic import ValidationError
 import pytest
 
-from middlewared.plugins.apps.schema_construction_utils import NOT_PROVIDED, construct_schema, generate_pydantic_model
+from middlewared.plugins.apps.schema_construction_utils import NOT_PROVIDED, construct_schema
+from middlewared.pytest.unit.plugins.apps.questions import generate_model
+from middlewared.service_exception import ValidationErrors
 
 # ========== Non-List Immutable Field Tests ==========
 
@@ -20,22 +21,22 @@ def test_immutable_string_field():
     ]
 
     # Create mode - can set any value
-    model_create = generate_pydantic_model(schema, 'TestStringCreate', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestStringCreate', NOT_PROVIDED, NOT_PROVIDED)
     m1 = model_create(app_name='my-application')
     assert m1.app_name == 'my-application'
 
     # Update mode - field is locked to old value
     old_values = {'app_name': 'original-app'}
-    model_update = generate_pydantic_model(schema, 'TestStringUpdate', NOT_PROVIDED, old_values)
+    model_update = generate_model(schema, 'TestStringUpdate', NOT_PROVIDED, old_values)
 
     # Can only use the old value
     m2 = model_update(app_name='original-app')
     assert m2.app_name == 'original-app'
 
     # Cannot change to a different value
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationErrors) as exc_info:
         model_update(app_name='new-app-name')
-    assert '1 validation error' in str(exc_info.value)
+    assert len(exc_info.value.errors) == 1
 
 
 def test_immutable_int_field():
@@ -52,18 +53,18 @@ def test_immutable_int_field():
     ]
 
     # Create mode
-    model_create = generate_pydantic_model(schema, 'TestIntCreate', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestIntCreate', NOT_PROVIDED, NOT_PROVIDED)
     m1 = model_create(port=8080)
     assert m1.port == 8080
 
     # Update mode
     old_values = {'port': 3000}
-    model_update = generate_pydantic_model(schema, 'TestIntUpdate', NOT_PROVIDED, old_values)
+    model_update = generate_model(schema, 'TestIntUpdate', NOT_PROVIDED, old_values)
 
     m2 = model_update(port=3000)
     assert m2.port == 3000
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update(port=8080)
 
 
@@ -81,18 +82,18 @@ def test_immutable_boolean_field():
     ]
 
     # Create mode
-    model_create = generate_pydantic_model(schema, 'TestBoolCreate', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestBoolCreate', NOT_PROVIDED, NOT_PROVIDED)
     m1 = model_create(debug_mode=True)
     assert m1.debug_mode is True
 
     # Update mode - cannot change boolean value
     old_values = {'debug_mode': True}
-    model_update = generate_pydantic_model(schema, 'TestBoolUpdate', NOT_PROVIDED, old_values)
+    model_update = generate_model(schema, 'TestBoolUpdate', NOT_PROVIDED, old_values)
 
     m2 = model_update(debug_mode=True)
     assert m2.debug_mode is True
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update(debug_mode=False)
 
 
@@ -110,18 +111,18 @@ def test_immutable_path_field():
     ]
 
     # Create mode
-    model_create = generate_pydantic_model(schema, 'TestPathCreate', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestPathCreate', NOT_PROVIDED, NOT_PROVIDED)
     m1 = model_create(data_dir='/mnt/data')
     assert str(m1.data_dir) == '/mnt/data'
 
     # Update mode
     old_values = {'data_dir': '/opt/app/data'}
-    model_update = generate_pydantic_model(schema, 'TestPathUpdate', NOT_PROVIDED, old_values)
+    model_update = generate_model(schema, 'TestPathUpdate', NOT_PROVIDED, old_values)
 
     m2 = model_update(data_dir='/opt/app/data')
     assert str(m2.data_dir) == '/opt/app/data'
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update(data_dir='/new/path')
 
 
@@ -162,25 +163,25 @@ def test_immutable_nested_dict_fields():
     ]
 
     # Create mode - all fields can be set
-    model_create = generate_pydantic_model(schema, 'TestNestedDictCreate', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestNestedDictCreate', NOT_PROVIDED, NOT_PROVIDED)
     m1 = model_create(database={'host': 'db.example.com', 'port': 3306, 'username': 'admin'})
     assert m1.database.host == 'db.example.com'
     assert m1.database.port == 3306
 
     # Update mode - immutable fields are locked
     old_values = {'database': {'host': 'prod.db.com', 'port': 5432, 'username': 'dbuser'}}
-    model_update = generate_pydantic_model(schema, 'TestNestedDictUpdate', NOT_PROVIDED, old_values)
+    model_update = generate_model(schema, 'TestNestedDictUpdate', NOT_PROVIDED, old_values)
 
     # Can update non-immutable username
     m2 = model_update(database={'host': 'prod.db.com', 'port': 5432, 'username': 'newuser'})
     assert m2.database.username == 'newuser'
 
     # Cannot change immutable host
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update(database={'host': 'new.db.com', 'port': 5432, 'username': 'admin'})
 
     # Cannot change immutable port
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update(database={'host': 'prod.db.com', 'port': 3307, 'username': 'admin'})
 
 
@@ -203,20 +204,20 @@ def test_immutable_enum_field():
     ]
 
     # Create mode - can set to any enum value
-    model_create = generate_pydantic_model(schema, 'TestEnumCreate', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestEnumCreate', NOT_PROVIDED, NOT_PROVIDED)
     m1 = model_create(environment='production')
     assert m1.environment == 'production'
 
     # Update mode - locked to old enum value
     old_values = {'environment': 'staging'}
-    model_update = generate_pydantic_model(schema, 'TestEnumUpdate', NOT_PROVIDED, old_values)
+    model_update = generate_model(schema, 'TestEnumUpdate', NOT_PROVIDED, old_values)
 
     # Must use old value
     m2 = model_update(environment='staging')
     assert m2.environment == 'staging'
 
     # Cannot change to different enum value
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update(environment='production')
 
 
@@ -235,7 +236,7 @@ def test_immutable_nullable_field():
     ]
 
     # Create mode - can be null or value
-    model_create = generate_pydantic_model(schema, 'TestNullableCreate', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestNullableCreate', NOT_PROVIDED, NOT_PROVIDED)
     m1 = model_create(license_key=None)
     assert m1.license_key is None
 
@@ -244,26 +245,26 @@ def test_immutable_nullable_field():
 
     # Update mode - null stays null
     old_values = {'license_key': None}
-    model_update1 = generate_pydantic_model(schema, 'TestNullableUpdate1', NOT_PROVIDED, old_values)
+    model_update1 = generate_model(schema, 'TestNullableUpdate1', NOT_PROVIDED, old_values)
     m3 = model_update1(license_key=None)
     assert m3.license_key is None
 
     # Cannot change null to value
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update1(license_key='NEW-KEY')
 
     # Update mode - value stays value
     old_values2 = {'license_key': 'XYZ-789'}
-    model_update2 = generate_pydantic_model(schema, 'TestNullableUpdate2', NOT_PROVIDED, old_values2)
+    model_update2 = generate_model(schema, 'TestNullableUpdate2', NOT_PROVIDED, old_values2)
     m4 = model_update2(license_key='XYZ-789')
     assert m4.license_key == 'XYZ-789'
 
     # Cannot change value to null
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update2(license_key=None)
 
     # Cannot change value to different value
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update2(license_key='DIFFERENT')
 
 
@@ -282,7 +283,7 @@ def test_immutable_with_default_value():
     ]
 
     # Create mode - can override default
-    model_create = generate_pydantic_model(schema, 'TestDefaultCreate', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestDefaultCreate', NOT_PROVIDED, NOT_PROVIDED)
     m1 = model_create(protocol='http')
     assert m1.protocol == 'http'
 
@@ -292,12 +293,12 @@ def test_immutable_with_default_value():
 
     # Update mode - locked to old value
     old_values = {'protocol': 'http'}
-    model_update = generate_pydantic_model(schema, 'TestDefaultUpdate', NOT_PROVIDED, old_values)
+    model_update = generate_model(schema, 'TestDefaultUpdate', NOT_PROVIDED, old_values)
 
     m3 = model_update(protocol='http')
     assert m3.protocol == 'http'
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update(protocol='https')
 
 
@@ -331,24 +332,24 @@ def test_multiple_immutable_fields():
     ]
 
     # Create mode
-    model_create = generate_pydantic_model(schema, 'TestMultipleCreate', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestMultipleCreate', NOT_PROVIDED, NOT_PROVIDED)
     m1 = model_create(cluster_id='cluster-123', region='us-west-2', instance_count=3)
     assert m1.cluster_id == 'cluster-123'
     assert m1.region == 'us-west-2'
 
     # Update mode - both immutable fields locked
     old_values = {'cluster_id': 'cluster-456', 'region': 'eu-central-1', 'instance_count': 2}
-    model_update = generate_pydantic_model(schema, 'TestMultipleUpdate', NOT_PROVIDED, old_values)
+    model_update = generate_model(schema, 'TestMultipleUpdate', NOT_PROVIDED, old_values)
 
     # Can update mutable field
     m2 = model_update(cluster_id='cluster-456', region='eu-central-1', instance_count=5)
     assert m2.instance_count == 5
 
     # Cannot change either immutable field
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update(cluster_id='different-cluster', region='eu-central-1', instance_count=3)
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update(cluster_id='cluster-456', region='us-east-1', instance_count=3)
 
 
@@ -374,20 +375,20 @@ def test_immutable_with_show_if():
     ]
 
     # Create mode - field visible when condition met
-    model_create = generate_pydantic_model(schema, 'TestShowIfCreate', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestShowIfCreate', NOT_PROVIDED, NOT_PROVIDED)
     m1 = model_create(enable_advanced=True, advanced_key='secret-123')
     assert m1.advanced_key == 'secret-123'
 
     # Update mode - immutable field still locked when visible
     old_values = {'enable_advanced': True, 'advanced_key': 'original-key'}
-    model_update = generate_pydantic_model(schema, 'TestShowIfUpdate', NOT_PROVIDED, old_values)
+    model_update = generate_model(schema, 'TestShowIfUpdate', NOT_PROVIDED, old_values)
 
     # Can keep same value
     m2 = model_update(enable_advanced=True, advanced_key='original-key')
     assert m2.advanced_key == 'original-key'
 
     # Cannot change immutable field even with show_if
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update(enable_advanced=True, advanced_key='new-key')
 
 
@@ -408,29 +409,29 @@ def test_immutable_with_constraints():
     ]
 
     # Create mode - must satisfy all constraints
-    model_create = generate_pydantic_model(schema, 'TestConstraintsCreate', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestConstraintsCreate', NOT_PROVIDED, NOT_PROVIDED)
 
     # Valid key
     m1 = model_create(api_key='ABC123-XYZ789')
     assert m1.api_key == 'ABC123-XYZ789'
 
     # Create mode still validates constraints
-    with pytest.raises(ValidationError):  # Too short
+    with pytest.raises(ValidationErrors):  # Too short
         model_create(api_key='ABC')
 
-    with pytest.raises(ValidationError):  # Invalid chars
+    with pytest.raises(ValidationErrors):  # Invalid chars
         model_create(api_key='abc123-xyz789')  # lowercase not allowed
 
     # Update mode - immutable and constraints
     old_values = {'api_key': 'VALID-KEY-123'}
-    model_update = generate_pydantic_model(schema, 'TestConstraintsUpdate', NOT_PROVIDED, old_values)
+    model_update = generate_model(schema, 'TestConstraintsUpdate', NOT_PROVIDED, old_values)
 
     # Must use exact old value
     m2 = model_update(api_key='VALID-KEY-123')
     assert m2.api_key == 'VALID-KEY-123'
 
     # Cannot change even to another valid value
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update(api_key='ANOTHER-VALID-KEY')
 
 
@@ -462,7 +463,7 @@ def test_immutable_unsupported_types():
         'config_dict': {'setting': 'old'},
         'item_list': ['a', 'b']
     }
-    model_update = generate_pydantic_model(schema, 'TestUnsupportedUpdate', NOT_PROVIDED, old_values)
+    model_update = generate_model(schema, 'TestUnsupportedUpdate', NOT_PROVIDED, old_values)
 
     # Can change dict (immutable ignored)
     m1 = model_update(config_dict={'setting': 'new'}, item_list=['x', 'y', 'z'])
@@ -484,7 +485,7 @@ def test_immutable_create_mode_behavior():
     ]
 
     # Create mode with NOT_PROVIDED old values - no restrictions
-    model_create = generate_pydantic_model(schema, 'TestCreateMode', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestCreateMode', NOT_PROVIDED, NOT_PROVIDED)
 
     # Can set any value in create mode
     m1 = model_create(immutable_field='value1')
@@ -548,7 +549,7 @@ def test_deeply_nested_immutable():
     ]
 
     # Create mode
-    model_create = generate_pydantic_model(schema, 'TestDeepCreate', NOT_PROVIDED, NOT_PROVIDED)
+    model_create = generate_model(schema, 'TestDeepCreate', NOT_PROVIDED, NOT_PROVIDED)
     m1 = model_create(app={
         'metadata': {
             'deployment': {
@@ -572,7 +573,7 @@ def test_deeply_nested_immutable():
             }
         }
     }
-    model_update = generate_pydantic_model(schema, 'TestDeepUpdate', NOT_PROVIDED, old_values)
+    model_update = generate_model(schema, 'TestDeepUpdate', NOT_PROVIDED, old_values)
 
     # Can update non-immutable nested field
     m2 = model_update(app={
@@ -587,7 +588,7 @@ def test_deeply_nested_immutable():
     assert m2.app.metadata.deployment.status == 'completed'
 
     # Cannot change deeply nested immutable fields
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update(app={
             'metadata': {
                 'deployment': {
@@ -598,7 +599,7 @@ def test_deeply_nested_immutable():
             }
         })
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationErrors):
         model_update(app={
             'metadata': {
                 'deployment': {
